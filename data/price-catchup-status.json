@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-11-28T22:24:21.685Z",
-  "runId": "46196374993",
+  "startedAt": "2026-11-29T13:47:32.757Z",
+  "runId": "46269226605",
   "event": "workflow_dispatch",
   "route": "既存監視ジョブの空白補完",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 9407182,
+  "ageMs": 12204742,
   "minimumIntervalMs": 9000000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-11-28T22:39:59.483Z",
-  "durationMs": 937798,
+  "endedAt": "2026-11-29T14:01:51.168Z",
+  "durationMs": 858411,
   "outcomes": {
-    "baselineAt": "2026-11-28T22:24:21.685Z",
-    "commonCards": 13258,
+    "baselineAt": "2026-11-29T13:47:32.757Z",
+    "commonCards": 13260,
     "addedCards": 2,
     "removedCards": 0,
-    "newlyAnalyzable": 3,
+    "newlyAnalyzable": 2,
     "lostAnalyzable": 1,
-    "filledCards": 32,
-    "filledItems": 34,
+    "filledCards": 15,
+    "filledItems": 15,
     "sources": {
       "cardrush": {
-        "newLinked": 0,
-        "validAdded": 0,
-        "validLost": 0,
+        "newLinked": 2,
+        "validAdded": 2,
+        "validLost": 2,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 69
+        "freshnessRecovered": 71
       },
       "yuyutei": {
         "newLinked": 0,
@@ -46,11 +46,11 @@
         "freshnessRecovered": 0
       },
       "torecacamp": {
-        "newLinked": 1,
-        "validAdded": 1,
+        "newLinked": 0,
+        "validAdded": 0,
         "validLost": 0,
-        "usableNet": 1,
-        "freshnessRecovered": 34
+        "usableNet": 0,
+        "freshnessRecovered": 68
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -68,7 +68,7 @@
       }
     },
     "referenceEvidenceRecovered": {
-      "psa9Evidence": 14
+      "psa9Evidence": 7
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
