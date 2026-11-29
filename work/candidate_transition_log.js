@@ -65,9 +65,13 @@ function merge(a, b, profiles = [], at) {
   const joined = union(a?.transitionLog, b?.transitionLog), fixes = [];
   for (const p of profiles) {
     const current = new Set(p.urlsMatched || []);
+    // A fix must be the profile's last event: at the same instant as an existing event it could sort before it
+    // or collide with an earlier fix's key, leaving the log contradicting the kept candidates.
+    const latest = joined.filter(e => e.profile === p.id).reduce((m, e) => Math.max(m, Date.parse(e.at) || 0), 0);
+    const fixAt = Date.parse(now) > latest ? now : new Date(latest + 1).toISOString();
     for (const [id, last] of implied(joined, p.id)) {
       const isIn = current.has(id);
-      if ((last === 'in') !== isIn) fixes.push({ at: now, profile: p.id, id, e: isIn ? 'in' : 'out', origin: 'merge', note: 'concurrent-run-reconciled' });
+      if ((last === 'in') !== isIn) fixes.push({ at: fixAt, profile: p.id, id, e: isIn ? 'in' : 'out', origin: 'merge', note: 'concurrent-run-reconciled' });
     }
   }
   return retain(union(joined, fixes), now);
