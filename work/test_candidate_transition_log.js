@@ -35,6 +35,32 @@ const outOnly = log.append([], [{ at: at1, profile: 'V', id: 'b', e: 'out', orig
 const raced = mergeProfileTargets(side(at1, [], ['a', 'b']), side(at1, outOnly, ['a']), side(at2, [], ['a', 'b']));
 assert.deepEqual(raced.transitionLog.map(x => [x.at, x.e, x.id, x.origin]), [[at1, 'out', 'b', 'natural'], [at2, 'in', 'b', 'merge']]);
 assert.deepEqual([...log.implied(raced.transitionLog, 'V')], [['b', 'in']], 'log agrees with the kept candidates');
+// Same instant: the newer side's own "out" and the merge fix share a timestamp. The fix must win.
+const sameTime = log.merge({ at: at1, transitionLog: [] }, { at: at2, transitionLog: [{ at: at2, profile: 'V', id: 'b', e: 'out', origin: 'natural' }] },
+  [{ id: 'V', urlsMatched: ['a', 'b'] }]);
+assert.deepEqual(sameTime.map(x => [x.e, x.origin]), [['out', 'natural'], ['in', 'merge']], 'merge fix sorts after natural events at the same time');
+assert(sameTime[1].at > at2, 'the fix is strictly later than every event of the profile');
+assert.deepEqual([...log.implied(sameTime, 'V')], [['b', 'in']], 'same-time reconciliation agrees with the kept candidates');
+assert.equal(log.merge({ at: at2, transitionLog: sameTime }, { at: at2, transitionLog: sameTime }, [{ id: 'V', urlsMatched: ['a', 'b'] }]).length, 2,
+  'a reconciled log needs no further fix');
+// Codex review (11-29): contradicting fixes at one instant, then a re-merge that keeps the card, must end "in".
+const contradicting = [{ at: at2, profile: 'V', id: 'b', e: 'in', origin: 'merge' }, { at: at2, profile: 'V', id: 'b', e: 'out', origin: 'merge' }];
+const remerged = log.merge({ at: at2, transitionLog: contradicting }, { at: at2, transitionLog: [] }, [{ id: 'V', urlsMatched: ['b'] }]);
+assert.deepEqual([...log.implied(remerged, 'V')], [['b', 'in']], 're-merge resolves contradicting same-time fixes');
+// A later run's natural "out" after a fix is the newest fact and wins.
+const after = log.append(sameTime, [{ at: '2026-11-24T05:00:00.000Z', profile: 'V', id: 'b', e: 'out', origin: 'natural' }], '2026-11-24T05:00:00.000Z');
+assert.deepEqual([...log.implied(after, 'V')], [['b', 'out']]);
+// A settings change at the merged instant: the fix comes after it and still describes the kept list.
+const withSettings = log.merge({ at: at1, transitionLog: [] }, { at: at2, transitionLog: [
+  { at: at1, profile: 'V', id: 'b', e: 'in', origin: 'natural' }, { at: at2, profile: 'V', e: 'settings', origin: 'natural' },
+  { at: at2, profile: 'V', id: 'c', e: 'out', origin: 'natural' }] }, [{ id: 'V', urlsMatched: ['c'] }]);
+assert.deepEqual([...log.implied(withSettings, 'V')], [['c', 'in']], 'fix follows a same-time settings event');
+// The published independent check replays the stored order and agrees for every case above.
+const { transitionLog: check } = require('./post_publication_invariants');
+for (const [stored, kept] of [[sameTime, ['a', 'b']], [remerged, ['b']], [withSettings, ['c']]]) {
+  const result = check(file => file === 'work/search-profile-targets.json' ? { transitionLog: stored, profiles: [{ id: 'V', urlsMatched: kept }] } : null);
+  assert.equal(result.mismatches, 0, 'independent check agrees');
+}
 const legacy = mergeProfileTargets(side(at1, undefined, ['a']), side(at1, undefined, ['a']), side(at2, undefined, ['a']));
 assert.equal('transitionLog' in legacy, false, 'files without the log merge exactly as before');
 console.log('PASS candidate transition log: in/out facts, settings change as one event, idempotent append, 400-day retention, return after leaving, publication merge');
