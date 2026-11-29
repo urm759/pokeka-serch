@@ -408,11 +408,18 @@ if(gemrateRefresh.status==='held')console.warn('GemRate参考要約は検証保�
 try{require('./build_gemrate_collector_config').build(ROOT);}catch(error){console.warn('GemRate取得設定の更新を保留・既存設定と国内取得を維持: '+error.message);}
 require('./build_camp_deadline_plan').build(ROOT);
 require('./build_camp_deadline_plan').writeFormalDeadlines(ROOT);
-require('./build_psa10_period_statistics.js').build(ROOT);
-require('./build_overseas_price_glance').build(ROOT);
-require('./build_buyback_posting_coverage.js').build(ROOT);
-require('./build_buyback_observation_summary.js').build(ROOT);
-require('./build_buyback_support.js').build(ROOT);
+{
+  // Acquisition and merge have already saved the market history. These two
+  // projections only read it. Buyback support still reads its own observations
+  // after the observation builder saves them below.
+  const periodNow = new Date();
+  const marketHistory = JSON.parse(fs.readFileSync(path.join(ROOT, 'work/market_stability_history.json'), 'utf8'));
+  require('./build_psa10_period_statistics.js').build(ROOT, periodNow, { marketHistory });
+  require('./build_overseas_price_glance').build(ROOT);
+  require('./build_buyback_posting_coverage.js').build(ROOT);
+  require('./build_buyback_observation_summary.js').build(ROOT);
+  require('./build_buyback_support.js').build(ROOT, { marketHistory });
+}
 require('./supply_demand_validation.js').build(ROOT);
 // Source provenance/identity finalization can change inputs after the earlier audit.
 // Rebuild from finalized saved data before required verification; never bypass it.
