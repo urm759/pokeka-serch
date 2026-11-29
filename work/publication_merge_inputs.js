@@ -74,6 +74,9 @@ const TYPES=new Map([
   ['data/state-a-price-evidence.json',evidence],['data/operational-limit-history.json',operational],
   ['work/search-profile-targets.json',mergeProfileTargets],['work/candidate-daily-history.json',candidates],
   ['work/candidate-availability-history.json',availability],
+  // Cadence is a GitHub observation stamped with checkedAt. Keep the newest
+  // whole snapshot so the rebuild needs no extra API requests.
+  ['data/refresh-cadence-audit.json',latest],
   ...['work/acquisition-progress-last.json','work/completion-outcomes-last.json','work/purchase-price-observation-snapshot.json','data/workflow-stage-audit.json'].map(f=>[f,latest])
 ]);
 // latest takes (a,b,base), unlike the three-way handlers above.

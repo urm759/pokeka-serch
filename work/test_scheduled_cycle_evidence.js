@@ -31,16 +31,30 @@ put('data/card-catalog-completion.json',{cards:{fixture:{s:'データ不足',i:{
 put('data/completion-outcomes.json',{counts:{analyzable:0},previousObservation:{newlyAnalyzable:999}});
 put('data/acquisition-progress-audit.json',{sources:{fixture:{newLinked:2,usableNet:1}}});
 put('data/priority-price-monitor.json',{fixedCohortFreshness:{sources:{shop:{latest:{cohort:192,fresh6h:114}}}}});
-const saved=process.env.GITHUB_RUN_ID;
+put('work/priority-search-profiles.json',{profiles:[]});
+for(const file of ['app.js','decision-model.js','purchase-ratio-model.js','price-integrity.js','current-market-model.js','exploration-metrics.js',
+  'work/profile_discovery_gates.js','work/build_buyback_observation_summary.js','work/build_psa10_period_statistics.js','work/reconcile_shop_observations.js']){
+  fs.copyFileSync(path.join(__dirname,'..',file),path.join(temp,file));
+}
+const {execFileSync}=require('node:child_process');
+const git=(...args)=>execFileSync('git',args,{cwd:temp,encoding:'utf8'}).trim();
+const saved=process.env.GITHUB_RUN_ID, savedAttempt=process.env.GITHUB_RUN_ATTEMPT;
 process.env.GITHUB_RUN_ID='test-only';
+process.env.GITHUB_RUN_ATTEMPT='1';
 try{
+  git('init','-q');
+  fs.copyFileSync(path.join(__dirname,'../.gitignore'),path.join(temp,'.gitignore'));
   const cycle=require('./scheduled_cycle_evidence');cycle.baseline('safe',temp);
   put('data/card-catalog-completion.json',{cards:{fixture:{s:'分析可能',i:{psaOfficial:'取得済み'}}}});
   // Rebuilding a summary can erase its previousObservation; the run baseline must survive it.
   put('data/completion-outcomes.json',{counts:{analyzable:1},previousObservation:{newlyAnalyzable:0}});
   put('data/priority-price-monitor.json',{fixedCohortFreshness:{sources:{shop:{latest:{cohort:192,fresh6h:124}}}}});
+  // A different workflow step reads the files in a fresh process, as does a
+  // publication retry after a merge. Both must use the original baseline.
+  execFileSync(process.execPath,['-e','require(process.argv[1]).record("safe",process.cwd())',require.resolve('./scheduled_cycle_evidence')],{cwd:temp});
   cycle.record('safe',temp);
-  const result=JSON.parse(fs.readFileSync(path.join(temp,'data/scheduled-cycle-receipts.json')));
+  const read=file=>JSON.parse(fs.readFileSync(path.join(temp,file)));
+  const result=read('data/scheduled-cycle-receipts.json');
   assert.equal(result.pipelines.safe.outcomes.runDelta.newlyAnalyzable,1);
   assert.equal(result.pipelines.safe.outcomes.runDelta.filledCards,1);
   assert.equal(result.pipelines.safe.outcomes.fixedCohortFreshness.before.sources.shop.latest.fresh6h,114);
@@ -49,5 +63,26 @@ try{
   assert.equal(result.pipelines.safe.outcomes.counts.analyzable,1);
   assert.equal(result.pipelines.safe.outcomes.sources.fixture.newLinked,2);
   assert(result.pipelines.safe.hashes['data/pokemon-cards.json']);
-}finally{if(saved===undefined)delete process.env.GITHUB_RUN_ID;else process.env.GITHUB_RUN_ID=saved;}
+  assert.equal(read('data/search-profile-cycle-progress.json').cycles.length,1);
+  assert.equal(read('data/search-profile-cycle-progress.json').cycles[0].savedDataDelta.newlyAnalyzable,1);
+  git('add','work');
+  const staged=git('diff','--cached','--name-only').split('\n');
+  assert(staged.includes('work/priority-search-profiles.json'));
+  assert(!staged.some(file=>file.includes('baseline')));
+  process.env.GITHUB_RUN_ATTEMPT='2';
+  cycle.record('safe',temp);
+  assert.equal(read('data/scheduled-cycle-receipts.json').pipelines.safe.outcomes.runDelta,null);
+  assert.equal(read('data/scheduled-cycle-receipts.json').pipelines.safe.outcomes.fixedCohortFreshness.before,null);
+  assert.equal(read('data/search-profile-cycle-progress.json').cycles.length,1);
+  process.env.GITHUB_RUN_ATTEMPT='1';
+  process.env.GITHUB_RUN_ID='other-run';
+  cycle.record('safe',temp);
+  assert.equal(read('data/scheduled-cycle-receipts.json').pipelines.safe.outcomes.runDelta,null);
+  assert.equal(read('data/search-profile-cycle-progress.json').cycles.length,1);
+  cycle.record('catchup',temp);
+  assert.equal(read('data/scheduled-cycle-receipts.json').pipelines.catchup,undefined);
+}finally{
+  if(saved===undefined)delete process.env.GITHUB_RUN_ID;else process.env.GITHUB_RUN_ID=saved;
+  if(savedAttempt===undefined)delete process.env.GITHUB_RUN_ATTEMPT;else process.env.GITHUB_RUN_ATTEMPT=savedAttempt;
+}
 console.log('PASS: repeated summary generation cannot erase per-run completion gains');

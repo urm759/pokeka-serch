@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path');
 const ROOT=path.join(__dirname,'..');
 const outcomes=require('./audit_completion_outcomes'),{isolatedEvaluation}=require('./build_priority_search_targets');
 const departures=require('./profile_departure_audit');
+const {baselinePath}=require('./cycle_baseline_path');
 const read=(root,file,fallback={})=>{try{return JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));}catch{return fallback;}};
 const write=(root,file,value)=>require('./acquisition_retry').atomicWrite(path.join(root,file),value,0);
 function splitClockChanges(beforeIds, frozenIds, afterIds) {
@@ -60,10 +61,12 @@ function baseline(key,root=ROOT) {
   const dirty=spawnSync('git',['diff','--quiet','HEAD','--','data'],{cwd:root});
   const git=spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'});
   const beforeRef=dirty.status===0&&git.status===0&&/^[a-f0-9]{40}$/.test(git.stdout?.trim())?git.stdout.trim():null;
-  write(root,`work/search-profile-cycle-baseline-${key}.json`,{at,runId:process.env.GITHUB_RUN_ID||null,beforeRef,profiles,snapshot,psaUrls});
+  const file=baselinePath(key,'search-profile');
+  fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
+  write(root,file,{at,runId:process.env.GITHUB_RUN_ID||null,beforeRef,profiles,snapshot,psaUrls});
 }
 function record(key,root=ROOT) {
-  const before=read(root,`work/search-profile-cycle-baseline-${key}.json`,null);
+  const before=read(root,baselinePath(key,'search-profile'),null);
   if(!before||String(before.runId)!==String(process.env.GITHUB_RUN_ID||null))return null;
   const now=new Date().toISOString(),config=read(root,'work/priority-search-profiles.json');
   const codeHash=departures.codeHash(root);
