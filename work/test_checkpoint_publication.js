@@ -43,7 +43,7 @@ const portable = spawnSync(process.execPath, ["-e", "Object.defineProperty(proce
 assert.equal(portable.status, 0, portable.stderr);
 console.log("Portable PSA import, recoverable publication, non-overlapping merge and conflicting data isolation passed");
 
-function generatedFixture(failValidation) {
+function generatedFixture(failValidation, equalCadenceTime = false) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pokeka-generated-merge-'));
   const origin=path.join(dir,'origin.git'),left=path.join(dir,'left'),right=path.join(dir,'right');
   git(['init','--bare','--initial-branch=main',origin]);git(['clone',origin,left]);config(left);
@@ -56,10 +56,16 @@ function generatedFixture(failValidation) {
     put(cwd,'data/ui/manifest.json',{revision:day});
   }
   generated(left,'2026-10-01');put(left,'data/source.json',{price:12345,observedAt:'2026-10-01'});
+  const cadence='data/refresh-cadence-audit.json';
+  const snapshot=(day,run)=>({version:2,checkedAt:day+'T00:00:00Z',runStages:[{id:run}]});
+  put(left,cadence,snapshot('2026-10-01',1));
   git(['add','data'],left);git(['commit','-m','Initial derived snapshots'],left);git(['push','origin','main'],left);
   git(['clone',origin,right]);config(right);generated(right,'2026-10-02');
+  const newer=snapshot('2026-10-04',4);
+  put(right,cadence,newer);
   git(['add','data'],right);git(['commit','-m','Remote generated update'],right);git(['push','origin','main'],right);
-  generated(left,'2026-10-03');git(['add','data'],left);git(['commit','-m','Local generated update'],left);git(['fetch','origin','main'],left);
+  generated(left,'2026-10-03');put(left,cadence,snapshot(equalCadenceTime?'2026-10-04':'2026-10-03',3));
+  git(['add','data'],left);git(['commit','-m','Local generated update'],left);git(['fetch','origin','main'],left);
   assert.notEqual(spawnSync('git',['merge','--no-edit','origin/main'],{cwd:left,encoding:'utf8'}).status,0);
   const head=git(['rev-parse','HEAD'],left),incoming=git(['rev-parse','MERGE_HEAD'],left);
   const resolve=require('./resolve_generated_merge').resolve;
@@ -69,12 +75,18 @@ function generatedFixture(failValidation) {
     assert.deepEqual(history.records.map(r=>r.generatedAt),['2026-10-02T00:00:00Z','2026-10-03T00:00:00Z']);
     assert.equal(JSON.parse(fs.readFileSync(path.join(left,'data/update-status.json'))).completeDate,'2026-10-02');
     assert.equal(JSON.parse(fs.readFileSync(path.join(left,'data/source.json'))).price,12345);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(left,cadence))),newer,'retain the newer complete GitHub observation before rebuilding dependent audits');
   };
-  if(failValidation){assert.throws(()=>resolve(left,{rebuild}),/Required validation failed/);assert.equal(git(['rev-parse','HEAD'],left),head);}
+  if(equalCadenceTime){
+    assert.throws(()=>resolve(left,{rebuild:()=>assert.fail('ambiguous observations must stop before regeneration')}),/without distinct timestamps/);
+    assert.equal(git(['rev-parse','HEAD'],left),head);
+    assert(git(['diff','--name-only','--diff-filter=U'],left).includes(cadence));
+  } else if(failValidation){assert.throws(()=>resolve(left,{rebuild}),/Required validation failed/);assert.equal(git(['rev-parse','HEAD'],left),head);}
   else {assert(resolve(left,{rebuild}));assert.equal(git(['diff','--name-only','--diff-filter=U'],left),'');}
   for(const stage of [1,2,3])assert(fs.existsSync(path.join(left,'work/generated-merge-stages',incoming,String(stage),'data/ui/manifest.json')));
+  for(const stage of [1,2,3])assert(fs.existsSync(path.join(left,'work/generated-merge-stages',incoming,String(stage),cadence)));
 }
-generatedFixture(false);generatedFixture(true);
+generatedFixture(false);generatedFixture(true);generatedFixture(false,true);
 console.log('PASS generated-only publication conflicts, all-side archive, history preservation and failed validation publication stop');
 
 // Reproduce an already-running publisher whose modules predate a concurrent
@@ -124,3 +136,57 @@ function runtimePolicyFixture(invalid=false) {
 }
 runtimePolicyFixture();runtimePolicyFixture(true);
 console.log('PASS fresh merged validation graph, real stale-module reproduction, invalid evidence stop, saved bundle and unchanged source timestamps');
+
+function cardrushReportFixture() {
+  const {countLinkChanges}=require('./report_cardrush_publication');
+  assert.deepEqual(countLinkChanges([
+    {id:'missing-card-after',cardrushUrl:'old'}, {id:'quarantined'}, {id:'unlinked-before'},
+  ],[
+    {id:'new-card',cardrushUrl:'new'}, {id:'quarantined'}, {id:'unlinked-before',cardrushUrl:'attached'},
+  ]),{added:2,removed:1,replaced:0});
+
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pokeka-cardrush-report-'));
+  const origin=path.join(dir,'remote.git'),left=path.join(dir,'left'),right=path.join(dir,'right');
+  const summary=path.join(dir,'summary.md'), priorSummary=process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY=summary;
+  const write=(cwd,cards)=>fs.writeFileSync(path.join(cwd,'data/pokemon-cards.json'),
+    '[\n'+cards.map(card=>JSON.stringify(card)).join(',\n')+'\n]');
+  const cards=[{id:'add'}, {id:'remove',cardrushUrl:'old'}, {id:'replace',cardrushUrl:'old'},
+    {id:'keep',cardrushUrl:'same'}, {id:'unlinked'}, {id:'parallel'}];
+  try {
+    git(['init','--bare','--initial-branch=main',origin]);git(['clone',origin,left]);config(left);
+    fs.mkdirSync(path.join(left,'data'));
+    write(left,cards);git(['add','data'],left);git(['commit','-m','base'],left);git(['push','origin','main'],left);
+    git(['clone',origin,right]);config(right);
+    write(right,cards.map(card=>card.id==='parallel'?{...card,cardrushUrl:'parallel-link'}:card));
+    git(['commit','-am','parallel Cardrush change'],right);git(['push','origin','main'],right);
+    const previousMain=git(['rev-parse','HEAD'],right);
+    const own={add:'new',remove:null,replace:'replacement'};
+    write(left,cards.map(card=>Object.hasOwn(own,card.id)?{id:card.id,cardrushUrl:own[card.id]}:card));
+    git(['add','data'],left);
+    const published=publish({cwd:left,reportCardrushLinks:true});
+    assert.equal(published.status,'published');
+    assert.equal(git(['rev-parse','HEAD^2'],left),previousMain);
+    const markdown=fs.readFileSync(summary,'utf8');
+    assert.match(markdown,/新規 \*\*1\*\* 件、削除 \*\*1\*\* 件、差し替え \*\*1\*\* 件/);
+    assert(markdown.includes(previousMain) && markdown.includes(published.commit));
+    assert.equal(JSON.parse(git(['show','main:data/pokemon-cards.json'],origin)).at(-1).cardrushUrl,'parallel-link');
+
+    // A blocked publication must not report an unpushed candidate as real.
+    git(['pull','--ff-only'],right);
+    const current=JSON.parse(git(['show','HEAD:data/pokemon-cards.json'],right));
+    write(right,current.map(card=>card.id==='add'?{...card,cardrushUrl:'later'}:card));
+    git(['commit','-am','new data conflict'],right);git(['push','origin','main'],right);
+    write(left,current.map(card=>card.id==='add'?{...card,cardrushUrl:'conflict'}:card));
+    git(['add','data'],left);
+    assert.throws(()=>publish({cwd:left,reportCardrushLinks:true}),/checkpoint bundle saved/);
+    assert.equal(fs.readFileSync(summary,'utf8'),markdown);
+  } finally {
+    if(priorSummary===undefined)delete process.env.GITHUB_STEP_SUMMARY;else process.env.GITHUB_STEP_SUMMARY=priorSummary;
+    assert.equal(path.dirname(path.resolve(dir)),path.resolve(os.tmpdir()));
+    assert(path.basename(dir).startsWith('pokeka-cardrush-report-'));
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+cardrushReportFixture();
+console.log('PASS Cardrush report compares the actual prior main after a retry and omits blocked candidates');

@@ -8,7 +8,7 @@ function git(args, cwd) {
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'started',at:new Date(started).toISOString()}));
   const run = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer:64*1024*1024 });
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0}));
-  return { ok: run.status === 0, durationMs:Date.now()-started, output: `${run.stdout || ""}${run.stderr || ""}`.trim() };
+  return { ok: run.status === 0, durationMs:Date.now()-started, stdout:run.stdout || "", output: `${run.stdout || ""}${run.stderr || ""}`.trim() };
 }
 
 // A merge can update validation code and its transitive dependencies while the
@@ -30,7 +30,7 @@ function preparePublication(cwd = path.join(__dirname, '..')) {
   return {mode,durationMs:Date.now()-started,runtime:'fresh-node-current-tree'};
 }
 
-function publish({ cwd = path.join(__dirname, ".."), message = "Publish deterministic data checkpoint", retries = 2, captureOnly = false } = {}) {
+function publish({ cwd = path.join(__dirname, ".."), message = "Publish deterministic data checkpoint", retries = 2, captureOnly = false, reportCardrushLinks = false } = {}) {
   const began=Date.now(),projectionChecks=[];
   function syncUiData() {
     console.log(JSON.stringify({publicationStage:'fresh-projection-and-required-validation',phase:'started',at:new Date().toISOString()}));
@@ -73,10 +73,18 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
       record.attempts.push({at:new Date().toISOString(),stage:'fresh-pre-push-policy',durationMs:Date.now()-started,ok:checked.status===0&&!checked.error});save();
       if(checked.status!==0||checked.error)throw Error(checked.stderr||checked.error?.message||'Pre-push public policy verification failed');
     }
-    const pushed = git(["push", "origin", "HEAD:main"], cwd);
+    const pushed = git(["push", ...(reportCardrushLinks?["--porcelain"]:[]), "origin", "HEAD:main"], cwd);
     record.attempts.push({ at: new Date().toISOString(), stage: "push", durationMs:pushed.durationMs, ok: pushed.ok, message: pushed.output });
-    if (pushed.ok) { record.status = "published";record.totalMs=Date.now()-began;record.projectionChecks=projectionChecks; save(); return { status: "published", published: true, commit: git(["rev-parse", "HEAD"], cwd).output,
-      timings:{totalMs:record.totalMs,projectionChecks,commitMs:record.commitMs,bundleMs:record.bundleMs,bundleBytes:fs.statSync(bundle).size,attempts:record.attempts.map(({stage,durationMs,ok})=>({stage,durationMs:durationMs??null,ok}))} }; }
+    if (pushed.ok) {
+      const commit=git(["rev-parse", "HEAD"], cwd).output;
+      record.status = "published";record.totalMs=Date.now()-began;record.projectionChecks=projectionChecks; save();
+      if(reportCardrushLinks) {
+        try { require('./report_cardrush_publication').report(cwd,pushed.stdout,commit); }
+        catch(error) { console.warn('Cardrush publication report unavailable: '+error.message); }
+      }
+      return { status: "published", published: true, commit,
+        timings:{totalMs:record.totalMs,projectionChecks,commitMs:record.commitMs,bundleMs:record.bundleMs,bundleBytes:fs.statSync(bundle).size,attempts:record.attempts.map(({stage,durationMs,ok})=>({stage,durationMs:durationMs??null,ok}))} };
+    }
     if (!/rejected|fetch first|non-fast-forward/i.test(pushed.output) || attempt === retries) break;
     const fetched = git(["fetch", "origin", "main"], cwd);
     record.attempts.push({ at: new Date().toISOString(), stage: "fetch", durationMs:fetched.durationMs, ok: fetched.ok, message: fetched.output });
@@ -117,7 +125,8 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
 
 if (require.main === module) {
   try { console.log(JSON.stringify(process.argv.includes('--prepare-publication')?preparePublication(process.cwd()):publish({ captureOnly: process.argv.includes("--capture-only"),
-    message: process.argv.slice(2).filter((arg) => arg !== "--capture-only").join(" ") || undefined }))); }
+    reportCardrushLinks: process.argv.includes("--report-cardrush-links"),
+    message: process.argv.slice(2).filter((arg) => !["--capture-only","--report-cardrush-links"].includes(arg)).join(" ") || undefined }))); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 module.exports = { publish, preparePublication };
