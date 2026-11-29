@@ -35,6 +35,13 @@ const outOnly = log.append([], [{ at: at1, profile: 'V', id: 'b', e: 'out', orig
 const raced = mergeProfileTargets(side(at1, [], ['a', 'b']), side(at1, outOnly, ['a']), side(at2, [], ['a', 'b']));
 assert.deepEqual(raced.transitionLog.map(x => [x.at, x.e, x.id, x.origin]), [[at1, 'out', 'b', 'natural'], [at2, 'in', 'b', 'merge']]);
 assert.deepEqual([...log.implied(raced.transitionLog, 'V')], [['b', 'in']], 'log agrees with the kept candidates');
+// Same instant: the newer side's own "out" and the merge fix share a timestamp. The fix must win.
+const sameTime = log.merge({ at: at1, transitionLog: [] }, { at: at2, transitionLog: [{ at: at2, profile: 'V', id: 'b', e: 'out', origin: 'natural' }] },
+  [{ id: 'V', urlsMatched: ['a', 'b'] }]);
+assert.deepEqual(sameTime.map(x => [x.e, x.origin]), [['out', 'natural'], ['in', 'merge']], 'merge fix sorts after natural events at the same time');
+assert.deepEqual([...log.implied(sameTime, 'V')], [['b', 'in']], 'same-time reconciliation agrees with the kept candidates');
+assert.equal(log.merge({ at: at2, transitionLog: sameTime }, { at: at2, transitionLog: sameTime }, [{ id: 'V', urlsMatched: ['a', 'b'] }]).length, 2,
+  'a reconciled log needs no further fix');
 const legacy = mergeProfileTargets(side(at1, undefined, ['a']), side(at1, undefined, ['a']), side(at2, undefined, ['a']));
 assert.equal('transitionLog' in legacy, false, 'files without the log merge exactly as before');
 console.log('PASS candidate transition log: in/out facts, settings change as one event, idempotent append, 400-day retention, return after leaving, publication merge');

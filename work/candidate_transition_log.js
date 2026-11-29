@@ -41,7 +41,10 @@ function retain(log, now) {
 function union(...logs) {
   const byKey = new Map();
   for (const log of logs) for (const e of log || []) byKey.set(key(e), e);
-  return [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at) || key(a).localeCompare(key(b)));
+  // A merge reconciliation describes the state after every event at its instant, so at the same time it
+  // sorts after natural/recovered events (otherwise "in" < "out" alphabetically would undo the fix).
+  const late = e => (e.origin === 'merge' ? 1 : 0);
+  return [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at) || late(a) - late(b) || key(a).localeCompare(key(b)));
 }
 function append(previousLog, newEvents, now) { return retain(union(previousLog, newEvents), now); }
 // Membership implied by the log: the last in/out per card after the profile's last settings change.
