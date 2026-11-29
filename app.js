@@ -3580,6 +3580,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
+  const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
   // Callers cannot opt real financial inputs out of cache invalidation.
   const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
   const file = !detail && uiDataManifest?.aliases?.[original] || original;
@@ -3590,6 +3591,7 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
   try {
     const start = performance.now();
     const expected = uiDataManifest?.hashes?.[file];
+    if (optionalTradeAudit && !expected) return null;
     const res = await fetch(`./${file}${expected ? `?v=${expected}` : ""}`, { cache: expected ? "default" : "no-store" });
     if (!res.ok) {
       if (expected) throw new Error(`同じ公開版のデータ取得失敗: ${file} HTTP ${res.status}`);
@@ -3615,10 +3617,10 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
     uiLoadMetrics.push({ file, bytes: raw.byteLength, networkMs, verifyMs, jsonParseMs, decodeMs: performance.now() - decodeStart,
       transferBytes: resource?.transferSize ?? null, compressedBodyBytes: resource?.encodedBodySize ?? null,
       expandedBodyBytes: resource?.decodedBodySize ?? null });
-    if (affectsCalculation || !displayOnly) loadedDataRevision++;
+    if (!optionalTradeAudit && (affectsCalculation || !displayOnly)) loadedDataRevision++;
     return payload;
   } catch (error) {
-    if (uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
+    if (!optionalTradeAudit && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
       uiDataInvalid = true;
       uiDataError ||= error;
       failSearch(uiDataError);
@@ -5153,6 +5155,66 @@ function tradeDemandReferenceHtml(card) {
   const support=cardBuybackSupport(card);
   return `<details class="trade-pop-reference"><summary>POP警戒と取引・買取の支持を別確認（参考）</summary><div>${rows}</div><p>選択店舗の相場以上提示 ${support.above}/${support.count}店。取引は売りやすさ、POPは鑑定枚数増の警戒材料。国内取引と全世界POPは範囲が異なり、再売買も含み得ます。比率が1倍超でも新規供給吸収・安全・上昇・購入GOとは判定しません。</p><small>7/30件数はみんトレの直近期間集計（時刻境界未公表）。個別成約とは別。90/200日は全範囲の正規成約履歴待ち。重複する直近集計を合算しません。新指標は採算/点数/GOへ未反映。</small></details>`;
 }
+function psa10Trade30Display(card, source, summary, identity, now = Date.now()) {
+  const saved = Number(card.p10tv30);
+  const unavailable = reason => ({ count: null, saved, reason });
+  if (card.identityReviewRequired) return unavailable('カード仕様の照合保留');
+  const observedAt = Date.parse(source?.observedAt);
+  const field = Array.isArray(source?.fields) ? source.fields.indexOf('p10tv30') : -1;
+  if (source?.version !== 1 || !source.payloadHash || !source.sourceUrl || !identity
+    || !Number.isFinite(observedAt) || observedAt > now || field < 0) return unavailable('一括原票を確認できませんでした');
+
+  const row = source.cards?.[card.id];
+  const absent = source.coverage?.kind === 'complete-card-list' && source.coverage.unobserved?.[card.id];
+  if ((row && row[0] !== identity) || (absent && absent[0] !== identity)) return unavailable('カード仕様の照合保留');
+  const validCount = count => Number.isInteger(count) && count >= 0;
+  const present = row && (row[source.fields.length + 1] & (1 << field));
+  const count = present ? row[field + 1] : null;
+  if (validCount(count)) {
+    return { count, saved, at: source.observedAt, past: now - observedAt > 48 * 3600000 };
+  }
+
+  const reason = row ? (present ? '原票の30日件数が無効' : '原票に30日項目なし')
+    : absent?.[1] === String(card.sourceId || card.id) ? '一括原票にカードなし' : '一括原票でカード未確認';
+  // The published summary retains observations matched to the card identity at build time.
+  const history = explorationMetrics.tradeDemand(summary, card.id, 30, now);
+  if (validCount(history.count) && history.source === source.sourceUrl && Date.parse(history.at) < observedAt) {
+    return { count: history.count, saved, at: history.at, past: true, reason };
+  }
+  return unavailable(reason);
+}
+
+function psa10Trade30Markup(card, trade, kind) {
+  if (kind === 'listing') {
+    return trade.count === 0 && !trade.past && Number(card.snkPsa10Count) === 1 && Number(card.snkPsa10Min) > 0
+      ? '出品最安の参考値・30日取引0件' : '';
+  }
+  const count = trade.count == null ? '未取得' : `${fmt.format(trade.count)}件`;
+  const time = trade.at ? formatJstTimestamp(trade.at) : '';
+  const audit = kind === 'audit' ? card.psa10Audit : null;
+  const included = audit?.measured ? `${fmt.format(audit.includedCount)}件` : count;
+  const note = [trade.at && (trade.past ? `過去の集計（${time}）` : `みんトレ集計・確認 ${time}`),
+    trade.reason, trade.saved > 0 && trade.saved !== trade.count && `保存値 ${fmt.format(trade.saved)}件（確認根拠未取得）`,
+    kind === 'audit' && (audit?.measured ? `外れ値・期限除外 ${fmt.format(audit.excludedCount)}件` : '個別成約明細未取得')].filter(Boolean).join('／');
+  return `<strong>${count}${kind === 'audit' ? ` / ${included}` : ''}</strong>${note ? `<small>${escapeHtml(note)}</small>` : ''}`;
+}
+
+async function loadPsa10Trade30Display(details) {
+  const card = state.cardById[details.dataset.cardDetail];
+  if (!card) return;
+  const source = await fetchJsonMaybe('./data/domestic-trade-source-audit.json', { affectsCalculation: false });
+  let identity;
+  if (source) {
+    const key = new TextEncoder().encode(String(card.identityKey || card.id));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', key));
+    identity = [...hash.slice(0, 6)].map(value => value.toString(16).padStart(2, '0')).join('');
+  }
+  const trade = psa10Trade30Display(card, source, state.psa10PeriodSummary, identity);
+  for (const field of details.querySelectorAll('[data-psa10-trade30]')) {
+    field.innerHTML = psa10Trade30Markup(card, trade, field.dataset.psa10Trade30);
+  }
+}
+
 function psa10PeriodPanel(card, profitView) {
   const id = card.id;
   const row = state.psa10PeriodSummary?.cards?.[id];
@@ -6274,7 +6336,7 @@ function priceComparisonCells(card, limitDisplay, confirmedAt, now = Date.now(),
     <div class="price-cell glance-break-even" data-price-kind="break-even" data-cap-state="${limitDisplay.currentCapState||'available'}"><span>現相場の期待損益分岐上限</span><strong>${escapeHtml(capText)}</strong><small>推奨買値ではありません</small><div class="purchase-headroom"><span>仕入れ余裕率（利益率とは別）</span><b>${Number.isFinite(headroom)?`${headroom>0?'+':''}${headroom.toFixed(2)}%`:'比較不可'}</b><small class="reference-warning">${escapeHtml(compactWarningText(exploration.warnings))}</small></div></div>${psa10PeriodCompact(card,true)}`;
   return `
     <div class="price-cell" data-price-kind="store"><span>${!usableOffer && trial?.purchaseKind === "manual" ? "購入価格（手入力試算）" : "現在買える状態A・最安価格"}</span><strong class="${usableOffer || trial?.purchaseKind === "manual" ? "" : "value-unavailable"}">${purchaseMarkup??escapeHtml(purchaseStatus)}</strong><small>${escapeHtml(usableOffer ? offer.source : trial?.purchaseKind === "manual" ? "手入力試算・購入先未確認。相場参考買値ではありません" : "素体相場で代用しません・GO不可")}</small>${usableOffer&&!purchaseUrl?'<small class="reference-warning">購入先未確認（直URLなし）</small>':''}${usableOffer ? `<small>価格確認：${escapeHtml(dateText(offer.updatedAt))}<br>在庫確認：${escapeHtml(dateText(offer.inventoryAt))}</small>` : ""}${inventoryText}<span class="raw-reference-median">素体参考相場・中央値 <b class="${freshReference.value == null ? "value-unavailable" : ""}">${freshReference.value != null ? money(freshReference.value) : "算出不可"}</b></span><small>新鮮な採用元${freshReference.count}件／独立店舗${freshReference.independent}（販売価格・成約相場は別）<br>${escapeHtml(freshReference.reasons.join('／') || freshReference.warnings.join('／'))}<details><summary>元の価格集計・鮮度</summary>履歴込み中央値 ${money(freshReference.historicalValue)}／${escapeHtml(referenceFreshness.label)}。上限・GOの計算基準は変更しません。</details></small><small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="raw">${overseasPriceGlance(card,'raw',now)}</small></div>
-    <div class="price-cell" data-price-kind="psa10"><span>PSA10現在相場</span><strong class="${!hasMarket || stale || !Number.isFinite(checkedTime) ? "value-unavailable" : ""}">${hasMarket ? money(marketPrice) : "未取得"}</strong><small>${escapeHtml(card.psa10Audit?.source || "取得元未取得")}</small><small>提供元の価格確認：${escapeHtml(dateText(confirmedAt))}</small>${lastSale ? `<small>最終成約：${escapeHtml(dateText(lastSale))}</small>` : ""}<small class="price-note ${stale ? "price-stale" : ""}">${escapeHtml(marketNotice)}</small><small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="psa10">${overseasPriceGlance(card,'psa10',now)}</small>${psa9GuidePanel(card)}</div>
+    <div class="price-cell" data-price-kind="psa10"><span>PSA10現在相場</span><strong class="${!hasMarket || stale || !Number.isFinite(checkedTime) ? "value-unavailable" : ""}">${hasMarket ? money(marketPrice) : "未取得"}</strong><small>${escapeHtml(card.psa10Audit?.source || "取得元未取得")}</small><small>提供元の価格確認：${escapeHtml(dateText(confirmedAt))}</small><small class="price-note ${stale ? "price-stale" : ""}">${escapeHtml(marketNotice)}</small><small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="psa10">${overseasPriceGlance(card,'psa10',now)}</small>${psa9GuidePanel(card)}</div>
     ${psa10PeriodCompact(card)}
     ${trial ? breakCell + stableCell : stableCell + breakCell}`;
 }
@@ -6743,7 +6805,7 @@ function renderContent() {
         <div class="activity-head"><strong>売れ行き</strong><span>みんトレ取引件数 / ショップ状態A在庫減</span></div>
         <div class="activity-grid">
           <div><span>PSA10・直近7日</span><strong>${fmt.format(card.psaTx7d)}件</strong><small>みんトレPSA10</small></div>
-          <div class="activity-emphasis"><span>PSA10・直近30日</span><strong>${fmt.format(card.psaTx30d)}件</strong><small>同価格帯中央値 ${Number.isFinite(card.psaTxPeerMedian) ? `${fmt.format(Math.round(card.psaTxPeerMedian))}件` : "-"}</small></div>
+          <div class="activity-emphasis"><span>PSA10・直近30日</span><div data-psa10-trade30="activity"><strong>確認中</strong></div><small>同価格帯中央値 ${Number.isFinite(card.psaTxPeerMedian) ? `${fmt.format(Math.round(card.psaTxPeerMedian))}件` : "-"}</small></div>
           <div><span>素体・全状態 直近7日</span><strong>みんトレ ${fmt.format(card.saleTx7d)}件</strong><small>状態A ${card.stateATx7d == null ? "未取得" : `${fmt.format(card.stateATx7d)}件`} / カードラッシュ在庫減 ${dropStock(card.cardrushDrop7)} / 晴れる屋2在庫減 ${dropStock(card.hareruya2Drop7)}</small></div>
           <div><span>素体・全状態 直近30日</span><strong>みんトレ ${fmt.format(card.saleTx30d)}件</strong><small>状態A ${card.stateATx30d == null ? "未取得" : `${fmt.format(card.stateATx30d)}件`} / カードラッシュ在庫減 ${dropStock(card.cardrushDrop30)} / 晴れる屋2在庫減 ${dropStock(card.hareruya2Drop30)}</small></div>
         </div>
@@ -6787,9 +6849,9 @@ function renderContent() {
     const gradingPriceAuditPanel = `
       <div class="grading-price-audit">
         <div><span>PSA10採用相場</span><strong>¥${fmt.format(Math.round(psa10Audit.adoptedPrice || 0))}</strong><small>${escapeHtml(psa10Audit.source || "未取得")} / ${psa10Audit.measured ? "個別実成約" : "取得元集約値"} / 信頼度 ${escapeHtml(psa10Audit.confidence || "低")}</small></div>
-        <div><span>期間内成約 / 採用</span><strong>${fmt.format(psa10Audit.rawCount || 0)}件 / ${fmt.format(psa10Audit.includedCount || 0)}件</strong><small>外れ値・期限除外 ${psa10Audit.excludedCount == null ? "明細未取得" : `${fmt.format(psa10Audit.excludedCount)}件`} / 最終成約 ${escapeHtml(psa10Audit.lastTradeAt || "未取得")}</small></div>
+        <div><span>期間内成約 / 採用</span><div data-psa10-trade30="audit"><strong>確認中</strong></div></div>
         <div><span>中央値 / 加重中央値</span><strong>¥${fmt.format(Math.round(psa10Audit.median || 0))} / ¥${fmt.format(Math.round(psa10Audit.weightedMedian || 0))}</strong><small>除外前 ${escapeHtml(psa10Audit.rawPriceRange || "範囲未取得")} / 除外後 ${escapeHtml(psa10Audit.priceRange || "範囲未取得")}</small></div>
-        <div><span>PSA10出品最安値</span><strong>${Number.isFinite(psa10Audit.listingFloor) ? `¥${fmt.format(psa10Audit.listingFloor)}` : "未取得"}</strong><small>${escapeHtml([psa10Audit.aggregation, ...(psa10Audit.warnings || []), psa10Audit.limitations].filter(Boolean).join(" / "))}</small></div>
+        <div><span>PSA10出品最安値</span><strong>${Number.isFinite(psa10Audit.listingFloor) ? `¥${fmt.format(psa10Audit.listingFloor)}` : "未取得"}</strong><small data-psa10-trade30="listing"></small><small>${escapeHtml([psa10Audit.aggregation, ...(psa10Audit.warnings || []).filter(warning => psa10Audit.measured || warning !== '最終取引が30日超前'), psa10Audit.limitations].filter(Boolean).join(" / "))}</small></div>
         <div><span>PSA9以下の採用価格</span><strong>¥${fmt.format(Math.round(psa9Audit.value || 0))}</strong><small>${escapeHtml(psa9Audit.source || "未取得")} / 採用 ${fmt.format(psa9Audit.count || 0)}件 / 信頼度 ${escapeHtml(psa9Audit.confidence || "低")} / ${psa9Audit.measurementType === "actual" ? "実成約" : psa9Audit.measurementType === "aggregate" ? "集計値" : "推定値"}</small></div>
       </div>`;
     const rawPsa9Gap = card.rawPsa9Gap || {};
@@ -7431,11 +7493,17 @@ function renderContent() {
       if (!details.querySelector('.card-details-body')?.childElementCount) { render(); return; }
       void renderPsaVerifiedSpec(details);
       void ensureVerifiedListingReferences(visibleCards);
+      void loadPsa10Trade30Display(details);
       await loadPsa10PeriodDetail(id);
       if (await ensurePokedataForCardIds([id])) render();
     });
   });
-  committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail][open]')]).forEach(details => { void renderPsaVerifiedSpec(details); void loadPsa10PeriodDetail(details.dataset.cardDetail); void loadBuybackSupportDetail(details.dataset.cardDetail); });
+  committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail][open]')]).forEach(details => {
+    void renderPsaVerifiedSpec(details);
+    void loadPsa10PeriodDetail(details.dataset.cardDetail);
+    void loadBuybackSupportDetail(details.dataset.cardDetail);
+    void loadPsa10Trade30Display(details);
+  });
   renderFavorites();
   const timing = document.getElementById("searchPerformance");
   lastSearchTiming = {calculationMs,domMs:performance.now()-renderStarted-calculationMs,cacheHit:calculationCacheHit,

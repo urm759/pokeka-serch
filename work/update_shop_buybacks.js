@@ -5,6 +5,7 @@ const marketModel = require("../market-analysis.js");
 
 const ROOT = path.join(__dirname, "..");
 const holdReview = require('./buyback_hold_review');
+const printedNumber = require('./buyback_printed_number');
 let responseCapture = null;
 function preserveFailedResponses(shopId, capture, root = ROOT) {
   if(!capture?.responses?.length)return null;
@@ -88,6 +89,7 @@ const SHOPS = [
   },
 ];
 const HISTORY_DAYS = 365;
+const DAY_MS = 86400000;
 const SUMMARY_PATH = path.join(ROOT, "data", "shop-buyback-summary.json");
 
 function readJson(filePath, fallback) {
@@ -445,37 +447,106 @@ function buildMatcher(cards) {
   };
 }
 
-function recentIndexes(dates, days) {
-  if (!dates.length) return [];
-  const latest = Date.parse(`${dates.at(-1)}T00:00:00Z`);
+function recentIndexes(dates, days, latestDate = dates.at(-1)) {
+  const latest = Date.parse(`${latestDate}T00:00:00Z`);
   return dates.map((date, index) => ({ index, timestamp: Date.parse(`${date}T00:00:00Z`) }))
-    .filter((entry) => Number.isFinite(entry.timestamp) && latest - entry.timestamp < days * 86400000)
+    .filter(({timestamp}) => timestamp <= latest && latest - timestamp < days * DAY_MS)
     .map((entry) => entry.index);
 }
 
-function countRecent(values, dates, days) {
-  return recentIndexes(dates, days).filter((index) => Number(values[index]) > 0).length;
+function countRecent(values, indexes) {
+  return indexes.filter((index) => Number(values[index]) > 0).length;
 }
 
-function averageRecent(values, dates, days) {
-  const prices = recentIndexes(dates, days).map((index) => values[index]).filter((value) => Number(value) > 0).map(Number);
+function averagePrices(values) {
+  const prices = values.filter((value) => Number(value) > 0).map(Number);
   return prices.length ? Math.round(prices.reduce((sum, value) => sum + value, 0) / prices.length) : null;
+}
+
+function averageRecent(values, indexes) {
+  return averagePrices(indexes.map((index) => values[index]));
 }
 
 function observedRecent(observedDates, latestDate, days) {
   const latest = Date.parse(`${latestDate}T00:00:00Z`);
   return (observedDates || []).filter((date) => {
     const timestamp = Date.parse(`${date}T00:00:00Z`);
-    return Number.isFinite(timestamp) && latest - timestamp < days * 86400000;
+    return Number.isFinite(timestamp) && latest - timestamp < days * DAY_MS;
   }).length;
 }
 
-function demandLabel(count30, observedDays, shopCount) {
-  if (observedDays < 7) return "買取掲載数：蓄積中";
-  const rate = count30 / (Math.min(30, observedDays) * Math.max(1, shopCount));
+function demandLabel(count30, observedDays, shopCount, unobservedPausedDays = 0) {
+  const slots = Math.min(30, observedDays) * Math.max(1, shopCount) - unobservedPausedDays;
+  if (observedDays < 7 || slots === 0) return "買取掲載数：蓄積中";
+  const rate = count30 / slots;
   if (rate >= 0.7) return "買取掲載数：多い";
   if (rate >= 0.3) return "買取掲載数：普通";
   return "買取掲載数：少ない";
+}
+
+function compareThirtyDayPrices(rows) {
+  for (const row of rows) {
+    const peerAverage = averagePrices(rows.filter((peer) => peer !== row).map((peer) => peer.avg30));
+    const comparable = row.avg30 > 0 && peerAverage > 0;
+    row.peerAvg30 = comparable ? peerAverage : null;
+    row.diffPct = comparable ? Math.round((row.avg30 / peerAverage - 1) * 100) : null;
+    row.comparison = !comparable ? "比較店舗蓄積中" : row.diffPct >= 10 ? "他店より高い" : row.diffPct <= -10 ? "他店より安い" : "他店平均くらい";
+  }
+}
+
+function updatePausedThirtyDayHistory(summary, history, pausedShops, today) {
+  if (!pausedShops.size) return;
+  const calendarIndexes = recentIndexes(history.dates, 30, today);
+  const windowByShop = new Map();
+  const nominalDays = Math.min(30, history.dates.length);
+  const latest = Date.parse(today);
+  for (const [shopId, pausedFrom] of pausedShops) {
+    const observed = new Set(history.observedByShop?.[shopId]);
+    const indexes = calendarIndexes.filter((index) => observed.has(history.dates[index]));
+    const elapsedPausedDays = Math.min(30, (latest - Date.parse(pausedFrom)) / DAY_MS + 1);
+    const observedAfterPause = indexes.filter((index) => history.dates[index] >= pausedFrom).length;
+    // Sparse history can have fewer nominal slots than elapsed calendar days.
+    const unobservedPausedDays = Math.min(elapsedPausedDays - observedAfterPause, nominalDays - indexes.length);
+    windowByShop.set(shopId, {indexes, unobservedPausedDays});
+    const meta = summary.shops[shopId];
+    if (meta) Object.assign(meta, {acquisitionPausedFrom:pausedFrom, refreshed:false, observed30:indexes.length});
+  }
+  for (const [cardId, card] of Object.entries(summary.cards)) {
+    let affected = false;
+    let unobservedPausedDays = 0;
+    for (const [shopId, {indexes, unobservedPausedDays:missing}] of windowByShop) {
+      const row = card.shops?.[shopId];
+      if (!row) continue;
+      const saved = history.shops[shopId]?.[cardId] || [];
+      const values = printedNumber.countedValues(saved, history.dates, row.numberHeldThrough, null);
+      Object.assign(row, {c30:countRecent(values, indexes), avg30:averageRecent(values, indexes), observed30:indexes.length});
+      affected = true;
+      unobservedPausedDays += missing;
+    }
+    if (!affected) continue;
+    const rows = Object.values(card.shops);
+    card.total30 = rows.reduce((total, row) => total + Number(row.c30 || 0), 0);
+    card.shop30 = rows.filter((row) => Number(row.c30) > 0).length;
+    card.avg30 = averagePrices(rows.map((row) => row.avg30));
+    card.demand = demandLabel(card.total30, history.dates.length, rows.length, unobservedPausedDays);
+    compareThirtyDayPrices(rows);
+  }
+}
+
+function archivePausedHistory(history, pausedShops) {
+  let changed = false;
+  for (const [shopId, pausedFrom] of pausedShops) {
+    const prices = history.shops[shopId];
+    if (!prices || history.pausedShopSnapshots?.[shopId]) continue;
+    const observations = readJson(path.join(__dirname, 'buyback-price-observations.json'), {}).shops?.[shopId];
+    // The tracked history file is carried forward by scheduled runs, including
+    // after these originals leave either rolling history.
+    (history.pausedShopSnapshots ||= {})[shopId] = structuredClone({pausedFrom, dates:history.dates, prices,
+      observedDays:history.observedByShop[shopId] || [], confirmedCompleteDays:history.confirmedCompleteByShop?.[shopId] || [],
+      identityIncompleteDays:history.identityIncompleteByShop?.[shopId] || [], observations:observations || {}});
+    changed = true;
+  }
+  return changed;
 }
 
 function savedMatchConfidence(match) {
@@ -551,14 +622,22 @@ async function main({ rebuildSaved = false } = {}) {
   }
   const previousCatalog = readJson(catalogPath, { shops: {} }).shops || {};
   const previousUnmatched = readJson(unmatchedPath, { shops: {} }).shops || {};
+  const permissions = readJson(path.join(__dirname, 'buyback-source-permissions.json'), {}).sources || {};
+  const acquisitionDate = jstDate();
+  const pausedShops = new Map();
+  for (const {id} of SHOPS) {
+    const pausedFrom = permissions[id]?.acquisitionPausedFrom;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(pausedFrom) && acquisitionDate >= pausedFrom) pausedShops.set(id, pausedFrom);
+  }
   const failures = [];
   const attempts = new Map(), recheck = [];
   if (!history.observedByShop || typeof history.observedByShop !== "object") history.observedByShop = {};
   // Older history predates per-shop success tracking. Seed once from the known daily runs,
   // then future refreshes maintain exact successful observation dates per shop.
   for (const shopId of Object.keys(history.shops || {})) {
-    if (!Array.isArray(history.observedByShop[shopId])) history.observedByShop[shopId] = [...(history.dates || [])];
+    if (!pausedShops.has(shopId) && !Array.isArray(history.observedByShop[shopId])) history.observedByShop[shopId] = [...(history.dates || [])];
   }
+  const pausedHistoryArchived = archivePausedHistory(history, pausedShops);
   const activeShopIds = new Set(SHOPS.map((shop) => shop.id));
   // Preserve removed origins' raw history; only active origins enter new summaries.
   const retiredPath=path.join(__dirname,'.private','retired-buyback-history.json');
@@ -580,8 +659,9 @@ async function main({ rebuildSaved = false } = {}) {
   const adapterTiming=require('./priority_price_queue').timingConfig(ROOT);
   for (const shop of SHOPS) {
     if (process.env.SHOP_BUYBACK_SOURCE_ONLY && process.env.SHOP_BUYBACK_SOURCE_ONLY !== shop.id) continue;
+    if (pausedShops.has(shop.id)) continue;
+    const permission = permissions[shop.id];
     if (rebuildSaved) {
-      const permission=readJson(path.join(__dirname,'buyback-source-permissions.json'),{}).sources?.[shop.id];
       const saved=['pending','retired'].includes(permission?.status)?{matched:previousCatalog[shop.id]||[],unmatched:previousUnmatched[shop.id]||[],recovered:[]}:
         require('./reconcile_saved_buyback_items').reconcile(previousCatalog[shop.id]||[],previousUnmatched[shop.id]||[],cards);
       if (previousCatalog[shop.id]) results.push({shop, savedReplay:true, savedIdentityRecovered:saved.recovered,
@@ -589,7 +669,6 @@ async function main({ rebuildSaved = false } = {}) {
         items:saved.matched, matched:saved.matched, unmatched:saved.unmatched});
       continue;
     }
-    const permission = readJson(path.join(__dirname, 'buyback-source-permissions.json'), {}).sources?.[shop.id];
     if (['pending','retired'].includes(permission?.status)) {
       failures.push({ source: shop.id, error: permission.reason, permissionWait: true, permissionStatus:permission.status });
       continue;
@@ -681,7 +760,7 @@ async function main({ rebuildSaved = false } = {}) {
       responseCapture=null;
     }
   }
-  const printedNumber = require('./buyback_printed_number');
+  const today = jstDate();
   const numberHeld = printedNumber.hold(results,cards);
   const outcome = holdReview.receipt(results,failures,recheck);
   if (!results.length) {
@@ -692,12 +771,17 @@ async function main({ rebuildSaved = false } = {}) {
         ...holdReview.transition(previous,attempts.get(failure.source)),
         reviewAdapterVersion:SHOPS.find(s=>s.id===failure.source)?.adapterVersion || null};
     }
-    if (failures.length) fs.writeFileSync(SUMMARY_PATH, JSON.stringify(previousSummary), "utf8");
+    const beforePauseUpdate = pausedShops.size ? JSON.stringify(previousSummary) : null;
+    updatePausedThirtyDayHistory(previousSummary, history, pausedShops, today);
+    if (pausedHistoryArchived) require('./acquisition_retry').atomicWrite(historyPath, history, 0);
+    const summaryText = JSON.stringify(previousSummary);
+    if (failures.length || (beforePauseUpdate !== null && beforePauseUpdate !== summaryText)) {
+      fs.writeFileSync(SUMMARY_PATH, summaryText, "utf8");
+    }
     if (!failures.length) outcome.status = '正常取得済み・日次再取得不要';
     return outcome;
   }
 
-  const today = jstDate();
   const previousDates = [...history.dates];
   const observedDates = results.filter(result=>!result.savedReplay).flatMap((result) => result.items.map((item) => item.observedDate || today));
   const targetDates = [...new Set([...previousDates, ...(rebuildSaved ? [] : [today, ...observedDates])])]
@@ -724,6 +808,9 @@ async function main({ rebuildSaved = false } = {}) {
   const summaryCards = {};
   const observedDays = history.dates.length;
   const latestHistoryDate = history.dates.at(-1) || today;
+  const indexes7 = recentIndexes(history.dates, 7);
+  const indexes30 = recentIndexes(history.dates, 30);
+  const indexes90 = recentIndexes(history.dates, 90);
   for (const card of cards) {
     const shops = {};
     let total7 = 0;
@@ -737,16 +824,16 @@ async function main({ rebuildSaved = false } = {}) {
       const numberHeldThrough = heldNow ? history.dates.at(-1) : priorQuote?.numberHeldThrough;
       const relinkedDay = numberHeldThrough && currentLinksByShop[shopId]?.get(card.id)?.active ? currentLinksByShop[shopId].get(card.id).date : null;
       const values = printedNumber.countedValues(savedValues, history.dates, numberHeldThrough, relinkedDay);
-      const c7 = countRecent(values, history.dates, 7);
-      const c30 = countRecent(values, history.dates, 30);
-      const c90 = countRecent(values, history.dates, 90);
+      const c7 = countRecent(values, indexes7);
+      const c30 = countRecent(values, indexes30);
+      const c90 = countRecent(values, indexes90);
       const preserved = previousSummary.cards?.[card.id]?.shops?.[shopId];
       if (!results.some((result) => result.shop.id === shopId) && preserved) {
         shops[shopId] = { ...preserved, fulfilment: SHOPS.find((s) => s.id === shopId)?.fulfilment || "mail" };
         total7 += Number(preserved.c7 || 0); total30 += Number(preserved.c30 || 0); total90 += Number(preserved.c90 || 0);
         continue;
       }
-      if (!c7 && !c30 && !c90 && !(numberHeldThrough && countRecent(savedValues, history.dates, 90))) continue;
+      if (!c7 && !c30 && !c90 && !(numberHeldThrough && countRecent(savedValues, indexes90))) continue;
       const latestPriceIndex = values.findLastIndex((value) => Number(value) > 0);
       const currentListingAbsent = require('./buyback_listing_refresh').unavailable(results.find(result => result.shop.id === shopId), currentLinksByShop[shopId], card.id, preserved);
       const currentPrice = currentListingAbsent ? null : latestPriceIndex >= 0 ? Number(values[latestPriceIndex]) : null;
@@ -775,9 +862,9 @@ async function main({ rebuildSaved = false } = {}) {
         observed7: observedRecent(history.observedByShop[shopId], latestHistoryDate, 7),
         observed30: observedRecent(history.observedByShop[shopId], latestHistoryDate, 30),
         observed90: observedRecent(history.observedByShop[shopId], latestHistoryDate, 90),
-        avg7: averageRecent(values, history.dates, 7),
-        avg30: averageRecent(values, history.dates, 30),
-        avg90: averageRecent(values, history.dates, 90),
+        avg7: averageRecent(values, indexes7),
+        avg30: averageRecent(values, indexes30),
+        avg90: averageRecent(values, indexes90),
       };
       total7 += c7;
       total30 += c30;
@@ -785,24 +872,7 @@ async function main({ rebuildSaved = false } = {}) {
     }
     if (!Object.keys(shops).length) continue;
     const shopEntries = Object.entries(shops);
-    for (const [shopId, shop] of shopEntries) {
-      const peers = shopEntries.filter(([peerId, peer]) => peerId !== shopId && Number(peer.avg30) > 0).map(([, peer]) => Number(peer.avg30));
-      if (!peers.length || !(shop.avg30 > 0)) {
-        shop.comparison = "比較店舗蓄積中";
-        shop.peerAvg30 = null;
-        shop.diffPct = null;
-        continue;
-      }
-      const peerAvg30 = Math.round(peers.reduce((sum, value) => sum + value, 0) / peers.length);
-      const diffPct = Math.round((shop.avg30 / peerAvg30 - 1) * 100);
-      shop.peerAvg30 = peerAvg30;
-      shop.diffPct = diffPct;
-      shop.comparison = diffPct >= 10 ? "他店より高い" : diffPct <= -10 ? "他店より安い" : "他店平均くらい";
-    }
-    const averageAcrossShops = (key) => {
-      const values = shopEntries.map(([, shop]) => shop[key]).filter((value) => Number(value) > 0);
-      return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
-    };
+    compareThirtyDayPrices(Object.values(shops));
     summaryCards[card.id] = {
       shops,
       total7,
@@ -812,9 +882,6 @@ async function main({ rebuildSaved = false } = {}) {
       shop30: shopEntries.filter(([, shop]) => shop.c30 > 0).length,
       shop90: shopEntries.filter(([, shop]) => shop.c90 > 0).length,
       currentShops: shopEntries.filter(([, shop]) => Number(shop.price) > 0).length,
-      avg7: averageAcrossShops("avg7"),
-      avg30: averageAcrossShops("avg30"),
-      avg90: averageAcrossShops("avg90"),
       demand: demandLabel(total30, observedDays, shopEntries.length),
     };
   }
@@ -831,8 +898,7 @@ async function main({ rebuildSaved = false } = {}) {
     const rows = Object.values(card.shops);
     for (const days of [7, 30, 90]) {
       card[`shop${days}`] = rows.filter((row) => Number(row[`c${days}`]) > 0).length;
-      const values = rows.map((row) => row[`avg${days}`]).filter((value) => Number(value) > 0).map(Number);
-      card[`avg${days}`] = values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+      card[`avg${days}`] = averagePrices(rows.map((row) => row[`avg${days}`]));
     }
     card.currentShops = rows.filter((row) => Number(row.price) > 0).length;
   }
@@ -842,6 +908,10 @@ async function main({ rebuildSaved = false } = {}) {
     const result = results.find((entry) => entry.shop.id === shop.id);
     const confirmedAt = result?.recoveredSavedPages ? result.confirmedAt : new Date().toISOString();
     const previous = previousSummary.shops?.[shop.id] || {};
+    if (rebuildSaved && pausedShops.has(shop.id) && previousSummary.shops?.[shop.id]) {
+      shopMeta[shop.id] = { ...previous };
+      continue;
+    }
     if (result?.savedReplay) {
       shopMeta[shop.id] = {...previous,matched:result.matched.length,
         activeMatched:result.matched.filter(item=>item.active===true).length,unmatched:result.unmatched.length};
@@ -868,8 +938,8 @@ async function main({ rebuildSaved = false } = {}) {
       branch:shop.branch || previous.branch || null,
       acceptanceUrl:shop.acceptanceUrl || previous.acceptanceUrl || null,
       conditions:shop.conditions || previous.conditions || null,
-      acquisitionPermission: readJson(path.join(__dirname, 'buyback-source-permissions.json'), {}).sources?.[shop.id]?.status || null,
-      permissionCheckedAt: readJson(path.join(__dirname, 'buyback-source-permissions.json'), {}).sources?.[shop.id]?.checkedAt || null,
+      acquisitionPermission: permissions[shop.id]?.status || null,
+      permissionCheckedAt: permissions[shop.id]?.checkedAt || null,
       lastAttempt:previous.lastAttempt || null,
       reviewStatus:previous.reviewStatus || null, holdStartedAt:previous.holdStartedAt || null,
       ...(previous.lastGoodPages ? {lastGoodPages:previous.lastGoodPages} : {}),
@@ -891,7 +961,7 @@ async function main({ rebuildSaved = false } = {}) {
       unmatched: result?.unmatched?.length ?? previous.unmatched ?? null,
       sourceUpdatedAt: result ? null : previous.sourceUpdatedAt || null,
       pagination: result?.pagination || previous.pagination || null,
-      ...sourceErrorState(result, failures.find((f) => f.source === shop.id), previous, readJson(path.join(__dirname, 'buyback-source-permissions.json'), {}).sources?.[shop.id]),
+      ...sourceErrorState(result, failures.find((f) => f.source === shop.id), previous, permissions[shop.id]),
       observedDays: (history.observedByShop[shop.id] || []).length,
       matched: result ? result.matched.length : Number(previous.matched || 0),
       activeMatched: result ? result.matched.filter((item) => item.active).length : Number(previous.activeMatched || 0),
@@ -921,7 +991,9 @@ async function main({ rebuildSaved = false } = {}) {
   fs.writeFileSync(itemMatchesPath, JSON.stringify(itemMatches), "utf8");
   fs.writeFileSync(imageMatchesPath, JSON.stringify(imageMatches), "utf8");
   fs.writeFileSync(quarantinePath, JSON.stringify({ updatedAt: today, pairs: quarantine }), "utf8");
-  fs.writeFileSync(SUMMARY_PATH, JSON.stringify({ updatedAt: today, dates: history.dates, shops: shopMeta, cards: summaryCards }), "utf8");
+  const summary = { updatedAt: today, dates: history.dates, shops: shopMeta, cards: summaryCards };
+  updatePausedThirtyDayHistory(summary, history, pausedShops, today);
+  fs.writeFileSync(SUMMARY_PATH, JSON.stringify(summary), "utf8");
   return outcome;
 }
 
@@ -966,4 +1038,4 @@ function sourceErrorState(result, failure, previous = {}, permission = {}) {
     return {error: null, acquisitionNote, errorSource: null, metadataCorrection: {previousError: previous.error, reason: 'Public-page policy description was copied into the error field; no acquisition or hold was cleared'}};
   return {error: previous.error || (permission.status !== 'public-page' ? acquisitionNote : null), acquisitionNote, errorSource: previous.error ? 'saved-failure' : permission.status !== 'public-page' && acquisitionNote ? 'access-policy' : null};
 }
-module.exports = { main, SHOPS, fetchText, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState };
+module.exports = { main, SHOPS, fetchText, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedThirtyDayHistory };

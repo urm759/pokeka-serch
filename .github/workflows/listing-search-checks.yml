@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'app.js'
+      - 'work/test_psa10_trade30_display.js'
       - 'work/effective_price_cadence.js'
       - 'work/refresh_cadence.js'
       - 'ops/external-wakeup/**'
@@ -167,6 +168,7 @@ jobs:
           node work/test_median_detail_long_windows.js
           node work/test_listing_search_ui.js
           node work/test_search_organization.js
+          node work/test_psa10_trade30_display.js
           node work/test_two_search_modes.js
           node work/test_buyback_highest_search.js
           node work/test_buyback_75_mean.js
