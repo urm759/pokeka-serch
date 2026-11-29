@@ -117,12 +117,13 @@ function aggregate(rows, source, cards, now = Date.now()) {
     all:meanWindows(entries,output.shops,'all',[],asOf),mail:meanWindows(entries,output.shops,'mail',[],asOf)};
   return { summary: output, detail };
 }
-function build(root = ROOT) {
+function build(root = ROOT, { marketHistory } = {}) {
   const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   const source = read('data/shop-buyback-summary.json'), cards = read('data/pokemon-cards.json');
   const permissions = read('work/buyback-source-permissions.json');
   for (const [shop, permission] of Object.entries(permissions.sources || {})) if (source.shops?.[shop]) source.shops[shop].acquisitionPermission = permission.status;
-  const now=Date.now(), observations=read('work/buyback-price-observations.json'), history=read('work/market_stability_history.json');
+  const now=Date.now(), observations=read('work/buyback-price-observations.json');
+  const history = marketHistory ?? read('work/market_stability_history.json');
   const long=joined(observations,history,cards,source,now,200);
   // Preserve every existing per-card 7/30/75-day calculation and audit.
   const cutoff=Date.parse(evidence.calendarDay(new Date(now).toISOString()))-74*DAY;

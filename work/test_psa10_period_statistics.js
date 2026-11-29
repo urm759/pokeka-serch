@@ -21,7 +21,13 @@ for(const file of ['app.js','work/market_stability_history.json','data/pokemon-c
 const historyDir=path.join(sourceRoot,'data/psa-history');if(fs.existsSync(historyDir))fs.cpSync(historyDir,path.join(root,'data/psa-history'),{recursive:true});
 const publishedDate=JSON.parse(fs.readFileSync(path.join(sourceRoot,'data/psa10-period-summary.json'))).asOf;
 const clock=new Date(publishedDate+'T03:00:00Z');
-const result=build(root,clock),again=build(root,clock);assert.equal(again.changedFiles,0,'same injected clock and inputs must not regenerate files');
+const result=build(root,clock);
+const marketFile=path.join(root,'work/market_stability_history.json');
+const marketHistory=JSON.parse(fs.readFileSync(marketFile,'utf8'));
+fs.renameSync(marketFile,marketFile+'.snapshot');
+const again=build(root,clock,{marketHistory});
+assert.equal(again.changedFiles,0,'the supplied snapshot produces identical files without rereading history');
+fs.renameSync(marketFile+'.snapshot',marketFile);
 const summary=JSON.parse(fs.readFileSync(path.join(root,'data/psa10-period-summary.json'),'utf8'));
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'data/pokemon-cards.json'),'utf8'));
 assert.equal(summary.coverage.actualTradeCards,catalog.filter(c=>actualRows(c).rows.length).length,'daily observations must not count as individual trades');

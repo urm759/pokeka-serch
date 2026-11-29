@@ -47,10 +47,10 @@ function mergeReceipts(a,b){
   return {...a,pipelines};
 }
 function resolve(cwd,{rebuild}={}) {
-  const git = args => {
-    const run=spawnSync('git', args, {cwd, encoding:'utf8', maxBuffer:64*1024*1024});
+  const git = (args, stdout = 'pipe') => {
+    const run=spawnSync('git', args, {cwd, encoding:'utf8', stdio:['ignore',stdout,'pipe'], maxBuffer:64*1024*1024});
     if (run.error || run.status!==0) throw new Error(`git ${args[0]} failed (${run.error?.code || run.status}): ${String(run.stderr || run.error?.message || '').slice(0,1024)}`);
-    return run.stdout.trim();
+    return run.stdout?.trim();
   };
   const conflicts=git(['diff','--name-only','--diff-filter=U']).split('\n').filter(Boolean);
   if (!conflicts.length) return false;
@@ -58,13 +58,22 @@ function resolve(cwd,{rebuild}={}) {
   const incoming=git(['rev-parse','MERGE_HEAD']);
   const archive=path.join(cwd,'work/generated-merge-stages',incoming);
   const staged=new Map();
-  // Save every side before replacing a generated seed. Source-record conflicts never enter this path.
+  // Save every side before replacing a seed. Unknown conflicts were rejected above.
   for(const file of conflicts){
     const sides=[1,2,3].map(stage=>{
-      const text=git(['show',`:${stage}:${file}`]);
       const target=path.join(archive,String(stage),file);
-      fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,text);
-      return JSON.parse(text);
+      fs.mkdirSync(path.dirname(target),{recursive:true});
+      // Large history blobs can exceed the stdout buffer. Save the exact bytes
+      // first so the archive is also available if JSON validation fails.
+      const temporary=target+'.tmp';
+      const output=fs.openSync(temporary,'w');
+      try {
+        git(['cat-file','blob',`:${stage}:${file}`],output);
+      } finally {
+        fs.closeSync(output);
+      }
+      fs.renameSync(temporary,target);
+      return JSON.parse(fs.readFileSync(target,'utf8').trim());
     });
     staged.set(file,sides);
   }

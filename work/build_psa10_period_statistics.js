@@ -113,9 +113,9 @@ function actualRows(card) {
   }
   return { rows, rejected };
 }
-function build(root = ROOT, now = new Date()) {
+function build(root = ROOT, now = new Date(), { marketHistory } = {}) {
   const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
-  const history = read('work/market_stability_history.json');
+  const history = marketHistory ?? read('work/market_stability_history.json');
   const cards = read('data/pokemon-cards.json');
   const meta = read('data/pokemon-cards-meta.json');
   const gap=require('./price_gap_observations'),rawSaved=gap.readSaved(root);
