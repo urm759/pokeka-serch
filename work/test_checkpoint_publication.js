@@ -136,3 +136,57 @@ function runtimePolicyFixture(invalid=false) {
 }
 runtimePolicyFixture();runtimePolicyFixture(true);
 console.log('PASS fresh merged validation graph, real stale-module reproduction, invalid evidence stop, saved bundle and unchanged source timestamps');
+
+function cardrushReportFixture() {
+  const {countLinkChanges}=require('./report_cardrush_publication');
+  assert.deepEqual(countLinkChanges([
+    {id:'missing-card-after',cardrushUrl:'old'}, {id:'quarantined'}, {id:'unlinked-before'},
+  ],[
+    {id:'new-card',cardrushUrl:'new'}, {id:'quarantined'}, {id:'unlinked-before',cardrushUrl:'attached'},
+  ]),{added:2,removed:1,replaced:0});
+
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pokeka-cardrush-report-'));
+  const origin=path.join(dir,'remote.git'),left=path.join(dir,'left'),right=path.join(dir,'right');
+  const summary=path.join(dir,'summary.md'), priorSummary=process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY=summary;
+  const write=(cwd,cards)=>fs.writeFileSync(path.join(cwd,'data/pokemon-cards.json'),
+    '[\n'+cards.map(card=>JSON.stringify(card)).join(',\n')+'\n]');
+  const cards=[{id:'add'}, {id:'remove',cardrushUrl:'old'}, {id:'replace',cardrushUrl:'old'},
+    {id:'keep',cardrushUrl:'same'}, {id:'unlinked'}, {id:'parallel'}];
+  try {
+    git(['init','--bare','--initial-branch=main',origin]);git(['clone',origin,left]);config(left);
+    fs.mkdirSync(path.join(left,'data'));
+    write(left,cards);git(['add','data'],left);git(['commit','-m','base'],left);git(['push','origin','main'],left);
+    git(['clone',origin,right]);config(right);
+    write(right,cards.map(card=>card.id==='parallel'?{...card,cardrushUrl:'parallel-link'}:card));
+    git(['commit','-am','parallel Cardrush change'],right);git(['push','origin','main'],right);
+    const previousMain=git(['rev-parse','HEAD'],right);
+    const own={add:'new',remove:null,replace:'replacement'};
+    write(left,cards.map(card=>Object.hasOwn(own,card.id)?{id:card.id,cardrushUrl:own[card.id]}:card));
+    git(['add','data'],left);
+    const published=publish({cwd:left,reportCardrushLinks:true});
+    assert.equal(published.status,'published');
+    assert.equal(git(['rev-parse','HEAD^2'],left),previousMain);
+    const markdown=fs.readFileSync(summary,'utf8');
+    assert.match(markdown,/新規 \*\*1\*\* 件、削除 \*\*1\*\* 件、差し替え \*\*1\*\* 件/);
+    assert(markdown.includes(previousMain) && markdown.includes(published.commit));
+    assert.equal(JSON.parse(git(['show','main:data/pokemon-cards.json'],origin)).at(-1).cardrushUrl,'parallel-link');
+
+    // A blocked publication must not report an unpushed candidate as real.
+    git(['pull','--ff-only'],right);
+    const current=JSON.parse(git(['show','HEAD:data/pokemon-cards.json'],right));
+    write(right,current.map(card=>card.id==='add'?{...card,cardrushUrl:'later'}:card));
+    git(['commit','-am','new data conflict'],right);git(['push','origin','main'],right);
+    write(left,current.map(card=>card.id==='add'?{...card,cardrushUrl:'conflict'}:card));
+    git(['add','data'],left);
+    assert.throws(()=>publish({cwd:left,reportCardrushLinks:true}),/checkpoint bundle saved/);
+    assert.equal(fs.readFileSync(summary,'utf8'),markdown);
+  } finally {
+    if(priorSummary===undefined)delete process.env.GITHUB_STEP_SUMMARY;else process.env.GITHUB_STEP_SUMMARY=priorSummary;
+    assert.equal(path.dirname(path.resolve(dir)),path.resolve(os.tmpdir()));
+    assert(path.basename(dir).startsWith('pokeka-cardrush-report-'));
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+cardrushReportFixture();
+console.log('PASS Cardrush report compares the actual prior main after a retry and omits blocked candidates');
