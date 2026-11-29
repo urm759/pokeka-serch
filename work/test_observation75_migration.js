@@ -32,17 +32,39 @@ assert.equal(project({...record,markets:{ebayPsa10:{...record.markets.ebayPsa10,
 assert.equal(project({...record,sourceUrl:'javascript:bad'},card),null);
 assert.equal(project({...record,markets:{ebayPsa10:{...record.markets.ebayPsa10,grade:'PSA9'}}},card),null);
 assert.equal(project({...record,localCardName:'テスト SR:SA [S4 100/100]'},card),null);
-const fs=require('node:fs'),vm=require('node:vm'),storage=new Map(),inputs=new Map();
-const auditFile='data/modern-high-rarity-audit.json',auditBefore=fs.readFileSync(auditFile);
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),storage=new Map(),inputs=new Map();
+const auditRoot=fs.mkdtempSync(path.join(os.tmpdir(),'rarity-audit-test-'));
+const repository=path.join(__dirname,'..');
+const auditOutput='data/modern-high-rarity-audit.json';
+const planOutput='work/high-rarity-completion-plan.json';
 try {
-  require('node:child_process').execFileSync(process.execPath,['work/audit_modern_high_rarity.js'],{stdio:'pipe'});
-  const readiness=JSON.parse(fs.readFileSync(auditFile)).readiness2020;
+  for (const dir of ['work','data/pokedata']) fs.mkdirSync(path.join(auditRoot,dir),{recursive:true});
+  for (const file of [
+    'work/audit_modern_high_rarity.js','work/modern-high-rarity-config.json',
+    'work/toreca-source-inventory.json','work/domestic-catalog-supplements.json','work/card-completion-queue.json',
+    'work/psa-linkage-all.json','work/psa-fetch-progress.json','data/pokemon-cards.json',
+    'data/card-catalog-completion.json','data/state-a-price-evidence.json','data/state-a-price-audit.json',
+  ]) fs.copyFileSync(path.join(repository,file),path.join(auditRoot,file));
+  for (const file of [
+    'work/toreca_source_diff.json','data/psa-population-summary.json','data/pokedata/manifest.json',
+    'data/psa-access-policy.json','data/domestic-trade-source-audit.json',
+  ]) {
+    const source=path.join(repository,file);
+    if (fs.existsSync(source)) fs.copyFileSync(source,path.join(auditRoot,file));
+  }
+  // The copied CLI supplies its temporary root to the original builder and its code dependencies.
+  const builder=require.resolve('./build_high_rarity_readiness');
+  fs.writeFileSync(path.join(auditRoot,'work/build_high_rarity_readiness.js'),`module.exports=require(${JSON.stringify(builder)});\n`);
+  require('node:child_process').execFileSync(process.execPath,['work/audit_modern_high_rarity.js'],{cwd:auditRoot,stdio:'pipe'});
+  const readiness=JSON.parse(fs.readFileSync(path.join(auditRoot,auditOutput))).readiness2020;
+  const plan=JSON.parse(fs.readFileSync(path.join(auditRoot,planOutput)));
   assert(readiness && readiness.srFamily.listed<=readiness.srFamily.sourceTarget,'all-card audit regeneration preserves current readiness and bounded coverage');
+  assert.deepEqual(plan.summary,readiness.cardFeasibility);
 } finally {
-  // Exercising regeneration must not mutate a release file pinned by its UI manifest.
-  fs.writeFileSync(auditFile,auditBefore);
+  assert.equal(path.dirname(auditRoot),path.resolve(os.tmpdir()));
+  assert(path.basename(auditRoot).startsWith('rarity-audit-test-'));
+  fs.rmSync(auditRoot,{recursive:true,force:true});
 }
-assert.deepEqual(fs.readFileSync(auditFile),auditBefore,'regression tests leave the publication snapshot unchanged');
 const context=vm.createContext({window:{PurchaseDecisionModel:require('../decision-model'),ExplorationMetrics:m,
   location:{href:'https://test.local/?obs90Min=0&obs90Max=10&effScenario=obs90&effBuy=auto&lock=91'}},
   document:{getElementById:id=>{if(!inputs.has(id))inputs.set(id,{value:'',checked:false,classList:{toggle(){}}});return inputs.get(id);},querySelectorAll:()=>[]},
