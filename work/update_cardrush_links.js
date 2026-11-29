@@ -648,7 +648,7 @@ async function main() {
   const catalogByUrl = new Map(crawledCatalog.map((entry) => [entry.detailUrl, entry]));
   const beforeMatched = cards.filter((card) => isConfirmedExistingLink(card, catalogByUrl)).length;
   let reused = 0;
-  let newlyResolved = 0;
+  let resolvedOrReplacedDuringMatching = 0;
 
   const updated = cards.map((card) => {
     const knownUrl = KNOWN_CARD_OVERRIDES.get(String(card.id));
@@ -659,14 +659,14 @@ async function main() {
     if (knownUrl) {
       next.cardrushUrl = knownUrl;
       if (card.cardrushUrl === knownUrl) reused += 1;
-      else newlyResolved += 1;
+      else resolvedOrReplacedDuringMatching += 1;
     } else if (preservedUrl && !shouldRecheck) {
       next.cardrushUrl = preservedUrl;
       reused += 1;
     } else if (match) {
       next.cardrushUrl = match.detailUrl;
       if (card.cardrushUrl === match.detailUrl) reused += 1;
-      else newlyResolved += 1;
+      else resolvedOrReplacedDuringMatching += 1;
     } else {
       delete next.cardrushUrl;
     }
@@ -689,7 +689,7 @@ async function main() {
   fs.writeFileSync(recheckPath, JSON.stringify(remainingRechecks), "utf8");
   fs.writeFileSync(
     path.join(__dirname, "cardrush_link_metrics.json"),
-    JSON.stringify({ updatedAt: jstDate(), beforeMatched, matched, newlyResolved, reused, unresolved: updated.length - matched }, null, 2),
+    JSON.stringify({ updatedAt: jstDate(), stage: 'matching', beforeMatched, matched, resolvedOrReplacedDuringMatching, reused, unresolved: updated.length - matched }, null, 2),
     "utf8"
   );
   console.log(`cardrush matched: ${matched}/${updated.length}`);

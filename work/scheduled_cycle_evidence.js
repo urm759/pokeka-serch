@@ -1,4 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {baselinePath}=require('./cycle_baseline_path');
 const ROOT=path.join(__dirname,'..');
 const hash=text=>crypto.createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
 const OBSERVATION_FILE='data/priority-price-monitor.json';
@@ -65,7 +66,9 @@ function baseline(key,root=ROOT) {
   const snapshot=require('./audit_completion_outcomes').snapshot(root);
   const monitor=path.join(root,'data/priority-price-monitor.json');
   const fixedCohorts=fs.existsSync(monitor)?JSON.parse(fs.readFileSync(monitor,'utf8')).fixedCohortFreshness:null;
-  fs.writeFileSync(path.join(root,`work/scheduled-cycle-baseline-${key}.json`),JSON.stringify({runId:process.env.GITHUB_RUN_ID,snapshot,fixedCohorts}));
+  const file=path.join(root,baselinePath(key,'scheduled'));
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  require('./acquisition_retry').atomicWrite(file,{runId:process.env.GITHUB_RUN_ID,snapshot,fixedCohorts},0);
 }
 function record(key,root=ROOT) {
   if(!process.env.GITHUB_RUN_ID) throw new Error('scheduled receipt requires a real Actions run ID');
@@ -100,14 +103,15 @@ function record(key,root=ROOT) {
     if (!cardObservations[source]) cardObservations[source]=Object.entries(data.cards||{}).filter(([id])=>observedIds.has(id))
       .map(([id,row])=>({id,at:row.observedAt||row.updatedAt||null}));
   }
-  const before=optional(`work/scheduled-cycle-baseline-${key}.json`);
-  const windowFrom=String(before?.runId)===String(process.env.GITHUB_RUN_ID)?before.snapshot?.at:null;
+  const saved=optional(baselinePath(key,'scheduled'));
+  const before=String(saved?.runId)===String(process.env.GITHUB_RUN_ID)?saved:null;
+  const windowFrom=before?.snapshot?.at??null;
   const confirmed=require('./confirmation_observations').collect(sourceSummaries,{from:windowFrom,to:new Date().toISOString(),primaryCards:optional('data/pokemon-cards.json')});
   const campFixed=require('./confirmation_observations').attachCampRequests(confirmed.observations.torecacamp||[],
     optional('work/torecacamp_progress.json')?.lastRun,confirmed.scope);
   if(campFixed)confirmed.observations.torecacamp=campFixed.rows;
   for(const [source,rows]of Object.entries(confirmed.observations))cardObservations[source]=require('./confirmation_observations').merge(cardObservations[source]||[],rows);
-  const delta=String(before?.runId)===String(process.env.GITHUB_RUN_ID)
+  const delta=before
     ?require('./audit_completion_outcomes').compare(before.snapshot,require('./audit_completion_outcomes').snapshot(root)):null;
   previous.pipelines[key]={pipeline:key,runId:process.env.GITHUB_RUN_ID,event:process.env.GITHUB_EVENT_NAME||null,
     headSha:process.env.GITHUB_SHA||null,recordedAt:new Date().toISOString(),
