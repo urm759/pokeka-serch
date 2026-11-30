@@ -777,17 +777,24 @@ async function renderPsaHistory(details) {
       details.dataset.popHistoryRevision=revision;
       return;
     }
-    const width = 360, height = 120, pad = 10;
+    const width = 360, height = 120, left = 72, pad = 13;
     const maxValue = Math.max(...rows.flatMap((row) => [Number(row[1] || 0), Number(row[2] || 0)]), 1);
-    const points = (index) => rows.map((row, i) => {
-      const start=Date.parse(rows[0][3].observedAt),end=Date.parse(rows.at(-1)[3].observedAt);
-      const x = pad + (end>start?(Date.parse(row[3].observedAt)-start)/(end-start):0) * (width - pad * 2);
-      const y = height - pad - Number(row[index] || 0) / maxValue * (height - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    const start = Date.parse(rows[0][3].observedAt), end = Date.parse(rows.at(-1)[3].observedAt);
+    const yAt = value => height - pad - value / maxValue * (height - pad * 2);
+    const points = (index) => rows.map(row => {
+      const time = end > start ? (Date.parse(row[3].observedAt) - start) / (end - start) : 0;
+      const x = left + time * (width - left - pad);
+      return `${x.toFixed(1)},${yAt(Number(row[index] || 0)).toFixed(1)}`;
     }).join(" ");
+    const ticks = [...new Set([0, Math.floor(maxValue / 2), maxValue])].map(value => {
+      const y = yAt(value);
+      return `<line class="psa-chart-gridline" x1="${left}" x2="${width - pad}" y1="${y}" y2="${y}"></line>
+        <text class="psa-chart-tick" x="${left - 6}" y="${y + 4}" text-anchor="end">${fmt.format(value)}</text>`;
+    }).join("");
     const first = rows[0], last = rows[rows.length - 1];
     target.innerHTML = `${psaOfficialPopGlance({id,official:state.psaPopulation[id]},true)}
       <svg class="psa-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="PSA10枚数とTOTAL枚数の推移">
+        ${ticks}
         <polyline class="psa-line-total" points="${points(2)}"></polyline>
         <polyline class="psa-line-ten" points="${points(1)}"></polyline>
       </svg>
@@ -5418,6 +5425,20 @@ function renderActiveFilters() {
   if (activeConditionKey===key) return;
   activeConditionKey=key;
   const keepOpen=target.querySelector(':scope > details')?.open === true;
+  const plan = els.psaPlanInput.selectedOptions?.[0]?.textContent || state.psaPlan;
+  const commonConditions = [`${plan}・${state.lockDays}日`];
+  for (const [input, label, suffix] of [
+    [els.expectedRoiFilterInput, "検索の期待利益率", "%以上"],
+    [els.expectedProfitFilterInput, "検索の期待利益", "円以上"],
+    [document.getElementById("listingCurrentMaxInput"), "PSA10出品", "件以下"],
+  ]) {
+    if (controls.active(input) && controls.applicable(input.id, state)
+        && specifiedFilterEnabled(state.purchaseMode, input.id)) {
+      commonConditions.push(`${label} ${fmt.format(Number(input.value))}${suffix}`);
+    }
+  }
+  const commonSummary = '<ul class="common-search-active" aria-label="よく使う条件の適用値">'
+    + commonConditions.map(label => '<li>' + escapeHtml(label) + '</li>').join('') + '</ul>';
   const items=[];
   let removable=0, saved=0, inactive=0;
   for (const el of activeConditionElements) {
@@ -5450,7 +5471,8 @@ function renderActiveFilters() {
   const sources=[...searchConditionOrigins].map(([id,row])=>{const el=document.getElementById(id);if(!el)return '';const origin=row.value===conditionValue(el)?row.origin:'手動変更';return '<li>'+escapeHtml(el.closest('label')?.querySelector('span')?.textContent||id)+'：'+escapeHtml(conditionValue(el))+'（'+escapeHtml(origin)+'）</li>';}).join('');
   const html='<strong class="search-basis-glance">買値：'+escapeHtml(state.calculationBuyMode==='median'?'素体参考相場・中央値':basis)+'／追加条件 '+items.length+'項目</strong><details'+(keepOpen?' open':'')+'><summary>条件・保存値・出所を確認（保存追加 '+saved+'／不適用 '+inactive+'）</summary><div class="active-filter-chips">'+(items.join('')||'追加条件なし')+'</div><button type="button" data-clear-extra-conditions '+(removable?'':'disabled')+'>追加検索条件だけ解除（'+removable+'項目）</button><small>開閉は条件を変更しません。基本条件・費用・安全条件・参考値採用は保持。</small><small>検索採算：'+escapeHtml(basis)+'／売却先 '+escapeHtml(exit)+'／返却 '+state.lockDays+'暦日。</small><small>購入判定・上限：鑑定費¥'+fmt.format(state.fee)+'／最低期待利益¥'+fmt.format(state.minExpectedProfit)+'／期待利益率'+state.minExpectedRoi+'%／年換算'+state.minAnnualEfficiency+'%。追加検索とは別。</small><a href="'+escapeHtml(comparisonUrl.href)+'" target="_blank" rel="noopener">このURLだけで比較（端末保存を変更しない）</a><small>評価時刻 '+escapeHtml(searchRuntime.evaluatedAt||'未計算')+'／データ版 '+escapeHtml(uiDataManifest?.revision||'未確定')+'</small><ul>'+sources+'</ul><button type="button" data-open-profit-settings>計算設定へ</button><a href="./docs/SEARCH_CONTROL_INVENTORY.md" target="_blank" rel="noreferrer">全項目の棚卸し</a></details>';
 
-  if (target.dataset.conditionMarkup !== html) { target.innerHTML=html;target.dataset.conditionMarkup=html; }
+  const markup = commonSummary + html;
+  if (target.dataset.conditionMarkup !== markup) { target.innerHTML=markup;target.dataset.conditionMarkup=markup; }
 }
 
 async function loadCandidateReductionAudit(target) {
