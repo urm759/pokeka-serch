@@ -2,9 +2,23 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
+function timePriorityStage(stage, operation, successful = () => true) {
+  if (process.env.PRIORITY_PUBLICATION_TIMING !== '1') return operation();
+  const started = performance.now();
+  console.error(JSON.stringify({publicationStage:stage,phase:'started',at:new Date().toISOString()}));
+  let ok = false;
+  try {
+    const result = operation();
+    ok = successful(result);
+    return result;
+  } finally {
+    console.error(JSON.stringify({publicationStage:stage,phase:'finished',durationMs:Math.round(performance.now()-started),ok}));
+  }
+}
+
 function git(args, cwd) {
   const started=Date.now();
-  const timed=['commit','bundle','push','fetch','merge'].includes(args[0]);
+  const timed=process.env.PRIORITY_PUBLICATION_TIMING==='1'||['commit','bundle','push','fetch','merge'].includes(args[0]);
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'started',at:new Date(started).toISOString()}));
   const run = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer:64*1024*1024 });
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0}));
@@ -17,26 +31,32 @@ function git(args, cwd) {
 function preparePublication(cwd = path.join(__dirname, '..')) {
   const started=Date.now();let mode='no-ui-codec';
   if (fs.existsSync(path.join(cwd, 'ui-data-codec.js'))) {
-    require('./enforce_overseas_publication').enforce(cwd);
+    timePriorityStage('enforce-overseas-publication',()=>require('./enforce_overseas_publication').enforce(cwd));
     const registry=path.join(cwd,'work/gemrate-confirmed-reference-registry.json');
-    if(fs.existsSync(registry))require('./gemrate_confirmed_links').validatePublic(cwd,JSON.parse(fs.readFileSync(path.join(cwd,'data/gemrate-reference-summary.json'))),JSON.parse(fs.readFileSync(registry)));
-    const reused=require('./ui_projection_cache').current(cwd);
-    if(!reused)require('./build_ui_data.js').build(cwd);
+    if(fs.existsSync(registry))timePriorityStage('validate-gemrate-reference',()=>require('./gemrate_confirmed_links').validatePublic(cwd,JSON.parse(fs.readFileSync(path.join(cwd,'data/gemrate-reference-summary.json'))),JSON.parse(fs.readFileSync(registry))));
+    const reused=timePriorityStage('check-ui-projection-cache',()=>require('./ui_projection_cache').current(cwd));
+    if(!reused)timePriorityStage('rebuild-ui-projection',()=>require('./build_ui_data.js').build(cwd));
     mode=reused?'exact-input-code-output-reuse':'rebuild';
-    const added=git(['add','data/ui'],cwd);if(!added.ok)throw Error(added.output);
+    timePriorityStage('stage-ui-projection',()=>{const added=git(['add','data/ui'],cwd);if(!added.ok)throw Error(added.output);});
   }
-  if(fs.existsSync(path.join(cwd,'data/card-catalog-completion.json')))require('./publication_lineage').verify(cwd,{staged:true});
-  if(fs.existsSync(path.join(cwd,'data/overseas-access-policy.json')))require('./enforce_overseas_publication').verify(cwd,{staged:true});
+  if(fs.existsSync(path.join(cwd,'data/card-catalog-completion.json')))timePriorityStage('verify-publication-lineage',()=>require('./publication_lineage').verify(cwd,{staged:true}));
+  if(fs.existsSync(path.join(cwd,'data/overseas-access-policy.json')))timePriorityStage('verify-staged-public-policy',()=>require('./enforce_overseas_publication').verify(cwd,{staged:true}));
   return {mode,durationMs:Date.now()-started,runtime:'fresh-node-current-tree'};
 }
 
 function publish({ cwd = path.join(__dirname, ".."), message = "Publish deterministic data checkpoint", retries = 2, captureOnly = false, reportCardrushLinks = false } = {}) {
   const began=Date.now(),projectionChecks=[];
   function syncUiData() {
+    const started=performance.now();
     console.log(JSON.stringify({publicationStage:'fresh-projection-and-required-validation',phase:'started',at:new Date().toISOString()}));
     const current=path.join(cwd,'work/publish_data_checkpoint.js');
-    const child=spawnSync(process.execPath,[fs.existsSync(current)?current:__filename,'--prepare-publication'],{cwd,encoding:'utf8',maxBuffer:16*1024*1024,timeout:180000});
-    if(child.status!==0||child.error)throw Error(child.stderr||child.stdout||child.error?.message||'Fresh publication validation failed');
+    const timing = process.env.PRIORITY_PUBLICATION_TIMING === '1';
+    const child=spawnSync(process.execPath,[fs.existsSync(current)?current:__filename,'--prepare-publication'],{cwd,encoding:'utf8',maxBuffer:16*1024*1024,timeout:180000,
+      stdio:timing?['ignore','pipe','inherit']:undefined});
+    if(child.status!==0||child.error){
+      console.log(JSON.stringify({publicationStage:'fresh-projection-and-required-validation',phase:'finished',durationMs:Math.round(performance.now()-started),ok:false}));
+      throw Error(child.stderr||child.error?.message||child.stdout||'Fresh publication validation failed');
+    }
     const line=child.stdout.trim().split(/\r?\n/).at(-1);
     const proof=JSON.parse(line);if(proof.runtime!=='fresh-node-current-tree')throw Error('Fresh publication validation proof missing');
     projectionChecks.push(proof);
@@ -69,7 +89,7 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
     // but never reuse the parent's policy module after a concurrent merge.
     if(fs.existsSync(path.join(cwd,'data/overseas-access-policy.json'))) {
       const local=path.join(cwd,'work/enforce_overseas_publication.js'),started=Date.now();
-      const checked=spawnSync(process.execPath,['-e',"require(process.argv[1]).verify(process.cwd(),{staged:true})",fs.existsSync(local)?local:path.join(__dirname,'enforce_overseas_publication.js')],{cwd,encoding:'utf8',maxBuffer:16*1024*1024,timeout:180000});
+      const checked=timePriorityStage('fresh-pre-push-policy',()=>spawnSync(process.execPath,['-e',"require(process.argv[1]).verify(process.cwd(),{staged:true})",fs.existsSync(local)?local:path.join(__dirname,'enforce_overseas_publication.js')],{cwd,encoding:'utf8',maxBuffer:16*1024*1024,timeout:180000}),r=>r.status===0&&!r.error);
       record.attempts.push({at:new Date().toISOString(),stage:'fresh-pre-push-policy',durationMs:Date.now()-started,ok:checked.status===0&&!checked.error});save();
       if(checked.status!==0||checked.error)throw Error(checked.stderr||checked.error?.message||'Pre-push public policy verification failed');
     }
@@ -95,10 +115,10 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
     if (!merged.ok) {
       let resolved=false;
       const regenerationStarted=Date.now();
-      try { resolved=require('./resolve_generated_merge.js').resolve(cwd); }
+      try { resolved=timePriorityStage('reconcile-generated-conflicts',()=>require('./resolve_generated_merge.js').resolve(cwd),Boolean); }
       catch(error) { record.attempts.push({stage:'regenerate-derived',durationMs:Date.now()-regenerationStarted,ok:false,message:error.message}); }
       if (!resolved) {
-        require('./capture_unpublished_data.js').capture({cwd,source:'publication-conflict'});
+        timePriorityStage('save-conflicting-inputs',()=>require('./capture_unpublished_data.js').capture({cwd,source:'publication-conflict'}));
         const blocked=git(['diff','--name-only','--diff-filter=U'],cwd).output.split('\n').filter(Boolean);
         const resolver=require('./resolve_generated_merge'),typed=require('./publication_merge_inputs');
         record.blockedFiles=blocked;record.unsupportedFiles=blocked.filter(f=>!resolver.projection(f)&&!resolver.RECONCILABLE.has(f)&&!typed.TYPES.has(f));
