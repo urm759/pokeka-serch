@@ -5,10 +5,14 @@ const { execFileSync } = require('node:child_process');
 const { load } = require('./audit_search_profit_consistency');
 const { cardFacts } = require('./profile_candidate_evidence');
 const listings = require('../psa10-listing-counts');
+const evidence = require('./psa10_observation_evidence');
+const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
 
 function evaluate(root, profile, at, before) {
   const url = new URL(profile.url);
+  url.searchParams.set('challenge', '1');
+  const challengeUrl = url.href;
   const max = Number(url.searchParams.get('listingCurrentMax'));
   if (!url.searchParams.has('listingCurrentMax') || !Number.isInteger(max) || max < 0) {
     throw Error('マイ条件のPSA10出品数上限を確認してください');
@@ -22,14 +26,16 @@ function evaluate(root, profile, at, before) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const selected = [], rows = [];
+  const selected = [], rows = [], challenge = new Map();
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
-    if (!reasons.length || previouslySelected) {
-      const views = listings.providerViews(payload, c, options);
-      reasons.push(...listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'}));
-    }
+    const views = listings.providerViews(payload, c, options);
+    const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
+    const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
+    const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons, listingCount});
+    if (trial) challenge.set(c, trial);
+    if (!reasons.length || previouslySelected) reasons.push(...listingReasons);
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
@@ -39,7 +45,13 @@ function evaluate(root, profile, at, before) {
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict});
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
-  return {...profile, originalUrl: profile.url, rows};
+  const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
+    const {band, low, median, basis} = challenge.get(c);
+    return {id: c.id, identity: evidence.identity(c), name: c.name, plan: api.state.psaPlan, buy: basis.buy,
+      psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
+      lowRoi: low.roi, medianRoi: median.roi, basis};
+  });
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows};
 }
 
 function build(root, at, baseline) {
@@ -54,4 +66,4 @@ if (require.main === module) {
   const {profile, at, before} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before)));
 }
-module.exports = {build};
+module.exports = {build, evaluate};

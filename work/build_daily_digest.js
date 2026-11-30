@@ -1,6 +1,7 @@
 // Daily buying digest: a few KB summary of the formal search URLs for a phone page and later
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
+const { buildChallengeHistory } = require('./digest_challenge_history');
 const DAY = 86400000;
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
@@ -20,6 +21,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
   const personal = userProfiles(root, audit.at, baseline);
+  const challenge = buildChallengeHistory(root, personal, previous, today);
   const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -55,11 +57,16 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
             .find(values => Array.isArray(values) && values.length) || [];
           return { id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
         }),
-        candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30) };
+        candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
+        ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
+  if (challenge.size) {
+    const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
+    digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
+  }
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }
