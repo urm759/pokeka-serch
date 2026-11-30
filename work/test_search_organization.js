@@ -77,6 +77,19 @@ assert.deepEqual([...new Set([...filterBody.matchAll(/\bsearchBounds\.(\w+)/g)].
   ['efficiencyMin','minExpectedProfitFilter','minExpectedRoiFilter','minRoi','psa9RatioMax','psa9RatioMin','purchaseHeadroomMax','purchaseHeadroomMin']);
 const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=>filterBody
   .replace(', searchBounds = state','').replace(/\bsearchBounds\./g,'state.')))
+  // The paused-shop seven-day window has its own end-to-end regression.
+  .replace(`  if (allowedShopRows.length && allowedShopRows.every((shop) => shop.c7 === null)) {
+    buyback.total7 = null;
+    buyback.shop7 = null;
+  }
+  const buyback7 = buyback ? buyback.total7 : 0;`, '  const buyback7 = Number(buyback?.total7 || 0);')
+  .replace(`      if (card.buyback7 === null) {
+        if (mode !== 'specified' && (state.minBuyback7 > 0 || state.maxBuyback7 != null)) reasons.push("取引・掲載件数未取得");
+      } else {
+        if (card.buyback7 < state.minBuyback7) reasons.push("取引・掲載件数");
+        if (state.maxBuyback7 != null && card.buyback7 > state.maxBuyback7) reasons.push("取引・掲載件数");
+      }`, `      if (card.buyback7 < state.minBuyback7) reasons.push("取引・掲載件数");
+      if (state.maxBuyback7 != null && card.buyback7 > state.maxBuyback7) reasons.push("取引・掲載件数");`)
   .replace(approvedWithdrawal,'')
   .replace('  url.searchParams.set("calcBuy",state.calculationBuyMode);\n','')
   // Requested primary median and explicit comparison-only URL are tested in test_main_median_legacy_urls.
