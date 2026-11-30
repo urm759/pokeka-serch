@@ -12,20 +12,37 @@
       const rows=Object.values(reference.cards).filter(r=>samePage(r[4],s));return {...s,url:url(s),cards:rows.length,baselineDate:rows.map(r=>r[3]).sort().at(-1)||null};
     });
   }
+  function withExpansion(targets,staged){
+    const merged=new Map(targets.map(s=>[s.setCode,s]));
+    for(const s of staged)merged.set(s.setCode,{...merged.get(s.setCode),...s});
+    return [...merged.values()];
+  }
+  const hasBudget=(state,at)=>(state.attempts||state.checks||[]).filter(c=>day(c.at)===day(at)).length<25;
   function choose(sets,state,at){
     const verified=Boolean(state.runtimeVersion&&state.exportBindingVersion===state.runtimeVersion);
     const today=day(at), weekly=s=>Number.isInteger(s.year)&&s.year<=2019;
+    if(!hasBudget(state,at))return null;
+    const layered=sets.some(s=>s.expansionRank);
+    const lastCheck=s=>state.sets?.[s.setCode]?.checkedAt||state.sets?.[s.setCode]?.checkedDay||'';
+    const lane=s=>{
+      if(s.cards) return !weekly(s)?0:s.expansionRank?5:1;
+      if(lastCheck(s)) return 4; // Rechecks of collection-only sets cannot starve first receipts.
+      return s.expansionRank?3:2;
+    };
     const due=sets.filter(s=>{
       const old=state.sets?.[s.setCode];
       if(old?.hold&&old.hold.stage!=='csv-receipt'||old?.retryAt>Date.parse(at)||old?.attemptDay===today&&old.attempts>=2)return false;
-      if(recoverableCsv(s,old,old?.sourceDate,verified))return true;
       const last=old?.checkedDay||(old?.checkedAt&&day(old.checkedAt));
+      if(s.provisional&&last)return false; // Collect one CSV while awaiting reconciliation.
+      if(recoverableCsv(s,old,old?.sourceDate,verified))return true;
       if(!last)return true;
-      return Date.parse(today)-Date.parse(last)>=(weekly(s)?7:1)*DAY;
+      return Date.parse(today)-Date.parse(last)>=(s.cadenceDays??(weekly(s)?7:1))*DAY;
     });
-    if((state.attempts||state.checks||[]).filter(c=>day(c.at)===day(at)).length>=25)return null;
-    // Never-checked modern sets precede old sets in the separate one-new-set slot.
-    return due.filter(s=>s.cards||state.newSetDay!==today).sort((a,b)=>Number(b.cards>0)-Number(a.cards>0)||(state.sets?.[a.setCode]?.checkedAt||'').localeCompare(state.sets?.[b.setCode]?.checkedAt||'')||Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
+    const oldest=(a,b)=>lastCheck(a).localeCompare(lastCheck(b));
+    return due.filter(s=>s.cards||state.newSetDay!==today).sort((a,b)=>
+      (layered?lane(a)-lane(b):Number(b.cards>0)-Number(a.cards>0))
+      || (a.provisional&&b.provisional?a.expansionRank-b.expansionRank:oldest(a,b))
+      || Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
   }
   function configDue(state,at){
     const now=Date.parse(at),last=Date.parse(state.configSyncedAt||'');
@@ -51,6 +68,7 @@
     return date>day(old.hold.at)&&date>baseline;
   }
   function decide(set,old,page,{testExport=false,bindingVerified=false}={}){
+    if(set.provisional&&page.selectedSet!==set.set)throw Error('set-option-mismatch');
     if(!samePage(page.url,set)||page.grader!=='psa'||page.category!=='tcg-cards'||page.language!=='Japanese'||page.set!==set.set||Number(page.year)!==set.year)throw Error('ページの言語・セット・鑑定会社・URLが不一致');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(page.updated)||new Date(page.updated).toISOString().slice(0,10)!==page.updated||page.updated>day(page.checkedAt))throw Error('元基準日が無効');
     if(!Number.isSafeInteger(page.csvRows)||page.csvRows<=0||![page.setTotals?.psa10,page.setTotals?.total].every(Number.isSafeInteger)||page.setTotals.psa10<0||page.setTotals.psa10>page.setTotals.total)throw Error('公開件数・合計の根拠不足');
@@ -99,7 +117,7 @@
     const r=Object.values(intents).find(r=>r.url===item.url);
     return r&&/^GemRate-Auto\/pending\/[0-9a-f]{8}-[0-9a-f-]{27}\/receipt\.json$/.test(r.filename)?r.filename:null;
   }
-  function readPage(){
+  function readPage(expectedSet=null){
     const text=document.body?.innerText||'';
     if(/captcha|access denied|403 forbidden|attention required|sign in to continue/i.test(text.slice(0,4000)))return {error:'access-page-visible'};
     const value=id=>document.getElementById(id)?.value;
@@ -108,7 +126,10 @@
     const number=re=>{const m=h.match(re);return m?Number(m[1].replaceAll(',','')):null;};
     const count=Array.from(document.querySelectorAll('.ag-status-bar')).map(e=>e.innerText).join('\n').match(/Rows\s*:\s*([\d,]+)/)?.[1];
     if(!updated||!count||!document.getElementById('csv_download'))return {error:'page-not-ready'};
-    return {url:location.href,grader:value('grader'),category:value('category'),year:Number(value('year')),set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
+    const selector=document.getElementById('set_name');
+    const exact=expectedSet&&Array.from(selector?.options||[]).filter(o=>o.value===expectedSet);
+    const selectedSet=exact?.length===1&&exact[0].selected?expectedSet:null;
+    return {url:location.href,...(expectedSet?{selectedSet}:{}),grader:value('grader'),category:value('category'),year:Number(value('year')),set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
   }
-  const api={day,url,samePage,groups,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
+  const api={day,url,samePage,groups,withExpansion,hasBudget,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
 })(typeof self==='object'?self:globalThis);

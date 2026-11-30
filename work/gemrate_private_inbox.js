@@ -42,10 +42,13 @@ function validate(sidecar,bytes,store,root=ROOT) {
     const legacy=fs.existsSync(legacyFile)?JSON.parse(fs.readFileSync(legacyFile)):null;
     if(!(legacy&&legacy.set===context.set&&Number(legacy.year)===Number(context.year)))matches=(collection?.sets||[]).filter(same);
   }
-  if(matches.length){
-    const s=matches[0];
-    if(matches.length!==1||s.language!=='Japanese'||s.grader!=='PSA'||!s.setCode||(!(Number.isInteger(s.denominator)&&s.denominator>0)&&!matcher.promoScope(s))
-      ||!s.reviewedAt||!s.officialSetUrl?.startsWith('https://www.pokemon-card.com/')
+  const expansion=require('./gemrate_collection_expansion');
+  const candidate=!matches.length&&expansion.active(expansion.load(root)).find(same);
+  if(matches.length||candidate){
+    const s=matches[0]||candidate;
+    if((!candidate&&matches.length!==1)||s.language!=='Japanese'||s.grader!=='PSA'||!s.setCode
+      ||(candidate?proof.selectedSet!==s.set||!proof.collectorJobId||proof.csvSha256!==sidecar.csvSha256:
+        (!(Number.isInteger(s.denominator)&&s.denominator>0)&&!matcher.promoScope(s))||!s.reviewedAt||!s.officialSetUrl?.startsWith('https://www.pokemon-card.com/'))
       ||proof.url!==context.pageUrl||proof.category!=='tcg-cards'||proof.language!=='Japanese')throw Error('Set identity has not been reviewed');
     csv.validateContext(context,'/item-details');
     const rows=csv.parseCsv(bytes.toString('utf8')),headers=rows.shift();
@@ -54,7 +57,7 @@ function validate(sidecar,bytes,store,root=ROOT) {
     let ten=0,all=0;
     for(const row of rows){const a=csv.count(row[gems]),b=csv.count(row[total]);if(a===null||b===null||a>b)throw Error('CSV set counts invalid');ten+=a;all+=b;}
     if(ten!==proof.setTotals.psa10||all!==proof.setTotals.total)throw Error('CSV/set page totals mismatch');
-    return {context,setCode:s.setCode,denominator:s.denominator,...(matcher.promoScope(s)?{promoCampaign:s.promoCampaign}:{})};
+    return {context,setCode:s.setCode,denominator:s.denominator,...(candidate?{provisional:true}:{}),...(matcher.promoScope(s)?{promoCampaign:s.promoCampaign}:{})};
   }
   // Keep the original S6a proof path intact; new sets require the registry above.
   const oldProof=JSON.parse(fs.readFileSync(path.resolve(store,'..','gemrate-public-review-20261023.json')));
@@ -89,7 +92,8 @@ function run(store=STORE) {
       const held=prior.receipts.filter(r=>r.kind==='list').flatMap(r=>JSON.parse(fs.readFileSync(r.parsedPath)).quarantined.filter(q=>q.reason==='source-discrepancy-hold').map(q=>q.identity));
       const additions=reviewed.mappings(source,v.context,catalog,registry,held);
       const set=confirmed.scope(ROOT,v.context);
-      const matches=confirmed.resolve(source,v.context,catalog,english,{...v,contextProof:v.context.contextProof,heldKeys:held,
+      const assessment=v.provisional?require('./gemrate_promotion_review').assessExpansion(bytes,v,catalog,english,held):null;
+      const matches=assessment?{mappings:[],review:[],added:0,reused:0}:confirmed.resolve(source,v.context,catalog,english,{...v,contextProof:v.context.contextProof,heldKeys:held,
         ...(confirmed.enabled(set)?{parallels:set.automaticReference.parallels}:{})},links,additions);
       const firstMatches=matches.mappings.filter(m=>!m.hold&&!known.has(m.key)).length;
       const expanded=path.join(store,'expanded-verification-report.json');
@@ -101,11 +105,13 @@ function run(store=STORE) {
       const manifestFile=path.join(store,'manifest.json'),manifest=JSON.parse(fs.readFileSync(manifestFile));
       const receipt=manifest.files.findLast(r=>r.originalPath===file);receipt.reviewRevision=reviewRevision(v.context);
       receipt.identityReview=matches.review;
+      if(assessment)receipt.expansionReview=assessment;
       require('./acquisition_retry').atomicWrite(manifestFile,manifest);
       require('./acquisition_retry').atomicWrite(path.join(store,confirmed.FILE),links);
       for(const m of matches.mappings)known.add(m.key);
       rows.push({name,status:'imported-private',accepted:result.newPrivateObservations,
         firstMatches,reusedMappings:matches.reused,storedMappings:matches.added,
+        ...(assessment?{expansionReview:assessment}:{}),
         retainedCsvReevaluation:oldManifest.files.some(r=>r.sha256===sidecar.csvSha256),
         recovered:result.files.filter(r=>r.recovered).reduce((n,r)=>n+r.accepted,0),held:result.files[0].quarantined,sha256:result.files[0].sha256});
     } catch(e) {rows.push({name,status:'review',reason:e.message});}

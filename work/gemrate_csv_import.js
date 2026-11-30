@@ -55,7 +55,7 @@ function validateContext(context, pathname) {
   if (context.grader !== 'PSA' || context.language !== 'Japanese'
     || !context.set || !Number.isInteger(context.year) || !day(context.sourceUpdatedDate)
     || !/^\d{4}-\d{2}-\d{2}T/.test(context.retrievedAt || '') || !Number.isFinite(Date.parse(context.retrievedAt))
-    || !context.contextProof || context.sourceUpdatedDate > context.retrievedAt.slice(0, 10)) {
+    || !context.contextProof || context.sourceUpdatedDate > new Date(Date.parse(context.retrievedAt) + 9 * 3600000).toISOString().slice(0, 10)) {
     throw new Error('PSA/Japanese/export context and original source date evidence required');
   }
   return page;

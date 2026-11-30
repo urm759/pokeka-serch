@@ -4,6 +4,9 @@ on:
     paths:
       - 'work/gemrate-collector-extension/**'
       - 'work/gemrate_browser_receipts.js'
+      - 'work/build_gemrate_collector_config.js'
+      - 'work/gemrate_collection_expansion.js'
+      - 'work/gemrate-collection-expansion.json'
       - 'work/run_gemrate_worker.js'
       - 'work/test_gemrate_*.js'
       - '.github/workflows/gemrate-collector-checks.yml'
@@ -23,6 +26,7 @@ jobs:
           node work/test_gemrate_export_binding.js
           node work/test_gemrate_csv_hold_recovery.js
           node work/test_gemrate_collector.js
+          node work/test_gemrate_collection_expansion.js
           node work/test_gemrate_worker.js
           node work/test_gemrate_receipt_filename.js
           node work/test_gemrate_private_inbox.js
