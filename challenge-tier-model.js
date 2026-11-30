@@ -12,6 +12,7 @@
   function validConfig(config) {
     return config?.version === 1 && config.returnDays && Array.isArray(config.bands) && config.bands.length > 0
       && [config.challengeShare, config.challengeCardPct, config.minMedianRoi].every(n => Number.isFinite(n) && n >= 0)
+      && (config.eyeUpliftPts === undefined || Number.isFinite(config.eyeUpliftPts) && config.eyeUpliftPts >= 0 && config.eyeUpliftPts <= 30)
       && config.bands.every(band => band && [band.min, band.lowPct, band.medianPct].every(Number.isFinite)
         && (band.maxExclusive === null || Number.isFinite(band.maxExclusive)));
   }
@@ -53,14 +54,38 @@
     return exploration.efficiency(sale, basis.buy, basis.fee, basis.saleExtraCost + sale.travel, basis.days, 0, 0);
   }
 
+  function scenarios(config, basis, band) {
+    const low = economics(basis, basis.psa10 * (1 + band.lowPct / 100));
+    const median = economics(basis, basis.psa10 * (1 + band.medianPct / 100));
+    const passes = low?.profit != null && low.profit >= 0 && median?.roi != null && median.roi >= config.minMedianRoi;
+    return { low, median, passes };
+  }
+
+  // The lowest PSA10 rate (0.1% steps) at which both challenge tests pass; null when even 100% is not enough.
+  // A higher rate only moves expected proceeds toward the PSA10 sale, so the tests are monotonic in the rate.
+  function requiredHitRate(config, basis, band) {
+    if (!scenarios(config, {...basis, hitRate: 1}, band).passes) return null;
+    let low = 0, high = 1000;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (scenarios(config, {...basis, hitRate: mid / 1000}, band).passes) high = mid; else low = mid;
+    }
+    return high / 1000;
+  }
+
   function qualify(config, { eligible, verdict, trades30, listings, raw, basis }) {
     if (!eligible || verdict === 'GO' || !(trades30 >= 1 || listings >= 1) || !basis || !(basis.buy > 0)) return null;
     const band = ratioBand(config, basis.psa10, raw);
     if (!band) return null;
-    const low = economics(basis, basis.psa10 * (1 + band.lowPct / 100));
-    const median = economics(basis, basis.psa10 * (1 + band.medianPct / 100));
-    return low?.profit != null && low.profit >= 0 && median?.roi != null && median.roi >= config.minMedianRoi
-      ? { band, low, median, basis }
+    const { low, median, passes } = scenarios(config, basis, band);
+    if (passes) return { band, low, median, basis, eye: false, required: requiredHitRate(config, basis, band) };
+    // Eye-selected tier (12-01 approval): the owner screens the card by eye, so a PSA10 rate up to
+    // eyeUpliftPts above the card's own rate may be assumed. The figures shown stay at the card's rate.
+    const uplift = Number(config.eyeUpliftPts) || 0;
+    if (!(uplift > 0)) return null;
+    const required = requiredHitRate(config, basis, band);
+    return required != null && required <= Math.min(1, basis.hitRate + uplift / 100) + 1e-9
+      ? { band, low, median, basis, eye: true, required }
       : null;
   }
 
@@ -104,5 +129,5 @@
     return [...merged.values()];
   }
 
-  return { jstDay, addDays, validConfig, ratioBand, bandLabel, economics, qualify, budget, mergeRecords };
+  return { jstDay, addDays, validConfig, ratioBand, bandLabel, economics, qualify, requiredHitRate, budget, mergeRecords };
 });

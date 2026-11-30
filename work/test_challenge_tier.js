@@ -32,6 +32,30 @@ assert.equal(challenge.qualify(config, {...input, verdict: 'GO'}), null);
 assert.equal(challenge.qualify(config, {...input, trades30: 0, listings: 0}), null);
 assert.ok(challenge.qualify(config, {...input, trades30: 0, listings: 1}));
 
+// Eye-selected tier: the required PSA10 rate is the lowest rate passing both tests, and a card may join
+// only when that rate is within eyeUpliftPts of its own rate. Strict rows keep eye=false.
+assert.equal(config.eyeUpliftPts, 10);
+assert.equal(row.eye, false);
+assert.ok(row.required > 0 && row.required <= basis.hitRate);
+const band = challenge.ratioBand(config, basis.psa10, 10000);
+const passesAt = rate => {
+  const x = {...basis, hitRate: rate};
+  const low = challenge.economics(x, basis.psa10 * (1 + band.lowPct / 100));
+  const median = challenge.economics(x, basis.psa10 * (1 + band.medianPct / 100));
+  return low.profit >= 0 && median.roi >= config.minMedianRoi;
+};
+assert.ok(passesAt(row.required) && !passesAt(row.required - 0.001));
+const need = row.required;
+const near = {...input, basis: {...basis, hitRate: need - 0.05}};
+const nearRow = challenge.qualify(config, near);
+assert.ok(nearRow && nearRow.eye === true && Math.abs(nearRow.required - need) < 1e-9);
+assert.equal(challenge.qualify(config, {...input, basis: {...basis, hitRate: need - 0.15}}), null);
+assert.equal(challenge.qualify({...config, eyeUpliftPts: 0}, near), null);
+assert.equal(challenge.qualify(config, {...near, verdict: 'GO'}), null);
+assert.equal(challenge.requiredHitRate(config, {...basis, buy: 1e7}, band), null);
+assert.equal(challenge.validConfig({...config, eyeUpliftPts: 40}), false);
+assert.equal(challenge.validConfig({...config, eyeUpliftPts: undefined}), true);
+
 const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8').split('// Browser event bindings start here;')[0];
 const exclusionFixture = vm.runInNewContext(app + `
   searchProfitView = () => ({basis: 'median'});

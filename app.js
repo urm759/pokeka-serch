@@ -6672,11 +6672,13 @@ function challengeCardPanel(row) {
   return `<section class="challenge-card" aria-label="挑戦枠の試算">
     <strong>仕入れ値 ¥${fmt.format(row.basis.buy)} · ${model.bandLabel(row.band)}</strong>
     ${line('下値', row.band.lowPct, row.low)}${line('中央', row.band.medianPct, row.median)}
+    <span>PSA10率 今 ${(row.basis.hitRate * 100).toFixed(0)}% · 必要 ${row.required == null ? '100%でも不足' : (row.required * 100).toFixed(0) + '%'}</span>
+    ${row.eye ? `<small>目利きしだい：目で見て状態のよいものを選べば届く範囲（+${challengeConfig.eyeUpliftPts}ポイントまで）。上の利益は今の率での計算です。</small>` : ''}
     <small>1枚の資金目安 ¥${fmt.format(budget.perCard)}</small>
   </section>`;
 }
 
-function renderChallengeHeader(active, count) {
+function renderChallengeHeader(active, count, eyeCount = 0) {
   const header = document.getElementById('challengeHeader');
   if (!header) return;
   header.hidden = !active;
@@ -6684,7 +6686,7 @@ function renderChallengeHeader(active, count) {
   const normalUrl = buildShareUrl();
   normalUrl.searchParams.delete('challenge');
   const budget = challengeConfig && window.ChallengeTier?.budget(challengeConfig, state.psaCapital);
-  header.innerHTML = `<h2>挑戦枠 <small>${budget ? count + '枚' : ''}</small></h2>
+  header.innerHTML = `<h2>挑戦枠 <small>${budget ? count + '枚' + (eyeCount ? `（うち目利きしだい ${eyeCount}枚）` : '') : ''}</small></h2>
     <p>${budget ? `資金の目安 合計 ¥${fmt.format(budget.total)}／1枚 ¥${fmt.format(budget.perCard)}` : '挑戦枠の設定を読み込めませんでした。'} </p>
     <a href="${escapeHtml(normalUrl.href)}">通常の候補を開く</a>`;
 }
@@ -6782,7 +6784,7 @@ function renderContent() {
       return compareResults(left, right);
     });
 
-  renderChallengeHeader(activeChallenge, strict.length);
+  renderChallengeHeader(activeChallenge, strict.length, [...challengeRows.values()].filter(row => row.eye).length);
   renderChallengeRecords(calculated);
   efficiencyAuditCards = calculated;
   efficiencyAuditFiltered = strict;
@@ -7673,7 +7675,7 @@ function renderContent() {
               <h3>${name}</h3>
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
-              ${challenge ? `<span class="challenge-badge">${activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
+              ${challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
           </div>
