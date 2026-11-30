@@ -8,8 +8,8 @@ const NODE = process.execPath;
 const startedAt = Date.now();
 const startedIso = new Date(startedAt).toISOString();
 
-function run(script, env = {}) {
-  const result = spawnSync(NODE, [path.join(ROOT, script)], {
+function run(script, env = {}, args = []) {
+  const result = spawnSync(NODE, [path.join(ROOT, script), ...args], {
     cwd: ROOT,
     env: { ...process.env, ...env },
     encoding: "utf8",
@@ -120,7 +120,7 @@ function main() {
     regeneratedFiles += Number(chunkMetrics.regeneratedFiles || 0);
   }
   run("work/audit_state_a_prices.js");
-  run("work/build_market_backtest.js");
+  run("work/build_market_backtest.js", {}, ["--defer-limit-forecasts"]);
 
   const metrics = {
     version: 2,
