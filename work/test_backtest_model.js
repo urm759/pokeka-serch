@@ -1,6 +1,6 @@
 const assert = require("assert");
 const model = require("../backtest-model.js");
-const {record91Days,ratioSummary,ratioBands} = require('./build_market_backtest');
+const {record91Days,ratioSummary,ratioBands,buildLimitForecastCheck} = require('./build_market_backtest');
 {
   const samples = ratioBands.map(() => ({values:[],missing:0}));
   const asOf = Date.parse('2026-12-01T00:00:00Z');
@@ -15,6 +15,60 @@ const {record91Days,ratioSummary,ratioBands} = require('./build_market_backtest'
   assert.equal(bands[1].lowerQuartileChangePct,-5);
   assert.equal(bands[3].missingOnDueDate,1);
   assert.equal(bands[3].medianChangePct,null);
+}
+
+{
+  const forecastRow = (date, forecastPrice, stressPrice) => ({
+    date, signals: { marketPrice: 999, forecastPrice, stressPrice },
+  });
+  const snapshot = (date, marketPrice, purchasePrice) => model.encodeSnapshot({ date, marketPrice, purchasePrice });
+  const base = "2026-09-01", after30 = "2026-10-01", asOf = "2026-12-01";
+  const limitCards = {
+    a: { clean: [forecastRow(base, 80, 60), forecastRow(base, 80, 60), forecastRow("2026-10-02", 90, 70)] },
+    b: { clean: [forecastRow(base, 100, 80)] },
+    low: { clean: [forecastRow("2026-09-02", 90, 80)] },
+    three: { clean: [forecastRow("2026-08-31", 250, 200)] },
+    five: { clean: [forecastRow("2026-11-01", 400, 350)] },
+    ten: { clean: [forecastRow("2026-11-02", 800, 600), forecastRow("2026-11-03", null, 600)] },
+    untracked: { clean: [forecastRow(base, 90, 70)] },
+    noPurchase: { clean: [forecastRow(base, 90, 70)] },
+    ignored: { clean: [forecastRow("2026-12-02", 90, 70)], scratch: [forecastRow(base, 90, 70)] },
+    excluded: { clean: [forecastRow(base, 90, 70)] },
+  };
+  const snapshotCards = {
+    a: [snapshot(base, 100, 50), snapshot(after30, 90), snapshot("2026-10-02", 100, 50), snapshot(asOf, 50)],
+    b: [snapshot(base, 100, 50), snapshot(after30, 80), snapshot(asOf, 90)],
+    low: [snapshot("2026-09-02", 100, 51)],
+    three: [snapshot("2026-08-31", 300, 100), snapshot("2026-09-30", 280), snapshot(asOf, 260)],
+    five: [snapshot("2026-11-01", 500, 100), snapshot(asOf, 250)],
+    ten: [snapshot("2026-11-02", 1000, 100), snapshot("2026-11-03", 1000, 100)],
+    noPurchase: [snapshot(base, 100, null)],
+  };
+  const result = buildLimitForecastCheck(limitCards, snapshotCards, asOf, 91, (id) => id === "excluded");
+  assert.strictEqual(result.missingOnBaseDate, 2);
+  assert.strictEqual(result.forecastHorizon.horizonDays, 91);
+  assert.strictEqual(result.after30Days.horizonDays, 30);
+  const bands = result.forecastHorizon.bands;
+  assert.deepStrictEqual(bands.map((band) => band.ratioMin), [0, 2, 3, 5, 10]);
+  assert.deepStrictEqual(bands.map((band) => band.ratioMaxExclusive), [2, 3, 5, 10, null]);
+  assert.deepStrictEqual(bands.map((band) => band.pending), [1, 1, 0, 1, 1]);
+  assert.deepStrictEqual(bands.map((band) => band.missingOnDueDate), [0, 0, 1, 0, 0]);
+  assert.strictEqual(bands[4].missingForecast, 1);
+  assert.strictEqual(bands[3].medianForecastChangePct, null);
+  assert.deepStrictEqual(bands[1], {
+    ratioMin: 2, ratioMaxExclusive: 3, observations: 2, pending: 1, missingOnDueDate: 0, missingForecast: 0,
+    medianForecastChangePct: -10, medianStressChangePct: -30,
+    medianActualChangePct: -30, lowerQuartileActualChangePct: -40, actualBelowStressPct: 50,
+  });
+  const interim = result.after30Days.bands;
+  assert.strictEqual(interim[1].observations, 2);
+  assert.strictEqual(interim[1].missingOnDueDate, 1);
+  assert.strictEqual(interim[1].medianActualChangePct, -15);
+  assert.strictEqual(interim[1].lowerQuartileActualChangePct, -17.5);
+  assert.strictEqual(interim[1].actualBelowStressPct, 0);
+  assert.strictEqual(interim[3].medianActualChangePct, -50);
+  assert.strictEqual(interim[3].actualBelowStressPct, 100);
+  assert.strictEqual(interim[4].pending, 1);
 }
 
 function unsafe(value) {
