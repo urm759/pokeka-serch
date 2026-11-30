@@ -1,10 +1,12 @@
 {
   "version": 1,
-  "note": "Monitor alerts already known on 2026-11-25 (owner-stopped sources, old merge-review holds). Only alerts outside this list open the notification issue. Remove a key here when it should notify again.",
+  "note": "Monitor alerts already known on 2026-11-25 (owner-stopped sources, old merge-review holds); 2026-12-01 added the 120h no-fetch alerts of the two owner-stopped buyback stores (bluerocket, kaitori-homura-mail). Their key carries the last fetch time, so a resumed store notifies again. Only alerts outside this list open the notification issue. Remove a key here when it should notify again.",
   "acknowledgedAt": "2026-11-25",
   "acknowledged": [
     "buyback-hold:bluerocket:2026-11-21T02:56:59.225Z",
     "buyback-hold:kaitori-homura-mail:2026-11-21T02:56:59.243Z",
+    "buyback-store-120h:bluerocket:2026-11-21T00:55:28.541Z",
+    "buyback-store-120h:kaitori-homura-mail:2026-11-21T00:25:13.543Z",
     "pc:psa:PC観測未受信",
     "priority-prices:cadence-stale",
     "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
