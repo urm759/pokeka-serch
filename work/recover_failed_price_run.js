@@ -118,9 +118,24 @@ function selectRecoveryArtifacts(artifacts,run,{safe=false,daily=false,monitor=f
   // ZIP/hash/schema limits remain strict; do not enlarge them for unused data.
   const names=daily?['daily-prevalidation-'+suffix,'daily-recovery-'+suffix]
     :monitor?['monitor-prevalidation-'+suffix,'monitor-recovery-'+suffix]
-    :[(safe?'safe-camp-checkpoint-':'priority-price-recovery-')+suffix];
+    :safe?['safe-camp-checkpoint-'+suffix]:['priority-prepublication-'+suffix,'priority-price-recovery-'+suffix];
   for(const name of names){const rows=artifacts.filter(a=>!a.expired&&a.name===name);if(rows.length){if(rows.length!==1)throw Error('One exact failure checkpoint is required');return rows;}}
   return [];
+}
+function priorityCheckpointJob(jobs){
+  const refresh=jobs.filter(j=>j.name==='refresh'&&j.status==='completed');
+  if(refresh.length!==1)throw Error('Exact completed Priority refresh job required');
+  const steps=refresh[0].steps||[], conclusion=name=>{
+    const matches=steps.filter(s=>s.name===name);
+    return matches.length===1?matches[0].conclusion:null;
+  };
+  if(!['Refresh due purchase prices without new-set exploration or LLM','Verify safety and incremental acquisition',
+    'Retain validated Priority checkpoint independently of publication'].every(name=>conclusion(name)==='success')){
+    throw Error('Completed Priority acquisition, validation and checkpoint upload required');
+  }
+  const publication=conclusion('Publish validated data with conflict protection');
+  if(!['success','failure','cancelled','timed_out','skipped'].includes(publication))throw Error('Exact Priority publication step required');
+  return {job:refresh[0],published:publication==='success'};
 }
 async function main(){
   let id=process.env.FAILED_PRICE_RUN_ID;const token=process.env.GITHUB_TOKEN,monitor=process.argv.includes('--latest-monitor'),dailyScan=process.argv.includes('--latest-daily');
@@ -164,6 +179,13 @@ async function main(){
   if(safe&&artifacts.length===0)return {status:'legacy-safe-compact-checkpoint-unavailable',runId:id,sourceRequests:0,reason:'既存の全量artifactは保持。正常取得の先送りや同じ取得元への再要求はしない'};
   if(artifacts.length!==1)throw Error('One exact failure checkpoint is required');
   const artifact=artifacts[0],expected=artifact.digest?.match(/^sha256:([a-f0-9]{64})$/)?.[1];
+  let priorityJob=null;
+  if(artifact.name==='priority-prepublication-'+run.id+'-'+run.run_attempt){
+    const jobs=(await(await get(base+'/runs/'+id+'/jobs')).json()).jobs||[];
+    const checkpoint=priorityCheckpointJob(jobs);
+    if(checkpoint.published)throw Error('Priority publication succeeded; the later failure is not an unpublished checkpoint');
+    priorityJob=checkpoint.job;
+  }
   if(!expected||artifact.size_in_bytes>(safe?32e6:256e6))throw Error('Artifact digest/size proof missing');
   const file=path.join(ROOT,recoveryArchiveName(id,artifact.id)),partial=file+'.download-'+Date.now();
   if(!fs.existsSync(file)){
@@ -178,7 +200,7 @@ async function main(){
     const proofFile=path.join(ROOT,'work/recovery-checkout-proof-'+id+'.json');
     try{const saved=JSON.parse(fs.readFileSync(proofFile));if(saved.triggerCommit===run.head_sha&&Number(saved.runAttempt)===Number(run.run_attempt))checkoutProof=saved;}catch{}
     if(!checkoutProof){
-      const jobs=(await(await get(base+'/runs/'+id+'/jobs')).json()).jobs||[];
+      const jobs=priorityJob?[priorityJob]:(await(await get(base+'/runs/'+id+'/jobs')).json()).jobs||[];
       const expected=run.name==='Data Update Health Watchdog'?'catchup':run.name==='Daily Fast Update'?'update':'refresh';
       const job=jobs.find(j=>j.name===expected&&j.status==='completed');
       if(!job)throw Error('Completed acquisition job required for actual checkout proof');
@@ -203,4 +225,4 @@ if(require.main===module){
     console.log(JSON.stringify({pending:Boolean(rows.length),runIds:rows.map(r=>r.runId),recoveryApplied:false}));
   }else main().then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
-module.exports={trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};
+module.exports={trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};
