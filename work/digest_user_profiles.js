@@ -46,10 +46,10 @@ function evaluate(root, profile, at, before) {
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
   const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
-    const {band, low, median, basis} = challenge.get(c);
+    const {band, low, median, basis, eye, required} = challenge.get(c);
     return {id: c.id, identity: evidence.identity(c), name: c.name, plan: api.state.psaPlan, buy: basis.buy,
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
-      lowRoi: low.roi, medianRoi: median.roi, basis};
+      lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows};
 }

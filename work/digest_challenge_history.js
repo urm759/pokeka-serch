@@ -68,14 +68,17 @@ function buildChallengeHistory(root, personal, previous, today) {
   const previousDay = addDays(today, -1);
   const baseline = previous?.date === previousDay ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
   const result = new Map(profiles.map(profile => {
-    const candidates = profile.challengeRows.map(({id, name, buy, lowProfit, medianProfit}) => ({id, name, buy, lowProfit, medianProfit}));
+    const candidates = profile.challengeRows.map(({id, name, buy, lowProfit, medianProfit, eye, required}) => ({id, name, buy, lowProfit, medianProfit,
+      ...(eye && {eye: true, required})}));
     const before = baseline?.find(row => row.id === profile.id)?.challenge?.candidates;
     const beforeIds = new Set(before?.map(card => card.id));
     const ids = new Set(candidates.map(card => card.id));
     return [profile.id, {url: profile.challengeUrl, candidates, count: candidates.length, previousCount: before?.length ?? null,
       gained: before ? candidates.filter(card => !beforeIds.has(card.id)).map(card => card.name) : [],
       lost: before ? before.filter(card => !ids.has(card.id)).map(card => card.name) : [],
-      answer: summarize(history.filter(row => row.profile === profile.id), prices, today)}];
+      // Eye-selected rows are scored apart: their premise is a better-than-average PSA10 rate (owner's eye).
+      answer: summarize(history.filter(row => row.profile === profile.id && !row.eye), prices, today),
+      eyeAnswer: summarize(history.filter(row => row.profile === profile.id && row.eye), prices, today)}];
   }));
   const temporary = file + '.' + process.pid + '.tmp';
   fs.writeFileSync(temporary, history.map(row => JSON.stringify(row) + '\n').join(''));

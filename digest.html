@@ -45,13 +45,14 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     if(!c)return '';
     var url=safeUrl(c.url), a=c.answer, diff=c.previousCount==null?'':c.count-c.previousCount;
     var count=c.count+'件'+(diff===''?'（前日データなし）':'（前日比 '+(diff>0?'+':'')+diff+'）');
-    var list=c.candidates.map(function(row){return '<li><div class="name">'+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div></li>';}).join('');
+    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?'【目利きしだい・必要PSA10率 '+Math.round(row.required*100)+'%】':'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div></li>';}).join('');
     return '<h3>挑戦枠 '+count+(url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</h3>'+
       (c.gained.length?'<p class="row">追加 '+esc(c.gained.join('、'))+'</p>':'')+
       (c.lost.length?'<p class="row">外れた '+esc(c.lost.join('、'))+'</p>':'')+
       (list?'<ul>'+list+'</ul>':'<p class="empty">合格カードなし</p>')+
       '<h3>挑戦枠の答え合わせ</h3><p class="row">返却待ち '+a.pending+'件</p>'+
-      '<p class="row">採点 '+a.settled+'件 ・ '+a.wins+'勝 '+a.losses+'敗'+(a.even?' '+a.even+'分':'')+' ・ 合計期待損益 '+yen(a.profit)+(a.missing?' ・ 返却日の相場なし '+a.missing+'件':'')+'</p>';
+      '<p class="row">採点 '+a.settled+'件 ・ '+a.wins+'勝 '+a.losses+'敗'+(a.even?' '+a.even+'分':'')+' ・ 合計期待損益 '+yen(a.profit)+(a.missing?' ・ 返却日の相場なし '+a.missing+'件':'')+'</p>'+
+      (c.eyeAnswer&&(c.eyeAnswer.pending||c.eyeAnswer.settled)?'<p class="row">目利きしだい（カードの平均の率で採点） 返却待ち '+c.eyeAnswer.pending+'件 ・ 採点 '+c.eyeAnswer.settled+'件 ・ '+c.eyeAnswer.wins+'勝 '+c.eyeAnswer.losses+'敗 ・ 合計期待損益 '+yen(c.eyeAnswer.profit)+'</p>':'');
   }
   fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(d){
     document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）'+(d.baseline?' ・ 前日比は '+d.baseline.date+' の最後の状態と比較':' ・ 前日の記録がまだないので増減は明日から');
