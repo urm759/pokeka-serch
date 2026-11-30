@@ -11,7 +11,12 @@ for(const name of fields.slice(4)){api.state[name]=0;assert.equal(api.buildShare
 assert.equal(api.state.buyback75RatioMin,1.02);assert.equal(api.buildShareUrl().searchParams.get('bbRatio75Min'),'1.02');assert.equal(api.state.minBuyback7,3,'legacy URL retains its meaning');
 const key=api.computationKey();for(const name of fields)api.state[name]=null;assert.equal(api.computationKey(),key,'display filters do not invalidate financial calculation');
 for(const name of fields)assert(!api.buildShareUrl().searchParams.has(name));
-assert(html.indexOf('id="buybackRatioSearch"')<html.indexOf('id="currentMarketControls"'),'75-day search is near the top');
+const commonSearchStart=html.indexOf('aria-labelledby="commonSearchTitle"');
+const otherSearchStart=html.indexOf('id="additionalSearchSettings"');
+const displayAuditStart=html.indexOf('<details class="advanced-filters catalog-settings">');
+assert(commonSearchStart>=0 && otherSearchStart>commonSearchStart && displayAuditStart>otherSearchStart);
+assert(html.slice(commonSearchStart,otherSearchStart).includes('id="buyback75RatioMinInput"'),'75-day lower bound is in the common conditions');
+assert(html.slice(otherSearchStart,displayAuditStart).includes('id="buybackRatioSearch"'),'other buyback-ratio fields remain in detailed conditions');
 const legacy=html.match(/<details id="legacyBuybackPostingDays" hidden>([\s\S]*?)<\/details>/)?.[1];assert(legacy);
 for(const id of ['buyback7MinInput','buyback7MaxInput','buyback30MinInput','buyback30MaxInput','buyback90MinInput','buyback90MaxInput','postingDaysMinInput']){assert(legacy.includes('id="'+id+'"'));assert.equal(html.split('id="'+id+'"').length,2);}
 assert(source.includes('...verifiedListingCsvFields(card)'));assert(source.includes("...Object.fromEntries(explorationFields.map"),'URL/save/CSV use existing declarative numeric bindings');
