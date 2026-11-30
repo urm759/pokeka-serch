@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const {test} = require('node:test');
-const {main, SHOPS, updatePausedThirtyDayHistory} = require('./update_shop_buybacks');
+const {main, SHOPS, updatePausedHistory} = require('./update_shop_buybacks');
 const {canAttempt} = require('./buyback_hold_review');
 const {buybackListingWithdrawn} = require('../market-analysis');
 const postingCoverage = require('./build_buyback_posting_coverage');
@@ -25,12 +26,12 @@ function fixture() {
   const success = '2026-11-21T00:55:00Z';
   const attempt = '2026-11-25T00:55:00Z';
   const rocketMeta = {name:'Blue Rocket', lastSuccess:success, lastAttempt:attempt, fullListingConfirmedAt:success,
-    coverageComplete:true, refreshed:true, reviewStatus:'count-drop-review', observed30:30,
+    coverageComplete:true, refreshed:true, reviewStatus:'count-drop-review', observed7:7, observed30:30,
     countDropReview:{startedAt:'2026-11-22T00:55:00Z', lastGoodCount:340, resolvedAt:null,
       latest:{at:attempt, status:'count-drop-review', count:1, httpStatuses:[200]}}};
   const rocketRow = {price:300, priceDate:'2026-11-21', listingActive:true, matchConfidence:'high', fulfilment:'mail',
     c7:4, c30:9, c90:9, avg7:150, avg30:500, avg90:450, observed7:7, observed30:30, observed90:31};
-  const peer = {c30:14, avg30:600, fulfilment:'mail'};
+  const peer = {c7:2, avg7:700, observed7:5, c30:14, avg30:600, fulfilment:'mail'};
   const history = {dates, shops:{[rocket]:{shared:[...series], only:[...series], held:[...series]}},
     observedByShop:{[rocket]:dates.filter(date => date < stop)},
     confirmedCompleteByShop:{[rocket]:['2026-11-21']}, identityIncompleteByShop:{[rocket]:[]}};
@@ -46,24 +47,45 @@ function fixture() {
 test('the calendar window uses saved observations and subtracts only missing slots after the pause', () => {
   const {history, summary} = fixture();
   const before = structuredClone({history, summary});
-  updatePausedThirtyDayHistory(summary, history, paused, today);
+  updatePausedHistory(summary, history, paused, today);
   const {shared, only, held, other} = summary.cards;
   const row = shared.shops[rocket];
   assert.deepEqual([row.c30, row.avg30, row.observed30], [2, 200, 21]);
   assert.deepEqual([shared.total30, shared.avg30, shared.shop30, shared.demand], [16, 400, 2, '買取掲載数：普通']);
   assert.deepEqual([only.total30, only.shop30, only.avg30], [2, 1, 200]);
   assert.deepEqual([held.total30, held.shop30, held.avg30], [0, 0, null]);
-  assert.deepEqual([row.c7, row.c90, row.avg7, row.avg90, row.observed7, row.observed90], [4, 9, 150, 450, 7, 31]);
-  assert.deepEqual([shared.total7, shared.total90, shared.avg7, shared.avg90], [4, 9, 150, 450]);
+  assert.deepEqual([row.c7, row.avg7, row.observed7], [null, null, 0]);
+  assert.deepEqual([row.c90, row.avg90, row.observed90, shared.total90, shared.avg90], [9, 450, 31, 9, 450]);
+  assert.deepEqual([shared.total7, shared.shop7, shared.avg7], [2, 1, 700]);
+  assert.deepEqual([only.total7, only.shop7, only.avg7, summary.shops[rocket].observed7], [null, null, null, 0]);
+  assert.deepEqual([shared.shops[bank].c7, shared.shops[bank].avg7, shared.shops[bank].observed7], [2, 700, 5]);
   assert.deepEqual([shared.shops[bank].c30, shared.shops[bank].avg30, shared.shops[bank].peerAvg30], [14, 600, 200]);
   assert.deepEqual(other, before.summary.cards.other);
   assert.deepEqual(history, before.history);
 
-  updatePausedThirtyDayHistory(summary, history, paused, '2026-12-21');
+  updatePausedHistory(summary, history, paused, '2026-12-21');
   assert.deepEqual([only.total30, only.shop30, only.avg30, only.demand], [0, 0, null, '買取掲載数：蓄積中']);
   assert.equal(only.shops[rocket].observed30, 0);
   assert.equal(summary.shops[rocket].observed30, 0);
   assert.deepEqual(history, before.history);
+});
+
+test('seven calendar days include the boundary and distinguish an observed zero from missing data', () => {
+  const {history, summary} = fixture();
+  const observed = history.observedByShop[rocket];
+  observed.splice(observed.indexOf('2026-11-20'), 1);
+  updatePausedHistory(summary, history, paused, '2026-11-27');
+  const {shared, only, held} = summary.cards;
+  const numbers = row => [row.c7, row.avg7, row.observed7];
+  assert.deepEqual(numbers(only.shops[rocket]), [1, 300, 1]);
+  assert.deepEqual(numbers(held.shops[rocket]), [0, null, 1]);
+  assert.deepEqual([shared.total7, shared.shop7, shared.avg7], [3, 2, 500]);
+  assert.deepEqual([held.total7, held.shop7, held.avg7], [0, 0, null]);
+  assert.equal(summary.shops[rocket].observed7, 1);
+
+  updatePausedHistory(summary, history, paused, '2026-11-28');
+  assert.deepEqual(numbers(only.shops[rocket]), [null, null, 0]);
+  assert.equal(summary.shops[rocket].observed7, 0);
 });
 
 test('a sparse history keeps the slots for each real observation in the window', () => {
@@ -71,7 +93,7 @@ test('a sparse history keeps the slots for each real observation in the window',
   history.dates = history.dates.slice(1, 8);
   history.observedByShop[rocket] = history.dates;
   history.shops[rocket].only = history.shops[rocket].only.slice(1, 8);
-  updatePausedThirtyDayHistory(summary, history, paused, today);
+  updatePausedHistory(summary, history, paused, today);
   const card = summary.cards.only;
   assert.deepEqual([card.total30, card.shops[rocket].observed30, card.demand], [1, 7, '買取掲載数：少ない']);
 });
@@ -120,6 +142,8 @@ test('collector skips the paused adapter, advances a no-result window and still 
   assert.equal((await main()).acquiredCount, 0);
   const noResult = saved(summaryFile);
   assert.equal(noResult.cards.shared.shops[rocket].c30, 2);
+  assert.equal(noResult.cards.shared.shops[rocket].c7, null);
+  assert.equal(noResult.cards.shared.total7, 2);
   assert.deepEqual(noResult.cards.other, summary.cards.other);
   const archived = saved(historyFile).pausedShopSnapshots[rocket];
   assert.deepEqual(archived.prices, history.shops[rocket]);
@@ -132,6 +156,8 @@ test('collector skips the paused adapter, advances a no-result window and still 
   assert.deepEqual((await main()).acquiredStores, [bank]);
   const refreshed = saved(summaryFile);
   const refreshedHistory = saved(historyFile);
+  assert.equal(refreshed.cards.shared.shops[rocket].c7, null);
+  assert.equal(refreshed.cards.only.total7, null);
   assert.equal(refreshed.cards.other.shops[bank].price, 600);
   assert.deepEqual(refreshedHistory.observedByShop[bank], [today]);
   assert.deepEqual(refreshedHistory.observedByShop[rocket], history.observedByShop[rocket]);
@@ -152,8 +178,45 @@ test('collector skips the paused adapter, advances a no-result window and still 
   assert.equal((await main({rebuildSaved:true})).acquiredCount, 0);
   const rebuilt = saved(summaryFile);
   assert.deepEqual([rebuilt.cards.shared.shops[rocket].c30, rebuilt.cards.shared.shops[rocket].avg30], [1, 300]);
+  assert.equal(rebuilt.cards.shared.shops[rocket].c7, null);
   assert.deepEqual(rebuilt.cards.other, refreshed.cards.other);
   assert.deepEqual(saved(historyFile), refreshedHistory);
+
+  delete process.env.SHOP_BUYBACK_SOURCE_ONLY;
+  Object.assign(rebuilt.cards.shared.shops[rocket], summary.cards.shared.shops[rocket]);
+  save(summaryFile, rebuilt);
+  await main({rebuildSaved:true});
+  const replayed = saved(summaryFile);
+  assert.equal(replayed.cards.other.shops[bank].c7, 1);
+  assert.deepEqual([replayed.cards.shared.shops[rocket].c7, replayed.cards.shared.shops[rocket].observed7], [null, 0]);
+  assert.deepEqual(saved(historyFile).observedByShop, refreshedHistory.observedByShop);
   assert.equal(rocketFetch.mock.callCount(), 0);
   assert.equal(bankFetch.mock.callCount(), 1);
+});
+
+test('the browser reports unobserved days and applies an explicit maximum only to known counts', () => {
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const display = vm.createContext({fmt:new Intl.NumberFormat('ja-JP'), state:{buybackShops:{}}, escapeHtml:String});
+  vm.runInContext(app.slice(app.indexOf('function buybackSevenDayLabel('), app.indexOf('function presetQualifications(')), display);
+  assert.match(display.buybackContinuityHtml({buyback:{shops:{[rocket]:{c7:null}}}}), /7日 未観測／30日/);
+  assert.match(display.buybackContinuityHtml({buyback:{shops:{[rocket]:{c7:0}}}}), /7日 0掲載日／30日/);
+
+  const {load} = require('./audit_search_profit_consistency');
+  const api = load(app, new Date(now).toISOString(), {url:'https://example.test/?preset=specified&bb7Max=0&buybackStores=all'});
+  const id = 'pk-43794';
+  const raw = api.state.cards.find(card => card.id === id);
+  api.state.shopBuybacks[id] = {shops:{[rocket]:{c7:null, observed7:0}}};
+  const [unknown] = api.prepareCalculatedCards([raw]);
+  assert.equal(unknown.buyback7, null);
+  assert(api.cardSearchExclusions(unknown).includes('取引・掲載件数未取得'));
+  api.state.shopBuybacks[id].shops[bank] = {c7:0, observed7:1};
+  const [observed] = api.prepareCalculatedCards([raw]);
+  assert.equal(observed.buyback7, 0);
+  assert(!api.cardSearchExclusions(observed).includes('取引・掲載件数未取得'));
+
+  api.state.buybackStoreMode = 'selected';
+  api.state.selectedBuybackStores = [rocket];
+  const [selected] = api.prepareCalculatedCards([raw]);
+  assert.equal(selected.buyback7, null);
+  assert(api.cardSearchExclusions(selected).includes('取引・掲載件数未取得'));
 });

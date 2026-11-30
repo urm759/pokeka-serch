@@ -494,37 +494,47 @@ function compareThirtyDayPrices(rows) {
   }
 }
 
-function updatePausedThirtyDayHistory(summary, history, pausedShops, today) {
+function updatePausedHistory(summary, history, pausedShops, today) {
   if (!pausedShops.size) return;
-  const calendarIndexes = recentIndexes(history.dates, 30, today);
+  const calendar7 = recentIndexes(history.dates, 7, today);
+  const calendar30 = recentIndexes(history.dates, 30, today);
   const windowByShop = new Map();
   const nominalDays = Math.min(30, history.dates.length);
   const latest = Date.parse(today);
   for (const [shopId, pausedFrom] of pausedShops) {
     const observed = new Set(history.observedByShop?.[shopId]);
-    const indexes = calendarIndexes.filter((index) => observed.has(history.dates[index]));
+    const indexes7 = calendar7.filter((index) => observed.has(history.dates[index]));
+    const indexes30 = calendar30.filter((index) => observed.has(history.dates[index]));
     const elapsedPausedDays = Math.min(30, (latest - Date.parse(pausedFrom)) / DAY_MS + 1);
-    const observedAfterPause = indexes.filter((index) => history.dates[index] >= pausedFrom).length;
+    const observedAfterPause = indexes30.filter((index) => history.dates[index] >= pausedFrom).length;
     // Sparse history can have fewer nominal slots than elapsed calendar days.
-    const unobservedPausedDays = Math.min(elapsedPausedDays - observedAfterPause, nominalDays - indexes.length);
-    windowByShop.set(shopId, {indexes, unobservedPausedDays});
+    const unobservedPausedDays = Math.min(elapsedPausedDays - observedAfterPause, nominalDays - indexes30.length);
+    windowByShop.set(shopId, {indexes7, indexes30, unobservedPausedDays});
     const meta = summary.shops[shopId];
-    if (meta) Object.assign(meta, {acquisitionPausedFrom:pausedFrom, refreshed:false, observed30:indexes.length});
+    if (meta) Object.assign(meta, {acquisitionPausedFrom:pausedFrom, refreshed:false, observed7:indexes7.length, observed30:indexes30.length});
   }
   for (const [cardId, card] of Object.entries(summary.cards)) {
     let affected = false;
     let unobservedPausedDays = 0;
-    for (const [shopId, {indexes, unobservedPausedDays:missing}] of windowByShop) {
+    for (const [shopId, {indexes7, indexes30, unobservedPausedDays:missing}] of windowByShop) {
       const row = card.shops?.[shopId];
       if (!row) continue;
       const saved = history.shops[shopId]?.[cardId] || [];
       const values = printedNumber.countedValues(saved, history.dates, row.numberHeldThrough, null);
-      Object.assign(row, {c30:countRecent(values, indexes), avg30:averageRecent(values, indexes), observed30:indexes.length});
+      Object.assign(row, {
+        c7:indexes7.length ? countRecent(values, indexes7) : null,
+        avg7:averageRecent(values, indexes7), observed7:indexes7.length,
+        c30:countRecent(values, indexes30), avg30:averageRecent(values, indexes30), observed30:indexes30.length,
+      });
       affected = true;
       unobservedPausedDays += missing;
     }
     if (!affected) continue;
     const rows = Object.values(card.shops);
+    const unobserved7 = rows.every((row) => row.c7 === null);
+    card.total7 = unobserved7 ? null : rows.reduce((total, row) => total + Number(row.c7 || 0), 0);
+    card.shop7 = unobserved7 ? null : rows.filter((row) => Number(row.c7) > 0).length;
+    card.avg7 = averagePrices(rows.map((row) => row.avg7));
     card.total30 = rows.reduce((total, row) => total + Number(row.c30 || 0), 0);
     card.shop30 = rows.filter((row) => Number(row.c30) > 0).length;
     card.avg30 = averagePrices(rows.map((row) => row.avg30));
@@ -772,7 +782,7 @@ async function main({ rebuildSaved = false } = {}) {
         reviewAdapterVersion:SHOPS.find(s=>s.id===failure.source)?.adapterVersion || null};
     }
     const beforePauseUpdate = pausedShops.size ? JSON.stringify(previousSummary) : null;
-    updatePausedThirtyDayHistory(previousSummary, history, pausedShops, today);
+    updatePausedHistory(previousSummary, history, pausedShops, today);
     if (pausedHistoryArchived) require('./acquisition_retry').atomicWrite(historyPath, history, 0);
     const summaryText = JSON.stringify(previousSummary);
     if (failures.length || (beforePauseUpdate !== null && beforePauseUpdate !== summaryText)) {
@@ -992,7 +1002,7 @@ async function main({ rebuildSaved = false } = {}) {
   fs.writeFileSync(imageMatchesPath, JSON.stringify(imageMatches), "utf8");
   fs.writeFileSync(quarantinePath, JSON.stringify({ updatedAt: today, pairs: quarantine }), "utf8");
   const summary = { updatedAt: today, dates: history.dates, shops: shopMeta, cards: summaryCards };
-  updatePausedThirtyDayHistory(summary, history, pausedShops, today);
+  updatePausedHistory(summary, history, pausedShops, today);
   fs.writeFileSync(SUMMARY_PATH, JSON.stringify(summary), "utf8");
   return outcome;
 }
@@ -1038,4 +1048,4 @@ function sourceErrorState(result, failure, previous = {}, permission = {}) {
     return {error: null, acquisitionNote, errorSource: null, metadataCorrection: {previousError: previous.error, reason: 'Public-page policy description was copied into the error field; no acquisition or hold was cleared'}};
   return {error: previous.error || (permission.status !== 'public-page' ? acquisitionNote : null), acquisitionNote, errorSource: previous.error ? 'saved-failure' : permission.status !== 'public-page' && acquisitionNote ? 'access-policy' : null};
 }
-module.exports = { main, SHOPS, fetchText, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedThirtyDayHistory };
+module.exports = { main, SHOPS, fetchText, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedHistory };

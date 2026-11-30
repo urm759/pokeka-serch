@@ -3189,7 +3189,11 @@ function calc(card) {
   const buyback = originalBuyback ? { ...originalBuyback, shops: allowedBuybackShops,
     ...Object.fromEntries([7, 30, 90].map((days) => { const values = allowedShopRows.map((shop) => shop[`avg${days}`]).filter((value) => Number(value) > 0); return [`avg${days}`, values.length ? Math.round(values.reduce((sum, value) => sum + Number(value), 0) / values.length) : null]; })),
     ...Object.fromEntries([7, 30, 90].flatMap((days) => [[`total${days}`, Object.values(allowedBuybackShops).reduce((sum, shop) => sum + Number(shop[`c${days}`] || 0), 0)], [`shop${days}`, Object.values(allowedBuybackShops).filter((shop) => Number(shop[`c${days}`]) > 0).length]])) } : null;
-  const buyback7 = Number(buyback?.total7 || 0);
+  if (allowedShopRows.length && allowedShopRows.every((shop) => shop.c7 === null)) {
+    buyback.total7 = null;
+    buyback.shop7 = null;
+  }
+  const buyback7 = buyback ? buyback.total7 : 0;
   const buyback30 = Number(buyback?.total30 || 0);
   const buyback90 = Number(buyback?.total90 || 0);
   const buybackShopValues = Object.entries(buyback?.shops || {}).map(([shopId, shop]) => ({
@@ -5269,10 +5273,14 @@ async function loadPsa10PeriodDetail(id) {
   const target = document.querySelector(`[data-psa10-period-detail="${CSS.escape(String(id))}"]`);
   if (target) target.innerHTML = psa10PeriodDetailHtml(id)+pairedPriceTrendMarkup(psa10PeriodDetails.get(id)?.trend,id);
 }
+function buybackSevenDayLabel(count, unit) {
+  return count === null ? '未観測' : `${fmt.format(count || 0)}${unit}`;
+}
+
 function buybackContinuityHtml(card) {
   const rows = Object.entries(card.buyback?.shops || {}).map(([id, row]) => {
     const observed = Number(row.observed30 || 0), listed = Number(row.c30 || 0);
-    return `<span>${escapeHtml(state.buybackShops[id]?.name || id)}：7日 ${Number(row.c7 || 0)}掲載日／30日 ${listed}/${observed || '未取得'}観測日${observed ? `（継続率 ${(listed / observed * 100).toFixed(1)}%）` : ''}</span>`;
+    return `<span>${escapeHtml(state.buybackShops[id]?.name || id)}：7日 ${buybackSevenDayLabel(row.c7, '掲載日')}／30日 ${listed}/${observed || '未取得'}観測日${observed ? `（継続率 ${(listed / observed * 100).toFixed(1)}%）` : ''}</span>`;
   });
   return `<div class="buyback-continuity"><strong>選択した売却先の掲載継続（${escapeHtml(state.buybackStoreMode === 'mail' ? '郵送のみ' : state.buybackStoreMode === 'selected' ? '指定店舗' : '店頭も利用')}）</strong>${rows.join('') || '<span>未取得</span>'}<small>同日掲載を重複加算しない観測値。掲載日数は実買取件数ではありません。</small></div>`;
 }
@@ -6075,8 +6083,12 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       if (state.maxPsaTx != null && card.psaTx30d > state.maxPsaTx) reasons.push("取引・掲載件数");
       if (card.psaTx7d < state.minPsaTx7) reasons.push("取引・掲載件数");
       if (state.maxPsaTx7 != null && card.psaTx7d > state.maxPsaTx7) reasons.push("取引・掲載件数");
-      if (card.buyback7 < state.minBuyback7) reasons.push("取引・掲載件数");
-      if (state.maxBuyback7 != null && card.buyback7 > state.maxBuyback7) reasons.push("取引・掲載件数");
+      if (card.buyback7 === null) {
+        if (mode !== 'specified' && (state.minBuyback7 > 0 || state.maxBuyback7 != null)) reasons.push("取引・掲載件数未取得");
+      } else {
+        if (card.buyback7 < state.minBuyback7) reasons.push("取引・掲載件数");
+        if (state.maxBuyback7 != null && card.buyback7 > state.maxBuyback7) reasons.push("取引・掲載件数");
+      }
       if (card.buyback30 < state.minBuyback30) reasons.push("取引・掲載件数");
       if (state.maxBuyback30 != null && card.buyback30 > state.maxBuyback30) reasons.push("取引・掲載件数");
       if (card.buyback90 < state.minBuyback90) reasons.push("取引・掲載件数");
@@ -6855,7 +6867,7 @@ function renderContent() {
         <div><span>相場差率</span><b>${ratioLabel(shop.marketDifference)}</b><small>${differenceText}</small></div>
         <div><span>フリマ手取り比</span><b>${ratioLabel(shop.takeHomeRatio)}</b><small>手取り ¥${shop.netMarket ? fmt.format(shop.netMarket) : "-"}</small></div>
         <div><span>買取店出口の利益</span><b class="${Number(shop.exitProfit?.afterDeductionProfit || 0) >= 0 ? "positive" : "negative"}">減額後 ${Number.isFinite(shop.exitProfit?.afterDeductionProfit) ? `¥${fmt.format(Math.round(shop.exitProfit.afterDeductionProfit))}` : "-"}</b><small>減額前 ${Number.isFinite(shop.exitProfit?.beforeDeductionProfit) ? `¥${fmt.format(Math.round(shop.exitProfit.beforeDeductionProfit))}` : "-"} / 減額 ¥${fmt.format(Math.round(shop.exitProfit?.deductionAmount || 0))}（${Number(shop.exitProfit?.deductionRate || 0).toFixed(1)}%）</small></div>
-        <div><span>掲載 7日 / 30日</span><b>${fmt.format(shop.c7 || 0)}回 / ${fmt.format(shop.c30 || 0)}回</b><small>90日 ${fmt.format(shop.c90 || 0)}回</small></div>
+        <div><span>掲載 7日 / 30日</span><b>${buybackSevenDayLabel(shop.c7, '回')} / ${fmt.format(shop.c30 || 0)}回</b><small>90日 ${fmt.format(shop.c90 || 0)}回</small></div>
       </div>`;
     });
     const buybackPrimaryShop = buybackShopRows[0] || "";
@@ -6890,8 +6902,8 @@ function renderContent() {
         <div class="buyback-shops buyback-primary-shop">${buybackPrimaryShop}</div>
         ${state.openCardDetails.has(String(card.id)) ? buybackSupportHtml(card,true) : ''}
         ${buybackOtherShops}
-        <div class="buyback-total"><span>全店舗合計</span><b>7日 ${fmt.format(card.buyback7)}回 / ${fmt.format(card.buyback.shop7 || 0)}店</b><b>30日 ${fmt.format(card.buyback30)}回 / ${fmt.format(card.buyback.shop30 || 0)}店</b><b>90日 ${fmt.format(card.buyback90)}回 / ${fmt.format(card.buyback.shop90 || 0)}店</b></div>
-        <div class="buyback-price-averages"><span>全店舗平均買取（参考）</span><b>7日 ${card.buyback.avg7 ? `¥${fmt.format(card.buyback.avg7)}` : "-"}</b><b>30日 ${card.buyback.avg30 ? `¥${fmt.format(card.buyback.avg30)}` : "-"}</b><b>90日 ${card.buyback.avg90 ? `¥${fmt.format(card.buyback.avg90)}` : "-"}</b></div>
+        <div class="buyback-total"><span>全店舗合計</span><b>7日 ${card.buyback7 === null ? '未観測' : `${fmt.format(card.buyback7)}回 / ${fmt.format(card.buyback.shop7 || 0)}店`}</b><b>30日 ${fmt.format(card.buyback30)}回 / ${fmt.format(card.buyback.shop30 || 0)}店</b><b>90日 ${fmt.format(card.buyback90)}回 / ${fmt.format(card.buyback.shop90 || 0)}店</b></div>
+        <div class="buyback-price-averages"><span>全店舗平均買取（参考）</span><b>7日 ${card.buyback7 === null ? '未観測' : card.buyback.avg7 ? `¥${fmt.format(card.buyback.avg7)}` : "-"}</b><b>30日 ${card.buyback.avg30 ? `¥${fmt.format(card.buyback.avg30)}` : "-"}</b><b>90日 ${card.buyback.avg90 ? `¥${fmt.format(card.buyback.avg90)}` : "-"}</b></div>
         <small class="buyback-deduction-note">買取店出口は減額リスク ${Number(state.buybackDeductionRate).toFixed(1)}%を適用。フリマ販売手数料は重複適用していません。店舗・カード別の減額実績が保存された場合は実績値を優先できます。</small>
       </div>
     ` : "";
