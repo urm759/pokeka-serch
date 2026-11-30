@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261130-dark-layout-candidate-boundary" integrity="sha384-dqt7Zf1a8hLmHd5KakPcrrEwcazZwYjmeK2rnd/6CUYN1lb/wBW6CU9zGCSKIQtW" />
+  <link rel="stylesheet" href="./styles.css?v=20261201-challenge-tier" integrity="sha384-pPIlxaYKTwD61prvCDPUM6SuwtP5ZTO6YOXJ1ajOU2M9/ScNgWUIgJN7zwdNhTFK" />
 </head>
 <body>
   <main class="shell">
@@ -955,6 +955,15 @@
     <div id="searchDiagnostic" class="search-diagnostic" hidden></div>
     <small id="searchPerformance" class="search-performance" aria-live="polite"></small>
     <details class="search-benchmark"><summary>検索速度の実測（任意）</summary><p>同じ画面で全件再計算／計算結果再利用／最初のカード詳細展開を各3回比較します。同じ環境・計算値・候補IDの前回実測から30%超かつ20ms超の悪化を警告します。DOM生成と2フレーム到達は別指標です。設定・安全条件は変更しません。</p><button id="benchmarkSearchButton" type="button">同条件で3回ずつ比較</button><pre id="searchBenchmarkResult"></pre><p><a href="./data/performance-guard.json" target="_blank" rel="noreferrer">自動性能検査・前回比</a> ／ <a href="./data/performance-history.json" target="_blank" rel="noreferrer">過去90回の実測</a> ／ <a href="./data/scheduled-cycle-verification.json" target="_blank" rel="noreferrer">定期取得・保存・公開照合</a> ／ <a href="./data/search-profit-consistency-audit.json" target="_blank" rel="noreferrer">指定URLの買値・利益整合性監査</a></p></details>
+    <section id="challengeHeader" class="card challenge-panel" hidden></section>
+    <details id="challengeRecords" class="card challenge-panel">
+      <summary>挑戦枠の購入記録（この端末）</summary>
+      <p>購入記録はこのブラウザに保存します。</p>
+      <button id="challengeExport" type="button">JSONを書き出す</button>
+      <label>JSONを読み込む <input data-challenge-import type="file" accept=".json,application/json" /></label>
+      <p id="challengeRecordStatus" role="status"></p>
+      <ul data-challenge-record-list></ul>
+    </details>
     <section id="grid" class="grid"></section>
     <div class="load-more-wrap">
       <p id="resultProgress"></p>
@@ -976,7 +985,7 @@
     </section>
   </main>
 
-  <script src="./decision-model.js?v=20261114-stock-scope" integrity="sha384-4+JXIEcIfgX+sHrl1f6iCseAs2pEf4mN44o6namGWYIphWfHAyRxz0HZXjSCtU2k"></script>
+  <script src="./decision-model.js?v=20261201-challenge-tier" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
   <script src="./price-integrity.js?v=20261018-observation75-v1"></script>
   <script src="./grade-calibration.js?v=20260924-v1"></script>
   <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
@@ -1004,6 +1013,7 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
-  <script src="./app.js?v=20261130-overseas-pop" integrity="sha384-hccgXDmvNfJ80UzKmnPrL8PMCckUu0N65NY00oO2b0ecqOKA2bnSRULv7UNgHaP3"></script>
+  <script src="./challenge-tier-model.js?v=20261201-challenge-tier" integrity="sha384-eK+Bht7hC7ovKScX483Z1XJ2QmTkZmT/19U20Fuh0b2HcHQbogeyfsBiEasZKqx0"></script>
+  <script src="./app.js?v=20261201-challenge-tier" integrity="sha384-+6SjtT6o/oZCQ+TL0cOCqJ+mpqYEHCCKqkHmTScJfyRginfpGGj68IQ8pg5KaI2k"></script>
 </body>
 </html>

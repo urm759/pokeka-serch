@@ -619,6 +619,14 @@
     return mode === "all" || row.fulfilment !== "store";
   }
 
+  function buybackScenarioProceeds({ grossCurrent, currentPsa10Price, psa10Price, deductionRate, saleExtraCost, travelCost }) {
+    const priceRatio = clamp(psa10Price / currentPsa10Price, 0.35, 1.25);
+    const grossPrice = grossCurrent * priceRatio;
+    const deductionAmount = grossPrice * deductionRate / 100;
+    const netPsa10 = grossPrice - deductionAmount - Math.max(0, Number(saleExtraCost || 0)) - travelCost;
+    return { priceRatio, grossPrice, deductionAmount, netPsa10 };
+  }
+
   function conservativeBuybackExit(input = {}) {
     const rows = (Array.isArray(input.rows) ? input.rows : [])
       .filter((row) => row?.valid && !row.stale && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackStoreAllowed(row, input) && Number(row.buybackPrice) > 0);
@@ -674,10 +682,9 @@
       // The observed buyback median is today's anchor. Each forecast scenario is
       // scaled once by its PSA10-price ratio; supply risk must not be deducted
       // again when the resulting cap is combined with other limits.
-      const priceRatio = clamp(psa10Price / currentPsa10Price, 0.35, 1.25);
-      const grossPrice = grossCurrent * priceRatio;
-      const deductionAmount = grossPrice * deductionRate / 100;
-      const netPsa10 = grossPrice - deductionAmount - Math.max(0, Number(input.saleExtraCost || 0)) - travelCost;
+      const { priceRatio, grossPrice, deductionAmount, netPsa10 } = buybackScenarioProceeds({
+        grossCurrent, currentPsa10Price, psa10Price, deductionRate, saleExtraCost: input.saleExtraCost, travelCost,
+      });
       const expectedSale = hitRate * netPsa10 + (1 - hitRate) * lowerGradeNet;
       const breakEvenRaw = expectedSale - fee;
       const profitCap = expectedSale - fee - targetProfit;
@@ -1152,5 +1159,5 @@
     };
   }
 
-  return { MODEL_VERSION, hasBlockingDataAnomaly, comparablePriceEvidence, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
+  return { MODEL_VERSION, hasBlockingDataAnomaly, comparablePriceEvidence, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, buybackScenarioProceeds, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
 });

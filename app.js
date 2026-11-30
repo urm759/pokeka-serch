@@ -3596,6 +3596,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
+  const optionalChallengeConfig = !affectsCalculation && original === "data/challenge-tier-config.json";
   // Callers cannot opt real financial inputs out of cache invalidation.
   const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
   const file = !detail && uiDataManifest?.aliases?.[original] || original;
@@ -3632,10 +3633,10 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
     uiLoadMetrics.push({ file, bytes: raw.byteLength, networkMs, verifyMs, jsonParseMs, decodeMs: performance.now() - decodeStart,
       transferBytes: resource?.transferSize ?? null, compressedBodyBytes: resource?.encodedBodySize ?? null,
       expandedBodyBytes: resource?.decodedBodySize ?? null });
-    if (!optionalTradeAudit && (affectsCalculation || !displayOnly)) loadedDataRevision++;
+    if (!optionalTradeAudit && !optionalChallengeConfig && (affectsCalculation || !displayOnly)) loadedDataRevision++;
     return payload;
   } catch (error) {
-    if (!optionalTradeAudit && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
+    if (!optionalTradeAudit && !optionalChallengeConfig && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
       uiDataInvalid = true;
       uiDataError ||= error;
       failSearch(uiDataError);
@@ -6071,7 +6072,7 @@ function stockWatchBadge(card) {
   const filtersActive = [state.actualPurchaseMin,state.actualPurchaseMax,state.purchaseHeadroomMin,state.purchaseHeadroomMax].some(n=>n != null);
   return filtersActive && stockWatchFilterPrice(card).stockWatch ? "在庫なし・今は買えない" : '';
 }
-function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,efficiency=true} = {}, searchBounds = state) {
+function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,efficiency=true,ignoreCap=false} = {}, searchBounds = state) {
   const reasons = [];
   const currentMode = mode === "current-market";
   const normalizedQuery = normalize(state.q);
@@ -6083,9 +6084,10 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
   }
   if (mode === 'specified') reasons.push(...specifiedDataExclusions(card));
   const profitView = searchProfitView(card, mode);
+  const capBasis = ['limit', 'current-cap', 'current-target'].includes(profitView.basis);
   if (efficiency && searchBounds.efficiencyMin != null && mode !== 'snkr-raw') {
     const efficiency = cardEfficiency(card,Date.now(),mode);
-    if (!explorationMetrics.inRange(efficiencySearchValue(efficiency),searchBounds.efficiencyMin,null)) reasons.push(efficiency.observation?.reference && !state.observationIncludeReference ? '単体資金効率・観測不足の参考平均を対象外' : efficiency.calculationState === 'reference' && !state.efficiencyIncludeReference ? '単体資金効率・参考値を検索対象外' : Number.isFinite(efficiency.annual) ? '単体年換算資金効率条件' : '単体資金効率算出不可・'+(efficiency.reason || 'データ不足'));
+    if (!(ignoreCap && efficiency.capBasis) && !explorationMetrics.inRange(efficiencySearchValue(efficiency),searchBounds.efficiencyMin,null)) reasons.push(efficiency.observation?.reference && !state.observationIncludeReference ? '単体資金効率・観測不足の参考平均を対象外' : efficiency.calculationState === 'reference' && !state.efficiencyIncludeReference ? '単体資金効率・参考値を検索対象外' : Number.isFinite(efficiency.annual) ? '単体年換算資金効率条件' : '単体資金効率算出不可・'+(efficiency.reason || 'データ不足'));
   }
   reasons.push(...observationSearchExclusions(card));
   const psa9GuideReason = psa9GuideExclusion(card);
@@ -6099,12 +6101,15 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       const completion = card.catalogCompletion;
       if (!releaseYearFilter.matches(card, completion, state.year2020Only, state.includeUnknownYear)) reasons.push("発売年");
       if (normalizedQuery && !(haystack.includes(normalizedQuery) || compactHaystack.includes(compactQuery) || searchIndexModel?.matchesCard(card,state.q))) reasons.push("名称検索");
-      if (state.purchaseBelowCurrentCap) { const reason = purchaseBelowCurrentCapReason(card); if (reason) reasons.push(reason); }
-      if (state.actualPurchaseMin != null || state.actualPurchaseMax != null || searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null) {
+      if (state.purchaseBelowCurrentCap) {
+        const reason = purchaseBelowCurrentCapReason(card);
+        if (reason && !(ignoreCap && ['購入価格比較・上限算出不可', '購入価格比較・上限以上（同額含む）'].includes(reason))) reasons.push(reason);
+      }
+      if (state.actualPurchaseMin != null || state.actualPurchaseMax != null || !ignoreCap && (searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null)) {
         const p = stockWatchFilterPrice(card);
         if (p.price == null) reasons.push(`購入価格条件・${card.purchasePriceStatus?.label || card.purchasePriceStatus?.code || '未取得'}`);
         else if (!explorationMetrics.inRange(p.price,state.actualPurchaseMin,state.actualPurchaseMax)) reasons.push(referenceSearchEnabled()?'参考買値の価格範囲':'現在買える状態A価格範囲');
-        if (!explorationMetrics.inRange(p.headroom,searchBounds.purchaseHeadroomMin,searchBounds.purchaseHeadroomMax)) reasons.push(p.headroom == null ? '仕入れ余裕率・上限算出不可' : '仕入れ余裕率条件');
+        if (!ignoreCap && !explorationMetrics.inRange(p.headroom,searchBounds.purchaseHeadroomMin,searchBounds.purchaseHeadroomMax)) reasons.push(p.headroom == null ? '仕入れ余裕率・上限算出不可' : '仕入れ余裕率条件');
       }
       if ([state.postingRate30Min,state.postingShops30Min,state.postingDaysMin,state.postingCoverageMin].some(n=>n != null)) {
         const c = postingCoverage(card);
@@ -6127,7 +6132,7 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       if (currentMode) {
         const view = currentMarketView(card);
         if (!view.eligible) reasons.push(...view.reasons);
-        if (!currentMarketModel?.matchesCap(view,state.currentMarketCapMin)) reasons.push(currentMarketModel.capExclusion(view));
+        if (!ignoreCap && !currentMarketModel?.matchesCap(view,state.currentMarketCapMin)) reasons.push(currentMarketModel.capExclusion(view));
         if (state.currentMarketCapMin != null && state.currentMarketCapMin < 0) reasons.push("現相場上限下限の入力を確認");
       }
       if (state.catalogScope !== "analysis" && mode === "normal") return reasons;
@@ -6155,7 +6160,7 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       const purchaseProfitSearch = !currentMode || state.currentMarketSearchKind === "purchase" || ['current-cap','current-target'].includes(profitView.basis);
       if (currentMode && purchaseProfitSearch && profitView.purchasePrice == null) reasons.push("購入価格未取得");
       if (currentMode && purchaseProfitSearch && Number.isFinite(profitView.economics?.expectedProfit) && profitView.economics.expectedProfit < 0) reasons.push("実購入時の赤字");
-      if (purchaseProfitSearch) {
+      if (purchaseProfitSearch && !(ignoreCap && capBasis)) {
         const missingReason = currentMode ? "購入時利益算出不可" : "利益条件";
         if (specifiedFilterEnabled(mode,'roiInput') && searchBounds.minRoi != null && (!Number.isFinite(profitView.psa10Roi) || profitView.psa10Roi < searchBounds.minRoi)) reasons.push(Number.isFinite(profitView.psa10Roi) ? "利益条件" : missingReason);
         if (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && searchBounds.minExpectedRoiFilter != null && (!Number.isFinite(profitView.economics?.expectedRoi) || profitView.economics.expectedRoi < searchBounds.minExpectedRoiFilter)) reasons.push(Number.isFinite(profitView.economics?.expectedRoi) ? "利益条件" : missingReason);
@@ -6164,14 +6169,14 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       const stressAtLimit = card.buyLimits?.clean?.supplyStressAtFinal;
       const forecastFilterActive = (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && searchBounds.minExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'expectedProfitFilterInput') && searchBounds.minExpectedProfitFilter!=null) && !['current-cap','current-target','reference-min'].includes(profitView.basis) || specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && state.minStressExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && state.minStressExpectedProfitFilter!=null;
       if ((mode !== 'specified' || forecastFilterActive) && !currentMode && !(['store','median'].includes(state.calculationBuyMode) && profitView.horizonDays===0) && card.forecastPeriodMismatch && (!state.includePeriodReference || mode === "now" || !['limit','current-cap','current-target','reference-min'].includes(profitView.basis))) reasons.push("期間不一致・返却時試算不可");
-      if (specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && !currentMode && state.minStressExpectedRoiFilter != null && (!Number.isFinite(stressAtLimit?.expectedRoi) || stressAtLimit.expectedRoi < state.minStressExpectedRoiFilter)) reasons.push("利益条件");
-      if (specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && !currentMode && state.minStressExpectedProfitFilter != null && (!Number.isFinite(stressAtLimit?.expectedProfit) || stressAtLimit.expectedProfit < state.minStressExpectedProfitFilter)) reasons.push("利益条件");
+      if (!ignoreCap && specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && !currentMode && state.minStressExpectedRoiFilter != null && (!Number.isFinite(stressAtLimit?.expectedRoi) || stressAtLimit.expectedRoi < state.minStressExpectedRoiFilter)) reasons.push("利益条件");
+      if (!ignoreCap && specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && !currentMode && state.minStressExpectedProfitFilter != null && (!Number.isFinite(stressAtLimit?.expectedProfit) || stressAtLimit.expectedProfit < state.minStressExpectedProfitFilter)) reasons.push("利益条件");
       if (card.psa10 < state.minPsa10) reasons.push("価格帯・相場比");
       if (specifiedFilterEnabled(mode,'psaMaxInput') && state.maxPsa10 != null && card.psa10 > state.maxPsa10) reasons.push("価格帯・相場比");
       if (state.minPrice != null && (referenceSearchEnabled() ? !explorationMetrics.inRange(referenceBuyView(card).value,state.minPrice,null) : card.price < state.minPrice)) reasons.push("価格帯・相場比");
       if (state.maxPrice != null && (referenceSearchEnabled() ? !explorationMetrics.inRange(referenceBuyView(card).value,null,state.maxPrice) : card.price > state.maxPrice)) reasons.push("価格帯・相場比");
       const purchaseLimitRatio = decisionModel.purchaseLimitMarketRatio(card.buyLimits?.clean?.maxPrice, card.price);
-      if (specifiedFilterEnabled(mode,'purchaseLimitRatioMinInput') && !currentMode && state.minPurchaseLimitRatio != null && (!Number.isFinite(purchaseLimitRatio) || purchaseLimitRatio < state.minPurchaseLimitRatio)) reasons.push("価格帯・相場比");
+      if (!ignoreCap && specifiedFilterEnabled(mode,'purchaseLimitRatioMinInput') && !currentMode && state.minPurchaseLimitRatio != null && (!Number.isFinite(purchaseLimitRatio) || purchaseLimitRatio < state.minPurchaseLimitRatio)) reasons.push("価格帯・相場比");
       if (state.minPsaRate != null && (!Number.isFinite(card.official?.rate) || card.official.rate < state.minPsaRate)) reasons.push("PSA公式");
       if (state.officialOnly && !Number.isFinite(card.official?.rate)) reasons.push("PSA公式");
       if (card.overallAssessment && card.overallAssessment.exitLiquidity < state.minExitLiquidity) reasons.push("評価・予測条件");
@@ -6630,6 +6635,94 @@ function candidateSearchResults(cards) {
   return {strict,boundary};
 }
 
+let challengeConfig = null;
+const challengeRecordsKey = 'pokeka-challenge-purchases-v1';
+const challengeMode = () => new URL(window.location.href).searchParams.get('challenge') === '1';
+
+function challengeTierCandidate(card, {config = challengeConfig, listingReasons, listingCount, reasons} = {}) {
+  if (!window.ChallengeTier || !config || state.purchaseMode === 'snkr-raw' || card.purchaseDecision?.verdict === 'GO') return null;
+  const buy = explorationMetrics.offerPrice(card.currentStoreOffer);
+  if (!(buy > 0) || !Number.isFinite(card.official?.rate) || !(card.psa10 > 0)
+    || !explorationMetrics.inRange(buy, state.actualPurchaseMin, state.actualPurchaseMax)) return null;
+  const verified = listingCount == null && state.verifiedListingStatus === 'ready' ? verifiedListingView(card)?.current : null;
+  const listings = listingCount ?? (verified?.stale === false ? verified.lower : 0);
+  const availableListings = Math.max(Number(card.snkPsa10Count) || 0, Number(listings) || 0);
+  if (!(card.psaTx30d >= 1 || availableListings >= 1)) return null;
+  const extraReasons = listingReasons ?? verifiedListingExclusions(card);
+  if (extraReasons.length) return null;
+  const urlReasons = reasons ?? cardSearchExclusions(card, {diagnostic: false});
+  if (urlReasons.length && computeCardSearchExclusions(card, {diagnostic: false, ignoreCap: true}).length) return null;
+  const input = buildScenarioInput(card, 'clean', card.psa10);
+  const exit = card.buyLimits?.clean?.buybackExit;
+  const policy = marketplaceFallbackState(card, exit).active ? 'marketplace' : state.exitPolicy;
+  const anchor = policy !== 'marketplace' && storeBuybackExitUsable(exit) ? {
+    grossCurrent: decisionModel.median(exit.trustedRows.map(row => row.conservativePrice)),
+    deductionRate: exit.scenarios.current.deductionRate, travelCost: exit.travelCost,
+  } : null;
+  const basis = { buy, psa10: card.psa10, fee: input.fee, saleFeeRate: input.saleFeeRate, saleExtraCost: input.saleExtraCost,
+    hitRate: input.assumptions.hitRate, lowerGradePrice: input.assumptions.lowerGradePrice,
+    days: config.returnDays[state.psaPlan] ?? state.lockDays, exit: policy, buyback: anchor };
+  return window.ChallengeTier.qualify(config, {eligible: true, verdict: card.purchaseDecision?.verdict,
+    trades30: card.psaTx30d, listings: availableListings, raw: card.torecaPrice, basis});
+}
+
+function challengeCardPanel(row) {
+  const model = window.ChallengeTier, budget = model.budget(challengeConfig, state.psaCapital);
+  const line = (label, pct, value) => `<span>${label} ${pct}% <b>${signedExpectedMoney(value.profit).text}／${value.roi.toFixed(1)}%</b></span>`;
+  return `<section class="challenge-card" aria-label="挑戦枠の試算">
+    <strong>仕入れ値 ¥${fmt.format(row.basis.buy)} · ${model.bandLabel(row.band)}</strong>
+    ${line('下値', row.band.lowPct, row.low)}${line('中央', row.band.medianPct, row.median)}
+    <small>1枚の資金目安 ¥${fmt.format(budget.perCard)}</small>
+  </section>`;
+}
+
+function renderChallengeHeader(active, count) {
+  const header = document.getElementById('challengeHeader');
+  if (!header) return;
+  header.hidden = !active;
+  if (!active) return;
+  const normalUrl = buildShareUrl();
+  normalUrl.searchParams.delete('challenge');
+  const budget = challengeConfig && window.ChallengeTier?.budget(challengeConfig, state.psaCapital);
+  header.innerHTML = `<h2>挑戦枠 <small>${budget ? count + '枚' : ''}</small></h2>
+    <p>${budget ? `資金の目安 合計 ¥${fmt.format(budget.total)}／1枚 ¥${fmt.format(budget.perCard)}` : '挑戦枠の設定を読み込めませんでした。'} </p>
+    <a href="${escapeHtml(normalUrl.href)}">通常の候補を開く</a>`;
+}
+
+function readChallengeRecords() {
+  const saved = localStorage.getItem(challengeRecordsKey);
+  return saved ? window.ChallengeTier.mergeRecords([], JSON.parse(saved), window.ChallengeTier.jstDay(Date.now())) : [];
+}
+
+function writeChallengeRecords(records) {
+  localStorage.setItem(challengeRecordsKey, JSON.stringify({version: 1, records}));
+}
+
+function renderChallengeRecords(cards) {
+  const panel = document.getElementById('challengeRecords');
+  if (!panel?.open || !window.ChallengeTier) return;
+  const target = panel.querySelector('[data-challenge-record-list]');
+  const today = window.ChallengeTier.jstDay(Date.now());
+  const byId = new Map(cards.map(card => [card.id, card]));
+  try {
+    const rows = readChallengeRecords();
+    target.innerHTML = rows.length ? rows.slice().reverse().map(row => {
+      const due = window.ChallengeTier.addDays(row.date, row.basis.days);
+      const card = byId.get(row.id);
+      const matches = card && (card.identityKey || '') === row.identity;
+      const lowerGradePrice = matches ? buildScenarioInput(card, 'clean', card.psa10).assumptions.lowerGradePrice : null;
+      const economics = matches ? window.ChallengeTier.economics({...row.basis, lowerGradePrice}, card.psa10, row.result) : null;
+      const result = row.result === null ? '' : row.result ? 'PSA10 だった' : 'PSA10 にならなかった';
+      const status = result || (today < due ? '返却待ち' : `<button type="button" data-challenge-grade="${row.key}" data-psa10="1">PSA10 だった</button>
+        <button type="button" data-challenge-grade="${row.key}" data-psa10="0">PSA10 にならなかった</button>`);
+      return `<li><strong>${escapeHtml(row.name)}</strong><span>${row.date} · ${escapeHtml(availablePsaPlans().find(p => p.id === row.plan)?.name || row.plan)} · ¥${fmt.format(row.basis.buy)}</span>
+        <span>返却目安 ${due} · ${status}</span><span>現在相場での${row.result === null ? '期待' : ''}損益 ${economics?.profit == null ? '相場未取得' : signedExpectedMoney(economics.profit).text}${row.result === false ? '（PSA9相当）' : ''}</span></li>`;
+    }).join('') : '<li>このブラウザに購入記録はありません。</li>';
+  } catch {
+    target.textContent = 'このブラウザの購入記録を読み込めません。';
+  }
+}
+
 let commitCardRows;
 function render() {
   if (uiDataInvalid) { failSearch(uiDataError || new Error('公開データの版不一致。再読込してください。')); return; }
@@ -6671,7 +6764,15 @@ function renderContent() {
   renderPresetAudit(calculated);
   renderPsa9RatioCoverage(calculated);
   const compareResults = resultSorter();
-  const {strict, boundary} = candidateSearchResults(calculated);
+  const activeChallenge = challengeMode();
+  const challengeRows = new Map();
+  if (activeChallenge) {
+    for (const card of calculated) {
+      const row = challengeTierCandidate(card);
+      if (row) challengeRows.set(card, row);
+    }
+  }
+  const {strict, boundary} = activeChallenge ? {strict: [...challengeRows.keys()], boundary: new Set()} : candidateSearchResults(calculated);
   const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
       if (normalizedQuery) {
         const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
@@ -6681,6 +6782,8 @@ function renderContent() {
       return compareResults(left, right);
     });
 
+  renderChallengeHeader(activeChallenge, strict.length);
+  renderChallengeRecords(calculated);
   efficiencyAuditCards = calculated;
   efficiencyAuditFiltered = strict;
   searchRuntime.count = enriched.length;
@@ -6840,8 +6943,9 @@ function renderContent() {
     if (state.diagnosticSearch) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
     state.cardById[card.id] = card;
     const onBoundary = boundary.has(card);
+    const challenge = activeChallenge ? challengeRows.get(card) : challengeTierCandidate(card);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
-      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary]);
+      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -7569,6 +7673,7 @@ function renderContent() {
               <h3>${name}</h3>
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
+              ${challenge ? `<span class="challenge-badge">${activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
           </div>
@@ -7583,12 +7688,14 @@ function renderContent() {
 
           <div class="psa-decision-content">
           ${candidateAction}
+          ${activeChallenge && challenge ? challengeCardPanel(challenge) : ''}
           ${candidateGlance}
 
           <details class="card-details" data-card-detail="${escapeHtml(card.id)}" ${state.openCardDetails.has(String(card.id)) ? 'open' : ''}>
             <summary><span>計算内訳と相場データを見る</span><small>仕入れ上限・供給・相場・PSA公式</small></summary>
             <div class="card-details-body">
               ${state.openCardDetails.has(String(card.id)) ? `
+              ${challenge ? `<button type="button" data-challenge-buy="${escapeHtml(card.id)}">挑戦枠で買った</button>` : ''}
               <section class="market-links" aria-label="海外で探す（リンクだけ・自分で確認）">
                 <div class="market-links-title">海外で探す（リンクだけ・自分で確認）</div>
                 <div class="market-links-grid" data-overseas-search-links aria-live="polite">英語名を確認中…</div>
@@ -7924,6 +8031,8 @@ async function init() {
     if (uiDataManifest.version !== 1 || !uiDataManifest.revision || !uiDataManifest.hashes) {
       throw new Error("公開版の照合情報が不正です。異なる版を混在させず停止します。");
     }
+    // This optional display setting is independent of the financial data revision.
+    const challengeConfigTask = fetchJsonMaybe('./data/challenge-tier-config.json', {affectsCalculation: false});
     const initialFiles = ["update-status", "psa-japan-services", "evaluation-model", "evaluation-governance",
       "pokemon-cards-meta", "card-catalog-completion", "state-a-price-evidence", "operational-limit-history",
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
@@ -8052,6 +8161,8 @@ async function init() {
       try { await loadCatalogEntries(catalogIndexMatches(initialScope)); }
       catch (error) { if (state.catalogScope === initialScope) searchRuntime.catalogError = error; }
     } while (initialScope !== state.catalogScope);
+    const loadedChallengeConfig = await challengeConfigTask;
+    challengeConfig = window.ChallengeTier?.validConfig(loadedChallengeConfig) ? loadedChallengeConfig : null;
     searchRuntime.booted = true;
     syncFromUI();
     const metrics = document.createElement("details");
@@ -8075,6 +8186,56 @@ async function init() {
 }
 
 // Browser event bindings start here; the audit runner evaluates the same model above this line.
+const challengeRecordsPanel = document.getElementById('challengeRecords');
+const challengeRecordStatus = document.getElementById('challengeRecordStatus');
+const refreshChallengeRecords = () => renderChallengeRecords(calculatedCardCache?.value || []);
+challengeRecordsPanel.addEventListener('toggle', refreshChallengeRecords);
+challengeRecordsPanel.addEventListener('click', event => {
+  const button = event.target.closest('[data-challenge-grade]');
+  if (!button) return;
+  try {
+    const rows = readChallengeRecords();
+    const row = rows.find(row => row.key === button.dataset.challengeGrade);
+    if (!row || row.result !== null || window.ChallengeTier.jstDay(Date.now()) < window.ChallengeTier.addDays(row.date, row.basis.days)) return;
+    row.result = button.dataset.psa10 === '1';
+    writeChallengeRecords(rows);
+    refreshChallengeRecords();
+    challengeRecordStatus.textContent = '鑑定結果を保存しました。';
+  } catch {
+    challengeRecordStatus.textContent = '鑑定結果を保存できませんでした。';
+  }
+});
+document.getElementById('challengeExport').addEventListener('click', () => {
+  try {
+    const blob = new Blob([JSON.stringify({version: 1, records: readChallengeRecords()}, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'pokeka-challenge-purchases.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    challengeRecordStatus.textContent = '購入記録を書き出しました。';
+  } catch {
+    challengeRecordStatus.textContent = '購入記録を書き出せませんでした。';
+  }
+});
+challengeRecordsPanel.querySelector('[data-challenge-import]').addEventListener('change', async event => {
+  const input = event.currentTarget, file = input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw Error('記録のJSONが2 MBを超えています');
+    const payload = JSON.parse(await file.text());
+    const rows = window.ChallengeTier.mergeRecords(readChallengeRecords(), payload, window.ChallengeTier.jstDay(Date.now()));
+    writeChallengeRecords(rows);
+    refreshChallengeRecords();
+    challengeRecordStatus.textContent = `購入記録を読み込みました（保存済み ${rows.length}件）。`;
+  } catch (error) {
+    challengeRecordStatus.textContent = `購入記録を読み込めませんでした。${error instanceof SyntaxError ? 'JSONの形式を確認してください。' : error.message}`;
+  } finally { input.value = ''; }
+});
+window.addEventListener('storage', event => {
+  if (event.key === challengeRecordsKey) refreshChallengeRecords();
+});
 document.querySelectorAll(".source-monitor-panel").forEach(panel=>panel.addEventListener("toggle",()=>{
   if (panel.open) renderSourceObservability();
 }));
@@ -8385,6 +8546,27 @@ els.loadMoreBtn.addEventListener("click", () => {
 });
 
 els.grid.addEventListener("click", (event) => {
+  const challengeButton = event.target.closest('[data-challenge-buy]');
+  if (challengeButton) {
+    const card = state.cardById[challengeButton.dataset.challengeBuy];
+    const trial = card && challengeTierCandidate(card);
+    try {
+      if (!trial) throw Error('現在の条件と在庫を確認してください。');
+      const rows = readChallengeRecords(), date = window.ChallengeTier.jstDay(Date.now());
+      if (!rows.some(row => row.id === card.id && row.plan === state.psaPlan && row.date === date)) {
+        rows.push({key: crypto.randomUUID(), id: card.id, identity: card.identityKey || '', name: card.name,
+          date, plan: state.psaPlan, basis: trial.basis, result: null});
+        writeChallengeRecords(rows);
+      }
+      challengeRecordsPanel.open = true;
+      refreshChallengeRecords();
+      challengeRecordStatus.textContent = '購入記録を保存しました。';
+      challengeRecordsPanel.scrollIntoView({block: 'nearest'});
+    } catch (error) {
+      challengeButton.insertAdjacentText('afterend', ` 購入記録を保存できませんでした。${error.message}`);
+    }
+    return;
+  }
   const button = event.target.closest("[data-toggle-favorite]");
   if (button) {
     const id = button.dataset.toggleFavorite;

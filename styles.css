@@ -1835,3 +1835,43 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .quick-ratio-search.has-active-condition>summary::after{content:"（条件あり）";margin-left:6px;font-weight:600;color:var(--accent,#1a73e8)}
 
 .candidate-boundary-badge{display:inline-block;margin:.2rem 0;padding:.2rem .55rem;border:1px solid #976300;border-radius:.35rem;background:#ffe08a;color:#331f00;font-weight:800;line-height:1.35}
+.shell > .challenge-panel { order: 3; }
+.challenge-panel {
+  margin-block: 0.75rem;
+  padding: 0.8rem 1rem;
+  overflow-wrap: anywhere;
+}
+.challenge-panel h2, .challenge-panel p { margin: 0 0 0.4rem; }
+.challenge-panel input { max-width: 100%; }
+.challenge-panel label { display: block; margin-top: 0.5rem; }
+.challenge-panel ul { margin: 0; padding-inline-start: 1rem; }
+.challenge-panel li { margin-block: 0.6rem; }
+.challenge-panel li > span { display: block; }
+.challenge-panel button, [data-challenge-buy] {
+  margin-block: 0.2rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--card2);
+  color: var(--text);
+  cursor: pointer;
+}
+.challenge-badge {
+  display: inline-block;
+  color: #fff3d0;
+  background: #654712;
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.challenge-card {
+  display: grid;
+  gap: 0.2rem;
+  margin-block: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #a67c32;
+  border-radius: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.challenge-card span b { display: inline-block; }

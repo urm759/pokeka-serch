@@ -76,6 +76,7 @@ jobs:
       - name: Commit changes
         run: |
           git add data
+          git add work/challenge-tier-history.jsonl
           node work/enforce_overseas_publication.js --verify --staged
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

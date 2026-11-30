@@ -75,7 +75,20 @@ const filterBody=functionBody(normalizedApp,'computeCardSearchExclusions');
 assert.match(filterBody,/searchBounds = state/);
 assert.deepEqual([...new Set([...filterBody.matchAll(/\bsearchBounds\.(\w+)/g)].map(m=>m[1]))].sort(),
   ['efficiencyMin','minExpectedProfitFilter','minExpectedRoiFilter','minRoi','psa9RatioMax','psa9RatioMin','purchaseHeadroomMax','purchaseHeadroomMin']);
-const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=>filterBody
+// 4-J Y (2026-12-01). Remove only the opt-in cap bypass before checking the original fingerprints.
+const ordinaryFilter=filterBody
+  .replace(',ignoreCap=false','')
+  .replace("  const capBasis = ['limit', 'current-cap', 'current-target'].includes(profitView.basis);\n",'')
+  .replace('!(ignoreCap && efficiency.capBasis) && ','')
+  .replace(`      if (state.purchaseBelowCurrentCap) {
+        const reason = purchaseBelowCurrentCapReason(card);
+        if (reason && !(ignoreCap && ['購入価格比較・上限算出不可', '購入価格比較・上限以上（同額含む）'].includes(reason))) reasons.push(reason);
+      }`, '      if (state.purchaseBelowCurrentCap) { const reason = purchaseBelowCurrentCapReason(card); if (reason) reasons.push(reason); }')
+  .replace('!ignoreCap && (searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null)', 'searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null')
+  .replaceAll('!ignoreCap && ','')
+  .replace(' && !(ignoreCap && capBasis)','');
+assert.doesNotMatch(ordinaryFilter,/ignoreCap/);
+const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=>ordinaryFilter
   .replace(', searchBounds = state','').replace(/\bsearchBounds\./g,'state.')))
   // The paused-shop seven-day window has its own end-to-end regression.
   .replace(`  if (allowedShopRows.length && allowedShopRows.every((shop) => shop.c7 === null)) {
