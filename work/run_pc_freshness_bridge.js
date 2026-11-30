@@ -7,9 +7,22 @@ async function run(root=path.resolve(__dirname,'..'),store=process.env.GEMRATE_P
  const release=retry.lock(path.join(store,'.pc-freshness.lock')),at=new Date().toISOString(),stages=[];
  const result={at,origin:'existing-PC-hourly-timer',llmCalls:0,codexCalls:0};
  const phase=async(name,fn)=>{const startedAt=new Date().toISOString();try{const value=await fn();stages.push({name,startedAt,endedAt:new Date().toISOString(),status:'success'});return value;}catch(e){stages.push({name,startedAt,endedAt:new Date().toISOString(),status:'failed',reason:e.message});throw e;}};
- const worker=path.join(store,'domestic-worker'),ownership=path.join(store,'pc-domestic-owner.json');let recovering=false;
  try{
-  try{result.cloud=await phase('cloud-run-creation-watch',()=>require('./pc_priority_watchdog').run({root,store}));}catch(e){result.cloud={status:'failed',reason:e.message};}
+  try{
+   await phase('cloud-run-creation-watch',async()=>{
+    result.cloud=await require('./pc_priority_watchdog').run({root,store});
+    if(result.cloud.status==='watchdog-failed')throw Error(result.cloud.reason);
+   });
+  }catch(e){result.cloud ??= {status:'failed',reason:e.message};}
+  const policy=await phase('domestic-freshness-policy',()=>{
+   const policy=require('./pc_domestic_freshness_policy');
+   if(policy.status==='active')return policy;
+   if(policy.status!=='paused-by-policy'||!policy.reason||!policy.decisionDate||!policy.recordingApprovedDate)throw Error('Invalid PC domestic freshness policy');
+   return policy;
+  });
+  if(policy.status==='paused-by-policy')return Object.assign(result,policy,{sourceAcquisitions:0});
+
+  const worker=path.join(store,'domestic-worker'),ownership=path.join(store,'pc-domestic-owner.json');let recovering=false;
   await phase('trusted-main-checkout',()=>{
    git(root,['fetch','origin','main']);
    if(!fs.existsSync(worker))git(root,['worktree','add','--detach',worker,'origin/main']);
@@ -102,10 +115,16 @@ async function run(root=path.resolve(__dirname,'..'),store=process.env.GEMRATE_P
   return result;
  }finally{
   result.endedAt=new Date().toISOString();result.stages=stages;
-  retry.atomicWrite(path.join(store,'last-pc-freshness-run.json'),result);
-  fs.appendFileSync(path.join(store,'pc-freshness-history.jsonl'),JSON.stringify(result)+'\n');release();
+  try{
+   retry.atomicWrite(path.join(store,'last-pc-freshness-run.json'),result);
+   fs.appendFileSync(path.join(store,'pc-freshness-history.jsonl'),JSON.stringify(result)+'\n');
+  }finally{release();}
  }
 }
-if(require.main===module)run().then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1;});
+if(require.main===module)run().then(r=>{
+ console.log(JSON.stringify(r));
+ const failed=r.stages.find(stage=>stage.status==='failed');
+ if(failed){console.error(failed.reason);process.exitCode=1;}
+}).catch(e=>{console.error(e.message);process.exitCode=1;});
 module.exports={run};
 function allowed(file){return /^(data|work)\/.+\.json$/.test(file)&&!/(?:^|\/)\.private\//.test(file);}
