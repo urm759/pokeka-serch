@@ -75,10 +75,15 @@ async function verifyCatalogRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
+ const assetVersion='20261130-dark-layout-candidate-boundary';
+ const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
+ assert.equal(styles.length,1);assert.equal(styles[0][1],assetVersion);
+ assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
+ assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  for(const file of ['decision-model.js','exploration-metrics.js','limit-display-model.js','current-market-model.js','purchase-ratio-model.js','search-controls.js','app.js','psa10-listing-counts.js']){
   const tag=linked.find(m=>m[1]===file);assert(tag,file);assert(!/\b(?:async|defer)\b/.test(tag[3]));
   const integrity=tag[3].match(/integrity="([^"]+)"/)?.[1];assert.equal(integrity,'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('base64'),file+' exact asset version');
-  assert.equal(tag[2],file==='app.js'?'20261130-dark-layout':file==='current-market-model.js'?'20261124-marketplace-fallback':['search-controls.js','psa10-listing-counts.js'].includes(file)?'20261121-verified-windows':file==='exploration-metrics.js'?'20261113-profit-recovery':file==='decision-model.js'?'20261114-stock-scope':'20261101-guide80-stock');
+  assert.equal(tag[2],file==='app.js'?assetVersion:file==='current-market-model.js'?'20261124-marketplace-fallback':['search-controls.js','psa10-listing-counts.js'].includes(file)?'20261121-verified-windows':file==='exploration-metrics.js'?'20261113-profit-recovery':file==='decision-model.js'?'20261114-stock-scope':'20261101-guide80-stock');
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('psa10-listing-counts.js')<names.indexOf('exploration-metrics.js'),'shared listing calculations load before the optional search facade');

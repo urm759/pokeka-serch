@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261130-dark-layout-psa9" integrity="sha384-dDqsWN7UreqyAgUErvkqpXZH8Gmc2BPQ2Aqtd9lM5vhw0d/TpzAfMMwoX/K0s8KC" />
+  <link rel="stylesheet" href="./styles.css?v=20261130-dark-layout-candidate-boundary" integrity="sha384-dqt7Zf1a8hLmHd5KakPcrrEwcazZwYjmeK2rnd/6CUYN1lb/wBW6CU9zGCSKIQtW" />
 </head>
 <body>
   <main class="shell">
@@ -274,6 +274,7 @@
         <div class="controls controls-primary">
 
           <label class="check-control"><input id="stockWatchReferenceInput" type="checkbox" />在庫切れは素体参考相場で判定（在庫なしの印つき）</label>
+          <label class="check-control"><input id="candidateBoundaryInput" type="checkbox" />境目・下がり中のカードを残す（おまかせ総合・指定条件）</label>
           <label class="check-control"><input id="purchaseBelowCurrentCapInput" type="checkbox" />現在買える状態A価格 ＜ 現相場の期待損益分岐上限</label>
           <p class="filter-explanation">余裕率＝（表示した損益分岐上限÷購入価格−1）×100。利益率ではありません。同額0%（チェックは同額除外）。空欄は条件なし、0は有効。通常は新鮮な在庫あり店舗価格で比較します。見張り設定をオンにすると、現在買える価格がないカードは独立した2店舗以上の新鮮な素体参考相場の中央値で価格範囲と余裕率を絞り込めます。PSA9日時未確認は参考警告を付けて比較しますが、プラスでも購入GOにはしません。実店舗価格との比較には新鮮な在庫あり店舗価格と上限の計算材料が必要です。</p>
         </div>
@@ -1003,6 +1004,6 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261102-gemrate-pop" integrity="sha384-odMB7R9tprRMcdSqcPS8Gukl1EMPlsrLnJModiemV+xY9yi2rEpohSLYaemvN7Za"></script>
-  <script src="./app.js?v=20261130-dark-layout" integrity="sha384-teDP76rWjWK6fTP3EhhiAWwxMe/nTh3GzaEib5FRyslJy0scCc4kH+q0l/4bTJD5"></script>
+  <script src="./app.js?v=20261130-dark-layout-candidate-boundary" integrity="sha384-37JwBJsGUoXrCsBCFSah+AdR1ZRx3Py2QAmnI+16gs1i72NryVCdXFU2IkkciWGG"></script>
 </body>
 </html>
