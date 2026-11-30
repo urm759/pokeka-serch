@@ -7,6 +7,8 @@ assert(DERIVED.has('data/link-coverage.json'),'counter/URL projection regenerate
 assert(DERIVED.has('work/camp-deadline-plan.json')&&DERIVED.has('data/gemrate-collector-config.json'));
 const {mergePriorityCheckpoint}=require('./reconcile_saved_source_merge');
 const initial='2026-11-03T00:00:00Z',older='2026-11-03T01:00:00Z',newer='2026-11-03T02:00:00Z';
+const buybackFile='work/buyback-price-observations.json';
+const buybackQuote=(day,price)=>({price,observedAt:day+'T00:00:00Z',identity:'card',grade:'PSA10',currency:'JPY'});
 const checkpoint=(at,held=false)=>({sources:{shop:{jobs:{a:{lastAttemptAt:at,held,nextDueAt:at}}}}});
 assert.throws(()=>mergePriorityCheckpoint(checkpoint(initial),checkpoint(newer),checkpoint(older,true)),/manual checkpoint hold/,
   'an older incoming hold must not be removed by a newer automatic checkpoint');
@@ -21,6 +23,10 @@ function fixture(kind){
   function side(at){
     put('work/priority-price-checkpoint.json',checkpoint(at));
     put('work/priority-freshness-history.json',fresh(at));
+    const days={'2026-10-31':buybackQuote('2026-10-31',100)};
+    if(at===older)days['2026-11-01']=buybackQuote('2026-11-01',110);
+    if(at===newer)days['2026-11-03']=buybackQuote('2026-11-03',120);
+    put(buybackFile,{version:1,shops:{shop:{a:days}}});
     for(const file of ['data/priority-price-monitor.json','data/operational-freshness-audit.json','data/ui/manifest.json'])put(file,{at});
     put('data/source-price.json',{price:12345,observedAt:initial});
   }
@@ -32,8 +38,10 @@ function fixture(kind){
     if(kind==='hold')put('work/priority-price-checkpoint.json',checkpoint(older,true));
     if(kind==='source')put('data/source-price.json',{price:54321,observedAt:older});
     git(['add','.']);git(['commit','-m','remote observation']);git(['checkout','main']);side(newer);
+    if(kind==='normal')fs.appendFileSync(path.join(dir,buybackFile),' '.repeat(64*1024*1024));
     if(kind==='source')put('data/source-price.json',{price:23456,observedAt:newer});
     git(['add','.']);git(['commit','-m','local observation']);
+    const localBuybackBlob=git(['rev-parse','HEAD:'+buybackFile]);
     cp.spawnSync('git',['merge','--no-edit','incoming'],{cwd:dir,encoding:'utf8'});
     const conflicts=git(['diff','--name-only','--diff-filter=U']);assert(conflicts);
     const head=git(['rev-parse','HEAD']),before=fs.readFileSync(path.join(dir,'work/priority-price-checkpoint.json'),'utf8');let rebuilt=0;
@@ -43,6 +51,12 @@ function fixture(kind){
       const merged=JSON.parse(fs.readFileSync(path.join(dir,'work/priority-freshness-history.json')));
       assert.deepEqual(merged.sources.shop.observations.map(r=>r.at),[older,newer]);
       assert.equal(merged.sources.shop.lastConfirmedRows[0].lastConfirmedAt,initial,'do not refresh price timestamps');
+      const observations=JSON.parse(fs.readFileSync(path.join(dir,buybackFile),'utf8'));
+      assert.deepEqual(observations.shops.shop.a,{
+        '2026-10-31':buybackQuote('2026-10-31',100),
+        '2026-11-01':buybackQuote('2026-11-01',110),
+        '2026-11-03':buybackQuote('2026-11-03',120),
+      },'the rebuild sees both a late observation and the concurrent current observation');
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'work/priority-price-checkpoint.json'))).sources.shop.jobs.a.lastAttemptAt,newer);
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'data/source-price.json'))).price,12345);
       for(const f of ['data/priority-price-monitor.json','data/operational-freshness-audit.json','data/ui/manifest.json'])put(f,{rebuilt:true});
@@ -56,6 +70,9 @@ function fixture(kind){
       assert(resolve(dir,{rebuild}));assert.equal(rebuilt,1);assert.equal(git(['diff','--name-only','--diff-filter=U']),'');
       const incoming=git(['rev-parse','incoming']);
       for(const stage of [1,2,3])assert(fs.existsSync(path.join(dir,'work/generated-merge-stages',incoming,String(stage),'work/priority-price-checkpoint.json')));
+      const archived=path.join(dir,'work/generated-merge-stages',incoming,'2',buybackFile);
+      assert(fs.statSync(archived).size>64*1024*1024);
+      assert.equal(git(['hash-object','--no-filters',archived]),localBuybackBlob,'the original large blob is archived byte for byte');
     }
   }finally{
     assert.equal(path.dirname(path.resolve(dir)),path.resolve(os.tmpdir()));assert(path.basename(dir).startsWith('pokeka-concurrent-publish-'));
@@ -63,4 +80,4 @@ function fixture(kind){
   }
 }
 for(const kind of ['normal','hold','denominator','source','validation'])fixture(kind);
-console.log('PASS concurrent price publication: actual checkpoint times, fixed history union, immutable source dates, both-side holds, denominator/source conflicts and validation failures');
+console.log('PASS concurrent price publication: actual checkpoint times, fixed history union, late buyback evidence, large blob archive, both-side holds, denominator/source conflicts and validation failures');

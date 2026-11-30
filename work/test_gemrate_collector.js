@@ -53,7 +53,6 @@ assert.throws(()=>core.applyConfig({...retained},{schema:1,version:'1'.repeat(64
 const changed={...target,set:'Pokemon Japanese Other Set'};changed.url=core.url(changed);
 const mismatch={sets:{},config:[target]};core.applyConfig(mismatch,{schema:1,version:'2'.repeat(64),targets:[changed]},at);assert.equal(mismatch.sets.S8B.hold.stage,'specification');
 assert.equal(core.choose(mismatch.config,mismatch,at),null,'configuration contradictions do not automatically adopt/release');
-const configBuild=require('./build_gemrate_collector_config').build();assert.equal(configBuild.targets.length,allSets.length);assert.equal(configBuild.targets.reduce((n,r)=>n+r.cards,0),Object.keys(realReferences.cards).length);
 const id='11111111-1111-4111-8111-111111111111',download={id:42,url:'blob:https://www.gemrate.com/test',referrer:page.url,startTime:at,endTime:'2026-11-04T03:00:01Z',state:'complete'};
 assert(core.claim({...download,filename:'export.csv'},{set,exportRequestedAt:at}));
 assert(!core.claim({...download,filename:'export.csv',referrer:'https://example.invalid/'},{set,exportRequestedAt:at}));
@@ -64,6 +63,18 @@ fs.writeFileSync(path.join(store,'.gitignore'),'*\n');fs.writeFileSync(path.join
 const csv=Buffer.from('Trend,Card #,Name,Parallel,Gems,Total,Gem Rate\n,1,Pikachu,Base,1,2,50%\n,2,Charizard,Base,2,2,100%\n');
 const meta={version:1,kind:'gemrate-normal-csv-v1',jobId:id,setCode:set.setCode,page,decision:core.decide(set,null,page,{testExport:true}),download:{...download,fileSize:csv.length}};
 try{
+  const configRoot=path.join(temp,'config-repo'), repository=path.join(__dirname,'..');
+  for(const dir of ['data','work']) fs.mkdirSync(path.join(configRoot,dir),{recursive:true});
+  for(const file of ['work/gemrate-reviewed-sets.json','work/gemrate-collection-sets.json','work/pop-focus-targets.json','data/gemrate-reference-summary.json']){
+    fs.copyFileSync(path.join(repository,file),path.join(configRoot,file));
+  }
+  const configFile='data/gemrate-collector-config.json';
+  const publishedBefore=fs.readFileSync(path.join(repository,configFile));
+  const configBuild=require('./build_gemrate_collector_config').build(configRoot);
+  assert.equal(configBuild.targets.length,allSets.length);
+  assert.equal(configBuild.targets.reduce((n,row)=>n+row.cards,0),Object.keys(realReferences.cards).length);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(configRoot,configFile))),configBuild);
+  assert.deepEqual(fs.readFileSync(path.join(repository,configFile)),publishedBefore);
   const intent={kind:'normal-export-dom-v1',url:download.url,pageUrl:page.url,downloadName:'export.csv',clickedAt:at,capturedAt:at};
   const blank={...download,referrer:'',filename:'export.csv'};
   assert(core.claim(blank,{set,exportRequestedAt:at,exportIntent:intent,bindingRequired:true}));

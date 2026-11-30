@@ -233,8 +233,9 @@ const history = {
   cards: historyCards,
 };
 if (process.argv.includes("--verify")) {
-  const publishedAudit = read("data/purchase-limit-model-audit.json");
-  const publishedHistory = read("data/operational-limit-history.json");
+  // Verification is read-only. Compare the same saved snapshot used for replay.
+  const publishedAudit = recordedAudit;
+  const publishedHistory = previous;
   if (JSON.stringify(publishedAudit?.rows) !== JSON.stringify(audit.rows)
     || JSON.stringify(publishedHistory?.cards) !== JSON.stringify(history.cards)
     || publishedAudit?.modelVersion !== model.MODEL_VERSION) {

@@ -42,10 +42,11 @@ function draft(root, store, set, state, save, signature) {
     const checkout = path.join(dir,'repo');
     let added = false;
     try {
+      exec('git',['fetch','--no-tags','origin','+refs/heads/main:refs/remotes/origin/main'],root);
       exec('git',['worktree','add','--detach',checkout,'origin/main'],root);
       added = true;
       if (exec('git',['config','--bool','extensions.worktreeConfig'],checkout) !== 'true') throw Error('作業コピー別の作者設定を確認できません');
-      exec('git',['config','--worktree','user.name','urm759 (Codex)'],checkout);
+      exec('git',['config','--worktree','user.name','GemRate set promotion (automatic)'],checkout);
       exec('git',['config','--worktree','user.email','301757673+urm759@users.noreply.github.com'],checkout);
       exec('git',['sparse-checkout','disable'],checkout);
       const result = checked(checkout,store,code);
@@ -101,7 +102,9 @@ function run(root,store,receivedStatus={}) {
     }
     if (state.inboxHold) { delete state.inboxHold; save(); }
     const errors = [];
-    for (const set of collection.filter(s => s.setCode !== 'S6A')) {
+    const expansion = require('./gemrate_collection_expansion');
+    const blocked = receivedStatus.expansionBlocked ? new Set(expansion.active(expansion.load(root)).map(s => s.setCode)) : new Set();
+    for (const set of collection.filter(s => s.setCode !== 'S6A' && !blocked.has(s.setCode))) {
       if (!/^[A-Z0-9-]+$/.test(set.setCode)) throw Error('収集セット記号を確認できません');
       const received = receipts.filter(r => r.kind === 'list' && r.context?.set === set.set && r.context.year === set.year);
       if (!received.length) continue;
