@@ -1,15 +1,28 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const {execFileSync} = require('node:child_process');
 function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
-  const directory = path.join(cwd, 'work/unpublished-recovery', `${process.env.GITHUB_RUN_ID || 'local'}-${Date.now()}`);
+  const started = performance.now();
+  const priority = source === 'priority-prepublication';
+  const directory = path.join(cwd, priority ? 'work/priority-prepublication' : 'work/unpublished-recovery',
+    `${process.env.GITHUB_RUN_ID || 'local'}-${Date.now()}`);
   fs.mkdirSync(directory, {recursive:true});
   const files = [], withheld=[];
   function copy(relative) {
-    const bytes = fs.readFileSync(path.join(cwd, relative));
+    const file = path.join(cwd, relative);
+    if (priority && !fs.lstatSync(file).isFile()) throw Error(`Unsafe Priority recovery input: ${relative}`);
+    const bytes = fs.readFileSync(file);
     const access=require('./overseas_access_policy'),guard=require('./enforce_overseas_publication');
     let restricted=guard.restricted(relative)||relative==='data/market-research-summary.json';
-    try{restricted||=guard.priceLeaks(JSON.parse(bytes.toString('utf8'))).length>0;}catch{}
+    let validJson = true;
+    try {
+      const text = bytes.toString('utf8');
+      const parsed = JSON.parse(priority ? text : text.replace(/^\uFEFF/, ''));
+      restricted ||= guard.priceLeaks(parsed).length>0;
+    }
+    catch { validJson = false; }
+    if (priority && (restricted || !validJson)) throw Error(`Unsafe Priority recovery input: ${relative}`);
     if(restricted&&!access.allowed(cwd,'public')){
       const sha=crypto.createHash('sha256').update(bytes).digest('hex');
       const privateFile=access.privatePath(cwd,'recovery/'+sha+'/'+relative);fs.mkdirSync(path.dirname(privateFile),{recursive:true});fs.writeFileSync(privateFile,bytes);
@@ -19,8 +32,6 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
     const target = path.join(directory, relative);
     fs.mkdirSync(path.dirname(target), {recursive:true});
     fs.writeFileSync(target, bytes);
-    let validJson = true;
-    try { JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')); } catch { validJson = false; }
     files.push({file:relative, bytes:bytes.length, sha256:crypto.createHash('sha256').update(bytes).digest('hex'), validJson});
   }
   function scan(relative) {
@@ -31,8 +42,19 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
       else if (entry.isFile() && entry.name.endsWith('.json')) copy(name);
     }
   }
-  // Raw recovery deliberately does not depend on JSON parsing, summaries or Git.
-  if(['daily-prevalidation','monitor-prevalidation'].includes(source)) {
+  // Priority captures an allowlisted set of validated inputs. The failure
+  // dump below also preserves invalid JSON and can run without Git.
+  if (priority) {
+    const {INPUTS} = require('./restore_price_artifact');
+    const evidence = ['data/acquisition-resilience.json','data/mintore-listing-summary.json','work/mintore-listing-last-receipt.json',
+      'work/mintore-listing-history','work/hareruya2-stock-archive','work/psa10-trade-observations.json','work/single-sealed-reference-quotes.json'];
+    const gitFiles = args => execFileSync('git', [...args, '--', ...INPUTS, ...evidence], {cwd, encoding:'utf8'}).split('\0').filter(Boolean);
+    const changed = new Set([...gitFiles(['diff','--name-only','-z','--no-renames','HEAD']),
+      ...gitFiles(['ls-files','-z','--others','--exclude-standard'])]);
+    // The restore path needs the catalog even when no individual price changed.
+    changed.add('data/pokemon-cards.json');
+    for (const relative of changed) if (relative.endsWith('.json')) copy(relative);
+  } else if(['daily-prevalidation','monitor-prevalidation'].includes(source)) {
     // Retain reconstruction inputs, not a second copy of every generated UI shard.
     const inputs=['data/pokemon-cards.json','data/pokemon-cards-meta.json','data/shop-buyback-summary.json',
       'data/psa10-observation-receipt.json','data/domestic-trade-source-audit.json','data/state-a-price-evidence.json',
@@ -56,12 +78,13 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
   } else { scan('data'); scan('work'); scan('work/mintore-listing-history'); }
   const manifest = {version:1, source, savedAt:new Date().toISOString(), workflowRunId:process.env.GITHUB_RUN_ID || null,
     files, withheld, invalidJson:files.filter(row=>!row.validJson).map(row=>row.file), summaryGenerationRequired:true};
-  fs.writeFileSync(path.join(directory, 'recovery-manifest.json'), JSON.stringify(manifest));
   for (const row of files) {
     const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(directory, row.file))).digest('hex');
     if (hash !== row.sha256) throw new Error(`Recovery verification failed: ${row.file}`);
   }
-  return {directory, files:files.length, withheld:withheld.length, invalidJson:manifest.invalidJson, verified:true};
+  fs.writeFileSync(path.join(directory, 'recovery-manifest.json'), JSON.stringify(manifest));
+  return {directory, files:files.length, withheld:withheld.length, invalidJson:manifest.invalidJson, verified:true,
+    ...(priority ? {bytes:files.reduce((total,file)=>total+file.bytes,0),durationMs:Math.round(performance.now()-started)} : {})};
 }
 if (require.main === module) {
   try {console.log(JSON.stringify(capture({source:process.argv[2]})));}
