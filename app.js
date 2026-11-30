@@ -5091,6 +5091,62 @@ function searchProfitPanel(view,compact=false) {
   return `<div class="candidate-profit-comparison search-profit-summary"><strong>計算買値 ${money(view.purchasePrice)}・${escapeHtml(calculationBuyBasis(view))}${view.purchaseSource?'・'+escapeHtml(view.purchaseSource):''}${view.purchaseAt?'／確認 '+escapeHtml(formatJstTimestamp(view.purchaseAt)):''}／${escapeHtml(view.exitLabel || "出口未取得")}</strong><div><span>現在の採用出口でのPSA10手取り<br><b>${money(view.psa10Net)}</b></span><span>現在の採用出口・PSA10時の利益／利益率<br><b class="${numericTone(view.psa10Profit)}">${signedMoney(view.psa10Profit).text}／${rate(view.psa10Roi)}</b></span><span>${view.horizonDays === 0 ? '現在出口相場' : '中央予測'}の期待利益／期待利益率<br><b class="${numericTone(view.economics?.expectedProfit)}">${signedMoney(view.economics?.expectedProfit).text}／${rate(view.economics?.expectedRoi)}</b></span></div><details class="profit-calculation-note"><summary>計算基準を確認</summary><small>${escapeHtml(view.label)}。PSA10時利益率＝（PSA10手取り−買値−鑑定費）÷（${denominatorNote}）。期待利益率は非10の損益も含む別指標。買取減額とフリマ手数料は同じ出口に二重適用しません。期待黒字は損失保証ではありません。${view.basis === 'current-cap' ? '損益分岐上限で購入×現在相場の期待利益率はほぼ0%（切下げ端数分あり）。利益率下限10%などは条件不一致として除外します。条件を自動解除しません。' : ''}</small></details></div>`;
 }
 
+const overseasSearchRequests = new Map();
+
+function overseasSearchLinks(name, set, number) {
+  const terms = 'Pokemon Japanese ' + name + ' ' + set + ' ' + number;
+  const sold = grade => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({
+    _nkw: terms + ' ' + grade, _sacat: '183454', LH_Sold: '1', LH_Complete: '1'
+  });
+  const priceChartingNumber = number.replace(/\/\d+$/, '').replace(/(\S+)$/, '#$1');
+  const priceChartingTerms = 'Pokemon Japanese ' + set + ' ' + name + ' ' + priceChartingNumber;
+  return [
+    ['eBay 落札済み・PSA 10', sold('PSA 10')],
+    ['eBay 落札済み・素体', sold('-psa -bgs -cgc -sgc -graded -slab')],
+    ['PriceCharting 検索', 'https://www.pricecharting.com/search-products?' + new URLSearchParams({
+      type: 'prices', q: priceChartingTerms
+    })]
+  ];
+}
+
+async function loadOverseasSearchLinks(details) {
+  const target = details.querySelector('[data-overseas-search-links]');
+  const card = state.cardById[details.dataset.cardDetail];
+  if (!target || !card) return;
+  if (card.language !== 'ja' || !card.identityKey || card.identityReviewRequired) {
+    target.textContent = card.language === 'ja' ? '英語名未登録' : '日本語版カードのみ';
+    return;
+  }
+  const shard = overseasGlanceShard(card.id);
+  try {
+    if (!overseasSearchRequests.has(shard)) {
+      const request = fetch('./assets/overseas-search/' + shard + '.json?v=20261130').then(async response => {
+        if (!response.ok) throw Error('Search names unavailable');
+        const data = await response.json();
+        if (data?.version !== 1 || !data.cards) throw Error('Search names format unavailable');
+        return data.cards;
+      }).catch(error => {
+        overseasSearchRequests.delete(shard);
+        throw error;
+      });
+      overseasSearchRequests.set(shard, request);
+    }
+    const names = await overseasSearchRequests.get(shard);
+    if (!details.open || !details.isConnected) return;
+    const row = Object.hasOwn(names, card.id) && names[card.id];
+    if (!Array.isArray(row) || row[0] !== card.identityKey || row.length !== 4
+      || row.slice(1).some(value => typeof value !== 'string' || !value.trim())) {
+      target.textContent = '英語名未登録';
+      return;
+    }
+    target.innerHTML = overseasSearchLinks(...row.slice(1)).map(([label, url]) =>
+      '<a class="market-link" href="' + escapeHtml(url) + '" target="_blank" rel="noreferrer noopener"><strong>' +
+      escapeHtml(label) + '</strong></a>').join('');
+  } catch {
+    if (details.open && details.isConnected) target.textContent = '英語名の読み込みに失敗しました。詳細を開き直すと再試行できます。';
+  }
+}
+
 const psa10PeriodDetails = new Map();
 const rawReferenceRequests=new Map();
 const openRawReferenceDetails=new Set();
@@ -7533,6 +7589,10 @@ function renderContent() {
             <summary><span>計算内訳と相場データを見る</span><small>仕入れ上限・供給・相場・PSA公式</small></summary>
             <div class="card-details-body">
               ${state.openCardDetails.has(String(card.id)) ? `
+              <section class="market-links" aria-label="海外で探す（リンクだけ・自分で確認）">
+                <div class="market-links-title">海外で探す（リンクだけ・自分で確認）</div>
+                <div class="market-links-grid" data-overseas-search-links aria-live="polite">英語名を確認中…</div>
+              </section>
               ${catalogStatusHtml}${gradeHistoryHtml}${searchDiagnosticPanel}
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
@@ -7632,6 +7692,7 @@ function renderContent() {
       if (!details.open) { state.openCardDetails.delete(id); return; }
       state.openCardDetails.add(id);
       if (!details.querySelector('.card-details-body')?.childElementCount) { render(); return; }
+      void loadOverseasSearchLinks(details);
       void renderPsaVerifiedSpec(details);
       void ensureVerifiedListingReferences(visibleCards);
       void loadPsa10Trade30Display(details);
@@ -7640,6 +7701,7 @@ function renderContent() {
     });
   });
   committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail][open]')]).forEach(details => {
+    void loadOverseasSearchLinks(details);
     void renderPsaVerifiedSpec(details);
     void loadPsa10PeriodDetail(details.dataset.cardDetail);
     void loadBuybackSupportDetail(details.dataset.cardDetail);
