@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Start Priority publication clock
+        # Leave roughly three minutes of the job limit for recovery and cleanup.
+        run: echo "PRIORITY_PUBLICATION_DEADLINE=$(($(date +%s) + 22 * 60))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: main
@@ -136,6 +139,7 @@ jobs:
             node work/test_purchase_price_recovery.js
             node work/test_card_catalog_completion.js
             node work/test_checkpoint_publication.js
+            node work/test_priority_publication_budget.js
             node work/test_concurrent_price_publication.js
             node work/test_saved_retailer_links.js
             node work/test_publication_lineage.js
@@ -159,17 +163,61 @@ jobs:
             node work/update_validation.js --required
           fi
           node work/update_validation.js --record
+      - name: Preserve validated Priority inputs before publication
+        if: steps.refresh.outputs.refresh_status == 'processed'
+        run: node work/capture_unpublished_data.js priority-prepublication
+      - name: Retain validated Priority checkpoint independently of publication
+        if: steps.refresh.outputs.refresh_status == 'processed'
+        uses: actions/upload-artifact@v7
+        with:
+          name: priority-prepublication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: work/priority-prepublication/
+          retention-days: 7
+          if-no-files-found: error
       - name: Publish validated data with conflict protection
         id: publication
-        if: steps.refresh.outputs.refresh_status != 'skipped'
+        if: steps.refresh.outputs.refresh_status == 'processed'
         run: |
-          node work/scheduled_cycle_evidence.js priority
-          node work/build_ui_data.js
-          node work/test_ui_data.js
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data work
-          node work/publish_data_checkpoint.js "Refresh due priority purchase prices"
+          remaining=$(( ${PRIORITY_PUBLICATION_DEADLINE:?} - $(date +%s) ))
+          started=$(date +%s%3N)
+          printf '{"publicationStage":"priority-publication","phase":"started","atMs":%s,"remainingSeconds":%s}\n' "$started" "$remaining"
+          status=124
+          if (( remaining > 0 )); then
+            status=0
+            # Signal the entire publication process group, including Git and regeneration children.
+            timeout --verbose --kill-after=5s "${remaining}s" bash -eu <<'PUBLISH' || status=$?
+          finish_stage() {
+            printf '{"publicationStage":"%s","phase":"finished","durationMs":%s,"exitCode":%s}\n' \
+              "$stage" "$(( $(date +%s%3N) - stage_start ))" "$1"
+          }
+          run_stage() {
+            stage=$1
+            shift
+            stage_start=$(date +%s%3N)
+            printf '{"publicationStage":"%s","phase":"started","atMs":%s}\n' "$stage" "$stage_start"
+            local status=0
+            "$@" || status=$?
+            finish_stage "$status"
+            unset stage_start
+            return "$status"
+          }
+          trap 'if [[ -n ${stage_start:-} ]]; then finish_stage 124; fi; exit 124' TERM
+          export PRIORITY_PUBLICATION_TIMING=1
+          run_stage scheduled-cycle-evidence node work/scheduled_cycle_evidence.js priority
+          run_stage build-ui-data node work/build_ui_data.js
+          run_stage test-ui-data node work/test_ui_data.js
+          run_stage git-config-name git config user.name 'github-actions[bot]'
+          run_stage git-config-email git config user.email 'github-actions[bot]@users.noreply.github.com'
+          run_stage git-stage-data git add data work
+          run_stage publish-checkpoint node work/publish_data_checkpoint.js 'Refresh due priority purchase prices'
+          PUBLISH
+          fi
+          printf '{"publicationStage":"priority-publication","phase":"finished","durationMs":%s,"exitCode":%s}\n' \
+            "$(( $(date +%s%3N) - started ))" "$status"
+          if (( status == 124 || status == 137 )); then
+            echo "::error::Priority publication stopped (exit $status). The pre-publication checkpoint was retained. Check main before replaying an interrupted push."
+          fi
+          exit "$status"
       - name: Report independent acquisition failures without hiding them
         run: node work/run_priority_price_refresh.js --report-failures
       - name: Preserve unpublished checkpoint on failure
