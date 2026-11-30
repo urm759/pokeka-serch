@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261125-ratio-marker" />
+  <link rel="stylesheet" href="./styles.css?v=20261130-candidate-boundary" />
 </head>
 <body>
   <div class="backdrop backdrop-a"></div>
@@ -254,6 +254,7 @@
           <label class="control"><span>仕入れ余裕率 下限 %</span><input id="purchaseHeadroomMinInput" type="number" step="0.1" placeholder="条件なし" /></label>
           <label class="control"><span>仕入れ余裕率 上限 %</span><input id="purchaseHeadroomMaxInput" type="number" step="0.1" placeholder="条件なし" /></label>
           <label class="check-control"><input id="stockWatchReferenceInput" type="checkbox" />在庫切れは素体参考相場で判定（在庫なしの印つき）</label>
+          <label class="check-control"><input id="candidateBoundaryInput" type="checkbox" />境目・下がり中のカードを残す（おまかせ総合・指定条件）</label>
           <label class="check-control"><input id="purchaseBelowCurrentCapInput" type="checkbox" />現在買える状態A価格 ＜ 現相場の期待損益分岐上限</label>
           <p class="filter-explanation">余裕率＝（表示した損益分岐上限÷購入価格−1）×100。利益率ではありません。同額0%（チェックは同額除外）。空欄は条件なし、0は有効。通常は新鮮な在庫あり店舗価格で比較します。見張り設定をオンにすると、現在買える価格がないカードは独立した2店舗以上の新鮮な素体参考相場の中央値で価格範囲と余裕率を絞り込めます。PSA9日時未確認は参考警告を付けて比較しますが、プラスでも購入GOにはしません。実店舗価格との比較には新鮮な在庫あり店舗価格と上限の計算材料が必要です。</p>
         </div>
@@ -967,6 +968,6 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261102-gemrate-pop" integrity="sha384-odMB7R9tprRMcdSqcPS8Gukl1EMPlsrLnJModiemV+xY9yi2rEpohSLYaemvN7Za"></script>
-  <script src="./app.js?v=20261130-psa10-trade-display" integrity="sha384-+CYDnuhDJWa4AUu5MOKLrvVcpKCowoRcMnaE8RuuLfWuK+vHLlyXXbINXjwhVaIF"></script>
+  <script src="./app.js?v=20261130-candidate-boundary" integrity="sha384-WtgElHYXTcx/V5UiixkOqJ4nQFncBMx5VvRbz0bsqpslplmzvI8bJzbRFN96R2po"></script>
 </body>
 </html>

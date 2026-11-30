@@ -261,6 +261,7 @@ const state = {
   efficiencyIncludeReference: false,
   purchaseBelowCurrentCap: false,
   stockWatchReference: false,
+  candidateBoundary: false,
   psa9CostWithin5: false,
   buybackRatioReference: false,
   marketplaceFallback: false,
@@ -3320,7 +3321,7 @@ function captureConditionOrigins(defaults, restored) {
   const bindings = new Map([['calcBuy','calculationBuyMode'],...efficiencyFields,...explorationFields].map(([param,field])=>[field+'Input',param]));
   for(const [id,param] of Object.entries({roiInput:'roi',expectedProfitFilterInput:'filterExpProfit',expectedRoiFilterInput:'filterExpRoi',
     psa9RatioMinInput:'psa9RatioMin',psa9RatioMaxInput:'psa9RatioMax',psa9RatioAggregateInput:'psa9Aggregate',psa9RatioEstimateInput:'psa9Estimate',psa9RatioMarketInput:'psa9Market',
-    efficiencyIncludeReferenceInput:'effRef',observationIncludeReferenceInput:'obsRef',efficiencyBuyInput:'effBuy',efficiencyScenarioInput:'effScenario',purchaseBelowCurrentCapInput:'buyBelowCap',psa9AboveGuideInput:'psa9AboveGuide',psa9CostWithin5Input:'psa9Cost5',buybackRatioReferenceInput:'bbRatioRef',marketplaceFallbackInput:'fleaFallback',stockWatchReferenceInput:'stockWatch',
+    efficiencyIncludeReferenceInput:'effRef',observationIncludeReferenceInput:'obsRef',efficiencyBuyInput:'effBuy',efficiencyScenarioInput:'effScenario',purchaseBelowCurrentCapInput:'buyBelowCap',psa9AboveGuideInput:'psa9AboveGuide',psa9CostWithin5Input:'psa9Cost5',buybackRatioReferenceInput:'bbRatioRef',marketplaceFallbackInput:'fleaFallback',stockWatchReferenceInput:'stockWatch',candidateBoundaryInput:'candidateBoundary',
     priceMinInput:'priceMin',priceMaxInput:'priceMax',psaMinInput:'psaMin',psaMaxInput:'psaMax',year2020Input:'year2020'})) bindings.set(id,param);
   for(const [id,param] of Object.entries({saleTxMinInput:'tx',saleTxMaxInput:'txMax',saleTx7MinInput:'tx7',saleTx7MaxInput:'tx7Max',psaTxMinInput:'psaTx',psaTxMaxInput:'psaTxMax',psaTx7MinInput:'psaTx7',psaTx7MaxInput:'psaTx7Max',buyback7MinInput:'bb7',buyback30MinInput:'bb30',buyback90MinInput:'bb90',buybackShopsMinInput:'bbShops',purchaseLimitRatioMinInput:'buyLimitRatio',stressExpectedProfitFilterInput:'filterStressProfit',stressExpectedRoiFilterInput:'filterStressRoi',currentMarketCapMinInput:'marketCapMin',includePeriodReferenceInput:'periodReference',profitSearchBasisInput:'profitBasis',sortInput:'sort'})) bindings.set(id,param);
   for (const [id,param] of Object.entries({includeUnknownYearInput:'includeUnknownYear',diagnosticSearchInput:'diagnostic',psaRateMinInput:'psaRate',overallFilterInput:'overall',minExitLiquidityInput:'exit',minEconomicsInput:'economics',minMarketStabilityInput:'stability',minSupplyRiskInput:'supply',minFuturePriceScoreInput:'futureScore',maxFuturePriceScoreInput:'futureScoreMax',minForecastPriceInput:'forecastMin',maxForecastPriceInput:'forecastMax',minForecastDownsideInput:'downsideMin',maxForecastDownsideInput:'downsideMax',minForecastGapInput:'gapMin',maxForecastGapInput:'gapMax',forecastPhaseInput:'forecastPhase',forecastConfidenceInput:'forecastConfidence',forecastSupplyPressureInput:'forecastSupply',minForecastAgeInput:'releaseAge',forecastMaturityInput:'forecastMaturity',maxForecastMonthlyIncreaseInput:'psaGrowthMax',stockDemandInput:'stockDemand',dataQualityFilterInput:'dataQuality',goConfidenceFilterInput:'goTrust',floorStateInput:'floorState',priceDirectionInput:'priceDirection',supplyStateInput:'supplyState',minFloorScoreInput:'floorScore',storeDemandInput:'storeDemand',showSkippedInput:'showSkipped',hideThinDemandInput:'hideThin',hideReviewInput:'hideReview',fundingOnlyInput:'fundingOnly',officialOnlyInput:'officialOnly',buyback7MaxInput:'bb7Max',buyback30MaxInput:'bb30Max',buyback90MaxInput:'bb90Max',buybackPriceMinInput:'bbPriceMin',buybackPriceMaxInput:'bbPriceMax',snkrRawTx7MinInput:'snkrTx7',snkrRawTx30MinInput:'snkrTx30',snkrRawProfitMinInput:'snkrProfit',snkrRawRoiMinInput:'snkrRoi',snkrRawPurchaseMaxInput:'snkrBuyMax',snkrRawReleaseMonthsInput:'snkrMonths'})) bindings.set(id,param);
@@ -3415,6 +3416,7 @@ function restoreQuickFilters() {
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;
     if (!url.searchParams.has("stockWatch") && typeof saved.stockWatchReference === "boolean" && document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = saved.stockWatchReference;
+    if (!url.searchParams.has("candidateBoundary") && typeof saved.candidateBoundary === "boolean" && document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = saved.candidateBoundary;
     if (!url.searchParams.has("psa9AboveGuide") && typeof saved.psa9AboveGuide === "boolean") document.getElementById("psa9AboveGuideInput").checked = saved.psa9AboveGuide;
     if (!url.searchParams.has("periodReference") && typeof saved.includePeriodReference === "boolean") document.getElementById("includePeriodReferenceInput").checked = saved.includePeriodReference;
     for (const [parameter, field, el] of [["filterExpProfit", "minExpectedProfitFilter", els.expectedProfitFilterInput], ["filterExpRoi", "minExpectedRoiFilter", els.expectedRoiFilterInput]]) {
@@ -3458,6 +3460,7 @@ function persistExplicitSearchSettings() {
       ['bbRatioRef','buybackRatioReference','buybackRatioReferenceInput','boolean'],
       ['fleaFallback','marketplaceFallback','marketplaceFallbackInput','boolean'],
       ['stockWatch','stockWatchReference','stockWatchReferenceInput','boolean'],
+      ['candidateBoundary','candidateBoundary','candidateBoundaryInput','boolean'],
       ['calcBuy','calculationBuyMode','calculationBuyModeInput','string'],
       ['profitBasis','profitSearchBasis','profitSearchBasisInput','string'],
       ['effBuy','efficiencyBuy','efficiencyBuyInput','string'],['effScenario','efficiencyScenario','efficiencyScenarioInput','string']];
@@ -3492,6 +3495,7 @@ function saveQuickFilters() {
       calculationBuyMode:state.calculationBuyMode,legacyBuyComparisonMode:state.legacyBuyComparisonMode,profitSearchBasis: state.profitSearchBasis, includePeriodReference: state.includePeriodReference,
       purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,
       stockWatchReference: state.stockWatchReference,
+      candidateBoundary: state.candidateBoundary,
       ...Object.fromEntries(explorationFields.map(([,field])=>[field,state[field] ?? null])),
       minExpectedProfitFilter: state.minExpectedProfitFilter, minExpectedRoiFilter: state.minExpectedRoiFilter,
       minPurchaseLimitRatio: state.minPurchaseLimitRatio,
@@ -3886,6 +3890,8 @@ function readUrl() {
   if(document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked=filterUrl.searchParams.get("fleaFallback")==="1";
   const stockWatchInput = document.getElementById("stockWatchReferenceInput");
   if (stockWatchInput && filterUrl.searchParams.has("stockWatch")) stockWatchInput.checked = filterUrl.searchParams.get("stockWatch") === "1";
+  const candidateBoundaryInput = document.getElementById("candidateBoundaryInput");
+  if (candidateBoundaryInput && filterUrl.searchParams.has("candidateBoundary")) candidateBoundaryInput.checked = filterUrl.searchParams.get("candidateBoundary") === "1";
   if(filterUrl.searchParams.has("psa9AboveGuide")) document.getElementById("psa9AboveGuideInput").checked=filterUrl.searchParams.get("psa9AboveGuide")==="1";
   if (profitBasisInput && ["auto", "limit", "store", "current", "current-cap", "current-target"].includes(filterUrl.searchParams.get("profitBasis"))) profitBasisInput.value = filterUrl.searchParams.get("profitBasis");
   for (const [param,field] of explorationFields) if (filterUrl.searchParams.has(param)) document.getElementById(field+'Input').value = parseOptionalNumber(filterUrl.searchParams.get(param)) ?? '';
@@ -4169,6 +4175,7 @@ function buildShareUrl() {
   url.searchParams.set("bbRatioRef",state.buybackRatioReference?"1":"0");
   if (state.marketplaceFallback) url.searchParams.set("fleaFallback","1"); else url.searchParams.delete("fleaFallback");
   if (state.stockWatchReference) url.searchParams.set("stockWatch","1"); else url.searchParams.delete("stockWatch");
+  if (state.candidateBoundary) url.searchParams.set("candidateBoundary","1"); else url.searchParams.delete("candidateBoundary");
   for (const [param,value] of [["marketCapMin",state.currentMarketCapMin],["marketBuy",state.currentMarketManualPrice]]) {
     if (value == null) url.searchParams.delete(param); else url.searchParams.set(param,String(value));
   }
@@ -5978,7 +5985,7 @@ function stockWatchBadge(card) {
   const filtersActive = [state.actualPurchaseMin,state.actualPurchaseMax,state.purchaseHeadroomMin,state.purchaseHeadroomMax].some(n=>n != null);
   return filtersActive && stockWatchFilterPrice(card).stockWatch ? "在庫なし・今は買えない" : '';
 }
-function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,efficiency=true} = {}) {
+function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,efficiency=true} = {}, searchBounds = state) {
   const reasons = [];
   const currentMode = mode === "current-market";
   const normalizedQuery = normalize(state.q);
@@ -5990,9 +5997,9 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
   }
   if (mode === 'specified') reasons.push(...specifiedDataExclusions(card));
   const profitView = searchProfitView(card, mode);
-  if (efficiency && state.efficiencyMin != null && mode !== 'snkr-raw') {
+  if (efficiency && searchBounds.efficiencyMin != null && mode !== 'snkr-raw') {
     const efficiency = cardEfficiency(card,Date.now(),mode);
-    if (!explorationMetrics.inRange(efficiencySearchValue(efficiency),state.efficiencyMin,null)) reasons.push(efficiency.observation?.reference && !state.observationIncludeReference ? '単体資金効率・観測不足の参考平均を対象外' : efficiency.calculationState === 'reference' && !state.efficiencyIncludeReference ? '単体資金効率・参考値を検索対象外' : Number.isFinite(efficiency.annual) ? '単体年換算資金効率条件' : '単体資金効率算出不可・'+(efficiency.reason || 'データ不足'));
+    if (!explorationMetrics.inRange(efficiencySearchValue(efficiency),searchBounds.efficiencyMin,null)) reasons.push(efficiency.observation?.reference && !state.observationIncludeReference ? '単体資金効率・観測不足の参考平均を対象外' : efficiency.calculationState === 'reference' && !state.efficiencyIncludeReference ? '単体資金効率・参考値を検索対象外' : Number.isFinite(efficiency.annual) ? '単体年換算資金効率条件' : '単体資金効率算出不可・'+(efficiency.reason || 'データ不足'));
   }
   reasons.push(...observationSearchExclusions(card));
   const psa9GuideReason = psa9GuideExclusion(card);
@@ -6007,18 +6014,18 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       if (!releaseYearFilter.matches(card, completion, state.year2020Only, state.includeUnknownYear)) reasons.push("発売年");
       if (normalizedQuery && !(haystack.includes(normalizedQuery) || compactHaystack.includes(compactQuery) || searchIndexModel?.matchesCard(card,state.q))) reasons.push("名称検索");
       if (state.purchaseBelowCurrentCap) { const reason = purchaseBelowCurrentCapReason(card); if (reason) reasons.push(reason); }
-      if (state.actualPurchaseMin != null || state.actualPurchaseMax != null || state.purchaseHeadroomMin != null || state.purchaseHeadroomMax != null) {
+      if (state.actualPurchaseMin != null || state.actualPurchaseMax != null || searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null) {
         const p = stockWatchFilterPrice(card);
         if (p.price == null) reasons.push(`購入価格条件・${card.purchasePriceStatus?.label || card.purchasePriceStatus?.code || '未取得'}`);
         else if (!explorationMetrics.inRange(p.price,state.actualPurchaseMin,state.actualPurchaseMax)) reasons.push(referenceSearchEnabled()?'参考買値の価格範囲':'現在買える状態A価格範囲');
-        if (!explorationMetrics.inRange(p.headroom,state.purchaseHeadroomMin,state.purchaseHeadroomMax)) reasons.push(p.headroom == null ? '仕入れ余裕率・上限算出不可' : '仕入れ余裕率条件');
+        if (!explorationMetrics.inRange(p.headroom,searchBounds.purchaseHeadroomMin,searchBounds.purchaseHeadroomMax)) reasons.push(p.headroom == null ? '仕入れ余裕率・上限算出不可' : '仕入れ余裕率条件');
       }
       if ([state.postingRate30Min,state.postingShops30Min,state.postingDaysMin,state.postingCoverageMin].some(n=>n != null)) {
         const c = postingCoverage(card);
         for (const [value,minimum,label] of [[c.rate30,state.postingRate30Min,'30日掲載率'],[c.averageShops30,state.postingShops30Min,'30日平均掲載店舗数'],[c.observedDays,state.postingDaysMin,'掲載観測日数'],[c.retrievalCoverage,state.postingCoverageMin,'掲載取得カバー率']]) if (!explorationMetrics.inRange(value,minimum,null)) reasons.push(label + (Number.isFinite(value) ? '条件' : '・未取得'));
       }
       const ratioView = currentMode || state.calculationBuyMode==='median' ? profitView.purchasePrice == null ? {ratio:null,measurementType:"missing"} : purchasePsa9Ratio(card,profitView.purchasePrice,profitView.purchaseKind) : referenceSearchEnabled() ? purchasePsa9Ratio(card,referenceBuyView(card).value,'reference-min') : purchasePsa9Ratio(card);
-      if ((!currentMode || state.currentMarketSearchKind === "purchase") && purchaseRatioModel && !purchaseRatioModel.matches(ratioView, state.psa9RatioMin, state.psa9RatioMax, psa9RatioOptions())) reasons.push("国内PSA9比率");
+      if ((!currentMode || state.currentMarketSearchKind === "purchase") && purchaseRatioModel && !purchaseRatioModel.matches(ratioView, searchBounds.psa9RatioMin, searchBounds.psa9RatioMax, psa9RatioOptions())) reasons.push("国内PSA9比率");
       if (!normalizedQuery) {
         if (state.catalogScope === "analysis" && completion?.s !== "分析可能") reasons.push("表示範囲・データ不足");
         if (state.catalogScope === "new" && !completion?.n) reasons.push("表示範囲・データ不足");
@@ -6060,12 +6067,12 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       if (currentMode && purchaseProfitSearch && Number.isFinite(profitView.economics?.expectedProfit) && profitView.economics.expectedProfit < 0) reasons.push("実購入時の赤字");
       if (purchaseProfitSearch) {
         const missingReason = currentMode ? "購入時利益算出不可" : "利益条件";
-        if (specifiedFilterEnabled(mode,'roiInput') && state.minRoi != null && (!Number.isFinite(profitView.psa10Roi) || profitView.psa10Roi < state.minRoi)) reasons.push(Number.isFinite(profitView.psa10Roi) ? "利益条件" : missingReason);
-        if (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && state.minExpectedRoiFilter != null && (!Number.isFinite(profitView.economics?.expectedRoi) || profitView.economics.expectedRoi < state.minExpectedRoiFilter)) reasons.push(Number.isFinite(profitView.economics?.expectedRoi) ? "利益条件" : missingReason);
-        if (specifiedFilterEnabled(mode,'expectedProfitFilterInput') && state.minExpectedProfitFilter != null && (!Number.isFinite(profitView.economics?.expectedProfit) || profitView.economics.expectedProfit < state.minExpectedProfitFilter)) reasons.push(Number.isFinite(profitView.economics?.expectedProfit) ? "利益条件" : missingReason);
+        if (specifiedFilterEnabled(mode,'roiInput') && searchBounds.minRoi != null && (!Number.isFinite(profitView.psa10Roi) || profitView.psa10Roi < searchBounds.minRoi)) reasons.push(Number.isFinite(profitView.psa10Roi) ? "利益条件" : missingReason);
+        if (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && searchBounds.minExpectedRoiFilter != null && (!Number.isFinite(profitView.economics?.expectedRoi) || profitView.economics.expectedRoi < searchBounds.minExpectedRoiFilter)) reasons.push(Number.isFinite(profitView.economics?.expectedRoi) ? "利益条件" : missingReason);
+        if (specifiedFilterEnabled(mode,'expectedProfitFilterInput') && searchBounds.minExpectedProfitFilter != null && (!Number.isFinite(profitView.economics?.expectedProfit) || profitView.economics.expectedProfit < searchBounds.minExpectedProfitFilter)) reasons.push(Number.isFinite(profitView.economics?.expectedProfit) ? "利益条件" : missingReason);
       }
       const stressAtLimit = card.buyLimits?.clean?.supplyStressAtFinal;
-      const forecastFilterActive = (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && state.minExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'expectedProfitFilterInput') && state.minExpectedProfitFilter!=null) && !['current-cap','current-target','reference-min'].includes(profitView.basis) || specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && state.minStressExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && state.minStressExpectedProfitFilter!=null;
+      const forecastFilterActive = (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && searchBounds.minExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'expectedProfitFilterInput') && searchBounds.minExpectedProfitFilter!=null) && !['current-cap','current-target','reference-min'].includes(profitView.basis) || specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && state.minStressExpectedRoiFilter!=null || specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && state.minStressExpectedProfitFilter!=null;
       if ((mode !== 'specified' || forecastFilterActive) && !currentMode && !(['store','median'].includes(state.calculationBuyMode) && profitView.horizonDays===0) && card.forecastPeriodMismatch && (!state.includePeriodReference || mode === "now" || !['limit','current-cap','current-target','reference-min'].includes(profitView.basis))) reasons.push("期間不一致・返却時試算不可");
       if (specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && !currentMode && state.minStressExpectedRoiFilter != null && (!Number.isFinite(stressAtLimit?.expectedRoi) || stressAtLimit.expectedRoi < state.minStressExpectedRoiFilter)) reasons.push("利益条件");
       if (specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && !currentMode && state.minStressExpectedProfitFilter != null && (!Number.isFinite(stressAtLimit?.expectedProfit) || stressAtLimit.expectedProfit < state.minStressExpectedProfitFilter)) reasons.push("利益条件");
@@ -6437,6 +6444,72 @@ function currentMarketProfitPanel(view) {
   return `<div class="current-market-profit"><div><span>現相場の期待利益・利益率</span><strong class="${profit.className}">${profit.text}／${Number.isFinite(view.economics?.expectedRoi) ? `${view.economics.expectedRoi.toFixed(1)}%` : "算出不可"}</strong><small>${escapeHtml(view.purchaseSource || "購入価格未取得")} × 現在相場／出口 ${escapeHtml(view.exitLabel || "未取得")}。分母は${investmentLabel}。${['current-cap','current-target'].includes(view.basis) ? '選択された上限・目安購入の仮定。実店舗採算とは別です。' : '損益分岐上限を買値に代用しません。'}</small></div><div><span>PSA9時損益（${escapeHtml(view.psa9Type || "未取得")}）</span><strong class="${lower.className}">${lower.text}</strong><small>採用PSA9売価 ${Number.isFinite(view.lowerGradePrice) ? money(view.lowerGradePrice) : "未取得"}／確認 ${escapeHtml(view.psa9UpdatedAt || "未取得・推定には実成約日なし")}。フリマ出口・販売手数料、鑑定費、諸費用控除後。PSA8以下・失敗は未評価。</small></div></div>`;
 }
 
+const CANDIDATE_BOUNDARY_WIDTH = 0.02;
+const CANDIDATE_BOUNDARY_STORAGE = 'pokeka-candidate-boundary-v1';
+let candidateBoundaryHistory = [];
+
+function candidateBoundaryBounds(filters, width) {
+  const minimum = ['efficiencyMin','purchaseHeadroomMin','psa9RatioMin','minRoi','minExpectedRoiFilter','minExpectedProfitFilter'];
+  const maximum = ['purchaseHeadroomMax','psa9RatioMax'];
+  const adjust = (value, direction) => Number.isFinite(value) ? value + direction * Math.abs(value) * width : value;
+  return Object.fromEntries([...minimum.map(field => [field, adjust(filters[field], -1)]),
+    ...maximum.map(field => [field, adjust(filters[field], 1)])]);
+}
+
+function candidateBoundaryEvidence(card, now) {
+  const quality = card.dataQuality;
+  return !quality?.dataShortage && !quality?.manualReview && !decisionModel.hasBlockingDataAnomaly(quality)
+    && !card.identityReviewRequired && !state.psaSpecificationHeld?.[card.id]
+    && !card.priceIntegrity?.disputed && !(card.priceAggregation?.comparison || card.priceAggregation)?.conflicted
+    && !card.buybackAggregation?.conflicted && explorationMetrics.offerPrice(card.currentStoreOffer, now) != null;
+}
+
+function candidateBoundaryMatch(card, reasons, bounds) {
+  // Only these numeric conditions can differ between the strict and display-only evaluations.
+  if (!reasons.length || reasons.some(reason => !['利益条件','仕入れ余裕率条件','単体年換算資金効率条件','国内PSA9比率'].includes(reason))) return false;
+  return computeCardSearchExclusions(card, {}, bounds).length === 0;
+}
+
+function candidateBoundaryKey() {
+  const params = buildShareUrl().searchParams;
+  for (const field of ['candidateBoundary','sort']) params.delete(field);
+  params.sort();
+  return JSON.stringify([params.toString(), state.specifiedImplicitInputs || []]);
+}
+
+function candidateSearchResults(cards) {
+  const strict = cards.filter(card => cardSearchExclusions(card).length === 0);
+  const boundary = new Set();
+  if (!state.candidateBoundary || !['combined','specified'].includes(state.purchaseMode)
+      || state.goConfidenceFilter !== 'all' || state.fundingOnly || (state.diagnosticSearch && normalize(state.q))) return {strict,boundary};
+  const key = candidateBoundaryKey();
+  let history = candidateBoundaryHistory;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CANDIDATE_BOUNDARY_STORAGE));
+    if (Array.isArray(saved)) history = saved;
+  } catch { /* A tab can keep its own observations when browser storage is unavailable. */ }
+  const previous = new Set(history.find(entry => entry?.key === key && Array.isArray(entry.ids))?.ids);
+  const now = Date.now();
+  const next = strict.filter(card => candidateBoundaryEvidence(card, now)).map(card => card.id);
+  if (previous.size) {
+    const matched = new Set(strict);
+    const bounds = candidateBoundaryBounds(state, CANDIDATE_BOUNDARY_WIDTH);
+    for (const card of cards) {
+      if (!previous.has(card.id) || matched.has(card) || !candidateBoundaryEvidence(card, now)) continue;
+      if (candidateBoundaryMatch(card, cardSearchExclusions(card), bounds)) {
+        boundary.add(card);
+        next.push(card.id);
+      }
+    }
+  }
+  const updated = [{key,ids:next.sort()}, ...history.filter(entry => entry?.key !== key).slice(0, 7)];
+  candidateBoundaryHistory = updated;
+  if (JSON.stringify(updated) !== JSON.stringify(history)) {
+    try { localStorage.setItem(CANDIDATE_BOUNDARY_STORAGE, JSON.stringify(updated)); } catch { /* Keep this tab's observations. */ }
+  }
+  return {strict,boundary};
+}
+
 let commitCardRows;
 function render() {
   if (uiDataInvalid) { failSearch(uiDataError || new Error('公開データの版不一致。再読込してください。')); return; }
@@ -6478,9 +6551,8 @@ function renderContent() {
   renderPresetAudit(calculated);
   renderPsa9RatioCoverage(calculated);
   const compareResults = resultSorter();
-  const enriched = calculated
-    .filter((card) => cardSearchExclusions(card).length === 0)
-    .sort((left, right) => {
+  const {strict, boundary} = candidateSearchResults(calculated);
+  const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
       if (normalizedQuery) {
         const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
         const rightRank = state.searchRankById.get(String(right.id)) ?? Number.MAX_SAFE_INTEGER;
@@ -6490,7 +6562,7 @@ function renderContent() {
     });
 
   efficiencyAuditCards = calculated;
-  efficiencyAuditFiltered = enriched;
+  efficiencyAuditFiltered = strict;
   searchRuntime.count = enriched.length;
   searchRuntime.evaluatedAt = new Date().toISOString();
   renderEfficiencySummary(document.getElementById('efficiencySummary'));
@@ -6572,9 +6644,9 @@ function renderContent() {
   if (els.reviewCountLabel) els.reviewCountLabel.textContent = rawMode ? "参考候補" : "手動確認";
   els.topRoiStat.textContent = Number.isFinite(topRoi) ? `${Math.round(topRoi)}%` : "-";
   els.topProfitStat.textContent = Number.isFinite(topProfit) ? `¥${fmt.format(Math.round(topProfit))}` : "-";
-  if (els.goCountStat) els.goCountStat.textContent = fmt.format(enriched.filter((card) => rawMode ? card.snkrRawFlip?.tier === "instant" : card.purchaseDecision?.verdict === "GO").length);
-  if (els.conditionalCountStat) els.conditionalCountStat.textContent = fmt.format(enriched.filter((card) => rawMode ? card.snkrRawFlip?.tier === "trading" : card.purchaseDecision?.verdict === "価格次第").length);
-  if (els.reviewCountStat) els.reviewCountStat.textContent = fmt.format(enriched.filter((card) => rawMode ? card.snkrRawFlip?.tier === "reference" : card.purchaseDecision?.verdict === "要確認").length);
+  if (els.goCountStat) els.goCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "instant" : card.purchaseDecision?.verdict === "GO").length);
+  if (els.conditionalCountStat) els.conditionalCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "trading" : card.purchaseDecision?.verdict === "価格次第").length);
+  if (els.reviewCountStat) els.reviewCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "reference" : card.purchaseDecision?.verdict === "要確認").length);
   if (state.purchaseMode === "current-market") {
     if (els.topRoiLabel) els.topRoiLabel.textContent = "現相場 最大期待利益率";
     if (els.topProfitNote) els.topProfitNote.textContent = "実店舗／手入力買値 × 現在出口相場。返却時の利益保証ではありません";
@@ -6647,8 +6719,9 @@ function renderContent() {
   const cardRows = visibleCards.map((card) => {
     if (state.diagnosticSearch) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
     state.cardById[card.id] = card;
+    const onBoundary = boundary.has(card);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
-      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id]]);
+      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -6666,7 +6739,7 @@ function renderContent() {
     const roiBandLabel = `PSA10 ¥${fmt.format(priceBand.min)}～¥${fmt.format(priceBand.max - 1)}・取引条件を満たす${fmt.format(peerCount)}枚`;
     const name = card.name.replace(/\s+/g, " ");
     const presetFlags = presetQualifications(card);
-    const presetTagsHtml = state.purchaseMode === "current-market" ? `<div class="preset-tags"><span>現相場維持の仮定・購入GOとは別</span></div>` : presetFlags.tags.length
+    const presetTagsHtml = onBoundary ? "" : state.purchaseMode === "current-market" ? `<div class="preset-tags"><span>現相場維持の仮定・購入GOとは別</span></div>` : presetFlags.tags.length
       ? `<div class="preset-tags">${presetFlags.tags.map((tag) => `<b class="${tag === "今すぐ" ? "now" : tag === "攻め仕入れ圏" ? "aggressive" : tag === "相場基準" ? "market-range" : tag === "低リスク" ? "low-risk" : tag === "高回転" ? "turnover" : "waiting"}">${tag}</b>`).join("")}</div>`
       : "";
     const catalogStatus = card.catalogCompletion;
@@ -7002,7 +7075,7 @@ function renderContent() {
     const stressProfitAtUltra = signedMoney(card.buyLimits?.clean?.supplyStressAtUltra?.expectedProfit);
     const limitGap = Number(card.price) - Number(card.buyLimits?.clean?.finalMaxPrice || 0);
     const currentWithinLimit = Number(card.buyLimits?.clean?.finalMaxPrice || 0) > 0 && limitGap <= 0;
-    const purchaseAvailability = card.purchaseAvailability || {};
+    const purchaseAvailability = onBoundary ? {label:"購入保留",reason:"検索条件を満たすまで経過を確認"} : card.purchaseAvailability || {};
     const aggressive = card.aggressivePurchase || {};
     const aggressiveCentralProfit = signedMoney(aggressive.centralExpectedProfit);
     const aggressiveStressProfit = signedMoney(aggressive.stressExpectedProfit);
@@ -7070,7 +7143,7 @@ function renderContent() {
     const favoriteActive = state.favorites.has(String(card.id));
     const psaDecision = card.psaDecision;
     const purchaseDecision = card.purchaseDecision;
-    const displayVerdict = card.goConfidence || purchaseDecision?.verdict || "未判定";
+    const displayVerdict = onBoundary ? "購入保留" : card.goConfidence || purchaseDecision?.verdict || "未判定";
     const decisionClass = displayVerdict === "GO・確認済み"
       ? "recommended"
       : displayVerdict === "暫定GO"
@@ -7085,7 +7158,7 @@ function renderContent() {
             ? "needs-review"
             : "conditional";
     const decisionTitle = `今回の仕入れ判断：${displayVerdict}`;
-    const decisionReasons = purchaseDecision?.reasons?.length ? purchaseDecision.reasons.join(" / ") : "利益・資金・銘柄品質の基準を満たしています";
+    const decisionReasons = onBoundary ? cardSearchExclusions(card).join("／") : purchaseDecision?.reasons?.length ? purchaseDecision.reasons.join(" / ") : "利益・資金・銘柄品質の基準を満たしています";
     const ordinaryProfit = searchProfitView(card), ordinaryEfficiency = cardEfficiency(card);
     const psaDecisionPanel = `
       <div class="psa-decision ${decisionClass}">
@@ -7335,7 +7408,9 @@ function renderContent() {
       : card.currentStoreOffer ? "価格待ち・店舗価格が上限超過" : "購入先未確認・価格待ち";
     const actionNote = readyToBuy ? `${card.currentStoreOffer?.source || "店舗"}の在庫あり価格で条件を満たす`
       : "相場や損益分岐上限だけでは購入可能と判定しません";
-    const candidateAction = state.diagnosticSearch && state.q && card.searchDiagnosticReasons?.length
+    const candidateAction = onBoundary
+      ? `<div class="candidate-action waiting"><strong>購入保留・検索条件未達</strong><small>${escapeHtml(decisionReasons)}</small></div>`
+      : state.diagnosticSearch && state.q && card.searchDiagnosticReasons?.length
       ? `<div class="candidate-action waiting"><strong>条件外の診断対象・通常候補／購入GOではありません</strong><small>${escapeHtml(card.searchDiagnosticReasons.join('／'))}</small></div>`
       : state.purchaseMode === "snkr-raw" ? "" : currentExploration
       ? `<div class="candidate-action"><strong>現相場維持の仮定探索・購入GOではありません</strong><small>既存の安定重視判定：${escapeHtml(displayVerdict)}。供給ストレス・返却時予測・資金の安全条件は変えていません。</small></div>`
@@ -7373,6 +7448,7 @@ function renderContent() {
             <div>
               <h3>${name}</h3>
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
+              ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
             </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
           </div>
@@ -7557,6 +7633,7 @@ function syncFromUI(event) {
   state.buybackRatioReference = document.getElementById("buybackRatioReferenceInput").checked;
   state.marketplaceFallback = document.getElementById("marketplaceFallbackInput")?.checked === true;
   state.stockWatchReference = document.getElementById("stockWatchReferenceInput")?.checked === true;
+  state.candidateBoundary = document.getElementById("candidateBoundaryInput")?.checked === true;
   state.includePeriodReference = document.getElementById("includePeriodReferenceInput")?.checked !== false;
   state.psa9RatioMin = parseOptionalNumber(els.psa9RatioMinInput.value);
   state.psa9RatioMax = parseOptionalNumber(els.psa9RatioMaxInput.value);
@@ -7982,6 +8059,7 @@ els.resetFiltersBtn.addEventListener("click", () => {
   document.getElementById("buybackRatioReferenceInput").checked = false;
   if (document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = false;
   if (document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = false;
+  if (document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = false;
   els.psa9RatioMinInput.value = "";
   els.psa9RatioMaxInput.value = "";
   els.psa9RatioAggregateInput.checked = false;
@@ -8119,6 +8197,7 @@ document.getElementById("psa9CostWithin5Input")?.addEventListener("change",syncF
 document.getElementById("buybackRatioReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("marketplaceFallbackInput")?.addEventListener("change",syncFromUI);
 document.getElementById("stockWatchReferenceInput")?.addEventListener("change",syncFromUI);
+document.getElementById("candidateBoundaryInput")?.addEventListener("change",syncFromUI);
 for (const [,field] of explorationFields) document.getElementById(field+'Input')?.addEventListener('input',syncFromUI);
 document.getElementById('observationIncludeReferenceInput')?.addEventListener('change',syncFromUI);
 document.getElementById("includePeriodReferenceInput")?.addEventListener("change", syncFromUI);
