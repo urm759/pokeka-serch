@@ -41,7 +41,7 @@ jobs:
         run: node work/audit_state_a_prices.js
 
       - name: Record daily decisions and rebuild backtest
-        run: node work/build_market_backtest.js
+        run: node work/build_market_backtest.js --defer-limit-forecasts
 
       - name: Rebuild catalog and purchase-limit audit
         run: |
