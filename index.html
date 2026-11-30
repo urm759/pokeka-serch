@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261130-dark-layout" />
+  <link rel="stylesheet" href="./styles.css?v=20261130-dark-layout-psa9" integrity="sha384-dDqsWN7UreqyAgUErvkqpXZH8Gmc2BPQ2Aqtd9lM5vhw0d/TpzAfMMwoX/K0s8KC" />
 </head>
 <body>
   <main class="shell">
@@ -165,6 +165,16 @@
         <p id="forecastPeriodWarning" class="filter-explanation" hidden></p>
       </section>
 
+      <section class="psa9-quick-comparison" aria-label="PSA9価格と費用の比較"><div class="controls">
+        <label class="check-control"><input id="psa9CostWithin5Input" type="checkbox" />PSA9価格の費用割れ5%以内</label>
+        <label class="control"><span>PSA9時利益率 下限％</span><input id="psa9RoiMinInput" type="number" step="0.1" placeholder="空欄は条件なし（例：−5、0、10）" /></label>
+        <p class="filter-explanation">PSA9価格が仕入れ目安＋鑑定費の95%以上（手数料前）。利益率はフリマ売却手数料・設定済み諸費用込み。2条件は独立・併用可。購入GOとは別です。</p>
+      </div><details id="legacyPsa9Comparisons"><summary>旧条件：仕入れ目安だけとの価格比較（保存保持）</summary><div class="controls">
+        <label class="check-control"><input id="psa9AboveGuideInput" type="checkbox" />PSA9価格が仕入れ目安より高い</label>
+        <label class="control"><span>PSA9価格／仕入れ目安 下限％</span><input id="psa9GuideMinInput" type="number" min="0" step="0.1" placeholder="例：80（空欄は条件なし）" /></label>
+        <p class="filter-explanation">利益確保の仕入れ目安との手数料前価格比較。100%は同額、80%は目安より20%低い。黒字保証・購入GOとは別です。</p>
+      </div></details></section>
+
       <section id="currentMarketControls" class="current-market-controls" hidden aria-label="現相場採算の探索条件">
         <strong>現相場が続く仮定の探索（購入GOではありません）</strong>
         <div class="controls">
@@ -196,16 +206,6 @@
             <input id="psaMaxInput" type="number" min="0" step="1000" value="200000" />
           </label>
         </div>
-      <section class="psa9-quick-comparison" aria-label="PSA9価格と費用の比較"><div class="controls">
-        <label class="check-control"><input id="psa9CostWithin5Input" type="checkbox" />PSA9価格の費用割れ5%以内</label>
-        <label class="control"><span>PSA9時利益率 下限％</span><input id="psa9RoiMinInput" type="number" step="0.1" placeholder="空欄は条件なし（例：−5、0、10）" /></label>
-        <p class="filter-explanation">PSA9価格が仕入れ目安＋鑑定費の95%以上（手数料前）。利益率はフリマ売却手数料・設定済み諸費用込み。2条件は独立・併用可。購入GOとは別です。</p>
-      </div><details id="legacyPsa9Comparisons"><summary>旧条件：仕入れ目安だけとの価格比較（保存保持）</summary><div class="controls">
-        <label class="check-control"><input id="psa9AboveGuideInput" type="checkbox" />PSA9価格が仕入れ目安より高い</label>
-        <label class="control"><span>PSA9価格／仕入れ目安 下限％</span><input id="psa9GuideMinInput" type="number" min="0" step="0.1" placeholder="例：80（空欄は条件なし）" /></label>
-        <p class="filter-explanation">利益確保の仕入れ目安との手数料前価格比較。100%は同額、80%は目安より20%低い。黒字保証・購入GOとは別です。</p>
-      </div></details></section>
-
       <details id="buybackRatioSearch" class="quick-ratio-search"><summary>買取倍率で検索・75日平均ほか</summary><fieldset class="buyback-ratio-filters"><legend>買取倍率で絞る（減額前・GOとは別）</legend>        <label class="control"><span>最高買取倍率 下限</span><input id="buybackHighestMinInput" type="number" min="0" step="any" placeholder="条件なし（例 1.05）" /><small>1.00＝国内PSA10相場と同額。選択中の店舗・店頭／郵送の新鮮な減額前提示。空欄は条件なし、未取得・古値・仕様保留は条件有効時のみ除外。GOとは別。</small></label><label class="control"><span>全体平均買取倍率 下限</span><input id="buybackMeanMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>7日平均買取倍率 下限</span><input id="buyback7RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>30日平均買取倍率 下限</span><input id="buyback30RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>期間倍率の最低観測日数</span><input id="buybackRatioDaysMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="check-control"><input id="buybackRatioReferenceInput" type="checkbox" />1店舗・部分期間の参考倍率を採用</label><small>空欄は無効。7・30・75日は日次の店舗間平均を観測日で平均。同一店は有効な最高提示1件、欠測補完なし。選択店舗・受付を共通適用し、古値・根拠不足は採用しません。</small></fieldset></details>
       <details id="legacyBuybackPostingDays" hidden><summary>旧URL・保存条件の買取掲載日数が適用中（保持・解除用）</summary><div class="controls"><label class="control"><span>買取掲載の最低観測日数</span><input id="postingDaysMinInput" type="number" min="0" max="30" step="1" placeholder="条件なし" /></label><label class="control">
           <span>買取表掲載日数 直近7日</span>

@@ -1495,6 +1495,8 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .shell>.footer{order:12}
 .hero{display:flex;flex-direction:column}
 .hero>.control-search-row{margin-top:0}
+.hero > .psa9-quick-comparison { order: 1; }
+.hero > .psa9-quick-comparison ~ * { order: 2; }
 .common-search{min-width:0;margin:18px 0 6px}
 .common-search h2{margin:0 0 8px;font-size:20px}
 .common-search-active{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0 0 8px;list-style:none}
@@ -1509,7 +1511,7 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
   margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere
 }
 .common-search-toggle .check-control{align-items:flex-start}
-.grouped-search>.psa9-quick-comparison,.grouped-search>.quick-ratio-search,
+.grouped-search>.quick-ratio-search,
 .grouped-search>#legacyBuybackPostingDays{margin-inline:12px}
 @media(max-width:680px){
   .common-search-panes{grid-template-columns:minmax(0,1fr)}
