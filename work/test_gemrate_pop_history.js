@@ -4,6 +4,8 @@ let s=model.summarize(row,[['2026-10-31',120,200],['2026-10-31',120,200]]);
 assert.equal(s[0],1);assert.equal(model.compare(row,s,7,now).reason,'実測1点・比較待ち');
 s=model.summarize(row,[['2026-10-01',100,180],['2026-10-24',110,190],['2026-10-31',120,200]]);
 assert.equal(model.compare(row,s,7,now).delta,10);assert.equal(model.compare(row,s,7,now).partial,false);
+assert.equal(model.compare(row,s,7,now).daily,10/7);
+assert(Math.abs(model.compare(row,s,7,now).psa10RateChange-(120/200-110/190)*100)<1e-10);
 assert.equal(model.compare(row,s,30,now).delta,20);assert.equal(model.compare(row,s,30,now).span,30);
 assert.equal(model.compare(row,s,75,now).partial,true);assert.equal(model.compare(row,s,200,now).observed,3);
 assert.equal(model.compare(row,s,30,Date.parse('2026-11-30')).label,'比較不足・古値');
@@ -14,6 +16,7 @@ const zero=['exact',0,10,'2026-10-31',url],zs=model.summarize(zero,[['2026-10-30
 assert.equal(model.compare(zero,zs,7,now).label,'横ばい');assert.equal(model.compare(zero,zs,7,now).rate,null);
 const negative=['exact',90,170,'2026-10-31',url],ns=model.summarize(negative,[['2026-10-01',100,180],['2026-10-31',90,170]]);
 assert.equal(model.compare(negative,ns,30,now).label,'減少・訂正確認');assert(model.compare(negative,ns,30,now).correction);
+assert.equal(model.compare(negative,ns,30,now).daily,-10/30);
 const p=(date,ten,identity='Japanese same print')=>({cardId:'one',identityKey:'exact',identity,sourceUpdatedDate:date,psa10:ten,total:200,pageUrl:url,retrievedAt:'2026-11-01T00:00:00Z'});
 let projected=history.project(new Map([['one',p('2026-10-31',120)]]),[p('2026-10-01',10,'different finish'),p('2026-10-24',110),p('2026-10-31',120)]);
 assert.equal(projected.public.cards.one[0],2,'different source/print excluded, old official not supplied');
@@ -26,13 +29,34 @@ history.verifyRows([accepted],rawBytes,rawContext);assert.throws(()=>history.ver
 const app=fs.readFileSync('app.js','utf8'),fragment=app.slice(app.indexOf('let gemRateReferenceRevision='),app.indexOf('function gradeRateSummary('));
 const card={id:'one',identityKey:'exact',official:{ten:900,total:1000,rate:90,f:'2026-10-01'}};
 const official=JSON.stringify(card),manifest={revision:'test',referenceDisplayIds:['one']};
-const ctx=vm.createContext({Date,URL,Map,Set,WeakSet,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s),uiDataManifest:manifest,state:{psaSpecificationHeld:{}},window:{GemRatePopModel:model},document:{querySelectorAll:()=>[]},fetchJsonMaybe:async()=>({version:2,source:'GemRate',grader:'PSA',scope:'reviewed-csv-reference',cards:{one:row},population:{version:1,rule:'same-source-exact-print-dated-v1',cards:{one:s}}})});
-vm.runInContext(fragment+';globalThis.api={ensure:ensureGemRateReference,pop:gemRatePopGlance,panel:gemRatePopulationPanel};',ctx);
-(async()=>{await ctx.api.ensure([card]);const html=ctx.api.pop(card,true,now);
+const growthSlot={dataset:{gemratePopGrowth:'one'}};
+const ctx=vm.createContext({Date,URL,Map,Set,WeakSet,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s),uiDataManifest:manifest,state:{psaSpecificationHeld:{}},
+ window:{GemRatePopModel:model,KeyedCardRenderer:{replaceContent:(el,html)=>{el.innerHTML=html;}}},
+ document:{querySelectorAll:selector=>selector==='[data-gemrate-pop-growth]'?[growthSlot]:[]},
+ fetchJsonMaybe:async(_file,options)=>{assert.equal(options.affectsCalculation,false);return {version:2,source:'GemRate',grader:'PSA',scope:'reviewed-csv-reference',cards:{one:row},population:{version:1,rule:'same-source-exact-print-dated-v1',cards:{one:s}}};}});
+vm.runInContext(fragment+';globalThis.api={ensure:ensureGemRateReference,pop:gemRatePopGlance,panel:gemRatePopulationPanel,growth:gemRateGrowthPanel};',ctx);
+(async()=>{
+ assert(ctx.api.growth(card,now).includes('読み込み中'));
+ await ctx.api.ensure([card]);const html=ctx.api.pop(card,true,now);
+ assert(growthSlot.innerHTML.includes('+10枚／+1.43枚/日'),'async reference load updates the opened calculation detail');
  assert(html.includes('PSA10 POP・GemRate集計')&&html.includes('120枚')&&html.includes('+10枚')&&html.includes('75日枠'));
  assert(!html.includes('+780枚')&&!html.includes('-780枚'),'source switch is never a POP delta');
  assert(ctx.api.panel(card).includes('旧PSA公式保存値・履歴'));
  assert(ctx.api.panel({...card,official:{ten:null,total:null}}).includes('PSA10 未取得／総数 未取得'),'missing old official counts never become zero or NaN');
+ const growth=ctx.api.growth(card,now);
+ assert(growth.includes('直近7日枠')&&growth.includes('+10枚／+1.43枚/日')&&growth.includes('PSA10率 +2.11ポイント'));
+ assert(growth.includes('直近30日枠')&&growth.includes('実測30日間・3点'));
+ assert(ctx.api.growth({...card,id:'unlisted'},now).includes('観測不足'));
+ assert(ctx.api.growth({...card,identityReviewRequired:true},now).includes('観測不足'));
+ const setSummary=points=>{ctx.points=points;vm.runInContext('gemRateReferencePayload.population.cards.one=window.GemRatePopModel.summarize(gemRateReferencePayload.cards.one,points)',ctx);};
+ setSummary([['2026-10-30',118,196],['2026-10-31',120,200]]);
+ assert(ctx.api.growth(card,now).includes('+2枚／+2枚/日')&&ctx.api.growth(card,now).includes('実測1日間・2点'));
+ setSummary([['2026-10-31',120,200],['2026-10-31',120,200]]);
+ assert(ctx.api.growth(card,now).includes('観測不足'));
+ assert.match(app,/searchProfitPanel\(chosenProfit\)[^\n]+\n\s*<div data-gemrate-pop-growth=/);
+ manifest.revision='failed';ctx.fetchJsonMaybe=async()=>null;
+ await ctx.api.ensure([card]);
+ assert(growthSlot.innerHTML.includes('読み込めませんでした')&&!growthSlot.innerHTML.includes('枚/日'));
  assert.equal(JSON.stringify(card),official,'official rate, source date and financial inputs immutable');
  const checkpoint=require('./gemrate_reference_checkpoint');assert.throws(()=>checkpoint.validateTransition({cards:{},population:{cards:{one:s}}},{cards:{},population:{cards:{one:[1,row[3],0,[null,null,null,null]]}}}),/remove dated/);
  console.log('PASS GemRate display-only dated windows, replay dedup, source/print separation, zero/missing/corrections/stale/partial spans, retained official values and monotonic history');
