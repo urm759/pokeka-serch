@@ -22,29 +22,45 @@ function privateFile(store, file) {
   return resolved;
 }
 
+function identityHold(reason) {
+  return Object.assign(Error(reason), { code: 'GEMRATE_IDENTITY_HOLD' });
+}
+
 function matchRows(bytes, context, set, cards, english, heldKeys, knownCards = new Map()) {
   const cells = csv.parseCsv(bytes.toString('utf8')), headers = cells.shift() || [];
   const required = ['Card #','Name','Parallel','Gems','Total'];
   if (new Set(headers).size !== headers.length || !required.every(k => headers.includes(k)) || cells.some(row => row.length !== headers.length)) throw Error('CSV列の不一致');
   const rows = cells.map(row => Object.fromEntries(headers.map((k,i) => [k,row[i]])));
   const byKey = new Map(rows.map(row => [csv.key(row,context),row]));
-  if (byKey.size !== rows.length) throw Error('CSVの仕様キーが重複');
+  if (byKey.size !== rows.length) throw identityHold('CSVの仕様キーが重複');
   const eligible = rows.filter(r => allowed.includes(r.Parallel) && !errorPrint(r)).length;
   const result = matcher.resolve(rows,context,cards,english,{...set,contextProof:context.contextProof,parallels:allowed,heldKeys});
-  if (result.review.some(r => ['ambiguous-catalog','multiple-source-specifications'].includes(r.reason))) throw Error('候補または仕様の重複');
+  if (result.review.some(r => ['ambiguous-catalog','multiple-source-specifications'].includes(r.reason))) throw identityHold('候補または仕様の重複');
   const matches = result.mappings.filter(m => !m.hold);
   const parallels = new Set();
   for (const m of matches) {
     if (knownCards.has(m.cardId) && knownCards.get(m.cardId) !== m.key) throw Error('受領日をまたぐ仕様の重複');
     knownCards.set(m.cardId,m.key);
     const row = byKey.get(m.key);
-    if (errorPrint(row)) throw Error('エラー品が通常仕様の照合に混入');
-    if (row.Parallel === 'Mega Ultra Rare' && require('./card_identity').canonicalIdentity(cards.find(c => c.id === m.cardId)).rarity !== 'MUR') throw Error('MURのレア度不一致');
+    if (errorPrint(row)) throw identityHold('エラー品が通常仕様の照合に混入');
+    if (row.Parallel === 'Mega Ultra Rare' && require('./card_identity').canonicalIdentity(cards.find(c => c.id === m.cardId)).rarity !== 'MUR') throw identityHold('MURのレア度不一致');
     parallels.add(row.Parallel);
   }
   const imported = csv.importCsv(bytes.toString('utf8'),context,result.mappings);
-  if (imported.accepted.length !== matches.length || imported.duplicates.length) throw Error('1対1の照合数と取り込み数が不一致');
+  if (imported.accepted.length !== matches.length || imported.duplicates.length) throw identityHold('1対1の照合数と取り込み数が不一致');
   return {rows:rows.length, eligible, matched:matches.length, parallels:[...parallels], date:context.sourceUpdatedDate};
+}
+
+function assessExpansion(bytes, scope, cards, english, heldKeys) {
+  const { context, setCode, denominator } = scope;
+  if (!denominator) return { setCode, matched: 0, reason: 'domestic-print-scope-unconfirmed' };
+  try {
+    const counts = matchRows(bytes, context, scope, cards, english, heldKeys);
+    return { setCode, ...counts, reason: 'exact-print-preview' };
+  } catch (error) {
+    if (error.code !== 'GEMRATE_IDENTITY_HOLD') throw error;
+    return { setCode, matched: 0, reason: error.message };
+  }
 }
 
 function review(root, store, code) {
@@ -60,6 +76,8 @@ function review(root, store, code) {
   let inboxCount = 0, legacyCount = 0;
   try {
     fs.mkdirSync(path.join(temporary,'work'));
+    const plan='work/gemrate-collection-expansion.json';
+    if(fs.existsSync(path.join(root,plan)))fs.copyFileSync(path.join(root,plan),path.join(temporary,plan));
     const promoted = {...set, automaticReference:{rule:'exact-reviewed-set-v1',parallels:[]}};
     reviewed.sets.push(promoted);
     collection.sets = collection.sets.filter(s => s !== set);
@@ -88,4 +106,4 @@ function review(root, store, code) {
   } finally { fs.rmSync(temporary,{recursive:true,force:true}); }
 }
 
-module.exports = {review, matchRows, checkCoverage, FILES};
+module.exports = {review, matchRows, assessExpansion, checkCoverage, FILES};

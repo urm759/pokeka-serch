@@ -7,8 +7,12 @@ const alarm=()=>chrome.alarms.create('gemrate-tick',{periodInMinutes:1});
 async function config(){
   const read=async f=>{let r;try{r=await fetch(BASE+f,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});}catch(e){e.temporary=true;throw e;}if(!r.ok){const e=Error('公開設定HTTP '+r.status);e.temporary=r.status===429||r.status>=500;throw e;}return r.json();};
   const value=await read('data/gemrate-collector-config.json');
-  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value.targets))))).map(b=>b.toString(16).padStart(2,'0')).join('');
-  if(digest!==value.version)throw Error('公開取得設定の版ハッシュ不一致');return value;
+  const digest=async targets=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(targets))))).map(b=>b.toString(16).padStart(2,'0')).join('');
+  if(await digest(value.targets)!==value.version)throw Error('公開取得設定の版ハッシュ不一致');
+  if(!value.expansion)return value;
+  const targets=C.withExpansion(value.targets,value.expansion.targets);
+  if(await digest(targets)!==value.expansion.version)throw Error('公開取得設定の版ハッシュ不一致');
+  return {schema:value.schema,version:value.expansion.version,targets};
 }
 async function synchronize(state){const at=new Date().toISOString(),value=await config();C.applyConfig(state,value,at);await save(state);return state;}
 async function jsonReceipt(job,download=null){
@@ -46,7 +50,7 @@ async function hold(state,job,reason){
   state.active=null;state.nextAllowedAt=Date.now()+60000;await save(state);await chrome.tabs.remove(job.tabId).catch(()=>{});
 }
 async function inspect(state,job){
-  const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage});const page=result[0]?.result;
+  const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage,args:[job.set.provisional?job.set.set:null]});const page=result[0]?.result;
   if(page?.error==='page-not-ready'&&Date.now()-job.openedAt<60000)return;
   if(!page||page.error)throw Error(page?.error||'ページ確認失敗');
   const decision=C.decide(job.set,state.sets[job.set.setCode],page,{testExport:job.testExport,bindingVerified:state.exportBindingVersion===chrome.runtime.getManifest().version});job.page=page;job.decision=decision;
@@ -70,8 +74,8 @@ async function tick(){
     }
     if(Date.now()<(state.nextAllowedAt||0))return;
     if(C.configDue(state,new Date().toISOString()))await synchronize(state);
-    const set=C.choose(state.config,state,new Date().toISOString());if(!set)return;
-    state.attempts=[...(state.attempts||[]),{set:set.setCode,at:new Date().toISOString()}].slice(-100);await save(state);
+    const at=new Date().toISOString(),set=C.choose(state.config,state,at);if(!set)return;
+    state.attempts=[...(state.attempts||state.checks||[]),{set:set.setCode,at}].slice(-100);await save(state);
     const tab=await chrome.tabs.create({url:set.url,active:false});state.active={id:crypto.randomUUID(),set,tabId:tab.id,openedAt:Date.now(),testExport:false};await save(state);
   }catch(e){const state=await get();if(state.active)await hold(state,state.active,e.message);else{if(e.temporary)state.nextAllowedAt=Date.now()+3600000;else state.enabled=false;state.error={at:new Date().toISOString(),reason:e.message};await save(state);}}
   finally{running=false;}
@@ -97,16 +101,35 @@ chrome.runtime.onStartup.addListener(()=>{void alarm();void tick();});
 chrome.runtime.onInstalled.addListener(()=>{void alarm();});
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
-  (async()=>{const state=await get();
-    if(msg.type==='status')return state;
-    if(msg.type==='sync-config'){if(state.active)throw Error('実行中の出力を保持・完了後に再同期');return synchronize(state);}
-    if(msg.type==='enabled'){state.enabled=msg.value===true;await save(state);await alarm();void tick();return state;}
+  (async()=>{
+    if(msg.type==='status')return get();
+    if(msg.type==='sync-config'){
+      const activeError='実行中の出力を保持・完了後に再同期';
+      if(running)throw Error(activeError);
+      running=true;
+      try{const state=await get();if(state.active)throw Error(activeError);return await synchronize(state);}
+      finally{running=false;}
+    }
+    if(msg.type==='enabled'){
+      if(running)throw Error('処理中のため、完了後に初めから操作');
+      running=true;
+      let state;
+      try{state=await get();state.enabled=msg.value===true;await save(state);await alarm();}
+      finally{running=false;}
+      void tick();return state;
+    }
     if(msg.type==='test-one'){
-      if(state.active)throw Error('実行中・重複試験を停止');
-      const version=chrome.runtime.getManifest().version;
-      if(state.testVersions?.includes(version))throw Error('この版の単発試験は受領確認後にのみ再設定');
-      await synchronize(state);const set=state.config.filter(s=>s.cards&&(!state.sets[s.setCode]?.hold||state.sets[s.setCode].hold.stage==='csv-receipt')).sort((a,b)=>(a.baselineDate||'').localeCompare(b.baselineDate||''))[0];if(!set)throw Error('確認済み対象なし・アクセス/仕様保留は試験対象外');
-      const testAt=new Date().toISOString();state.testVersions=[...(state.testVersions||[]),version];state.testIntent ||= testAt;state.attempts=[...(state.attempts||[]),{set:set.setCode,at:testAt}].slice(-100);await save(state);state.enabled=true;const tab=await chrome.tabs.create({url:set.url,active:false});state.active={id:crypto.randomUUID(),set,tabId:tab.id,openedAt:Date.now(),testExport:true};await save(state);await alarm();return state;
+      const activeError='実行中・重複試験を停止';
+      if(running)throw Error(activeError);
+      running=true;
+      try{
+        const state=await get();if(state.active)throw Error(activeError);
+        const version=chrome.runtime.getManifest().version;
+        if(state.testVersions?.includes(version))throw Error('この版の単発試験は受領確認後にのみ再設定');
+        await synchronize(state);const set=state.config.filter(s=>s.cards&&(!state.sets[s.setCode]?.hold||state.sets[s.setCode].hold.stage==='csv-receipt')).sort((a,b)=>(a.baselineDate||'').localeCompare(b.baselineDate||''))[0];if(!set)throw Error('確認済み対象なし・アクセス/仕様保留は試験対象外');
+        state.attempts||=state.checks||[];
+        const testAt=new Date().toISOString();if(!C.hasBudget(state,testAt))throw Error('JSTの取得上限25回に到達');state.testVersions=[...(state.testVersions||[]),version];state.testIntent ||= testAt;state.attempts=[...(state.attempts||[]),{set:set.setCode,at:testAt}].slice(-100);await save(state);state.enabled=true;const tab=await chrome.tabs.create({url:set.url,active:false});state.active={id:crypto.randomUUID(),set,tabId:tab.id,openedAt:Date.now(),testExport:true};await save(state);await alarm();return state;
+      }finally{running=false;}
     }
     throw Error('Unknown collector message');
   })().then(reply,e=>reply({error:e.message}));return true;
