@@ -424,6 +424,10 @@ require('./supply_demand_validation.js').build(ROOT);
 // Source provenance/identity finalization can change inputs after the earlier audit.
 // Rebuild from finalized saved data before required verification; never bypass it.
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'build_purchase_limit_audit.js')],{cwd:ROOT,timeout:60000,maxBuffer:32*1024*1024});
+// The backtest's original columns are saved earlier. The final audit supplies the same day's limit forecasts.
+// Additive record only: a failure here must not stop publication (11-30 lesson), so it warns instead.
+try { require('./build_market_backtest.js').recordSavedLimitForecasts(); }
+catch (error) { console.log(`::warning::limit forecast record skipped: ${String(error && error.message || error).slice(0, 300)}`); }
 require('./build_priority_search_targets.js').build(ROOT);
 require('./audit_25th_promo.js').build(ROOT);
 require('./monitor_observation').banner(ROOT);
