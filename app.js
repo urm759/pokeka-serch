@@ -6456,6 +6456,32 @@ function gemRateReferenceHeader(card) {
   const old=card.official;
   return `<span>PSA10取得率</span><small>GemRate集計・参考</small><strong>${v.rate.toFixed(1)}%</strong><small>PSA10 ${fmt.format(v.ten)}／総数 ${fmt.format(v.total)}枚・基準日 ${escapeHtml(v.date)} <a href="${escapeHtml(v.url)}" target="_blank" rel="noreferrer">出典</a></small><small class="price-stale">${v.stale?'古値・':''}参考／計算採用率とは別</small><details><summary>旧公式値・根拠</summary><small>保存CSV由来の参考値。${state.psaSpecificationHeld?.[card.id]?'旧公式は名称・仕様照合保留を継続（GemRateの同仕様確認とは別）。':''}基準日はGemRateの取得・処理日（日精度）。PSA公式の直接確認日時・現在枚数ではありません。</small><small>旧公式 ${Number.isFinite(old?.rate)?old.rate.toFixed(1)+'%':'未取得'}／PSA10 ${Number.isFinite(old?.ten)?fmt.format(old.ten):'未取得'}／総数 ${Number.isFinite(old?.total)?fmt.format(old.total):'未取得'}／確認 ${escapeHtml(old?.f||'未取得')}。取得元間の差はPOP増減へ計上しません。</small></details>`;
 }
+function gemRateGrowthPanel(card, now = Date.now()) {
+  const title = '<strong>PSA10枚数の増加ペース（GemRate・参考）</strong>';
+  const status = message => `<div class="pop-glance"><span class="pop-glance-note">${title}<small>${message}</small></span></div>`;
+  const current = gemRateReferenceRevision === (uiDataManifest?.revision || 'legacy');
+  const listed = uiDataManifest?.referenceDisplayIds?.includes(card.id);
+  if (listed && current && gemRateReferenceFailed) return status('GemRateの参考データを読み込めませんでした');
+  if (listed && (!current || !gemRateReferencePayload)) return status('GemRateの参考データを読み込み中');
+  const row = current ? gemRateReferencePayload?.cards?.[card.id] : null;
+  const value = gemRateReferenceValue(card, row, now);
+  const summary = gemRateReferencePayload?.population?.cards?.[card.id];
+  const model = window.GemRatePopModel;
+  if (!value || !model?.valid(row, summary) || summary[0] < 2) return status('観測不足（同じ仕様で異なる基準日が2点必要）');
+
+  const signed = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+  const periods = [7, 30].map(days => {
+    const c = model.compare(row, summary, days, now);
+    if (!c.available) return `<span class="pop-unavailable">直近${days}日枠<b>観測不足</b></span>`;
+    return `<span class="${c.stale || c.partial || c.correction ? 'pop-reference' : 'pop-change'}">直近${days}日枠
+      <b>${signed.format(c.delta)}枚／${signed.format(c.daily)}枚/日</b><small>PSA10率 ${signed.format(c.psa10RateChange)}ポイント</small>
+      <small>${escapeHtml(c.start)}〜${escapeHtml(c.end)}（実測${c.span}日間・${c.observed}点）${c.correction ? '／集計訂正の可能性あり' : ''}</small></span>`;
+  }).join('');
+  return `<div class="pop-glance" aria-label="PSA10枚数の増加ペース">
+    <span class="pop-glance-note">${title}</span>${periods}
+    <small class="pop-glance-note${value.stale ? ' price-stale' : ''}">${value.stale ? '基準日から7日超。' : ''}最新基準日 ${escapeHtml(value.date)}。枚数差と日平均は実測区間の値です。上限・GO・正式条件への適用なし。</small>
+  </div>`;
+}
 function gemRatePopGlance(card,detail=false,now=Date.now()) {
   if(gemRateReferenceRevision!==(uiDataManifest?.revision||'legacy'))return null;
   const row=gemRateReferencePayload?.cards?.[card.id],value=gemRateReferenceValue(card,row,now);if(!value)return null;
@@ -6499,6 +6525,10 @@ async function ensureGemRateReference(cards) {
   }).catch(()=>{if(gemRateReferenceRevision===revision)gemRateReferenceFailed=true;});
   await gemRateReferenceRequest;if(gemRateReferenceRevision!==revision)return;
   const byId=new Map(cards.map(c=>[c.id,c]));
+  for (const el of document.querySelectorAll('[data-gemrate-pop-growth]')) {
+    const card = byId.get(el.dataset.gemratePopGrowth);
+    if (card) window.KeyedCardRenderer.replaceContent(el, gemRateGrowthPanel(card));
+  }
   for(const el of document.querySelectorAll('[data-grade-reference]')){
     const card=byId.get(el.dataset.gradeReference);if(!card)continue;
     const html=gemRateReferenceHeader(card);if(html)window.KeyedCardRenderer.replaceContent(el,html);
@@ -7568,6 +7598,7 @@ function renderContent() {
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>
               ${searchProfitPanel(chosenProfit)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${cardEfficiencyBody(card)}${tradeDemandReferenceHtml(card)}
+              <div data-gemrate-pop-growth="${escapeHtml(card.id)}">${gemRateGrowthPanel(card)}</div>
               ${purchasePsa9RatioHtml(card,currentExploration?currentTrial.purchasePrice:undefined,currentExploration?{purchaseKind:currentTrial.purchaseKind}:{})}
               <div class="detail-limit-comparison">${limitComparison}</div>
               ${periodProfitSummary}

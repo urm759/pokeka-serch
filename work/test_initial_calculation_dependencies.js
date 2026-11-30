@@ -75,7 +75,7 @@ async function verifyCatalogRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const appVersion='20261130-overseas-links';
+ const appVersion='20261130-overseas-pop';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],'20261130-dark-layout-candidate-boundary');
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
@@ -88,6 +88,7 @@ async function verifyCatalogRequestOrdering() {
  }
  assert(names.indexOf('psa10-listing-counts.js')<names.indexOf('exploration-metrics.js'),'shared listing calculations load before the optional search facade');
  const pop=linked.find(m=>m[1]==='gemrate-pop-model.js');assert(pop);assert(names.indexOf('gemrate-pop-model.js')<names.indexOf('app.js'));
+ assert.equal(pop[2],appVersion);
  assert.equal(pop[3].match(/integrity="([^"]+)"/)?.[1],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../gemrate-pop-model.js'))).digest('base64'));
  console.log('PASS cold dependency validation, simulated missing/old/out-of-order modules, explicit stop before any data load, ordered scripts and pinned integrity hashes; original user event cause remains unconfirmed');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -25,7 +25,8 @@
     const stale=now-day(row[3])>168*3600000||now<day(row[3]),window=summary[3][DAYS.indexOf(days)];
     if(!window)return {available:false,reason:summary[0]===1?'実測1点・比較待ち':'期間内の実測不足',observed:1,stale};
     const span=(day(row[3])-day(window[0]))/DAY,delta=row[1]-window[1],partial=span<days;
-    return {available:true,delta,rate:window[1]>0?100*delta/window[1]:null,start:window[0],end:row[3],span,observed:window[3],maxGap:summary[2],partial,stale,
+    return {available:true,delta,rate:window[1]>0?100*delta/window[1]:null,daily:delta/span,
+      psa10RateChange:100*(row[1]/row[2]-window[1]/window[2]),start:window[0],end:row[3],span,observed:window[3],maxGap:summary[2],partial,stale,
       label:stale?'比較不足・古値':delta<0?'減少・訂正確認':delta>0?'増加':'横ばい',correction:delta<0||row[2]<window[2]};
   }
   return {DAYS,day,counts,valid,summarize,compare};
