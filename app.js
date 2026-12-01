@@ -1575,6 +1575,19 @@ function buyLimitText(limit) {
   return limit?.maxPrice > 0 ? `¥${fmt.format(limit.maxPrice)}以下` : "仕入れ見送り";
 }
 
+// The GO limit beside the list verdict: the limit, the cheapest buyable price now and the gap.
+// With a return period other than the 91-day forecast the limit is a reference only (verdict never becomes GO).
+function goLimitNoteHtml(card) {
+  const limit = Number(card.buyLimits?.clean?.finalMaxPrice);
+  if (!Number.isFinite(limit)) return "";
+  if (!(limit > 0)) return `<small class="go-limit-note">GOの上限：今の条件では上限なし</small>`;
+  const offer = Number(card.currentStoreOffer?.value);
+  const gap = Number.isFinite(offer) && offer > 0 ? offer - limit : null;
+  const place = gap == null ? "今買える値段は未確認" : gap > 0 ? `今の最安 ¥${fmt.format(offer)}・あと ¥${fmt.format(gap)} 下がれば上限内` : `今の最安 ¥${fmt.format(offer)}・上限内`;
+  const reference = card.forecastPeriodMismatch ? "（91日モデルの参考値）" : "";
+  return `<small class="go-limit-note"><b>GOの上限 ¥${fmt.format(limit)}</b>${reference}／${place}</small>`;
+}
+
 function favoriteCards() {
   const byId = new Map(state.cards.map((card) => [String(card.id), card]));
   return [...state.favorites].map((id) => byId.get(id)).filter(Boolean);
@@ -7650,6 +7663,9 @@ function renderContent() {
       || (purchaseDecision?.verdict === "見送り" ? purchaseDecision.reasons?.[0] : "");
     const criticalWarnings = [...new Set([...(dataQuality.manualReviewReasons || []), ...(dataQuality.dataAnomalyReasons || []), ...(limitDisplay.warnings || []), glanceWarning].filter(Boolean))];
     const readyToBuy = presetFlags.now === true;
+    // Show the GO limit next to the verdict so "価格次第" says how far the price has to fall.
+    // Display only: the same buyLimits.clean.finalMaxPrice the GO check compares with the store price.
+    const goLimitNote = currentExploration ? "" : goLimitNoteHtml(card);
     const actionLabel = readyToBuy ? "購入先確認済み・今すぐ仕入れ候補"
       : card.forecastPeriodMismatch ? "期間不一致・参考探索（購入GOではない）"
       : ["見送り", "要確認", "資金不足"].includes(purchaseDecision?.verdict) ? `${purchaseDecision.verdict}・今は買わない`
@@ -7676,7 +7692,7 @@ function renderContent() {
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
-        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>
+        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small>${goLimitNote}</div>
         ${priceCells}
         <div data-verified-listings="${escapeHtml(card.id)}" data-listing-compact="true">${verifiedListingPanel(card,true)}</div>
       </section>
