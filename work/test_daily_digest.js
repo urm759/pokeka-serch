@@ -100,5 +100,9 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.deepEqual(guard.privateLeaks(row), []); assert.deepEqual(guard.priceLeaks(row), []);
   assert.equal(JSON.stringify(publicSingleShop(inApp)), JSON.stringify({source: '晴れる屋2', price: 60000, mintore: 43800, mintoreDiffPct: 37}));
   assert.match(page, /x.mintoreDiffPct/, 'the phone page reads the published name');
+  // "目利きしだい" stands out on the phone page with the card's rate and the required rate (owner request 2026-12-01).
+  assert.match(page, /\.badge\.eye\{background:#7c3aed/);
+  assert.match(page, /目利きしだい・PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
+  assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
 }
 console.log('PASS daily digest: formal URL summary, JST day-over-day changes with reasons, small file, phone page reads only the digest');

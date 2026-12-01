@@ -6716,6 +6716,13 @@ function challengeCardPanel(row) {
   </section>`;
 }
 
+// "目利きしだい" in the ordinary list (owner request 2026-12-01: make it stand out). Display only:
+// the rate the card has now and the rate the challenge tests need, from the same ChallengeTier result.
+function eyeCalloutHtml(row) {
+  const now = Math.round(row.basis.hitRate * 100), need = Math.round(row.required * 100);
+  return `<div class="eye-callout"><strong>目利きしだい</strong><span>PSA10率 今 ${now}% → 必要 ${need}%（あと${Math.max(0, need - now)}ポイント）</span><small>状態のよい1枚を目で選べば届く範囲（+${challengeConfig?.eyeUpliftPts ?? 10}ポイントまで）。挑戦枠の試算で、今の率のままでは届きません。</small></div>`;
+}
+
 function renderChallengeHeader(active, count, eyeCount = 0) {
   const header = document.getElementById('challengeHeader');
   if (!header) return;
@@ -7717,7 +7724,8 @@ function renderContent() {
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
               ${(()=>{const x=state.singleShopBuy?cardEfficiency(card)?.singleShop:null;return x?`<span class="single-shop-badge" title="${escapeHtml(singleShopLabel(x))}">${escapeHtml(singleShopLabel(x).replace(/（他店と未比較・/,'（'))}</span>`:'';})()}
-              ${challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
+              ${challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge)
+                : challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
           </div>

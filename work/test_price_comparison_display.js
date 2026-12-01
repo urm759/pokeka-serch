@@ -72,4 +72,17 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.match(app, /const goLimitNote = currentExploration \? "" : goLimitNoteHtml\(card\);/);
   assert.match(app, /<\/small>\$\{goLimitNote\}<\/div>/);
 }
+// "目利きしだい" callout in the ordinary list (owner request 2026-12-01): display only, from the ChallengeTier row.
+{
+  const from = app.indexOf('function eyeCalloutHtml('), to = app.indexOf('\nfunction ', from + 1);
+  const eyeContext = vm.createContext({ challengeConfig: { eyeUpliftPts: 10 } });
+  vm.runInContext(app.slice(from, to) + '\nglobalThis.callout=eyeCalloutHtml;', eyeContext);
+  const html = eyeContext.callout({ basis: { hitRate: 0.44 }, required: 0.49 });
+  assert.match(html, /<div class="eye-callout"><strong>目利きしだい<\/strong>/);
+  assert.match(html, /PSA10率 今 44% → 必要 49%（あと5ポイント）/);
+  assert.match(html, /\+10ポイントまで/);
+  assert.match(app, /\$\{challenge\?\.eye && !activeChallenge \? eyeCalloutHtml\(challenge\)\s+: challenge \? `<span class="challenge-badge/, 'the callout replaces the small badge in the ordinary list');
+  assert.match(css, /\.eye-callout \{/);
+  assert.match(css, /\.challenge-badge\.challenge-eye \{\r?\n  color: #ffffff;\r?\n  background: #7c3aed;/);
+}
 console.log('Price comparison display: purchase/current market isolation, missing/stale values, shared two-column layout passed');
