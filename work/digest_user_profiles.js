@@ -9,6 +9,11 @@ const evidence = require('./psa10_observation_evidence');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
 
+// The digest is public data. gapPct is reserved for overseas gaps and blocks publication
+// (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
+function publicSingleShop(x) {
+  return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
+}
 function evaluate(root, profile, at, before) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
@@ -44,7 +49,7 @@ function evaluate(root, profile, at, before) {
     const efficiency = api.cardEfficiency(c);
     rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
-      ...(efficiency.singleShop && {singleShop: efficiency.singleShop})});
+      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})});
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
   const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
@@ -76,4 +81,4 @@ if (require.main === module) {
   const {profile, at, before} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before)));
 }
-module.exports = {build, evaluate, refreshTarget};
+module.exports = {build, evaluate, refreshTarget, publicSingleShop};
