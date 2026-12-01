@@ -68,7 +68,7 @@ const exclusionFixture = vm.runInNewContext(app + `
   state.catalogScope = 'all';
   state.purchaseHeadroomMin = -25;
   state.actualPurchaseMin = 10000;
-  ({state, reasons: ignoreCap => computeCardSearchExclusions({name: 'fixture', purchaseDecision: {verdict: '価格次第'}}, {ignoreCap})})
+  ({state, singleShopMedian, singleShopLabel, reasons: ignoreCap => computeCardSearchExclusions({name: 'fixture', purchaseDecision: {verdict: '価格次第'}}, {ignoreCap})})
 `, {window: {PurchaseDecisionModel: decision, ReleaseYearFilter: require('../release-year-filter'),
   CandidateVisibility: {isVisible: () => true}, ExplorationMetrics: require('../exploration-metrics')},
   document: {getElementById: () => null, querySelectorAll: () => []}, URL, URLSearchParams, clearTimeout, setTimeout});
@@ -79,6 +79,30 @@ assert.ok(challenge.qualify(config, {...input, eligible: exclusionFixture.reason
 exclusionFixture.state.actualPurchaseMin = 10001;
 assert.deepEqual([...exclusionFixture.reasons(true)], ['現在買える状態A価格範囲']);
 assert.equal(challenge.qualify(config, {...input, eligible: exclusionFixture.reasons(true).length === 0}), null);
+
+// oneShopBuy=1 (owner approval 2026-12-01): one fresh shop price becomes the purchase price; the Mintore
+// reference is only compared, never averaged; any other evidence gap still blocks the calculation.
+{
+  const {singleShopMedian: one, singleShopLabel: label, state: s} = exclusionFixture;
+  const at = Date.parse('2026-12-01T00:00:00Z'), fresh = '2026-11-30T20:00:00Z';
+  const evidence = {value: null, displayValue: 60000, independent: 1,
+    reasons: ['新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない'],
+    rows: [{source: '晴れる屋2状態A', origin: 'hareruya2.com', price: 60000, fresh: true}]};
+  const card = {priceAggregation: {included: [{source: 'みんトレ状態A', value: 43800, updatedAt: fresh}]}};
+  s.singleShopBuy = false;
+  assert.equal(one(evidence, card, at), evidence, 'off by default');
+  s.singleShopBuy = true;
+  const r = one(evidence, card, at);
+  assert.equal(JSON.stringify([r.value, r.independent, r.reasons.length]), JSON.stringify([60000, 1, 0]));
+  assert.equal(JSON.stringify(r.singleShop), JSON.stringify({source: '晴れる屋2', price: 60000, mintore: 43800, gapPct: 37}));
+  assert.equal(label(r.singleShop), '1店の値段・晴れる屋2（他店と未比較・みんトレより+37%）');
+  assert.equal(label({...r.singleShop, gapPct: -36}), '1店の値段・晴れる屋2（他店と未比較・みんトレより36%安い）');
+  assert.equal(one(evidence, {}, at).singleShop.gapPct, null, 'no Mintore price: still calculated, gap unknown');
+  assert.equal(one({...evidence, reasons: [...evidence.reasons, '中央値の価格対立・仕様照合保留']}, card, at).value, null, 'disputes stay blocked');
+  assert.equal(one({...evidence, independent: 2}, card, at).value, null, 'two shops: unchanged');
+  assert.equal(one({...evidence, rows: [{...evidence.rows[0], fresh: false}]}, card, at).value, null, 'needs a fresh shop row');
+  s.singleShopBuy = false;
+}
 
 const lowOnly = { ...config, minMedianRoi: 0, bands: [{min: 0, maxExclusive: null, lowPct: -50, medianPct: 0}] };
 const simple = { ...basis, buy: 5000, fee: 5000, psa10: 20000, hitRate: 1, saleFeeRate: 0, saleExtraCost: 0 };

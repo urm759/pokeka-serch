@@ -41,6 +41,12 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     if(!t)return '';
     return t.eye?'<span class="badge eye">目利きしだい・必要PSA10率 '+Math.round(t.required*100)+'%</span>':'<span class="badge">挑戦枠OK</span>';
   }
+  // Purchase price taken from one shop only (oneShopBuy=1): say so, with the Mintore reference gap.
+  function singleShopHtml(x){
+    if(!x)return '';
+    var gap=x.gapPct==null?'みんトレ素体価格なし':x.gapPct===0?'みんトレと同じ':x.gapPct>0?'みんトレより+'+x.gapPct+'%':'みんトレより'+Math.abs(x.gapPct)+'%安い';
+    return '<div class="reason"><span class="badge">1店の値段</span>'+esc(x.source)+'（他店と未比較・'+gap+'）</div>';
+  }
   function cardHtml(c,marks){
     var url=safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
     var buy=yen(c.buy)+(c.store?' '+esc(c.store.replace(/状態A$/,'')):'');
@@ -48,7 +54,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
       '<span>購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b>'+(c.fresh?'':' <span class="stale">古い</span>')+'</span>'+
       '<span>上限 <b>'+yen(c.cap)+'</b>'+(gap!=null?(gap>0?' <span class="down">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':' <span class="up">上限以下</span>'):'')+'</span>'+
       '<span>利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
-      '<span>確認 '+jst(c.priceAt)+'</span></div></li>';
+      '<span>確認 '+jst(c.priceAt)+'</span></div>'+singleShopHtml(c.singleShop)+'</li>';
   }
   function challengeHtml(c){
     if(!c)return '';

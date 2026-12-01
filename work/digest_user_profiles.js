@@ -43,7 +43,8 @@ function evaluate(root, profile, at, before) {
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
     rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
-      buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict});
+      buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
+      ...(efficiency.singleShop && {singleShop: efficiency.singleShop})});
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
   const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {

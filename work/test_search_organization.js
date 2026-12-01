@@ -11,7 +11,9 @@ function controls(h) {
 const ratioAdditions=['listingMean75MinInput','listingMean75MaxInput','rawListingMean75MinInput','rawListingMean75MaxInput','listingMean200MinInput','listingMean200MaxInput','rawListingMean200MinInput','rawListingMean200MaxInput','rawListingCurrentMinInput','rawListingCurrentMaxInput','rawListingMeanMinInput','rawListingMeanMaxInput','listingCurrentMinInput','listingCurrentMaxInput','listingMeanMinInput','listingMeanMaxInput','buybackMeanMinInput','buyback7RatioMinInput','buyback30RatioMinInput','buyback75RatioMinInput','buybackRatioDaysMinInput','buybackRatioReferenceInput'];
 const buyAdditions=['calculationBuyModeInput','medianBuyPctInput'];
 // Opt-in substitute exit (2026-11-24 plan A, user-approved); covered by test_marketplace_fallback.js. Starts off.
-const fallbackAdditions=['marketplaceFallbackInput'];
+// 2026-12-01 owner approval: one-shop purchase price (oneShopBuy=1), opt-in and off by default.
+const fallbackAdditions=['marketplaceFallbackInput','singleShopBuyInput'];
+assert.deepEqual(controls(html).find(r=>r[0]==='singleShopBuyInput'),['singleShopBuyInput','',false],'one-shop purchase price starts off');
 assert.deepEqual(controls(html).find(r=>r[0]===fallbackAdditions[0]),[fallbackAdditions[0],'',false],'substitute exit starts off');
 // 4-J X、2026-11-29 利用者承認。test_stock_watch_reference.js で検証。
 // 2026-11-30 利用者承認。表示専用の境目設定は初期値オフ。
@@ -114,6 +116,9 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
   // removing exactly these two lines must give the reviewed release.
   .replace('      const demandKey = marketplaceFallbackState(card).active ? "normal" : storeDemandKey(card.buybackAnalysis?.label);\n','      const demandKey = storeDemandKey(card.buybackAnalysis?.label);\n')
   .replace('  if (state.marketplaceFallback) url.searchParams.set("fleaFallback","1"); else url.searchParams.delete("fleaFallback");\n','')
+  // Opt-in one-shop purchase price (oneShopBuy, 2026-12-01 owner approval) is tested in test_challenge_tier.js;
+  // removing exactly this URL line must give the reviewed release.
+  .replace('  if (state.singleShopBuy) url.searchParams.set("oneShopBuy","1"); else url.searchParams.delete("oneShopBuy");\n','')
   // 4-J X、2026-11-29 利用者承認。絞り込みと共有URLの変更を戻すと承認済みの版に戻る。
   .replace('        const p = stockWatchFilterPrice(card);\n','        const p = purchaseExploration(card);\n')
   .replace('  if (state.stockWatchReference) url.searchParams.set("stockWatch","1"); else url.searchParams.delete("stockWatch");\n','')
