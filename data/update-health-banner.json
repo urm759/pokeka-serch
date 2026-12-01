@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T21:16:39.071Z",
+  "generatedAt": "2026-12-01T22:53:47.609Z",
   "sourceLastSuccessAt": "2026-12-01T20:55:05.400Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-01T21:16:39.060Z",
-    "lastSuccessAt": "2026-12-01T21:16:39.060Z",
-    "runId": "46745979344",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/46745979344"
+    "lastAttemptAt": "2026-12-01T22:53:47.597Z",
+    "lastSuccessAt": "2026-12-01T22:53:47.597Z",
+    "runId": "46763909794",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/46763909794"
   },
   "dailyOutcomes": [
     {
@@ -38,6 +38,12 @@
       "category": "確認が必要",
       "url": "https://github.com/urm759/pokeka-serch/actions/runs/46612205649",
       "reason": "Daily：原票退避あり・未公開"
+    },
+    {
+      "key": "daily:run-stale",
+      "category": "鮮度未達・進捗停滞",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/46612205649",
+      "reason": "日次更新の成功が24時間以上なし"
     },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
@@ -193,6 +199,7 @@
   ],
   "reasons": [
     "Daily：原票退避あり・未公開",
+    "日次更新の成功が24時間以上なし",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
