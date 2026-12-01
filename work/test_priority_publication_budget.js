@@ -113,14 +113,16 @@ fi
     const expired = simulate('success',-1);
     assert.equal(expired.status,124,expired.stderr);
     assert.doesNotMatch(expired.stdout,/fixture:/);
-    const success = simulate('success',15);
+    // 60s, not 15s: a loaded CI runner once failed this fixture run (12-01 run 46547797402 attempt 1).
+    const success = simulate('success',60);
     assert.equal(success.status,0,success.stdout+success.stderr);
     const spans = success.stdout.split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
     assert.deepEqual(spans.filter(row=>row.phase==='started').map(row=>row.publicationStage),[
       'priority-publication','scheduled-cycle-evidence','build-ui-data','test-ui-data','git-config-name','git-config-email','git-stage-data','publish-checkpoint'
     ]);
-    assert(spans.filter(row=>row.phase==='finished').every(row=>row.exitCode===0 && row.durationMs>=0));
-    const failed = simulate('failure',15);
+    const unfinished = spans.filter(row=>row.phase==='finished' && !(row.exitCode===0 && row.durationMs>=0));
+    assert.deepEqual(unfinished,[],'every stage finishes with exit 0 and a non-negative duration: '+success.stdout+success.stderr);
+    const failed = simulate('failure',60);
     assert.equal(failed.status,7,failed.stderr);
     assert.doesNotMatch(failed.stdout,/fixture: git/);
     const timedOut = simulate('slow',1);
