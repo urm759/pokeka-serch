@@ -12,7 +12,8 @@ function card(row) {
     fresh: p.fresh === true, priceAt: p.priceObservedAt || null,
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
-    verdict: row.go || m.decision?.verdict || null };
+    verdict: row.go || m.decision?.verdict || null,
+    ...(row.singleShop && {singleShop: row.singleShop}) };
 }
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.

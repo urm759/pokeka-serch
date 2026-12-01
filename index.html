@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261201-challenge-eye" integrity="sha384-Ttsxgu3WRNMK51dsyeArNPEU5V7yMvUV/MlicH+SazFlfUstG8ZrJw3Wy4GGoQBF" />
+  <link rel="stylesheet" href="./styles.css?v=20261201-one-shop" integrity="sha384-SIT4sAdKCwYsHFDNmOe6SiX0nQvK7DQ2Pl3imSkkM6n3fXwgxkXzqc3nBGouxSBf" />
 </head>
 <body>
   <main class="shell">
@@ -119,6 +119,8 @@
               <div class="common-search-toggle">
                 <label class="check-control"><input id="marketplaceFallbackInput" type="checkbox" aria-describedby="marketplaceFallbackHelp" />店舗買取がないカードはフリマ出口で代替</label>
                 <small id="marketplaceFallbackHelp" class="control-help">店舗買取が2店未満のカードだけ。PSA10の30日取引5件以上で、PSA10相場が最安出品の1.05倍以下のときに限り、フリマの手取りで資金効率・買取倍率・買取需要の条件を見ます。売値は変えません。初期値はオフ。</small>
+                <label class="check-control"><input id="singleShopBuyInput" type="checkbox" aria-describedby="singleShopBuyHelp" />新しい値段が1店だけでも仕入れ値を計算</label>
+                <small id="singleShopBuyHelp" class="control-help">晴れる屋2・トレカキャンプのどちらか1店に48時間以内の値段があれば、その店の値段を仕入れ値にします（他店と比べていない値段）。みんトレの素体価格との差を表示します。値段のぶつかり合いや仕様の確認待ちは今までどおり計算しません。初期値はオフ。</small>
                 </div>
                 <label class="control">
                 <span>売却手数料率</span>
@@ -985,7 +987,7 @@
     </section>
   </main>
 
-  <script src="./decision-model.js?v=20261201-challenge-eye" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
+  <script src="./decision-model.js?v=20261201-one-shop" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
   <script src="./price-integrity.js?v=20261018-observation75-v1"></script>
   <script src="./grade-calibration.js?v=20260924-v1"></script>
   <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
@@ -1013,7 +1015,7 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
-  <script src="./challenge-tier-model.js?v=20261201-challenge-eye" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
-  <script src="./app.js?v=20261201-challenge-eye" integrity="sha384-CVAG5ZFOxDoFu+Mk8OeGCtO8DxOMR0S4rtNNF+u9jmKl5bKngIjCSNim/ZDetnsW"></script>
+  <script src="./challenge-tier-model.js?v=20261201-one-shop" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
+  <script src="./app.js?v=20261201-one-shop" integrity="sha384-WtqXt+dGC7i+bveLx5jA/+vJzLGvKNmdn397RZ1O60jur1/QIH7JV7nQPNottEjj"></script>
 </body>
 </html>

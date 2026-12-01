@@ -265,6 +265,7 @@ const state = {
   psa9CostWithin5: false,
   buybackRatioReference: false,
   marketplaceFallback: false,
+  singleShopBuy: false,
   psa9RoiMin: null,
   psa9AboveGuide: false,
   psa9GuideMin: null,
@@ -3426,6 +3427,7 @@ function restoreQuickFilters() {
     if (!url.searchParams.has("psa9Cost5") && typeof saved.psa9CostWithin5 === "boolean") document.getElementById("psa9CostWithin5Input").checked = saved.psa9CostWithin5;
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;
+    if (!url.searchParams.has("oneShopBuy") && typeof saved.singleShopBuy === "boolean" && document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = saved.singleShopBuy;
     if (!url.searchParams.has("stockWatch") && typeof saved.stockWatchReference === "boolean" && document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = saved.stockWatchReference;
     if (!url.searchParams.has("candidateBoundary") && typeof saved.candidateBoundary === "boolean" && document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = saved.candidateBoundary;
     if (!url.searchParams.has("psa9AboveGuide") && typeof saved.psa9AboveGuide === "boolean") document.getElementById("psa9AboveGuideInput").checked = saved.psa9AboveGuide;
@@ -3470,6 +3472,7 @@ function persistExplicitSearchSettings() {
       ['psa9Cost5','psa9CostWithin5','psa9CostWithin5Input','boolean'],
       ['bbRatioRef','buybackRatioReference','buybackRatioReferenceInput','boolean'],
       ['fleaFallback','marketplaceFallback','marketplaceFallbackInput','boolean'],
+      ['oneShopBuy','singleShopBuy','singleShopBuyInput','boolean'],
       ['stockWatch','stockWatchReference','stockWatchReferenceInput','boolean'],
       ['candidateBoundary','candidateBoundary','candidateBoundaryInput','boolean'],
       ['calcBuy','calculationBuyMode','calculationBuyModeInput','string'],
@@ -3504,7 +3507,7 @@ function saveQuickFilters() {
       currentMarketSearchKind: state.currentMarketSearchKind,
       currentMarketCapMin: state.currentMarketCapMin, currentMarketManualPrice: state.currentMarketManualPrice,
       calculationBuyMode:state.calculationBuyMode,legacyBuyComparisonMode:state.legacyBuyComparisonMode,profitSearchBasis: state.profitSearchBasis, includePeriodReference: state.includePeriodReference,
-      purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,
+      purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,singleShopBuy:state.singleShopBuy,
       stockWatchReference: state.stockWatchReference,
       candidateBoundary: state.candidateBoundary,
       ...Object.fromEntries(explorationFields.map(([,field])=>[field,state[field] ?? null])),
@@ -3900,6 +3903,7 @@ function readUrl() {
   if(filterUrl.searchParams.has("psa9Cost5")) document.getElementById("psa9CostWithin5Input").checked=filterUrl.searchParams.get("psa9Cost5")==="1";
   if(filterUrl.searchParams.has("bbRatioRef")) document.getElementById("buybackRatioReferenceInput").checked=filterUrl.searchParams.get("bbRatioRef")==="1";
   if(document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked=filterUrl.searchParams.get("fleaFallback")==="1";
+  if(document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked=filterUrl.searchParams.get("oneShopBuy")==="1";
   const stockWatchInput = document.getElementById("stockWatchReferenceInput");
   if (stockWatchInput && filterUrl.searchParams.has("stockWatch")) stockWatchInput.checked = filterUrl.searchParams.get("stockWatch") === "1";
   const candidateBoundaryInput = document.getElementById("candidateBoundaryInput");
@@ -4186,6 +4190,7 @@ function buildShareUrl() {
   url.searchParams.set("psa9Cost5",state.psa9CostWithin5?"1":"0");
   url.searchParams.set("bbRatioRef",state.buybackRatioReference?"1":"0");
   if (state.marketplaceFallback) url.searchParams.set("fleaFallback","1"); else url.searchParams.delete("fleaFallback");
+  if (state.singleShopBuy) url.searchParams.set("oneShopBuy","1"); else url.searchParams.delete("oneShopBuy");
   if (state.stockWatchReference) url.searchParams.set("stockWatch","1"); else url.searchParams.delete("stockWatch");
   if (state.candidateBoundary) url.searchParams.set("candidateBoundary","1"); else url.searchParams.delete("candidateBoundary");
   for (const [param,value] of [["marketCapMin",state.currentMarketCapMin],["marketBuy",state.currentMarketManualPrice]]) {
@@ -4419,6 +4424,26 @@ function buybackAbsenceNote(card,main) {
 function saleReferenceShell(card) {
   const main=mainSaleReference(card),r=profitOutcomeAudit(card).market;
   return '<div class="sale-reference-summary"><span>PSA10現在相場でフリマ売却した場合 <b class="'+numericTone(r.profit)+'">'+signedExpectedMoney(r.profit).text+'／'+(Number.isFinite(r.roi)?r.roi.toFixed(2)+'%':'算出不可')+'</b></span><small>中央値 '+saleReferenceYen(r.buy)+'・利益率の分母＝買値＋鑑定費＋設定済み諸費用。取得率・PSA9不使用'+(r.reason?'／'+escapeHtml(r.reason):'')+'</small><small>主計算PSA10：'+escapeHtml(main.label||'出口未取得')+'／計算上の採用売価 '+saleReferenceYen(main.gross)+' → 手取り '+saleReferenceYen(main.net)+(main.reason?'／'+escapeHtml(main.reason):'')+'</small>'+buybackAbsenceNote(card,main)+'<details data-sale-reference="'+escapeHtml(card.id)+'"><summary>利益の計算内訳・売価別の参考比較（評価には不使用）</summary><div>開くと中央値・仕入れ目安の2買値で比較</div></details></div>';
+}
+// Opt-in (oneShopBuy=1, owner approval 2026-12-01): when only one shop has a price within 48 hours, use
+// that shop's price as the purchase price instead of leaving the card uncalculated. Only the "one fresh
+// source" gap is accepted; disputes, spec holds and other evidence gaps still stop the calculation.
+// The Mintore reference price (not a sale price) is shown next to it as a check, never averaged in.
+const SINGLE_SHOP_GAPS=/^(?:新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない|中央値の採用価格に古値・日時不明あり)$/;
+function singleShopMedian(evidence,card,now=Date.now()){
+  if(!state.singleShopBuy||!evidence||Number.isFinite(evidence.value)||evidence.independent!==1||!(evidence.displayValue>0)
+    ||!(evidence.reasons||[]).length||!evidence.reasons.every(r=>SINGLE_SHOP_GAPS.test(r)))return evidence;
+  const shop=(evidence.rows||[]).find(r=>r.origin&&r.fresh&&r.price===evidence.displayValue);
+  if(!shop)return evidence;
+  const a=card.priceAggregation||{},rows=a.comparison?[...a.comparison.included,...a.comparison.excluded]:(a.included||[]);
+  const mintore=rows.find(r=>/みんトレ/.test(r.source||'')&&r.value>0&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=48*3600000);
+  const gapPct=mintore?Math.round((shop.price/mintore.value-1)*100):null;
+  return {...evidence,value:shop.price,reasons:[],
+    singleShop:{source:String(shop.source||'').replace(/状態A$/,''),price:shop.price,mintore:mintore?mintore.value:null,gapPct}};
+}
+function singleShopLabel(x){
+  const gap=x.gapPct==null?'みんトレ素体価格なし':x.gapPct===0?'みんトレと同じ':x.gapPct>0?'みんトレより+'+x.gapPct+'%':'みんトレより'+Math.abs(x.gapPct)+'%安い';
+  return '1店の値段・'+x.source+'（他店と未比較・'+gap+'）';
 }
 function profitOutcomeAudit(card,now=Date.now()) {
   return renderValue(card,'profit-outcome-audit',()=>{
@@ -4670,7 +4695,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     return entry.value;
   };
   const observationDays = /^obs(7|30|75|200)$/.test(selectedScenario) ? Number(selectedScenario.slice(3)) : null;
-  const key = JSON.stringify([mode,state.marketplaceFallback,state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
+  const key = JSON.stringify([mode,state.marketplaceFallback,state.singleShopBuy,state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
     ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
     selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
     efficiencyFields.map(([,f])=>f === 'efficiencyMin' ? null : state[f]),state.fee,state.saleExtraCost,state.storeTravelCost,state.lockDays,state.exitPolicy,
@@ -4684,8 +4709,8 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
   const manualBasis = selectedBuy === 'manual' || selectedBuy === 'auto' && mode === 'current-market' && state.currentMarketManualPrice != null;
   const referenceBasis=selectedBuy==='reference-min',referenceEvidence=referenceBasis?referenceBuyView(card,now):null;
   const medianBasis=['median','median-percent'].includes(selectedBuy);
-  let medianEvidence=medianBasis?explorationMetrics.referenceMedian(card,now):null;
-  if(state.calculationBuyMode==='median' && medianBasis && medianEvidence.independent<2)medianEvidence={...medianEvidence,value:null,reasons:[...new Set([...medianEvidence.reasons,'新鮮な独立2店舗の中央値根拠不足'])]};
+  let medianEvidence=medianBasis?singleShopMedian(explorationMetrics.referenceMedian(card,now),card,now):null;
+  if(state.calculationBuyMode==='median' && medianBasis && medianEvidence.independent<2 && !medianEvidence.singleShop)medianEvidence={...medianEvidence,value:null,reasons:[...new Set([...medianEvidence.reasons,'新鮮な独立2店舗の中央値根拠不足'])]};
   const source = currentMarketView(card,true);
   const buy = referenceBasis ? referenceEvidence.value : medianBasis ? selectedBuy==='median-percent' ? Number.isFinite(state.medianBuyPct)&&state.medianBuyPct>0&&medianEvidence.value>0 ? Math.floor(medianEvidence.value*state.medianBuyPct/100) || null : null : medianEvidence.value : targetBasis ? currentProfitGuide(card).cap : capBasis ? source.eligible && source.capState === 'available' ? source.cap : null
     : manualBasis ? selectedBuy === 'manual' ? state.efficiencyManualPrice : state.currentMarketManualPrice
@@ -4719,7 +4744,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     exitLabel = average ? average.exitLabel : source.marketplaceFallback ? source.exitLabel : state.exitPolicy === 'both' ? `${usesStore ? '買取店' : 'フリマ'}（両出口の保守側）` : source.exitLabel;
   }
   const result = {...explorationMetrics.efficiency(economics,buy,state.fee,state.saleExtraCost+travel,state.lockDays,state.efficiencySaleDays,state.efficiencyPayoutDays),
-    purchasePrice:buy,basis:referenceBasis ? '参考買値・'+referenceEvidence.label+'（購入保証なし）' : medianBasis ? selectedBuy==='median-percent' ? '中央値の'+state.medianBuyPct+'%・仮定（購入保証なし）' : '素体参考相場・中央値（購入保証なし）' : targetBasis ? '利益確保の仕入れ目安・仮定' : capBasis ? '現相場損益分岐上限・仮定' : manualBasis ? '手入力買値・仮定' : '実店舗状態A価格',
+    purchasePrice:buy,singleShop:medianEvidence?.singleShop||null,basis:referenceBasis ? '参考買値・'+referenceEvidence.label+'（購入保証なし）' : medianBasis ? selectedBuy==='median-percent' ? '中央値の'+state.medianBuyPct+'%・仮定（購入保証なし）' : medianEvidence?.singleShop ? singleShopLabel(medianEvidence.singleShop) : '素体参考相場・中央値（購入保証なし）' : targetBasis ? '利益確保の仕入れ目安・仮定' : capBasis ? '現相場損益分岐上限・仮定' : manualBasis ? '手入力買値・仮定' : '実店舗状態A価格',
     scenario:average ? `${observationDays}暦日内PSA10観測平均 × 現在PSA9・混合仮定` : scenario === 'current' ? '現在出口相場が続く仮定' : `${FORECAST_HORIZON_DAYS}日${scenario === 'central' ? '中央予測' : '供給ストレス'}`,
     exitLabel,reason:reason || (average?.reasons.length ? average.reasons.join('／') : !economics ? '選択した出口・シナリオのデータ不足' : null),warnings:[...(source.warnings || []),...(average?.warnings || []),...(medianEvidence?.warnings || [])],capBasis,referenceOnly:true,medianEvidence,referenceEvidence,
     calculationState:referenceBasis || medianBasis || average?.observed.reference ? 'reference' : source.calculationState || 'calculated',blockingReasons:[...(source.reasons || []),...(average?.reasons || []),...(medianEvidence?.reasons || [])],referenceReasons:[...(source.referenceReasons || []),...(medianBasis ? ['中央値で購入する参考比較・実購入とは別'] : []),...(average?.observed.reference ? ['観測平均の欠測・取得根拠不足'] : [])],observation:average?.observed || null};
@@ -7675,6 +7700,7 @@ function renderContent() {
               <h3>${name}</h3>
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
+              ${(()=>{const x=state.singleShopBuy?cardEfficiency(card)?.singleShop:null;return x?`<span class="single-shop-badge" title="${escapeHtml(singleShopLabel(x))}">${escapeHtml(singleShopLabel(x).replace(/（他店と未比較・/,'（'))}</span>`:'';})()}
               ${challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
@@ -7868,6 +7894,7 @@ function syncFromUI(event) {
   state.psa9CostWithin5 = document.getElementById("psa9CostWithin5Input").checked;
   state.buybackRatioReference = document.getElementById("buybackRatioReferenceInput").checked;
   state.marketplaceFallback = document.getElementById("marketplaceFallbackInput")?.checked === true;
+  state.singleShopBuy = document.getElementById("singleShopBuyInput")?.checked === true;
   state.stockWatchReference = document.getElementById("stockWatchReferenceInput")?.checked === true;
   state.candidateBoundary = document.getElementById("candidateBoundaryInput")?.checked === true;
   state.includePeriodReference = document.getElementById("includePeriodReferenceInput")?.checked !== false;
@@ -8348,6 +8375,7 @@ els.resetFiltersBtn.addEventListener("click", () => {
   document.getElementById("currentMarketManualPriceInput").value = "";
   document.getElementById("buybackRatioReferenceInput").checked = false;
   if (document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = false;
+  if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = false;
   if (document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = false;
   if (document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = false;
   els.psa9RatioMinInput.value = "";
@@ -8486,6 +8514,7 @@ document.getElementById("psa9AboveGuideInput")?.addEventListener("change",syncFr
 document.getElementById("psa9CostWithin5Input")?.addEventListener("change",syncFromUI);
 document.getElementById("buybackRatioReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("marketplaceFallbackInput")?.addEventListener("change",syncFromUI);
+document.getElementById("singleShopBuyInput")?.addEventListener("change",syncFromUI);
 document.getElementById("stockWatchReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("candidateBoundaryInput")?.addEventListener("change",syncFromUI);
 for (const [,field] of explorationFields) document.getElementById(field+'Input')?.addEventListener('input',syncFromUI);
