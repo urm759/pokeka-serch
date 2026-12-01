@@ -14,6 +14,19 @@ function card(row) {
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
     verdict: row.go || m.decision?.verdict || null };
 }
+// The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
+// Only the order changes: the per-run time budget, and so the request count, stays the same.
+const USER_REFRESH_FILE = 'work/user-profile-refresh-targets.json';
+const USER_REFRESH_LIMIT = 400;
+function writeUserRefreshTargets(root, personal, now) {
+  if (!personal.some(p => Array.isArray(p.refreshIds))) return;
+  const byProfile = Object.fromEntries(personal.map(p => [p.id, (p.refreshIds || []).slice(0, USER_REFRESH_LIMIT)]));
+  const ids = [...new Set(Object.values(byProfile).flat())].slice(0, USER_REFRESH_LIMIT);
+  const file = path.join(root, USER_REFRESH_FILE);
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ids, byProfile}));
+}
+
 function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
@@ -21,6 +34,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
   const personal = userProfiles(root, audit.at, baseline);
+  writeUserRefreshTargets(root, personal, now);
   const challenge = buildChallengeHistory(root, personal, previous, today);
   const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
