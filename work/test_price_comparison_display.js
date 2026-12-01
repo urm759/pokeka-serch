@@ -55,4 +55,21 @@ assert.match(app, /card-details-body">\s*\$\{state\.openCardDetails\.has\(String
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 assert.match(css, /\.candidate-glance,\.price-comparison-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-grid \.price-cell strong/);
+// The GO limit beside the list verdict (owner request 2026-12-01): display only, the same finalMaxPrice the GO check uses.
+{
+  const from = app.indexOf('function goLimitNoteHtml('), to = app.indexOf('\nfunction ', from + 1);
+  const goContext = vm.createContext({ Intl });
+  vm.runInContext('const fmt=new Intl.NumberFormat("ja-JP");' + app.slice(from, to) + '\nglobalThis.note=goLimitNoteHtml;', goContext);
+  const note = c => goContext.note(c);
+  const above = note({ buyLimits: { clean: { finalMaxPrice: 15000 } }, currentStoreOffer: { value: 18000 } });
+  assert.match(above, /GOの上限 ¥15,000/);
+  assert.match(above, /今の最安 ¥18,000・あと ¥3,000 下がれば上限内/);
+  assert.doesNotMatch(above, /参考値/);
+  assert.match(note({ buyLimits: { clean: { finalMaxPrice: 20000 } }, currentStoreOffer: { value: 19800 }, forecastPeriodMismatch: true }), /¥20,000<\/b>（91日モデルの参考値）／今の最安 ¥19,800・上限内/);
+  assert.match(note({ buyLimits: { clean: { finalMaxPrice: 9000 } } }), /今買える値段は未確認/);
+  assert.match(note({ buyLimits: { clean: { finalMaxPrice: 0 } } }), /今の条件では上限なし/);
+  assert.equal(note({}), '');
+  assert.match(app, /const goLimitNote = currentExploration \? "" : goLimitNoteHtml\(card\);/);
+  assert.match(app, /<\/small>\$\{goLimitNote\}<\/div>/);
+}
 console.log('Price comparison display: purchase/current market isolation, missing/stale values, shared two-column layout passed');
