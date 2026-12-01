@@ -141,7 +141,7 @@ function main() {
   for (const sourceId of ["cardrush", "hareruya2"]) run("work/refresh_candidate_shops.js", [sourceId], { CANDIDATE_SHOP_MODE: "deadline" }, 'source');
   const campTargets=read('work/search-profile-targets.json');
   const campDeadlines=require('./formal_freshness_queue').forSource(campTargets,read('work/priority-search-profiles.json').focusProfileIds||[],'torecacamp');
-  const campIds=[...new Set([...require('./update_yuyutei_torecacamp').campRequestedIds(campTargets,read('work/comparison-price-targets.json').ids||[]),...Object.keys(campDeadlines),...require('./fixed_price_cohort').ids(ROOT,'torecacamp')])];
+  const campIds=[...new Set([...require('./update_yuyutei_torecacamp').campRequestedIds(campTargets,read('work/comparison-price-targets.json').ids||[],[],require('./update_yuyutei_torecacamp').userProfileRefreshIds(ROOT)),...Object.keys(campDeadlines),...require('./fixed_price_cohort').ids(ROOT,'torecacamp')])];
   const campTiming=require('./proactive_refresh').lead(require('./priority_price_queue').timingConfig(ROOT,Date.now(),'torecacamp'));
   const campLead=require('./camp_postpass').proactiveLead(campTiming.leadMs);
   const campPlan={...require('./camp_postpass').priorityMaintenance(read('work/torecacamp_catalog.json',[]),campIds,read('work/torecacamp_progress.json'),read('work/source-update-runs.json').sources?.torecacamp,Date.now(),campLead),proactiveLeadMs:campLead,requestedLeadMs:campTiming.requestedMs,pipelineAllowanceMs:campTiming.processingMs,capacityWarning:campTiming.capacityWarning};
