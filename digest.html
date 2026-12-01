@@ -44,7 +44,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
   // Purchase price taken from one shop only (oneShopBuy=1): say so, with the Mintore reference gap.
   function singleShopHtml(x){
     if(!x)return '';
-    var gap=x.gapPct==null?'みんトレ素体価格なし':x.gapPct===0?'みんトレと同じ':x.gapPct>0?'みんトレより+'+x.gapPct+'%':'みんトレより'+Math.abs(x.gapPct)+'%安い';
+    var d=x.mintoreDiffPct;var gap=d==null?'みんトレ素体価格なし':d===0?'みんトレと同じ':d>0?'みんトレより+'+d+'%':'みんトレより'+Math.abs(d)+'%安い';
     return '<div class="reason"><span class="badge">1店の値段</span>'+esc(x.source)+'（他店と未比較・'+gap+'）</div>';
   }
   function cardHtml(c,marks){
