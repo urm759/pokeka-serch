@@ -1876,8 +1876,35 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
   font-weight: 700;
 }
 .challenge-badge.challenge-eye {
-  color: #e8f0ff;
-  background: #2f4a73;
+  color: #ffffff;
+  background: #7c3aed;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  box-shadow: 0 0 0 1px rgba(196, 181, 253, 0.7);
+}
+.eye-callout {
+  margin-top: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(167, 139, 250, 0.75);
+  border-radius: 0.6rem;
+  background: rgba(124, 58, 237, 0.16);
+}
+.eye-callout strong {
+  display: block;
+  color: #ddd6fe;
+  font-size: 1rem;
+}
+.eye-callout span {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+  margin-top: 0.15rem;
+}
+.eye-callout small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.2rem;
+  line-height: 1.4;
 }
 .single-shop-badge {
   display: inline-block;

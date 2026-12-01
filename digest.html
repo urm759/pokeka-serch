@@ -18,8 +18,8 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .row b{color:var(--text);font-weight:600}a{color:var(--accent)}.stale{color:var(--down)}.reason{font-size:13px;color:var(--muted)}
 .empty{color:var(--muted);font-size:13px}.full{font-size:13px}
 .badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin-right:6px;background:#e3eefc;color:#1d4f91}
-.badge.eye{background:#2f4a73;color:#e8f0ff}
-@media (prefers-color-scheme: dark){.badge{background:#22385a;color:#cfe0fb}.badge.eye{background:#3d5f92;color:#f2f6ff}}
+.badge.eye{background:#7c3aed;color:#fff;font-size:13px;padding:1px 8px;box-shadow:0 0 0 1px rgba(196,181,253,.7)}
+@media (prefers-color-scheme: dark){.badge{background:#22385a;color:#cfe0fb}.badge.eye{background:#7c3aed;color:#fff}}
 .focus{border-color:var(--accent)}.focus h2{font-size:16px}.focus .who{font-weight:600;margin-top:8px}
 </style>
 </head>
@@ -39,7 +39,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
   // A challenge-tier mark on an ordinary candidate row (same card id), so it is visible without scrolling.
   function badgeHtml(t){
     if(!t)return '';
-    return t.eye?'<span class="badge eye">目利きしだい・必要PSA10率 '+Math.round(t.required*100)+'%</span>':'<span class="badge">挑戦枠OK</span>';
+    return t.eye?'<span class="badge eye">目利きしだい・PSA10率 '+(Number.isFinite(t.nowRate)?'今 '+Math.round(t.nowRate*100)+'% → ':'')+'必要 '+Math.round(t.required*100)+'%</span>':'<span class="badge">挑戦枠OK</span>';
   }
   // Purchase price taken from one shop only (oneShopBuy=1): say so, with the Mintore reference gap.
   function singleShopHtml(x){
@@ -60,7 +60,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     if(!c)return '';
     var url=safeUrl(c.url), a=c.answer, diff=c.previousCount==null?'':c.count-c.previousCount;
     var count=c.count+'件'+(diff===''?'（前日データなし）':'（前日比 '+(diff>0?'+':'')+diff+'）');
-    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?'【目利きしだい・必要PSA10率 '+Math.round(row.required*100)+'%】':'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div></li>';}).join('');
+    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?badgeHtml(row):'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div></li>';}).join('');
     return '<h3>挑戦枠 '+count+(url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</h3>'+
       (c.gained.length?'<p class="row">追加 '+esc(c.gained.join('、'))+'</p>':'')+
       (c.lost.length?'<p class="row">外れた '+esc(c.lost.join('、'))+'</p>':'')+

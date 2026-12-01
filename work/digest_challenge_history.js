@@ -68,8 +68,8 @@ function buildChallengeHistory(root, personal, previous, today) {
   const previousDay = addDays(today, -1);
   const baseline = previous?.date === previousDay ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
   const result = new Map(profiles.map(profile => {
-    const candidates = profile.challengeRows.map(({id, name, buy, lowProfit, medianProfit, eye, required}) => ({id, name, buy, lowProfit, medianProfit,
-      ...(eye && {eye: true, required})}));
+    const candidates = profile.challengeRows.map(({id, name, buy, lowProfit, medianProfit, eye, required, basis}) => ({id, name, buy, lowProfit, medianProfit,
+      ...(eye && {eye: true, required, nowRate: Number.isFinite(basis?.hitRate) ? basis.hitRate : null})}));
     const before = baseline?.find(row => row.id === profile.id)?.challenge?.candidates;
     const beforeIds = new Set(before?.map(card => card.id));
     const ids = new Set(candidates.map(card => card.id));

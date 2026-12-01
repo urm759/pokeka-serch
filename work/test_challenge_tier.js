@@ -159,6 +159,11 @@ try {
   assert.deepEqual(run(maturity+'T02:00Z', []).answer, {pending: 0, settled: 2, wins: 1, losses: 1, even: 0, profit: 10000, missing: 0});
   run('2027-04-07T02:00Z', []);
   assert.equal(history().length, 0);
+  // Eye rows publish the card's own PSA10 rate beside the required one (owner request 2026-12-01: make it stand out).
+  const eyeRun = run('2027-04-08T02:00Z', [{...win, id: 'eye', eye: true, required: 0.6}, loss]);
+  assert.deepEqual(eyeRun.candidates.map(({id, eye, required, nowRate}) => ({id, eye, required, nowRate})),
+    [{id: 'eye', eye: true, required: 0.6, nowRate: simple.hitRate}, {id: 'loss', eye: undefined, required: undefined, nowRate: undefined}]);
+  assert.ok(!('basis' in eyeRun.candidates[0]), 'the public digest row stays small: no calculation basis');
 } finally {
   fs.rmSync(root, {recursive: true, force: true});
 }
