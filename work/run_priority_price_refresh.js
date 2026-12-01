@@ -36,7 +36,9 @@ function dueForFormalEvidence(record, requests, now, config) {
 // the separate verify step (~4 min) and the git publication (~1.5 min). Source acquisition only gets what is
 // left before PRIORITY_PUBLICATION_DEADLINE minus this reserve, so a slow run publishes fewer fresh prices
 // instead of missing the whole publication (12-01 run 46540487649 had 60 s left and timed out in git).
-const PUBLICATION_RESERVE_MS = 14 * 60000;
+// 12-01: 14 min was not enough when main moved during the run. The git publication then reconciles the
+// generated files (runs 46558727891 and 46561913373 timed out there with ~4 min left), so keep 18 min.
+const PUBLICATION_RESERVE_MS = 18 * 60000;
 const MIN_SOURCE_MS = 60000;
 const SOURCE_LIMIT_KEYS = ['DAILY_RUNTIME_LIMIT_MS', 'TRACKED_TIMEOUT_MS', 'TORECACAMP_RUNTIME_LIMIT_MS', 'CANDIDATE_SHOP_TIME_MS'];
 function sourceTimeBudget(script, env = {}, now = Date.now(), deadlineSeconds = process.env.PRIORITY_PUBLICATION_DEADLINE) {

@@ -16,14 +16,14 @@ const retain = 'Retain validated Priority checkpoint independently of publicatio
 const publish = 'Publish validated data with conflict protection';
 const acquire = 'Refresh due purchase prices without new-set exploration or LLM';
 assert(at('Start Priority publication clock') < at('actions/checkout@'));
-assert.match(steps[at('Start Priority publication clock')], /25 \* 60/);
-assert.match(workflow, /timeout-minutes: 28/, 'the job limit keeps about three minutes after the publication deadline');
+assert.match(steps[at('Start Priority publication clock')], /30 \* 60/);
+assert.match(workflow, /timeout-minutes: 33/, 'the job limit keeps about three minutes after the publication deadline');
 
 // Source acquisition leaves the publication reserve before the deadline (12-01 run 46540487649 timed out in git).
 {
   const {sourceTimeBudget, PUBLICATION_RESERVE_MS} = require('./run_priority_price_refresh');
   const deadline = 2_000_000, end = deadline * 1000 - PUBLICATION_RESERVE_MS;
-  assert.equal(PUBLICATION_RESERVE_MS, 14 * 60000);
+  assert.equal(PUBLICATION_RESERVE_MS, 18 * 60000);
   const none = sourceTimeBudget('work/daily_fast_update.js', {DAILY_RUNTIME_LIMIT_MS: '300000'}, end - 3_600_000, undefined);
   assert.deepEqual([none.deferred, none.env.DAILY_RUNTIME_LIMIT_MS, none.timeout], [false, '300000', 600000]);
   const ample = sourceTimeBudget('work/daily_fast_update.js', {DAILY_RUNTIME_LIMIT_MS: '300000'}, end - 3_600_000, deadline);
