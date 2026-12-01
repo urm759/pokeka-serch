@@ -70,3 +70,26 @@ assert.equal(verify(run,jobs,{runId:100},{conclusion:'success'}).confirmed,true)
 assert.equal(verify(run,jobs,{runId:99},{conclusion:'success'}).confirmed,false);
 assert.equal(verify(run,{jobs:[]},{runId:100},{conclusion:'success'}).confirmed,false);
 assert.equal(verify({...run,event:'workflow_dispatch'},jobs,{runId:100},{conclusion:'success'}).confirmed,false);
+
+// Owner-condition cards (2026-12-01): stale two-shop median cards inside the owner's price window join the
+// priority lane after formal candidates, without adding requests (the queue only reorders eligible rows).
+{
+  const ids=['formal','user-a','user-b','plain'];
+  const userCards=ids.map(id=>({id,name:id,hareruya2Url:'https://example.test/'+id}));
+  const old=new Date(now-72*3600000).toISOString();
+  const base={cards:userCards,catalog:ids.map(cardId=>({cardId,observedAt:old})),sourceId:'hareruya2',now,jobs:{},manualWait:{}};
+  const rows={formal:{formalCandidate:true,priceRefreshReady:true},'user-a':{priceRefreshReady:true,userProfileCandidate:true},'user-b':{priceRefreshReady:true,userProfileCandidate:true}};
+  const result=plan({...base,candidateRows:rows});
+  const order=result.queue.map(r=>r.card.id);
+  assert.deepEqual(order.slice(0,3),['formal','user-a','user-b'],'formal first, then owner-condition cards, ahead of ordinary rows');
+  assert.equal(result.queue.length,ids.length,'reordering only: the same eligible rows are queued');
+  assert.match(result.records.find(r=>r.card.id==='user-a').reason,/マイ条件の価格範囲内/);
+  const without=plan({...base,candidateRows:{formal:rows.formal}});
+  assert.equal(without.queue.length,result.queue.length);
+  const {refreshTarget}=require('./digest_user_profiles');
+  assert.equal(refreshTarget([]),true,'current candidates stay fresh');
+  assert.equal(refreshTarget(['単体資金効率算出不可・新鮮な採用根拠が1元以下','利益条件']),true);
+  assert.equal(refreshTarget(['単体資金効率算出不可・x','現在買える状態A価格範囲']),false,'outside the owner price window');
+  assert.equal(refreshTarget(['利益条件','国内PSA9比率']),false,'calculable cards that fail conditions are not refreshed first');
+}
+console.log('PASS owner-condition refresh lane');

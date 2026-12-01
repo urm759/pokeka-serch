@@ -26,10 +26,11 @@ function evaluate(root, profile, at, before) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const selected = [], rows = [], challenge = new Map();
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [];
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
+    if (refreshTarget(reasons)) refreshIds.push(c.id);
     const views = listings.providerViews(payload, c, options);
     const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
     const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
@@ -51,7 +52,15 @@ function evaluate(root, profile, at, before) {
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows};
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds};
+}
+
+// Cards inside the owner's price window that are current candidates or cannot be calculated only
+// because the fresh two-shop median is missing. The price queue refreshes them first (same budget).
+const PRICE_WINDOW = /状態A価格範囲|購入価格条件|価格帯|表示範囲/;
+const NOT_CALCULABLE = /単体資金効率算出不可|上限算出不可/;
+function refreshTarget(reasons) {
+  return !reasons.some(r => PRICE_WINDOW.test(r)) && (!reasons.length || reasons.some(r => NOT_CALCULABLE.test(r)));
 }
 
 function build(root, at, baseline) {
@@ -66,4 +75,4 @@ if (require.main === module) {
   const {profile, at, before} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before)));
 }
-module.exports = {build, evaluate};
+module.exports = {build, evaluate, refreshTarget};
