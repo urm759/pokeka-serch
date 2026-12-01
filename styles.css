@@ -1510,12 +1510,21 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .common-search-fields small,.common-search-fields .control>small:not(.control-help){
   margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere
 }
-.common-search-toggle .check-control{align-items:flex-start}
+/* On/off settings of よく使う条件, kept apart from the number fields (12-01 owner request). */
+.common-search-switches{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.common-search-switches h3{margin:0 0 8px;font-size:15px}
+.common-switch-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px}
+.common-switch-group{display:grid;gap:8px;align-content:start;min-width:0}
+.common-switch-group h4{margin:0;font-size:12px;color:var(--muted);font-weight:700}
+.common-switch-group .check-control{align-items:flex-start;font-size:13px}
+.common-switch-group small{margin:-4px 0 0 27px;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .grouped-search>.quick-ratio-search,
 .grouped-search>#legacyBuybackPostingDays{margin-inline:12px}
 @media(max-width:680px){
   .common-search-panes{grid-template-columns:minmax(0,1fr)}
   .common-search-pane{padding:10px}
+  .common-switch-groups{grid-template-columns:minmax(0,1fr)}
+  .common-search-switches{padding:10px}
 }
 .hero .controls,.hero details,.hero section,.hero fieldset,.hero label{min-width:0}
 .control-settings-note{grid-column:1/-1;font-size:12px;color:var(--muted)}

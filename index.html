@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261201-one-shop" integrity="sha384-SIT4sAdKCwYsHFDNmOe6SiX0nQvK7DQ2Pl3imSkkM6n3fXwgxkXzqc3nBGouxSBf" />
+  <link rel="stylesheet" href="./styles.css?v=20261201-switches" integrity="sha384-xZ/yQFn/dcPxTFILOb6RqcIb4YcQGQsNGKGvtdnG4XeeDajDWt2WAdDRAaJDt7P5" />
 </head>
 <body>
   <main class="shell">
@@ -116,12 +116,6 @@
                 </select>
                 <small class="control-help">買取店優先は新しく信頼できる2店舗以上の保守価格を使用。現相場探索では不足時に算出不可とし、フリマへ自動切替しません。従来の安定重視モデルの参考計算は、不足時にフリマ基準を使います。</small>
               </label>
-              <div class="common-search-toggle">
-                <label class="check-control"><input id="marketplaceFallbackInput" type="checkbox" aria-describedby="marketplaceFallbackHelp" />店舗買取がないカードはフリマ出口で代替</label>
-                <small id="marketplaceFallbackHelp" class="control-help">店舗買取が2店未満のカードだけ。PSA10の30日取引5件以上で、PSA10相場が最安出品の1.05倍以下のときに限り、フリマの手取りで資金効率・買取倍率・買取需要の条件を見ます。売値は変えません。初期値はオフ。</small>
-                <label class="check-control"><input id="singleShopBuyInput" type="checkbox" aria-describedby="singleShopBuyHelp" />新しい値段が1店だけでも仕入れ値を計算</label>
-                <small id="singleShopBuyHelp" class="control-help">晴れる屋2・トレカキャンプのどちらか1店に48時間以内の値段があれば、その店の値段を仕入れ値にします（他店と比べていない値段）。みんトレの素体価格との差を表示します。値段のぶつかり合いや仕様の確認待ちは今までどおり計算しません。初期値はオフ。</small>
-                </div>
                 <label class="control">
                 <span>売却手数料率</span>
                 <input id="saleFeeRateInput" type="number" min="0" max="100" step="0.1" value="0" />
@@ -164,6 +158,30 @@
             </div>
           </section>
         </div>
+        <section class="common-search-switches" aria-labelledby="commonSwitchTitle">
+          <h3 id="commonSwitchTitle">オン・オフの設定</h3>
+          <div class="common-switch-groups">
+            <div class="common-switch-group">
+              <h4>仕入れ値と売り先</h4>
+              <label class="check-control"><input id="singleShopBuyInput" type="checkbox" aria-describedby="singleShopBuyHelp" />新しい値段が1店だけでも仕入れ値を計算</label>
+              <small id="singleShopBuyHelp" class="control-help">晴れる屋2・トレカキャンプのどちらか1店に48時間以内の値段があれば、その店の値段を仕入れ値にします（他店と比べていない値段）。みんトレの素体価格との差を表示します。値段のぶつかり合いや仕様の確認待ちは今までどおり計算しません。初期値はオフ。</small>
+              <label class="check-control"><input id="marketplaceFallbackInput" type="checkbox" aria-describedby="marketplaceFallbackHelp" />店舗買取がないカードはフリマ出口で代替</label>
+              <small id="marketplaceFallbackHelp" class="control-help">店舗買取が2店未満のカードだけ。PSA10の30日取引5件以上で、PSA10相場が最安出品の1.05倍以下のときに限り、フリマの手取りで資金効率・買取倍率・買取需要の条件を見ます。売値は変えません。初期値はオフ。</small>
+              <label class="check-control"><input id="stockWatchReferenceInput" type="checkbox" />在庫切れは素体参考相場で判定（在庫なしの印つき）</label>
+            </div>
+            <div class="common-switch-group">
+              <h4>候補の残し方</h4>
+              <label class="check-control"><input id="candidateBoundaryInput" type="checkbox" />境目・下がり中のカードを残す（おまかせ総合・指定条件）</label>
+              <label class="check-control"><input id="purchaseBelowCurrentCapInput" type="checkbox" />現在買える状態A価格 ＜ 現相場の期待損益分岐上限</label>
+            </div>
+            <div class="common-switch-group">
+              <h4>参考の値も使う</h4>
+              <label class="check-control"><input id="buybackRatioReferenceInput" type="checkbox" />1店舗・部分期間の参考倍率を採用</label>
+              <label class="check-control"><input id="psa9RatioAggregateInput" type="checkbox" />国内PSA9集計値を含める</label>
+              <label class="check-control"><input id="psa9RatioEstimateInput" type="checkbox" />PSA9推定値を含める（素体由来は検索対象外）</label>
+            </div>
+          </div>
+        </section>
         <p id="forecastPeriodWarning" class="filter-explanation" hidden></p>
       </section>
 
@@ -208,7 +226,7 @@
             <input id="psaMaxInput" type="number" min="0" step="1000" value="200000" />
           </label>
         </div>
-      <details id="buybackRatioSearch" class="quick-ratio-search"><summary>買取倍率で検索・75日平均ほか</summary><fieldset class="buyback-ratio-filters"><legend>買取倍率で絞る（減額前・GOとは別）</legend>        <label class="control"><span>最高買取倍率 下限</span><input id="buybackHighestMinInput" type="number" min="0" step="any" placeholder="条件なし（例 1.05）" /><small>1.00＝国内PSA10相場と同額。選択中の店舗・店頭／郵送の新鮮な減額前提示。空欄は条件なし、未取得・古値・仕様保留は条件有効時のみ除外。GOとは別。</small></label><label class="control"><span>全体平均買取倍率 下限</span><input id="buybackMeanMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>7日平均買取倍率 下限</span><input id="buyback7RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>30日平均買取倍率 下限</span><input id="buyback30RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>期間倍率の最低観測日数</span><input id="buybackRatioDaysMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="check-control"><input id="buybackRatioReferenceInput" type="checkbox" />1店舗・部分期間の参考倍率を採用</label><small>空欄は無効。7・30・75日は日次の店舗間平均を観測日で平均。同一店は有効な最高提示1件、欠測補完なし。選択店舗・受付を共通適用し、古値・根拠不足は採用しません。</small></fieldset></details>
+      <details id="buybackRatioSearch" class="quick-ratio-search"><summary>買取倍率で検索・75日平均ほか</summary><fieldset class="buyback-ratio-filters"><legend>買取倍率で絞る（減額前・GOとは別）</legend>        <label class="control"><span>最高買取倍率 下限</span><input id="buybackHighestMinInput" type="number" min="0" step="any" placeholder="条件なし（例 1.05）" /><small>1.00＝国内PSA10相場と同額。選択中の店舗・店頭／郵送の新鮮な減額前提示。空欄は条件なし、未取得・古値・仕様保留は条件有効時のみ除外。GOとは別。</small></label><label class="control"><span>全体平均買取倍率 下限</span><input id="buybackMeanMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>7日平均買取倍率 下限</span><input id="buyback7RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>30日平均買取倍率 下限</span><input id="buyback30RatioMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><label class="control"><span>期間倍率の最低観測日数</span><input id="buybackRatioDaysMinInput" type="number" min="0" step="any" placeholder="条件なし" /></label><small>空欄は無効。7・30・75日は日次の店舗間平均を観測日で平均。同一店は有効な最高提示1件、欠測補完なし。選択店舗・受付を共通適用し、古値・根拠不足は採用しません。</small></fieldset></details>
       <details id="legacyBuybackPostingDays" hidden><summary>旧URL・保存条件の買取掲載日数が適用中（保持・解除用）</summary><div class="controls"><label class="control"><span>買取掲載の最低観測日数</span><input id="postingDaysMinInput" type="number" min="0" max="30" step="1" placeholder="条件なし" /></label><label class="control">
           <span>買取表掲載日数 直近7日</span>
           <div class="range-pair">
@@ -275,9 +293,6 @@
         <summary><span>購入価格・仕入れ余裕率</span><small>表示した2価格の参考比較・GO判定とは別</small></summary>
         <div class="controls controls-primary">
 
-          <label class="check-control"><input id="stockWatchReferenceInput" type="checkbox" />在庫切れは素体参考相場で判定（在庫なしの印つき）</label>
-          <label class="check-control"><input id="candidateBoundaryInput" type="checkbox" />境目・下がり中のカードを残す（おまかせ総合・指定条件）</label>
-          <label class="check-control"><input id="purchaseBelowCurrentCapInput" type="checkbox" />現在買える状態A価格 ＜ 現相場の期待損益分岐上限</label>
           <p class="filter-explanation">余裕率＝（表示した損益分岐上限÷購入価格−1）×100。利益率ではありません。同額0%（チェックは同額除外）。空欄は条件なし、0は有効。通常は新鮮な在庫あり店舗価格で比較します。見張り設定をオンにすると、現在買える価格がないカードは独立した2店舗以上の新鮮な素体参考相場の中央値で価格範囲と余裕率を絞り込めます。PSA9日時未確認は参考警告を付けて比較しますが、プラスでも購入GOにはしません。実店舗価格との比較には新鮮な在庫あり店舗価格と上限の計算材料が必要です。</p>
         </div>
       </details>
@@ -320,8 +335,6 @@
         <p class="filter-explanation">利益率下限0%は、PSA10率・PSA9以下・販売手数料・鑑定費・追加費用を含む期待値が0円以上という意味です。PSA9など全ての結果で赤字にならない保証ではありません。</p>
 
         <label class="control"><span>仕入れ値／国内PSA9 上限 %</span><input id="psa9RatioMaxInput" type="number" min="0" step="1" placeholder="例：100" /></label>
-        <label class="check-control"><input id="psa9RatioAggregateInput" type="checkbox" />国内PSA9集計値を含める</label>
-        <label class="check-control"><input id="psa9RatioEstimateInput" type="checkbox" />PSA9推定値を含める（素体由来は検索対象外）</label>
         <label class="check-control"><input id="psa9RatioMarketInput" type="checkbox" />旧買値モードで相場参考買値を含める（参考買値モードは買値選択に従う）</label>
         <p id="psa9RatioCoverage" class="filter-explanation" aria-live="polite"></p>
         <p class="filter-explanation">比率は在庫あり状態Aの購入価格を優先。国内集計・推定・相場買値は個別に選択してください。素体由来のPSA9推定は循環した割安判断になるため、選択しても比率検索から除外します。PSA9と同額で買っても費用分の損失が出ます。国内PSA9個別成約は現在未取得のため、参考値OFFで比率条件を指定すると結果がありません。手入力買値はお気に入りの仮定試算で確認できます。</p>
@@ -987,7 +1000,7 @@
     </section>
   </main>
 
-  <script src="./decision-model.js?v=20261201-one-shop" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
+  <script src="./decision-model.js?v=20261201-switches" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
   <script src="./price-integrity.js?v=20261018-observation75-v1"></script>
   <script src="./grade-calibration.js?v=20260924-v1"></script>
   <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
@@ -1015,7 +1028,7 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
-  <script src="./challenge-tier-model.js?v=20261201-one-shop" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
-  <script src="./app.js?v=20261201-one-shop" integrity="sha384-WtqXt+dGC7i+bveLx5jA/+vJzLGvKNmdn397RZ1O60jur1/QIH7JV7nQPNottEjj"></script>
+  <script src="./challenge-tier-model.js?v=20261201-switches" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
+  <script src="./app.js?v=20261201-switches" integrity="sha384-WtqXt+dGC7i+bveLx5jA/+vJzLGvKNmdn397RZ1O60jur1/QIH7JV7nQPNottEjj"></script>
 </body>
 </html>
