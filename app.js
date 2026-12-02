@@ -5172,6 +5172,7 @@ function searchProfitPanel(view,compact=false) {
 }
 
 const overseasSearchRequests = new Map();
+let overseasSearchObserver;
 
 function overseasSearchLinks(name, set, number) {
   const terms = 'Pokemon Japanese ' + name + ' ' + set + ' ' + number;
@@ -5189,14 +5190,11 @@ function overseasSearchLinks(name, set, number) {
   ];
 }
 
-async function loadOverseasSearchLinks(details) {
-  const target = details.querySelector('[data-overseas-search-links]');
-  const card = state.cardById[details.dataset.cardDetail];
+async function loadOverseasSearchLinks(row) {
+  const target = row.querySelector('[data-overseas-search-links=""]');
+  const card = state.cardById[row.dataset.cardId];
   if (!target || !card) return;
-  if (card.language !== 'ja' || !card.identityKey || card.identityReviewRequired) {
-    target.textContent = card.language === 'ja' ? '英語名未登録' : '日本語版カードのみ';
-    return;
-  }
+  target.dataset.overseasSearchLinks = 'loading';
   const shard = overseasGlanceShard(card.id);
   try {
     if (!overseasSearchRequests.has(shard)) {
@@ -5212,18 +5210,34 @@ async function loadOverseasSearchLinks(details) {
       overseasSearchRequests.set(shard, request);
     }
     const names = await overseasSearchRequests.get(shard);
-    if (!details.open || !details.isConnected) return;
-    const row = Object.hasOwn(names, card.id) && names[card.id];
-    if (!Array.isArray(row) || row[0] !== card.identityKey || row.length !== 4
-      || row.slice(1).some(value => typeof value !== 'string' || !value.trim())) {
-      target.textContent = '英語名未登録';
+    if (!target.isConnected) return;
+    target.dataset.overseasSearchLinks = 'loaded';
+    const name = Object.hasOwn(names, card.id) && names[card.id];
+    if (!Array.isArray(name) || name[0] !== card.identityKey || name.length !== 4
+      || name.slice(1).some(value => typeof value !== 'string' || !value.trim())) {
+      target.textContent = '海外リンクなし（英語名未登録）';
       return;
     }
-    target.innerHTML = overseasSearchLinks(...row.slice(1)).map(([label, url]) =>
-      '<a class="market-link" href="' + escapeHtml(url) + '" target="_blank" rel="noreferrer noopener"><strong>' +
-      escapeHtml(label) + '</strong></a>').join('');
+    target.innerHTML = overseasSearchLinks(...name.slice(1)).map(([label, url]) =>
+      '<a class="market-link" href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' +
+      escapeHtml(label) + '</a>').join('');
   } catch {
-    if (details.open && details.isConnected) target.textContent = '英語名の読み込みに失敗しました。詳細を開き直すと再試行できます。';
+    target.dataset.overseasSearchLinks = '';
+    target.textContent = '海外リンクの読み込みに失敗しました';
+  }
+}
+
+function observeOverseasSearchLinks() {
+  if (typeof IntersectionObserver !== 'function') return;
+  overseasSearchObserver ??= new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) if (isIntersecting && target.isConnected) {
+      overseasSearchObserver.unobserve(target);
+      void loadOverseasSearchLinks(target);
+    }
+  }, {rootMargin: '200px'});
+  overseasSearchObserver.disconnect();
+  for (const row of els.grid.children) {
+    if (row.querySelector('[data-overseas-search-links=""]')) overseasSearchObserver.observe(row);
   }
 }
 
@@ -7783,16 +7797,20 @@ function renderContent() {
           ${candidateAction}
           ${activeChallenge && challenge ? challengeCardPanel(challenge) : ''}
           ${candidateGlance}
+          </div>
+          ${card.language === 'ja' && card.identityKey && !card.identityReviewRequired ? `
+            <section class="market-links overseas-links" aria-label="海外で探す（リンクだけ・自分で確認）">
+              <div class="market-links-title">海外で探す（リンクだけ・自分で確認）</div>
+              <div data-overseas-search-links="" aria-live="polite">海外リンクを確認中…</div>
+            </section>
+          ` : ''}
 
+          <div class="psa-decision-content">
           <details class="card-details" data-card-detail="${escapeHtml(card.id)}" ${state.openCardDetails.has(String(card.id)) ? 'open' : ''}>
             <summary><span>計算内訳と相場データを見る</span><small>仕入れ上限・供給・相場・PSA公式</small></summary>
             <div class="card-details-body">
               ${state.openCardDetails.has(String(card.id)) ? `
               ${challenge ? `<button type="button" data-challenge-buy="${escapeHtml(card.id)}">挑戦枠で買った</button>` : ''}
-              <section class="market-links" aria-label="海外で探す（リンクだけ・自分で確認）">
-                <div class="market-links-title">海外で探す（リンクだけ・自分で確認）</div>
-                <div class="market-links-grid" data-overseas-search-links aria-live="polite">英語名を確認中…</div>
-              </section>
               ${catalogStatusHtml}${gradeHistoryHtml}${searchDiagnosticPanel}
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
@@ -7858,6 +7876,7 @@ function renderContent() {
   const markupMs = performance.now() - markupStarted;
   const commitStarted = performance.now();
   const committed = commitCardRows(els.grid, cardRows);
+  observeOverseasSearchLinks();
   observePriceDynamics();
   observePendingBuybackMeans();
   if(recentPsa9Data||recentPsa9Failure)updateRecentPsa9Markup();
@@ -7892,7 +7911,7 @@ function renderContent() {
       if (!details.open) { state.openCardDetails.delete(id); return; }
       state.openCardDetails.add(id);
       if (!details.querySelector('.card-details-body')?.childElementCount) { render(); return; }
-      void loadOverseasSearchLinks(details);
+      if (!overseasSearchObserver) void loadOverseasSearchLinks(details.closest('.card'));
       void renderPsaVerifiedSpec(details);
       void ensureVerifiedListingReferences(visibleCards);
       void loadPsa10Trade30Display(details);
@@ -7901,7 +7920,7 @@ function renderContent() {
     });
   });
   committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail][open]')]).forEach(details => {
-    void loadOverseasSearchLinks(details);
+    if (!overseasSearchObserver) void loadOverseasSearchLinks(details.closest('.card'));
     void renderPsaVerifiedSpec(details);
     void loadPsa10PeriodDetail(details.dataset.cardDetail);
     void loadBuybackSupportDetail(details.dataset.cardDetail);
