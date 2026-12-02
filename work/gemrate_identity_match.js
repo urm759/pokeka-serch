@@ -6,6 +6,7 @@ function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|
   return {amp:'&',apos:"'",quot:'"',lt:'<',gt:'>',nbsp:' '}[key.toLowerCase()];
 });}
 const normalized=s=>decodeName(s).normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g,'');
+const normalizedSetCode=s=>normalized(s)+(String(s||'').endsWith('+')?'+':'');
 const ENERGY_EVIDENCE=[
   'https://asia.pokemon-card.com/my/card-search/detail/5165/',
   'https://www.pokemon-card.com/deck/result.html/deckID/XppXRp-qg9Q3U-RpyyUM'
@@ -14,7 +15,7 @@ function equivalentName(card,english,source){
   if(normalized(english)===normalized(source))return true;
   const p=printed(card.name);
   const scoped=require('./psa-name-aliases.json').sourceNames?.find(a=>a.evidence?.length>=2
-    &&normalized(a.set)===p?.set&&a.numbers.includes(String(p?.number))&&a.denominator===p?.denominator
+    &&normalizedSetCode(a.set)===p?.set&&a.numbers.includes(String(p?.number))&&a.denominator===p?.denominator
     &&String(card.name).normalize('NFKC').startsWith(a.japanese+' ')
     &&normalized(english)===normalized(a.to)&&normalized(source)===normalized(a.from));
   if(scoped)return true;
@@ -23,23 +24,23 @@ function equivalentName(card,english,source){
     && normalized(english)==='basicdarknessenergy'&&normalized(source)==='darknessenergy';
 }
 function printed(name) {
-  const m=String(name||'').match(/\[\s*([a-z0-9]+)\s+(\d+)\s*\/\s*(\d+)\s*\]/i);
+  const m=String(name||'').match(/\[\s*([a-z0-9]+\+?)\s+(\d+)\s*\/\s*(\d+)\s*\]/i);
   const promo=String(name||'').match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*\]/i);
-  return m?{set:normalized(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalized(promo[1]),number:Number(promo[2]),denominator:null}:null;
+  return m?{set:normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}:null;
 }
 function promoScope(s){return s?.denominator===null&&/-P$/i.test(s.setCode||'')&&s.promoCampaign?.domesticMarker&&s.promoCampaign?.parallel&&Array.isArray(s.promoCampaign.numbers)&&s.promoCampaign.numbers.length>0&&new Set(s.promoCampaign.numbers).size===s.promoCampaign.numbers.length&&s.promoCampaign.numbers.every(Number.isSafeInteger);}
-function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?variant==='promo'&&p?.set===normalized(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)&&String(card.name).includes(scope.promoCampaign.domesticMarker):!variant;}
+function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?variant==='promo'&&p?.set===normalizedSetCode(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)&&String(card.name).includes(scope.promoCampaign.domesticMarker):!variant;}
 function resolve(rows,context,cards,english,{setCode,denominator,contextProof,heldKeys=[],parallels=['Base','Ultra Rare'],promoCampaign=null}={}) {
   const scope={setCode,denominator,promoCampaign},promo=promoScope(scope);
   if(context.grader!=='PSA'||context.language!=='Japanese'||!setCode||(!denominator&&!promo)||!contextProof)throw Error('Explicit Japanese PSA set evidence required');
   const mappings=[],review=[],holds=new Set(heldKeys);
   // Set/number/English-print indexing is shared by all rows of this CSV. Do not
   // canonicalize the entire domestic catalog again for every exported row.
-  const byNumber=new Map();
+  const byNumber=new Map(),set=normalizedSetCode(setCode);
   for(const c of cards){
     const p=printed(c.name),e=english[c.id],ep=printed(e?.englishName);
     if(c.language!=='ja'||!c.identityKey||c.identityReviewRequired||!p||!ep
-      ||p.set!==normalized(setCode)||ep.set!==p.set||ep.number!==p.number
+      ||p.set!==set||ep.set!==p.set||ep.number!==p.number
       ||p.denominator!==denominator||ep.denominator!==denominator
       ||!eligibleCard(c,scope))continue;
     const name=String(e.englishName).split('[')[0].replace(/\b(?:MUR|BWR|SSR|CSR|CHR|SAR|UR|HR|SR|RRR|RR|AR|SA|PROMO|R|C|U|P)\b/gi,'').replace(/[:：]/g,'');
@@ -70,4 +71,4 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
   for(const m of mappings.filter(m=>counts.get(m.cardId)>1))review.push({key:m.key,candidateIds:[m.cardId],reason:'multiple-source-specifications'});
   return {mappings:mappings.filter(m=>counts.get(m.cardId)===1),review};
 }
-module.exports={resolve,printed,decodeName,VERSION,promoScope,eligibleCard};
+module.exports={resolve,printed,normalizedSetCode,decodeName,VERSION,promoScope,eligibleCard};

@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const core = require('./gemrate-collector-extension/core');
+const { build } = require('./build_gemrate_collector_config');
 const expansion = require('./gemrate_collection_expansion');
 const receipts = require('./gemrate_browser_receipts');
 const inbox = require('./gemrate_private_inbox');
@@ -23,6 +24,9 @@ const pending = targets.filter(s => s.provisional);
 assert.deepEqual(pending.map(s => s.setCode), expected.filter(s => !config.targets.some(r=>r.setCode===s.setCode)).map(s => s.setCode));
 const base = config.targets.filter(s => !expected.some(r=>r.setCode===s.setCode));
 const sample = expansion.active({ ...plan, activeStage: 1 }).map(s=>({...s, url:core.url(s), cards:0, provisional:true}));
+const plusCodes = ['SM3+', 'SM4+', 'SM5+'];
+// Owner 2026-12-02: the plus sets fill more in-range cards than the other first-stage sets, so they lead the first stage.
+assert.deepEqual(plan.candidates.slice(0, 3).map(s => s.setCode), plusCodes);
 
 const start = Date.parse('2026-11-29T15:00:00Z');
 function replay(sets, days) {
@@ -126,8 +130,28 @@ try {
   assert.deepEqual(blocked.overBudget, ['gemrateUi']);
   assert.equal(expansion.load(root).activeStage, 1);
   fs.truncateSync(ui, 2);
+  write(path.join(root, 'data/gemrate-reference-summary.json'), { version: 2, source: 'GemRate', grader: 'PSA', cards: {} });
+  const output = path.join(root, 'data/gemrate-collector-config.json');
+  const firstConfig = build(root), firstBytes = fs.readFileSync(output);
+  assert.deepEqual(build(root), firstConfig);
+  assert.deepEqual(fs.readFileSync(output), firstBytes);
+  assert.deepEqual(firstConfig.expansion.targets.filter(s => plusCodes.includes(s.setCode)).map(s => s.setCode), plusCodes);
   assert.equal(expansion.monitor(root, store, { advance: true, at }).advancedTo, 2);
   assert.equal(expansion.load(root).activeStage, 2);
+  const secondConfig = build(root), secondTargets = core.withExpansion(secondConfig.targets, secondConfig.expansion.targets);
+  assert.equal(firstConfig.version, secondConfig.version);
+  assert.notEqual(firstConfig.expansion.version, secondConfig.expansion.version);
+  assert.equal(hash(JSON.stringify(secondTargets)), secondConfig.expansion.version);
+  const plusTargets = secondTargets.filter(s => plusCodes.includes(s.setCode));
+  assert.deepEqual(plusTargets.map(s => s.setCode), plusCodes);
+  assert(plusTargets.every(s => s.provisional && s.cards === 0 && s.cadenceDays === 10));
+  assert.deepEqual(core.applyConfig({ config: firstConfig.expansion.targets }, {
+    schema: secondConfig.schema, version: secondConfig.expansion.version, targets: secondTargets
+  }, at).config, secondTargets);
+  assert.deepEqual(replay(secondTargets, 35).first, secondTargets.map(s => s.setCode));
+  for (const s of plusTargets) {
+    assert.throws(() => core.decide(s, null, { ...page, url: s.url, set: s.set, year: s.year, selectedSet: null }), /set-option-mismatch/);
+  }
   const receiptLedger = JSON.parse(fs.readFileSync(path.join(store, 'gemrate-expansion-capacity.json')));
   assert.equal(receiptLedger.advancedTo, 2);
   assert(expansion.estimate({ data: 0, ui: 0, gemrateUi: 0, private: 24 * 1024 ** 3 }, []).overBudget.includes('private'));
