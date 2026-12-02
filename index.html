@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261201-eye" integrity="sha384-j1QetZ0jXtbfi/9j7JuSwY7g8Ui5Q1qs5lLa+qVk2p5abqSPhA+ICdSP09BIWhs1" />
+  <link rel="stylesheet" href="./styles.css?v=20261202-psa-bulk" integrity="sha384-j1QetZ0jXtbfi/9j7JuSwY7g8Ui5Q1qs5lLa+qVk2p5abqSPhA+ICdSP09BIWhs1" />
 </head>
 <body>
   <main class="shell">
@@ -58,9 +58,16 @@
                   <option value="standard">スタンダード</option>
                   <option value="priority">プライオリティ</option>
                   <option value="express">エクスプレス</option>
+                  <option value="value">バリュー</option>
+                  <option value="bulk">バルク</option>
                 </select>
                 <input id="feeInput" type="hidden" value="12980" />
                 <small id="psaPlanSummary" class="control-help">公式料金 ¥11,980＋各種手数料 ¥1,000＝¥12,980</small>
+              </label>
+              <label class="inline-check"><input id="ccMemberInput" type="checkbox" /> Collectors Club の年会費を払っている（バルク用）</label>
+              <label class="control">
+                <span>年会費を割る年間のバルク枚数</span>
+                <input id="ccCardsInput" type="number" min="1" step="1" value="180" />
               </label>
               <label class="control">
                 <span>資金ロック日数</span>
@@ -1000,7 +1007,7 @@
     </section>
   </main>
 
-  <script src="./decision-model.js?v=20261201-eye" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
+  <script src="./decision-model.js?v=20261202-psa-bulk" integrity="sha384-yCGGgDaWCNxQS9qSnLENGYfzUW3TZSDTkts5iGlo2wjLvMtHS79YYO7EZ6qcsGZN"></script>
   <script src="./price-integrity.js?v=20261018-observation75-v1"></script>
   <script src="./grade-calibration.js?v=20260924-v1"></script>
   <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
@@ -1020,7 +1027,7 @@
   <script src="./update-health-banner.js?v=20261121-daily-stages"></script>
   <script src="./current-market-model.js?v=20261124-marketplace-fallback" integrity="sha384-g2zYCYvQyqWb+kamP8ahvbznQYDt76ahgAeDMw4EdSjyE/+pcyhgGut2Y4FbnJnx"></script>
   <script src="./ui-data-codec.js?v=20261123-date-runs-v1"></script>
-  <script src="./psa-plan-model.js?v=20261029-observed-evidence"></script>
+  <script src="./psa-plan-model.js?v=20261202-psa-bulk" integrity="sha384-rvN7A5237hIaSMwBgXRgs36Gq93H64k2ZxRPWn9MbbSmPzXfBof5mf38SY15dE//"></script>
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
   <a class="return-to-filters" href="#searchConditions">検索条件へ</a>
   <script src="./psa10-listing-counts.js?v=20261121-verified-windows" integrity="sha384-nkvLMwYHU5vMst9JK9K/oiZI019Y1tXx7PMSOTvzG5cfQVeaqN7koZ3Z2REFa3/r"></script>
@@ -1028,7 +1035,7 @@
   <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
-  <script src="./challenge-tier-model.js?v=20261201-eye" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
-  <script src="./app.js?v=20261201-eye" integrity="sha384-6Zq1IujHNmsSENXyXc0syNzw6RVhIT+6ygIJJXHvE38fMc7engpf2UPDEeyCas0X"></script>
+  <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
+  <script src="./app.js?v=20261202-psa-bulk" integrity="sha384-wbfn9RyPbHVqx2s2KBJCsbDBoBpFcu6Vgd3DRvsvPo1rQQEKLtBYSBIjoeYGPWNT"></script>
 </body>
 </html>
