@@ -36,6 +36,7 @@ function load(appSource, at, options = {}) {
     state.psaSpecificationHeld=sourceFiles.psa.specificationHeld || {};
     state.buybackPostingCoverage=read('data/buyback-posting-coverage.json');
     state.psa10PeriodSummary=read('data/psa10-period-summary.json');
+    if ('dropGuardThresholds' in state) state.dropGuardThresholds=read('data/drop-guard-thresholds.json');
     state.buybackObservationSummary=read('data/buyback-observation-summary.json');`);
   const missing=[],cache=new Map();
   const historical=file=>{

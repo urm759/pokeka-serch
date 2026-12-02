@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "horizonDays": 91,
+  "unit": "%",
+  "sourceCommit": "17c3a9c5888687ddbe07eacfe3ad297bb529f4b1",
+  "source": "work/market_backtest_history.json",
+  "period": {
+    "asOf": "2026-12-03",
+    "retentionDays": 154,
+    "start": {
+      "from": "2026-09-01",
+      "to": "2026-09-03",
+      "observedDays": 3
+    },
+    "due": {
+      "from": "2026-12-01",
+      "to": "2026-12-03",
+      "observedDays": 3
+    }
+  },
+  "observations": 5339,
+  "missingOnDueDate": 1256,
+  "method": "同一カードの起点と指定暦日後ちょうどの保存国内PSA10相場を比較。発売月数は起点日で判定。相場欠測・価格対立・裏付けなしは集計外。全変化率の分位点を線形補間し、下落率を小数1桁で表示。",
+  "note": "起点3日分が重なる実質1回の下落局面。91日データに基づく暫定基準。",
+  "bands": {
+    "under6": {
+      "label": "発売6か月未満",
+      "observations": 90,
+      "a": 44.7,
+      "b": 58.6
+    },
+    "under18": {
+      "label": "発売6〜18か月未満",
+      "observations": 598,
+      "a": 29.7,
+      "b": 40
+    },
+    "under72": {
+      "label": "発売18〜72か月未満",
+      "observations": 2039,
+      "a": 25.7,
+      "b": 35.9
+    },
+    "atLeast72": {
+      "label": "発売72か月以上",
+      "observations": 858,
+      "a": 17.8,
+      "b": 28.2
+    },
+    "unknown": {
+      "label": "発売日不明",
+      "observations": 1754,
+      "a": 24.7,
+      "b": 35.7
+    }
+  }
+}

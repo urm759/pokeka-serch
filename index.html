@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261203-median-line" integrity="sha384-JPYNXlLSYPZqGmurJPS+cJ5SgBwBovZvCW3W09BlcG3H4EP2XMBD9Q3uyVciO/KV" />
+  <link rel="stylesheet" href="./styles.css?v=20261203-drop-guard" integrity="sha384-hRYUDkLJBzQnZqdE2GsaItiScNqoAc1Elk6S3jLn2CRD9ps85c0j3qGyV+AzbhHJ" />
 </head>
 <body>
   <main class="shell">
@@ -109,6 +109,9 @@
                 <small class="control-help">1枚の利益額条件。0円なら正の額条件だけ解除し、計算利益はそのまま。赤字は不可。</small>
               </label>
               <label class="control"><span>単体・年換算資金効率 下限 %</span><input id="efficiencyMinInput" type="number" step="0.1" placeholder="条件なし" /><small>検索用。空欄＝無効、0＝非負。算出不可は0%にしません。判定用の最低年換算条件は別に残ります。</small></label>
+              <label class="control"><span>下落に弱いカードを外す</span><select id="dropGuardInput">
+                <option value="off" selected>しない</option><option value="a">ふつう（A）</option><option value="b">厳しめ（B）</option>
+              </select></label>
               </div>
             </section>
             <section class="common-search-pane">
@@ -1022,7 +1025,7 @@
   <script src="./return-horizon-model.js?v=20261004-reference-v1"></script>
   <script src="./price-reference-model.js?v=20261004-reference-v1"></script>
   <script src="./purchase-memo-model.js?v=20261004-reference-v1"></script>
-  <script src="./release-year-filter.js?v=20261003-priority-v2"></script>
+  <script src="./release-year-filter.js?v=20261203-drop-guard" integrity="sha384-Ec9EgmNjUQJT7TTBsopDNUS8b3kpzNAwGJYNMJhl/EVWf7UxXs1uUAJYh5mN1Uwp"></script>
   <script src="./update-health-model.js?v=20261121-daily-stages"></script>
   <script src="./update-health-banner.js?v=20261121-daily-stages"></script>
   <script src="./current-market-model.js?v=20261124-marketplace-fallback" integrity="sha384-g2zYCYvQyqWb+kamP8ahvbznQYDt76ahgAeDMw4EdSjyE/+pcyhgGut2Y4FbnJnx"></script>
@@ -1032,10 +1035,10 @@
   <a class="return-to-filters" href="#searchConditions">検索条件へ</a>
   <script src="./psa10-listing-counts.js?v=20261121-verified-windows" integrity="sha384-nkvLMwYHU5vMst9JK9K/oiZI019Y1tXx7PMSOTvzG5cfQVeaqN7koZ3Z2REFa3/r"></script>
   <script src="./exploration-metrics.js?v=20261113-profit-recovery" integrity="sha384-/KCEyzJwtd8w5BoMrpEU6HnW/2KfQ4e8Gccy8bEtt7CzxsRyZ8bL3YTRMEzdrI52"></script>
-  <script src="./search-controls.js?v=20261121-verified-windows" integrity="sha384-fGmNhG3COuPIwf0uo+ZzTmN/qLCtona4Ry9OHfD+XN7da0lzvXhGhXOdzX64P8kG"></script>
+  <script src="./search-controls.js?v=20261203-drop-guard" integrity="sha384-TWCLHxULnEX8olArrzlxEP6AF/OOfhinjxIgkiDlPjBLkP0115hjvxJgI24peto1"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
-  <script src="./app.js?v=20261203-median-line" integrity="sha384-Y/inIqNcLapPqfmoNDJPi1n2YOEqYygziI95QWm8xBwdxCZDH2vkuX+bz6cFrUwg"></script>
+  <script src="./app.js?v=20261203-drop-guard" integrity="sha384-CHK3uEGM4ba8LnCL5mddL105PXZMJzJGsg149JOifN4+oQvAJmIIjLCm/+xpO919"></script>
 </body>
 </html>
