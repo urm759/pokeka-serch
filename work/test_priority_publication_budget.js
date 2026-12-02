@@ -92,12 +92,36 @@ try {
 
   // GitHub runs this workflow with Bash and GNU timeout on Ubuntu.
   if (process.platform === 'linux' || process.env.PRIORITY_TEST_BASH) {
+    const clockSeconds = 1_800_000_000;
+    write('publication-fixture.bash',`date() {
+  case "$1" in
+    +%s) printf '%s\\n' "$FIXTURE_CLOCK_SECONDS" ;;
+    +%s%3N) printf '%s000\\n' "$FIXTURE_CLOCK_SECONDS" ;;
+    *) return 2 ;;
+  esac
+}
+
+# Use GNU timeout's normal TERM and process-group handling. In the slow case,
+# the build fixture delivers the alarm after launching its descendant.
+timeout() (
+  if [[ $MODE != slow ]]; then exec timeout "$@"; fi
+  local verbose=$1 kill_after=$2
+  if [[ $3 != 1s ]]; then
+    printf 'Expected a 1s publication budget, got %s\\n' "$3" >&2
+    return 2
+  fi
+  shift 3
+  export FIXTURE_TIMEOUT_PID=$BASHPID
+  exec timeout "$verbose" "$kill_after" 0s "$@"
+)
+`);
     write('bin/node',`#!/usr/bin/env bash
 echo "fixture: $*"
 if [[ $1 == work/build_ui_data.js ]]; then
   if [[ $MODE == failure ]]; then exit 7; fi
   if [[ $MODE == slow ]]; then
     ( sleep 3; touch escaped-child ) &
+    kill -ALRM "$FIXTURE_TIMEOUT_PID" || exit $?
     wait
   fi
 fi
@@ -106,31 +130,44 @@ fi
     function simulate(mode, seconds) {
       const result = spawnSync(process.env.PRIORITY_TEST_BASH || 'bash',['-e','-s'],{input:publicationScript,cwd:root,encoding:'utf8',timeout:12000,env:{...process.env,
         PATH:path.join(root,'bin')+path.delimiter+process.env.PATH, MODE:mode,
-        PRIORITY_PUBLICATION_DEADLINE:String(Math.floor(Date.now()/1000)+seconds)}});
+        BASH_ENV:path.join(root,'publication-fixture.bash'), FIXTURE_CLOCK_SECONDS:String(clockSeconds),
+        PRIORITY_PUBLICATION_DEADLINE:String(clockSeconds+seconds)}});
       assert.ifError(result.error);
       return result;
     }
     const expired = simulate('success',-1);
     assert.equal(expired.status,124,expired.stderr);
+    assert.match(expired.stdout,/"remainingSeconds":-1}/);
     assert.doesNotMatch(expired.stdout,/fixture:/);
-    // 60s, not 15s: a loaded CI runner once failed this fixture run (12-01 run 46547797402 attempt 1).
     const success = simulate('success',60);
-    assert.equal(success.status,0,success.stdout+success.stderr);
-    const spans = success.stdout.split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
-    assert.deepEqual(spans.filter(row=>row.phase==='started').map(row=>row.publicationStage),[
+    const successLog = success.stdout+success.stderr;
+    assert.equal(success.status,0,successLog);
+    const spans = success.stdout.split('\n').filter(line=>line.startsWith('{"publicationStage":')).map(line=>JSON.parse(line));
+    const started = spans.filter(row=>row.phase==='started');
+    const finished = spans.filter(row=>row.phase==='finished');
+    const stages = [
       'priority-publication','scheduled-cycle-evidence','build-ui-data','test-ui-data','git-config-name','git-config-email','git-stage-data','publish-checkpoint'
-    ]);
-    const unfinished = spans.filter(row=>row.phase==='finished' && !(row.exitCode===0 && row.durationMs>=0));
-    assert.deepEqual(unfinished,[],'every stage finishes with exit 0 and a non-negative duration: '+success.stdout+success.stderr);
+    ];
+    assert.deepEqual(started.map(row=>row.publicationStage),stages,successLog);
+    assert.equal(started[0].remainingSeconds,60,successLog);
+    assert.deepEqual(finished.map(row=>row.publicationStage).sort(),[...stages].sort(),successLog);
+    for (const start of started) {
+      const finish = finished.find(row=>row.publicationStage===start.publicationStage);
+      assert(spans.indexOf(start)<spans.indexOf(finish),`${start.publicationStage} finishes after it starts\n${successLog}`);
+      assert.equal(finish.exitCode,0,successLog);
+      assert(Number.isFinite(finish.durationMs) && finish.durationMs>=0,`${finish.publicationStage} reports a non-negative duration\n${successLog}`);
+    }
     const failed = simulate('failure',60);
     assert.equal(failed.status,7,failed.stderr);
     assert.doesNotMatch(failed.stdout,/fixture: git/);
     const timedOut = simulate('slow',1);
-    assert.equal(timedOut.status,124,timedOut.stderr);
+    assert.equal(timedOut.status,124,timedOut.stdout+timedOut.stderr);
+    assert.match(timedOut.stdout,/"remainingSeconds":1}/);
     assert.match(timedOut.stdout,/"publicationStage":"build-ui-data","phase":"started"/);
     assert.match(timedOut.stdout,/"publicationStage":"priority-publication","phase":"finished".*"exitCode":124/);
     assert.doesNotMatch(timedOut.stdout,/fixture: git/);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,3100);
+    // The descendant inherits the captured output pipes. If still running, it
+    // has time to write the marker before spawnSync finishes draining them.
     assert(!fs.existsSync(path.join(root,'escaped-child')),'timeout must terminate the in-flight descendant too');
     assert(fs.existsSync(path.join(saved.directory,'recovery-manifest.json')));
   }
