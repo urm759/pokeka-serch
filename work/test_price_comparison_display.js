@@ -82,6 +82,12 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.ok(app.indexOf('const chosenProfit = searchProfitView(card);') < app.indexOf('goLimitNoteHtml(card, chosenProfit'), 'the calculation buy price exists before the comparison is drawn');
   assert.match(css, /\.candidate-glance \.go-compare\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css, /\.go-compare \.go-compare-normal strong\{font-size:1\.45rem/);
+  const warned = note({ buyLimits: { clean: { finalMaxPrice: 9000 } }, currentStoreOffer: { value: 8000 } }, null, { capState: 'available', cap: 12000, reasons: ['出口未取得'], warnings: [], belowPractical: true });
+  assert.match(warned, /<small class="go-compare-note reference-warning">ふつうの上限の注意：出口未取得／採算上、実務価格帯で仕入れ困難<\/small><\/div>$/);
+  assert.doesNotMatch(within, /go-compare-note/);
+  const compactCells = app.slice(app.indexOf('if(compact)return'), app.indexOf('  return `', app.indexOf('if(compact)return')));
+  assert.doesNotMatch(compactCells, /data-price-kind="current-target"/, 'the glance does not repeat the profit-guide cell (same number as the normal limit)');
+  assert.match(css, /\.candidate-glance \.go-compare-note\{grid-column:1\/-1\}/);
   assert.match(css, /@media \(max-width:640px\)\{\.candidate-glance \.go-compare\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
 }
 // "目利きしだい" callout in the ordinary list (owner request 2026-12-01): display only, from the ChallengeTier row.
