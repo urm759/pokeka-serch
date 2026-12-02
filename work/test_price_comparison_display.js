@@ -60,7 +60,7 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
 // (the same finalMaxPrice the GO check uses) small.
 {
   const from = app.indexOf('function goLimitNoteHtml('), to = app.indexOf('\nfunction ', from + 1);
-  const goContext = vm.createContext({ Intl, escapeHtml: s => String(s), calculationBuyBasis: () => '中央値・参考価格' });
+  const goContext = vm.createContext({ Intl, escapeHtml: s => String(s), calculationBuyBasis: () => '中央値・参考価格', compactWarningText: v => v.length ? '短縮:' + v.join(',') : '' });
   vm.runInContext('const fmt=new Intl.NumberFormat("ja-JP");' + app.slice(from, to) + '\nglobalThis.note=goLimitNoteHtml;', goContext);
   const note = (c, v, g) => goContext.note(c, v, g);
   const normal = cap => ({ capState: 'available', cap });
@@ -83,7 +83,7 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.match(css, /\.candidate-glance \.go-compare\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css, /\.go-compare \.go-compare-normal strong\{font-size:1\.45rem/);
   const warned = note({ buyLimits: { clean: { finalMaxPrice: 9000 } }, currentStoreOffer: { value: 8000 } }, null, { capState: 'available', cap: 12000, reasons: ['出口未取得'], warnings: [], belowPractical: true });
-  assert.match(warned, /<small class="go-compare-note reference-warning">ふつうの上限の注意：出口未取得／採算上、実務価格帯で仕入れ困難<\/small><\/div>$/);
+  assert.match(warned, /<small class="go-compare-note reference-warning">ふつうの上限の注意：短縮:出口未取得／採算上、実務価格帯で仕入れ困難<\/small><\/div>$/);
   assert.doesNotMatch(within, /go-compare-note/);
   const compactCells = app.slice(app.indexOf('if(compact)return'), app.indexOf('  return `', app.indexOf('if(compact)return')));
   assert.doesNotMatch(compactCells, /data-price-kind="current-target"/, 'the glance does not repeat the profit-guide cell (same number as the normal limit)');
