@@ -23,6 +23,7 @@ function load(appSource, at, options = {}) {
   let prefix = fs.readFileSync(path.join(__dirname, 'build_purchase_limit_audit.js'), 'utf8').split('const calculated = prepareCalculatedCards(state.cards);')[0];
   prefix = prefix.replace('const source = fs.readFileSync(path.join(root, "app.js"), "utf8");', `window.location={href:specifiedUrl};
     window.ReleaseYearFilter=require('../release-year-filter.js');window.CandidateVisibility=require('../candidate-visibility.js');window.PurchaseRatioModel=require('../purchase-ratio-model.js');window.ChallengeTier=require('../challenge-tier-model.js');
+    window.DropGuardRecovery=require('../drop-guard-recovery.js');
     const source=appSource;`);
   prefix = prefix.replace('getElementById: () => null', "getElementById: id => {if(!inputElements.has(id)) inputElements.set(id,{value:'',checked:false,classList:{toggle(){}},dataset:{}});return inputElements.get(id);}");
   prefix = prefix.replace(/  console,\r?\n/, '  Date:FixedDate,\n  console,\n');
@@ -37,6 +38,7 @@ function load(appSource, at, options = {}) {
     state.buybackPostingCoverage=read('data/buyback-posting-coverage.json');
     state.psa10PeriodSummary=read('data/psa10-period-summary.json');
     if ('dropGuardThresholds' in state) state.dropGuardThresholds=read('data/drop-guard-thresholds.json');
+    if ('dropGuardRecoveryRecent' in state) state.dropGuardRecoveryRecent=read('data/drop-guard-recovery-recent.json');
     state.buybackObservationSummary=read('data/buyback-observation-summary.json');`);
   const missing=[],cache=new Map();
   const historical=file=>{

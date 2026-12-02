@@ -268,6 +268,7 @@ const state = {
   candidateBoundary: false,
   dropGuard: "off",
   dropGuardThresholds: null,
+  dropGuardRecoveryRecent: null,
   psa9CostWithin5: false,
   buybackRatioReference: false,
   marketplaceFallback: false,
@@ -1714,15 +1715,21 @@ function tolerableMarketDecline(scenario, limit = 100) {
   return high;
 }
 
+const DROP_GUARD_RECOVERY_NOTE = "すぐ戻って保っている（9月）→基準A";
+
 function dropGuardAssessment(card, view, forSearch = false) {
   const table = state.dropGuardThresholds;
-  const { key } = releaseYearFilter.releaseAgeBand(card, csvJstDate());
+  const today = csvJstDate();
+  const { key, registrationYear } = releaseYearFilter.dropGuardReleaseAgeBand(card, today,
+    state.psaPopulation[card.id], state.psaSpecificationHeld[card.id]);
   const band = table?.version === 1 ? table.bands?.[key] : null;
-  const value = band?.[state.dropGuard];
+  const relaxed = state.dropGuard === "b" && Number.isFinite(band?.a) && band.a >= 0 && band.a <= 100
+    && window.DropGuardRecovery?.qualifies(state.dropGuardRecoveryRecent, card.id, today);
+  const value = band?.[relaxed ? "a" : state.dropGuard];
   const threshold = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
   const scenario = forSearch && threshold == null ? null : marketDeclineScenario(card, view, marketConfirmationAt(card));
   return { threshold, tolerance: tolerableMarketDecline(scenario, forSearch ? threshold : 100),
-    label: releaseYearFilter.releaseAgeBands[key] };
+    label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : ""), relaxed };
 }
 
 function dropGuardToleranceText(tolerance) {
@@ -1730,17 +1737,19 @@ function dropGuardToleranceText(tolerance) {
 }
 
 function dropGuardExclusion(card, view) {
-  const { threshold, tolerance } = dropGuardAssessment(card, view, true);
+  const { threshold, tolerance, relaxed } = dropGuardAssessment(card, view, true);
   if (tolerance == null || !(tolerance < threshold)) return null;
-  return `下落に弱い（耐えられる下落 ${dropGuardToleranceText(tolerance)} ＜ 基準 ${threshold.toFixed(1)}%）`;
+  const recovery = relaxed ? `・${DROP_GUARD_RECOVERY_NOTE}` : "";
+  return `下落に弱い（耐えられる下落 ${dropGuardToleranceText(tolerance)} ＜ 基準 ${threshold.toFixed(1)}%${recovery}）`;
 }
 
 function dropGuardNoteHtml(card, view) {
   if (state.dropGuard === "off") return "";
-  const { threshold, tolerance, label } = dropGuardAssessment(card, view);
+  const { threshold, tolerance, label, relaxed } = dropGuardAssessment(card, view);
   const rate = tolerance == null ? "算出不可" : tolerance === 100 ? "100%まで" : dropGuardToleranceText(tolerance);
   const basis = threshold == null ? "基準なし" : `基準 ${threshold.toFixed(1)}%`;
-  return `<small class="drop-guard-note">耐えられる下落 ${rate}（${basis}・${label}）</small>`;
+  const recovery = relaxed ? `・${DROP_GUARD_RECOVERY_NOTE}` : "";
+  return `<small class="drop-guard-note">耐えられる下落 ${rate}（${basis}・${label}${recovery}）</small>`;
 }
 
 function weeklyPsa10RiseWarning(card, today, marketConfirmedAt) {
@@ -3802,7 +3811,9 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
-  const optionalSearchConfig = !affectsCalculation && ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original);
+  const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
+  const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
+    || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
   // Callers cannot opt real financial inputs out of cache invalidation.
   const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
   const file = !detail && uiDataManifest?.aliases?.[original] || original;
@@ -3813,7 +3824,7 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
   try {
     const start = performance.now();
     const expected = uiDataManifest?.hashes?.[file];
-    if (optionalTradeAudit && !expected) return null;
+    if ((optionalTradeAudit || recoverySearchConfig) && !expected) return null;
     const res = await fetch(`./${file}${expected ? `?v=${expected}` : ""}`, { cache: expected ? "default" : "no-store" });
     if (!res.ok) {
       if (expected) throw new Error(`同じ公開版のデータ取得失敗: ${file} HTTP ${res.status}`);
@@ -8332,6 +8343,7 @@ async function init() {
     // Optional search settings are independent of the financial data revision.
     const challengeConfigTask = fetchJsonMaybe('./data/challenge-tier-config.json', {affectsCalculation: false});
     const dropGuardThresholdsTask = fetchJsonMaybe('./data/drop-guard-thresholds.json', {affectsCalculation: false});
+    const dropGuardRecoveryTask = fetchJsonMaybe('./data/drop-guard-recovery-recent.json', {affectsCalculation: false});
     const initialFiles = ["update-status", "psa-japan-services", "evaluation-model", "evaluation-governance",
       "pokemon-cards-meta", "card-catalog-completion", "state-a-price-evidence", "operational-limit-history",
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
@@ -8463,6 +8475,7 @@ async function init() {
     const loadedChallengeConfig = await challengeConfigTask;
     challengeConfig = window.ChallengeTier?.validConfig(loadedChallengeConfig) ? loadedChallengeConfig : null;
     state.dropGuardThresholds = await dropGuardThresholdsTask;
+    state.dropGuardRecoveryRecent = await dropGuardRecoveryTask;
     searchRuntime.booted = true;
     syncFromUI();
     const metrics = document.createElement("details");

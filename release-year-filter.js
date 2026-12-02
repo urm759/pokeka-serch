@@ -38,5 +38,16 @@
       : beforeAnniversary(72) ? "under72" : "atLeast72";
     return { key, date };
   }
-  return { year, matches, releaseAgeBand, releaseAgeBands };
+  function dropGuardReleaseAgeBand(card, today, registration, specificationHeld) {
+    const known = releaseAgeBand(card, today);
+    if (known.key !== "unknown" || specificationHeld || card.identityReviewRequired) return known;
+    if (!/^set-(?:number-(?:english|variant|edition)|name-edition)$/.test(registration?.m || "")) return known;
+    const year = registration.u?.match(/^https:\/\/(?:www\.)?psacard\.com\/pop\/tcg-cards\/(\d{4})\//i)?.[1];
+    if (!year || Number(year) < 1996) return known;
+    // Registration gives an upper bound on the release date. Only the oldest band
+    // can be proved from that bound alone.
+    const latest = releaseAgeBand({ releaseDate: `${year}-12-31` }, today);
+    return latest.key === "atLeast72" ? { ...known, key: latest.key, registrationYear: Number(year) } : known;
+  }
+  return { year, matches, releaseAgeBand, releaseAgeBands, dropGuardReleaseAgeBand };
 });

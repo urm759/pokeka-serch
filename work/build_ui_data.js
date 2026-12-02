@@ -125,6 +125,9 @@ function build(root = ROOT) {
       variation:{...v,cards:select(v.cards),unavailable:select(v.unavailable),excluded:select(v.excluded),mediumStatus:select(v.mediumStatus),periods:Object.fromEntries(Object.entries(v.periods||{}).map(([d,p])=>[d,{...p,cards:select(p.cards),status:select(p.status),unavailable:select(p.unavailable)}])),short:{...v.short,cards:select(v.short?.cards)}},
       priceGap:{...dynamics.priceGap,cards:select(dynamics.priceGap.cards)}}));
   }
+  const { buildRecent, RECENT_FILE } = require('./build_drop_guard_recovery');
+  const recovery = buildRecent(root);
+  if (recovery) write(RECENT_FILE, JSON.stringify(recovery));
   function scan(dir) {
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const file = `${dir}/${e.name}`;

@@ -4,8 +4,10 @@ const path = require("node:path");
 const vm = require("node:vm");
 const decisionModel = require("../decision-model");
 const releaseYearFilter = require("../release-year-filter");
+const dropGuardRecovery = require("../drop-guard-recovery");
 const searchControls = require("../search-controls");
 const { build } = require("./build_drop_guard_thresholds");
+const recoveryBuilder = require("./build_drop_guard_recovery");
 const { forEachMarketChange } = require("./build_market_backtest");
 
 const root = path.join(__dirname, "..");
@@ -58,6 +60,55 @@ assert.equal(age("2026-02-31", "2026-12-03"), "unknown");
 assert.equal(age("2026-12-04", "2026-12-03"), "unknown");
 assert.equal(releaseAgeBand({ releaseYear: 2020 }, "2026-12-03").key, "unknown");
 
+const registered = year => ({ m: "set-number-variant", u: `https://www.psacard.com/pop/tcg-cards/${year}/pokemon-japanese-sm-promo/123` });
+const registeredBand = (year, today, card = {}, held = false) => releaseYearFilter.dropGuardReleaseAgeBand(card, today, registered(year), held);
+assert.deepEqual(registeredBand(2019, "2026-12-03"), { key: "atLeast72", date: null, registrationYear: 2019 });
+assert.equal(registeredBand(2020, "2026-12-30").key, "unknown");
+assert.equal(registeredBand(2020, "2026-12-31").key, "atLeast72");
+assert.equal(registeredBand(2021, "2026-12-03").key, "unknown", "a registration year supplies no lower bound");
+assert.equal(registeredBand(2019, "2026-12-03", { releaseDate: "2025-12-03" }).key, "under18");
+assert.equal(registeredBand(2019, "2026-12-03", {}, true).key, "unknown");
+assert.equal(registeredBand(2019, "2026-12-03", { identityReviewRequired: true }).key, "unknown");
+assert.equal(releaseYearFilter.dropGuardReleaseAgeBand({}, "2026-12-03", { ...registered(2019), m: "unmatched" }).key, "unknown");
+
+const asOf = "2026-12-03";
+const september = [["2026-09-06", 1000], ["2026-09-09", 1100], ["2026-09-12", 990],
+  ["2026-09-13", 900], ["2026-09-17", 910], ["2026-09-28", 950]];
+const recovery = [["2026-10-12", 979], ["2026-10-13", 980]];
+const held = [["2026-11-27", 980], ["2026-11-30", 981], [asOf, 980]];
+const evaluate = rows => recoveryBuilder.evaluate(rows, asOf);
+const boundary = evaluate([...september, ...recovery, ...held]);
+assert.equal(boundary.before, 1000);
+assert.equal(boundary.bottom, 900);
+assert.equal(boundary.daysTo80, 30);
+assert.equal(boundary.recoveryRate, 0.8);
+assert.equal(boundary.judgment, "fast-held", "10%, 80%, 30 days and three recent days all pass at equality");
+assert.equal(evaluate([...september.slice(0, 3), ["2026-09-13", 901], ...september.slice(4), ...recovery, ...held]).judgment, "drop-under-10");
+assert.equal(evaluate([...september, ["2026-10-13", 979], ["2026-10-14", 980], ...held]).judgment, "recovery-over-30-days");
+assert.equal(evaluate([...september, ...recovery, ["2026-11-26", 979], ...held]).judgment, "fast-held");
+assert.equal(evaluate([...september, ...recovery, ...held.slice(0, 2), [asOf, 979]]).judgment, "recent-below-80");
+assert.equal(evaluate([...september, ...recovery, ...held.slice(1)]).judgment, "insufficient-recent");
+assert.equal(evaluate([...september.slice(1), ...recovery, ...held]).judgment, "insufficient-september");
+assert.equal(evaluate([...september.slice(0, -1), ...recovery, ...held]).judgment, "insufficient-september");
+const drawdown = price => evaluate([...september, ...recovery, ["2026-10-15", 1200], ["2026-10-16", price],
+  ["2026-11-27", price], ["2026-11-30", price], [asOf, price]]);
+assert.equal(drawdown(1020).maxDrawdown, 0.15);
+assert.equal(drawdown(1020).judgment, "drawdown-at-least-15");
+assert.equal(drawdown(1021).judgment, "fast-held");
+
+const dailyRows = [...september.slice(0, -1), ...recovery, ...held].map(([day, price]) => [day, null, price]);
+const backtestRows = [["2026-09-28", 950], ["2026-09-29", 1]];
+const recoveryData = recoveryBuilder.build({ cards: { test: dailyRows } }, { cards: { test: backtestRows } });
+assert.deepEqual(recoveryData.cards.test, boundary, "use the saved September 28 quote and leave other gaps empty");
+assert.equal(recoveryBuilder.serialize(recoveryData), recoveryBuilder.serialize(
+  recoveryBuilder.build({ cards: { test: [...dailyRows].reverse() } }, { cards: { test: backtestRows } })));
+assert.deepEqual(recoveryBuilder.observations([["2026-09-28", null, 960]], backtestRows), [["2026-09-28", 960]]);
+
+const liveRecovery = { version: 1, asOf, cards: { medium: [980, held], weak: [980, held] } };
+assert(dropGuardRecovery.qualifies(liveRecovery, "medium", asOf));
+assert(!dropGuardRecovery.qualifies(liveRecovery, "medium", "2026-12-02"), "future snapshots cannot qualify");
+assert(!dropGuardRecovery.qualifies(liveRecovery, "medium", "2026-12-04"), "older observations expire at the JST day boundary");
+
 const at = "2026-12-02T21:31:37.011Z";
 const host = "https://example.invalid/";
 const storageKey = "pokeka-quick-filter-preferences-v1";
@@ -78,7 +129,7 @@ const context = vm.createContext({
   URL: TestURL, URLSearchParams, Blob, console, setTimeout, clearTimeout,
   localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
   document: { getElementById, querySelectorAll: () => [], createElement: () => ({ click() {} }) },
-  window: { location, ReleaseYearFilter: releaseYearFilter, PurchaseDecisionModel: decisionModel,
+  window: { location, ReleaseYearFilter: releaseYearFilter, PurchaseDecisionModel: decisionModel, DropGuardRecovery: dropGuardRecovery,
     CandidateVisibility: require("../candidate-visibility"),
     CurrentMarketModel: require("../current-market-model"), ExplorationMetrics: require("../exploration-metrics") },
 });
@@ -143,6 +194,20 @@ state.dropGuard = "b";
 assert.deepEqual(matches(), ["strong", "unknown"]);
 assert.match(api.dropGuardNoteHtml(candidates[3], { purchasePrice: 6840 }), /算出不可（基準 58\.6%/);
 assert.match(api.dropGuardNoteHtml(candidates[4], { purchasePrice: 5850 }), /基準 35\.7%・発売日不明/);
+state.dropGuardRecoveryRecent = liveRecovery;
+assert.deepEqual(matches(), ["medium", "strong", "unknown"], "B uses A for a fast and held recovery");
+assert.match(api.dropGuardNoteHtml(candidates[1], { purchasePrice: 4200 }), /基準 44\.7%.*すぐ戻って保っている（9月）→基準A/);
+assert.match(api.cardSearchExclusions(candidates[0]).join(""), /下落に弱い.*すぐ戻って保っている（9月）→基準A/);
+state.dropGuard = "a";
+assert.deepEqual(matches(), ["medium", "strong", "unknown", "no-date"]);
+assert.doesNotMatch(api.dropGuardNoteHtml(candidates[1], { purchasePrice: 4200 }), /→基準A/);
+state.dropGuard = "off";
+assert.deepEqual(matches(), normal);
+assert.equal(api.dropGuardNoteHtml(candidates[1], { purchasePrice: 4200 }), "");
+state.dropGuard = "b";
+state.dropGuardRecoveryRecent = { ...liveRecovery, cards: { medium: [980, held.slice(1)] } };
+assert.deepEqual(matches(), ["strong", "unknown"], "insufficient observations keep B");
+state.dropGuardRecoveryRecent = null;
 const sameLimit = { ...thresholds, bands: { under6: { a: 20, b: 20 } } };
 state.dropGuardThresholds = sameLimit;
 assert.equal(api.cardSearchExclusions(candidates[0]).length, 0, "exact equality passes");
@@ -193,5 +258,5 @@ const select = { id: "dropGuardInput", value: "b", tagName: "SELECT", options: [
 assert(searchControls.active(select));
 assert(searchControls.clear(select));
 assert(!searchControls.active(select));
-verifyRoundTrips().then(() => console.log("PASS deterministic thresholds, exact dates, release bands, 20% warning, A/B/off search, diagnostics, saved URL/CSV and user settings"))
+verifyRoundTrips().then(() => console.log("PASS deterministic thresholds and recovery, recovery boundaries, release bands, 20% warning, A/B/off search, diagnostics, saved URL/CSV and user settings"))
   .catch(error => { console.error(error); process.exitCode = 1; });

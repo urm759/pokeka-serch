@@ -26,6 +26,8 @@ function evaluate(root, profile, at, before) {
   url.searchParams.delete('listingCurrentMax');
   const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const api = load(source, at, {url: url.href});
+  // The digest runs before the new UI manifest is built. Read the same saved history as that build.
+  if (api.state.dropGuard === 'b') api.state.dropGuardRecoveryRecent = require('./build_drop_guard_recovery').buildRecent(root);
   const payload = JSON.parse(fs.readFileSync(path.join(root, 'data/mintore-listing-summary.json'), 'utf8'));
   const catalog = fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8');
   const catalogHash = crypto.createHash('sha256').update(catalog.replace(/\r\n/g, '\n')).digest('hex');
