@@ -13,6 +13,7 @@ const purchaseMemoModel = window.PurchaseMemoModel;
 const releaseYearFilter = window.ReleaseYearFilter;
 const priceIntegrityModel = window.PriceIntegrity;
 const FORECAST_HORIZON_DAYS = 91;
+const DEFAULT_CC_CARDS = 180;
 const returnHorizonModel = window.ReturnHorizonModel;
 const priceReferenceModel = window.PriceReferenceModel;
 const purchaseRatioModel = window.PurchaseRatioModel;
@@ -234,6 +235,9 @@ const state = {
   fee: 12980,
   psaPlan: "priority",
   psaHandlingFee: 1000,
+  psaFeeFromUrl: null,
+  ccMember: false,
+  ccCards: DEFAULT_CC_CARDS,
   guideMode: "80",
   minSaleTx: 30,
   maxSaleTx: null,
@@ -418,6 +422,8 @@ const els = {
   feeInput: document.getElementById("feeInput"),
   psaPlanInput: document.getElementById("psaPlanInput"),
   psaPlanSummary: document.getElementById("psaPlanSummary"),
+  ccMemberInput: document.getElementById("ccMemberInput"),
+  ccCardsInput: document.getElementById("ccCardsInput"),
   saleTxMinInput: document.getElementById("saleTxMinInput"),
   saleTxMaxInput: document.getElementById("saleTxMaxInput"),
   saleTx7MinInput: document.getElementById("saleTx7MinInput"),
@@ -653,9 +659,11 @@ function releaseMaturityFromOfficial(official, card) {
 function availablePsaPlans() {
   const plans = state.psaServices?.plans;
   return Array.isArray(plans) && plans.length ? plans : [
-    { id: "standard", name: "スタンダード", price: 9980, businessDays: 100, calendarDays: 140, declaredValueMax: 150000, available: true },
-    { id: "priority", name: "プライオリティ", price: 11980, businessDays: 80, calendarDays: 112, declaredValueMax: 250000, available: true },
+    { id: "standard", name: "スタンダード", price: 9980, businessDays: 80, calendarDays: 112, declaredValueMax: 150000, available: true },
+    { id: "priority", name: "プライオリティ", price: 11980, businessDays: 60, calendarDays: 84, declaredValueMax: 250000, available: true },
     { id: "express", name: "エクスプレス", price: 29980, businessDays: 25, calendarDays: 35, declaredValueMax: 400000, available: true },
+    { id: "value", name: "バリュー", price: 4980, businessDays: 100, calendarDays: 140, declaredValueMax: 80000, available: true },
+    { id: "bulk", name: "バルク", price: 3980, businessDays: 120, calendarDays: 168, declaredValueMax: 80000, available: true, membershipRequired: true },
   ];
 }
 
@@ -706,28 +714,55 @@ function psaPlanProblem() {
 }
 
 function psaPlanSubmissionProblem() {
-  return window.PsaPlanModel?.submissionProblem?.(selectedPsaPlan(),Date.now()) || null;
+  const plan = selectedPsaPlan();
+  if (plan.id === "bulk" && !state.ccMember) return "Collectors Club 未入会・バルクは比較試算のみ";
+  return window.PsaPlanModel?.submissionProblem?.(plan, Date.now()) || null;
+}
+
+function psaPlanCosts(plan) {
+  const official = Number(plan.price || 0) + state.psaHandlingFee;
+  const annual = plan.id === "bulk" ? Number(plan.membershipAnnualFee ?? 29980) : 0;
+  const perCard = Math.ceil(annual / state.ccCards);
+  return { official, annual, perCard, total: official + perCard };
+}
+
+function psaPlanLockDays(plan) {
+  return Number(plan.calendarDays) > 0 ? Number(plan.calendarDays) + 7 : null;
 }
 
 function applyPsaPlan({ updateLockDays = false } = {}) {
   const plan = selectedPsaPlan();
   state.psaPlan = plan.id;
   state.psaHandlingFee = Number(state.psaServices?.handlingFee ?? 1000);
-  state.fee = Number(plan.price || 0) + state.psaHandlingFee;
+  const costs = psaPlanCosts(plan);
+  state.fee = state.psaFeeFromUrl ?? costs.total;
+  const lockDays = psaPlanLockDays(plan);
   els.psaPlanInput.value = plan.id;
   els.feeInput.value = String(state.fee);
-  if (updateLockDays && Number(plan.calendarDays) > 0) {
-    els.lockDaysInput.value = String(Number(plan.calendarDays) + 7);
-  }
+  if (updateLockDays && lockDays != null) els.lockDaysInput.value = String(lockDays);
   if (els.psaPlanSummary) {
     const delivery = plan.businessDays ? `${fmt.format(plan.businessDays)}営業日（約${fmt.format(plan.calendarDays)}日）` : "納期未取得";
-    const lockEstimate = Number(plan.calendarDays) > 0 ? ` / 資金ロック目安 ${fmt.format(Number(plan.calendarDays) + 7)}日` : "";
+    const lockEstimate = lockDays != null ? ` / 資金ロック目安 ${fmt.format(lockDays)}日` : "";
     const checkedAt = plan.verifiedAt || state.psaServices?.checkedAt || state.psaServices?.updatedAt;
-    const checkStatus = plan.verificationMethod === 'official-announcement' ? '（公式告知）' : state.psaServices?.checkStatus === "failed" ? "（確認失敗・前回値）" : "";
+    const checkStatus = { "official-page-normal-browser": "（公式ページを手動確認）", "official-announcement": "（公式告知）" }[plan.verificationMethod]
+      ?? (state.psaServices?.checkStatus === "failed" ? "（確認失敗・前回値）" : "");
     const checkedText = checkedAt ? ` / 料金確認 ${checkedAt}${checkStatus}` : "";
-    els.psaPlanSummary.textContent = `公式 ¥${fmt.format(plan.price)}＋手数料 ¥${fmt.format(state.psaHandlingFee)}＝¥${fmt.format(state.fee)} / ${delivery}${lockEstimate} / 申告価格 ¥${fmt.format(plan.declaredValueMax)}以下${checkedText}`;
+    const membershipCost = costs.annual ? `＋¥${fmt.format(costs.perCard)}（年会費 ¥${fmt.format(costs.annual)}÷${fmt.format(state.ccCards)}枚＝¥${fmt.format(costs.perCard)}/枚）` : "";
+    els.psaPlanSummary.textContent = `公式 ¥${fmt.format(plan.price)}＋手数料 ¥${fmt.format(state.psaHandlingFee)}${membershipCost}＝¥${fmt.format(costs.total)} / ${delivery}${lockEstimate} / 申告価格 ¥${fmt.format(plan.declaredValueMax)}以下${checkedText}`;
+    if (state.psaFeeFromUrl != null && state.psaFeeFromUrl !== costs.official) {
+      els.psaPlanSummary.textContent += ` / URL の鑑定費 ¥${fmt.format(state.psaFeeFromUrl)} は現在の公式料金 ¥${fmt.format(costs.official)} と違います`;
+    } else if (state.fee !== costs.total) {
+      els.psaPlanSummary.textContent += ` / 計算に使うURLの鑑定費 ¥${fmt.format(state.fee)}`;
+    }
+    const minimum = plan.minCardsPerSubmission ?? 15;
+    if (plan.id === "bulk" && state.submissionCount < minimum) {
+      els.psaPlanSummary.textContent += ` / バルクは1回${fmt.format(minimum)}枚以上が必要`;
+    }
     if(plan.calendarDaysBasis==='weekday-estimate')els.psaPlanSummary.textContent+=' / 暦日は週5営業日の概算・祝日未加算、輸送余裕7日と売却/入金待ちは別';
-    if(psaPlanSubmissionProblem())els.psaPlanSummary.textContent+=' / '+psaPlanSubmissionProblem();
+    const submissionProblem = psaPlanSubmissionProblem();
+    if (submissionProblem) els.psaPlanSummary.textContent += ` / ${submissionProblem}`;
+    const planProblem = psaPlanProblem();
+    if (planProblem) els.psaPlanSummary.textContent = `判断保留：${planProblem} / ${els.psaPlanSummary.textContent}`;
   }
 }
 
@@ -736,7 +771,6 @@ function populatePsaPlans({ updateLockDays = false } = {}) {
   els.psaPlanInput.innerHTML = plans.map((plan) => `<option value="${escapeHtml(plan.id)}">${escapeHtml(plan.name)}</option>`).join("");
   if (!plans.some((plan) => plan.id === state.psaPlan)) state.psaPlan = plans[0].id;
   applyPsaPlan({ updateLockDays });
-  if (psaPlanProblem() && els.psaPlanSummary) els.psaPlanSummary.textContent = `判断保留：${psaPlanProblem()} / ${els.psaPlanSummary.textContent}`;
 }
 
 function mergePsaDisplayHistory(data,recovered={cards:{}}){
@@ -1486,7 +1520,7 @@ function renderPriorityPriceRows() {
 
 function favoriteTrial(card) {
   const plan = availablePsaPlans().find((p) => p.id === state.favoritePlans[card.id]);
-  const fee = plan ? Number(plan.price) + Number(state.psaHandlingFee || 0) : state.fee;
+  const fee = plan ? psaPlanCosts(plan).total : state.fee;
   const lockDays = plan ? Number(plan.calendarDays) + 7 : state.lockDays;
   const period = buildReturnPeriodTrial(card, lockDays, fee, favoritePurchasePrice(card));
   const trial = purchaseMemoModel.trial({ limit: period.limit || card.buyLimits?.clean, purchasePrice: favoritePurchasePrice(card), currentPrice: card.psa10, fee, lockDays,
@@ -1692,7 +1726,7 @@ function renderFavorites() {
           <h3>${name}</h3>
           <div class="favorite-decision ${verdictRecommended ? "recommended" : "not-recommended"}">一覧の相場基準判断：${escapeHtml(verdict)}</div>
           <div class="favorite-position-inputs">
-            <label class="favorite-plan"><span>仮定試算のPSAプラン</span><select data-favorite-plan="${escapeHtml(card.id)}"><option value="">共通設定（\u00a5${fmt.format(state.fee)}）</option>${availablePsaPlans().map((p) => `<option value="${escapeHtml(p.id)}" ${state.favoritePlans[card.id] === p.id ? "selected" : ""}>${escapeHtml(p.name)}・\u00a5${fmt.format(Number(p.price) + Number(state.psaHandlingFee || 0))}</option>`).join("")}</select></label>
+            <label class="favorite-plan"><span>仮定試算のPSAプラン</span><select data-favorite-plan="${escapeHtml(card.id)}"><option value="">共通設定（\u00a5${fmt.format(state.fee)}）</option>${availablePsaPlans().map((p) => `<option value="${escapeHtml(p.id)}" ${state.favoritePlans[card.id] === p.id ? "selected" : ""}>${escapeHtml(p.name)}・\u00a5${fmt.format(psaPlanCosts(p).total)}</option>`).join("")}</select></label>
             <label class="favorite-quantity"><span>購入枚数</span><input type="number" min="1" step="1" value="${quantity}" data-favorite-quantity="${escapeHtml(card.id)}" /></label>
             <label class="favorite-cost"><span>仕入れ単価</span><input type="number" min="0" step="500" value="${Math.round(purchasePrice)}" data-favorite-cost="${escapeHtml(card.id)}" /></label>
             <b>仕入れ総額 ¥${fmt.format(Math.round(purchasePrice * quantity))}</b>
@@ -3350,7 +3384,7 @@ function captureConditionOrigins(defaults, restored) {
     priceMinInput:'priceMin',priceMaxInput:'priceMax',psaMinInput:'psaMin',psaMaxInput:'psaMax',year2020Input:'year2020'})) bindings.set(id,param);
   for(const [id,param] of Object.entries({saleTxMinInput:'tx',saleTxMaxInput:'txMax',saleTx7MinInput:'tx7',saleTx7MaxInput:'tx7Max',psaTxMinInput:'psaTx',psaTxMaxInput:'psaTxMax',psaTx7MinInput:'psaTx7',psaTx7MaxInput:'psaTx7Max',buyback7MinInput:'bb7',buyback30MinInput:'bb30',buyback90MinInput:'bb90',buybackShopsMinInput:'bbShops',purchaseLimitRatioMinInput:'buyLimitRatio',stressExpectedProfitFilterInput:'filterStressProfit',stressExpectedRoiFilterInput:'filterStressRoi',currentMarketCapMinInput:'marketCapMin',includePeriodReferenceInput:'periodReference',profitSearchBasisInput:'profitBasis',sortInput:'sort'})) bindings.set(id,param);
   for (const [id,param] of Object.entries({includeUnknownYearInput:'includeUnknownYear',diagnosticSearchInput:'diagnostic',psaRateMinInput:'psaRate',overallFilterInput:'overall',minExitLiquidityInput:'exit',minEconomicsInput:'economics',minMarketStabilityInput:'stability',minSupplyRiskInput:'supply',minFuturePriceScoreInput:'futureScore',maxFuturePriceScoreInput:'futureScoreMax',minForecastPriceInput:'forecastMin',maxForecastPriceInput:'forecastMax',minForecastDownsideInput:'downsideMin',maxForecastDownsideInput:'downsideMax',minForecastGapInput:'gapMin',maxForecastGapInput:'gapMax',forecastPhaseInput:'forecastPhase',forecastConfidenceInput:'forecastConfidence',forecastSupplyPressureInput:'forecastSupply',minForecastAgeInput:'releaseAge',forecastMaturityInput:'forecastMaturity',maxForecastMonthlyIncreaseInput:'psaGrowthMax',stockDemandInput:'stockDemand',dataQualityFilterInput:'dataQuality',goConfidenceFilterInput:'goTrust',floorStateInput:'floorState',priceDirectionInput:'priceDirection',supplyStateInput:'supplyState',minFloorScoreInput:'floorScore',storeDemandInput:'storeDemand',showSkippedInput:'showSkipped',hideThinDemandInput:'hideThin',hideReviewInput:'hideReview',fundingOnlyInput:'fundingOnly',officialOnlyInput:'officialOnly',buyback7MaxInput:'bb7Max',buyback30MaxInput:'bb30Max',buyback90MaxInput:'bb90Max',buybackPriceMinInput:'bbPriceMin',buybackPriceMaxInput:'bbPriceMax',snkrRawTx7MinInput:'snkrTx7',snkrRawTx30MinInput:'snkrTx30',snkrRawProfitMinInput:'snkrProfit',snkrRawRoiMinInput:'snkrRoi',snkrRawPurchaseMaxInput:'snkrBuyMax',snkrRawReleaseMonthsInput:'snkrMonths'})) bindings.set(id,param);
-  for (const [id,param] of Object.entries({feeInput:'fee',psaPlanInput:'psaPlan',lockDaysInput:'lock',saleFeeRateInput:'sellFee',saleExtraCostInput:'extraCost',exitPolicyInput:'exitPolicy',buybackStoreModeInput:'buybackStores',selectedBuybackStoresInput:'selectedStores',buybackDeductionRateInput:'buybackDeduction',storeTravelCostInput:'storeTravel',catalogScopeInput:'catalog',currentMarketSearchKindInput:'marketSearch',psaCapitalInput:'cap',lockedCapitalInput:'locked',gradingReserveInput:'reserve',submissionCountInput:'batch',maxCapitalShareInput:'maxShare',minExpectedProfitInput:'expProfit',minExpectedRoiInput:'expRoi',minAnnualEfficiencyInput:'annual'})) bindings.set(id,param);
+  for (const [id,param] of Object.entries({feeInput:'fee',psaPlanInput:'psaPlan',ccMemberInput:'ccMember',ccCardsInput:'ccCards',lockDaysInput:'lock',saleFeeRateInput:'sellFee',saleExtraCostInput:'extraCost',exitPolicyInput:'exitPolicy',buybackStoreModeInput:'buybackStores',selectedBuybackStoresInput:'selectedStores',buybackDeductionRateInput:'buybackDeduction',storeTravelCostInput:'storeTravel',catalogScopeInput:'catalog',currentMarketSearchKindInput:'marketSearch',psaCapitalInput:'cap',lockedCapitalInput:'locked',gradingReserveInput:'reserve',submissionCountInput:'batch',maxCapitalShareInput:'maxShare',minExpectedProfitInput:'expProfit',minExpectedRoiInput:'expRoi',minAnnualEfficiencyInput:'annual'})) bindings.set(id,param);
   for(const el of document.querySelectorAll('.search-settings input, .search-settings select')) {
     const value=conditionValue(el),urlSpecified=params.has(bindings.get(el.id));
     const stored=Object.hasOwn(saved,el.id.replace(/Input$/,'')) || Object.hasOwn(saved,({roiInput:'minRoi',saleTxMinInput:'minSaleTx',psaMaxInput:'maxPsa10',expectedProfitFilterInput:'minExpectedProfitFilter',expectedRoiFilterInput:'minExpectedRoiFilter',stressExpectedProfitFilterInput:'minStressExpectedProfitFilter',stressExpectedRoiFilterInput:'minStressExpectedRoiFilter',purchaseLimitRatioMinInput:'minPurchaseLimitRatio'})[el.id] || '');
@@ -4043,7 +4077,10 @@ function readUrl() {
     els.psaPlanInput.value = psaPlan;
   }
   syncGuideButtons();
-  if (fee != null && fee >= 0) els.feeInput.value = String(fee);
+  state.psaFeeFromUrl = fee != null && fee >= 0 ? fee : null;
+  if (state.psaFeeFromUrl != null) els.feeInput.value = String(state.psaFeeFromUrl);
+  if (els.ccMemberInput) els.ccMemberInput.checked = url.searchParams.get("ccMember") === "1";
+  if (els.ccCardsInput) els.ccCardsInput.value = String(parseOptionalNumber(url.searchParams.get("ccCards")) ?? DEFAULT_CC_CARDS);
   if (saleTx != null && saleTx >= 0) els.saleTxMinInput.value = String(saleTx);
   if (saleTxMax != null && saleTxMax >= 0) els.saleTxMaxInput.value = String(saleTxMax);
   if (saleTx7 != null && saleTx7 >= 0) els.saleTx7MinInput.value = String(saleTx7);
@@ -4106,7 +4143,9 @@ function readUrl() {
   els.officialOnlyInput.checked = officialOnly;
   if (psaCapital != null && psaCapital >= 0) els.psaCapitalInput.value = String(psaCapital);
   if (lockedCapital != null && lockedCapital >= 0) els.lockedCapitalInput.value = String(lockedCapital);
+  const lockEstimate = psaPlanLockDays(selectedPsaPlan());
   if (lockDays != null && lockDays > 0) els.lockDaysInput.value = String(lockDays);
+  else if (lockEstimate != null) els.lockDaysInput.value = String(lockEstimate);
   if (minExpectedProfit != null) els.minExpectedProfitInput.value = String(minExpectedProfit);
   if (minExpectedRoi != null && minExpectedRoi >= 0) els.minExpectedRoiInput.value = String(minExpectedRoi);
   if (minAnnualEfficiency != null && minAnnualEfficiency >= 0) els.minAnnualEfficiencyInput.value = String(minAnnualEfficiency);
@@ -4160,8 +4199,10 @@ function buildShareUrl() {
   url.searchParams.delete('obs90Min');url.searchParams.delete('obs90Max');
   if (state.catalogScope === "analysis") url.searchParams.delete("catalog"); else url.searchParams.set("catalog", state.catalogScope);
   url.searchParams.set("guide", state.guideMode);
-  url.searchParams.set("fee", String(state.fee));
+  if (state.psaFeeFromUrl != null) url.searchParams.set("fee", String(state.psaFeeFromUrl)); else url.searchParams.delete("fee");
   url.searchParams.set("psaPlan", state.psaPlan);
+  if (state.ccMember) url.searchParams.set("ccMember", "1"); else url.searchParams.delete("ccMember");
+  if (state.ccCards !== DEFAULT_CC_CARDS) url.searchParams.set("ccCards", String(state.ccCards)); else url.searchParams.delete("ccCards");
   url.searchParams.set("tx", String(state.minSaleTx));
   if (state.maxSaleTx == null) url.searchParams.delete("txMax"); else url.searchParams.set("txMax", String(state.maxSaleTx));
   url.searchParams.set("tx7", String(state.minSaleTx7));
@@ -5222,7 +5263,7 @@ function priceDynamicsMarkup(input){
   const n=dynamicsShard(card.id),summary=state.psa10PeriodSummary?.displayDynamicsSharded?priceDynamicsData.get(n):state.psa10PeriodSummary;
   if(!summary)return '<small>価格変動・価格差：表示範囲を読込待ち（材料不足とは別）</small>';
   if(summary.error)return '<small>価格変動・価格差：読込失敗。採算・検索計算とは別です。</small>';
-  const planWindow={priority:75,express:75,value:200}[state.psaPlan];
+  const planWindow={priority:75,express:75,value:200,bulk:200}[state.psaPlan];
   const segment=days=>{
     const v=explorationMetrics.variation(summary,card,Date.now(),days),near=planWindow===days;
     const displayLabel=v.referenceEligible?v.referenceLabel:v.label;
@@ -7929,7 +7970,6 @@ function syncFromUI(event) {
   state.psa9RatioMarket = els.psa9RatioMarketInput.checked;
   state.visibleLimit = 60;
   state.psaPlan = els.psaPlanInput.value || state.psaPlan;
-  applyPsaPlan();
   state.minSaleTx = Number(els.saleTxMinInput.value || 0);
   state.maxSaleTx = parseOptionalNumber(els.saleTxMaxInput.value);
   state.minSaleTx7 = Number(els.saleTx7MinInput.value || 0);
@@ -8008,6 +8048,10 @@ function syncFromUI(event) {
   if (els.profitHurdleStatus) els.profitHurdleStatus.textContent = `残る採算条件：最低期待利益 ${fmt.format(state.minExpectedProfit)}円／期待利益率 ${state.minExpectedRoi}%／年換算効率 ${state.minAnnualEfficiency}%（返却${state.lockDays}日）。資金・品質60点・供給リスク・期間根拠も別途必要。検索側の中央利益額${optionalConditionText(state.minExpectedProfitFilter, '円')}／中央利益率${optionalConditionText(state.minExpectedRoiFilter, '%')}／PSA10時利益率${optionalConditionText(state.minRoi, '%')}も別条件。0円は計算利益を0にする設定ではありません。`;
   state.maxCapitalShare = Number(els.maxCapitalShareInput.value || 0);
   state.submissionCount = Math.max(1, Number(els.submissionCountInput.value || 1));
+  state.ccMember = Boolean(els.ccMemberInput?.checked);
+  state.ccCards = Math.max(1, Math.floor(parseOptionalNumber(els.ccCardsInput?.value) ?? DEFAULT_CC_CARDS));
+  if (els.ccCardsInput) els.ccCardsInput.value = String(state.ccCards);
+  applyPsaPlan();
   state.gradingReserve = Number(els.gradingReserveInput.value || 0);
   state.saleFeeRate = Number(els.saleFeeRateInput.value || 0);
   state.saleExtraCost = Number(els.saleExtraCostInput.value || 0);
@@ -8582,8 +8626,11 @@ els.includeAggressiveInput?.addEventListener("change", () => {
   syncFromUI();
 });
 
+els.ccMemberInput?.addEventListener("change", syncFromUI);
+els.ccCardsInput?.addEventListener("change", syncFromUI);
 els.psaPlanInput.addEventListener("change", () => {
   state.psaPlan = els.psaPlanInput.value;
+  state.psaFeeFromUrl = null;
   applyPsaPlan({ updateLockDays: true });
   syncFromUI();
 });
