@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const codec = require('../ui-data-codec.js');
-const { project, SUMMARY } = require('./build_ui_data.js');
+const { project, SUMMARY, weeklyPsa10Rises } = require('./build_ui_data.js');
 const root = path.join(__dirname, '..');
 const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
 for (const v of [null, 0, -5, ['test', 'test'], { a: [], b: null, c: 0, d: -4, e: '取得不能', f: '取得不能' }]) {
@@ -16,7 +16,9 @@ for (const [file, hash] of Object.entries(manifest.hashes)) {
   assert.equal(crypto.createHash('sha256').update(text.replace(/\r\n/g,'\n').replace(/\n/g,'\r\n').replace(/\r\n/g,'\n')).digest('hex'),hash,'Windows/Linux checkout must share a revision');
 }
 for (const name of SUMMARY) {
-  const expected = project(name, read(`data/${name}.json`));
+  const original = read(`data/${name}.json`);
+  const rises = name === 'psa10-period-summary' ? weeklyPsa10Rises(original.asOf, read('data/pokemon-cards.json'), read('work/market_stability_history.json')) : null;
+  const expected = project(name, original, rises);
   const file = manifest.aliases[`data/${name}.json`];
   assert.deepEqual(codec.decode(read(file)), expected);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex'), manifest.hashes[file]);
