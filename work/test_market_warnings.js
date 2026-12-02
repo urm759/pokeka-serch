@@ -85,5 +85,5 @@ assert.equal([...marketWarningsHtml(warnings, true).matchAll(/<li>/g)].length, 3
 assert.equal(marketWarningsHtml([]), '');
 assert.match(source, /goLimitNoteHtml\(card, chosenProfit, currentProfitGuide\(card\)\)\}\s*\$\{marketWarningsHtml\(marketWarnings\)\}/);
 assert.match(source, /class="card-details-body"[\s\S]*?marketWarningsHtml\(marketWarnings, true\)/);
-assert.match(html, /styles\.css\?v=20261202-market-warnings/);
+assert.match(html, /styles\.css\?v=2026\d{4}-[a-z0-9-]+"/, 'the stylesheet carries a cache-busting version');
 console.log('PASS market warning boundaries, missing and mismatched evidence, existing exit models, and card markup');
