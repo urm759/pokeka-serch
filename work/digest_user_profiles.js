@@ -6,6 +6,7 @@ const { load } = require('./audit_search_profit_consistency');
 const { cardFacts } = require('./profile_candidate_evidence');
 const listings = require('../psa10-listing-counts');
 const evidence = require('./psa10_observation_evidence');
+const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
 
@@ -31,13 +32,18 @@ function evaluate(root, profile, at, before) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const selected = [], rows = [], challenge = new Map(), refreshIds = [];
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [];
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
-    if (refreshTarget(reasons)) refreshIds.push(c.id);
+    const existingRefresh = refreshTarget(reasons);
+    if (existingRefresh) refreshIds.push(c.id);
     const views = listings.providerViews(payload, c, options);
     const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
+    if (!existingRefresh) {
+      const target = nearMiss(c, api, reasons, listingReasons);
+      if (target) nearMisses.push(target);
+    }
     const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
     const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons, listingCount});
     if (trial) challenge.set(c, trial);
@@ -58,7 +64,7 @@ function evaluate(root, profile, at, before) {
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds};
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only
