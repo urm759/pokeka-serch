@@ -647,6 +647,10 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .market-link.yuyutei{border-color:rgba(244,114,182,.38)}
 .market-link.torecacamp{border-color:rgba(34,211,238,.38)}
 .market-link.unavailable{border-style:dashed;color:var(--muted)}
+.market-links.overseas-links{margin:8px 0;padding:0;border:0;background:none}
+.overseas-links .market-links-title{margin-bottom:4px;letter-spacing:normal}
+.overseas-links [data-overseas-search-links]{display:flex;flex-wrap:wrap;gap:4px;color:var(--muted);font-size:11px}
+.overseas-links .market-link{max-width:100%;padding:4px 7px;border-radius:8px;font-weight:700;overflow-wrap:anywhere}
 .stock-panel{
   margin-top:12px;
   padding:13px;
@@ -1587,7 +1591,7 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .candidate-glance span,.candidate-glance small{display:block;color:var(--muted);font-size:11px;line-height:1.4}
 .candidate-glance strong{display:block;margin:4px 0;font-size:clamp(17px,1.8vw,23px);line-height:1.2;overflow-wrap:anywhere}
 .candidate-glance .glance-verdict{border-color:rgba(251,191,36,.48);background:rgba(251,191,36,.08)}
-.candidate-glance .go-limit-note{margin-top:4px;color:var(--text)}.candidate-glance .go-limit-note b{color:#fbbf24}
+.candidate-glance .go-compare{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px;border:1px solid rgba(251,191,36,.55);border-radius:8px;background:rgba(251,191,36,.07)}.candidate-glance .go-compare>div{display:flex;flex-direction:column;gap:2px;min-width:0}.candidate-glance .go-compare span{font-size:.75rem;color:var(--muted)}.candidate-glance .go-compare strong{font-size:1.05rem;color:var(--text);overflow-wrap:anywhere}.candidate-glance .go-compare small{font-size:.7rem;color:var(--muted)}.candidate-glance .go-compare .go-compare-normal strong{font-size:1.45rem;line-height:1.15;color:#f59e0b}.candidate-glance .go-compare .go-compare-go strong{font-size:.95rem}.candidate-glance .go-compare-status{grid-column:1/-1;margin:2px 0 0;font-size:.85rem;font-weight:700;color:var(--text)}.candidate-glance .go-compare-note{grid-column:1/-1}.candidate-glance .go-compare.within .go-compare-status{color:var(--value-profit)}.candidate-glance .go-compare.over .go-compare-status{color:var(--value-loss)}@media (max-width:640px){.candidate-glance .go-compare{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .candidate-glance .glance-stable{border-color:rgba(56,217,150,.48);background:rgba(56,217,150,.08)}
 .candidate-glance .glance-stable strong{color:#86efac}
 .candidate-glance .glance-break-even{border-color:rgba(125,211,252,.42)}
