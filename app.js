@@ -1637,6 +1637,73 @@ function goLimitNoteHtml(card, view, guide) {
   return `<div class="go-compare${tone}"><div><span>計算買値</span><strong>${yen(median)}</strong>${basis}</div><div><span>今の最安</span><strong>${yen(price)}</strong></div><div class="go-compare-normal"><span>ふつうの上限</span><strong>${normalText}</strong><small>ふつうに売れた場合</small></div><div class="go-compare-go"><span>GOの上限</span><strong>${goText}</strong><small>${reference}</small></div><p class="go-compare-status">${status}${safe}</p>${guideNote}</div>`;
 }
 
+function recentReleaseWarning(card, today) {
+  const date = card.catalogCompletion?.rd || card.releaseDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return null;
+  const release = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(release.getTime()) || release.toISOString().slice(0, 10) !== date || date > today) return null;
+  const beforeAnniversary = months => {
+    const year = release.getUTCFullYear(), month = release.getUTCMonth() + months;
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const anniversary = new Date(Date.UTC(year, month, Math.min(release.getUTCDate(), lastDay)));
+    return today < anniversary.toISOString().slice(0, 10);
+  };
+  if (!beforeAnniversary(18)) return null;
+  const newest = beforeAnniversary(6);
+  return { key: newest ? "release-early" : "release", label: `新しいカード（発売${newest ? 6 : 18}か月未満）・値下がりしやすい`,
+    evidence: `発売・配布開始日 ${date}。過去の値下がり局面で、発売${newest ? "6か月未満の88%" : "6〜18か月の71%"}が91日で10%以上下落（72か月以上は44%）。` };
+}
+
+function marketDeclineWarning(card, view, marketConfirmedAt) {
+  const buy = Number.isFinite(view?.purchasePrice) ? view.purchasePrice : card.currentStoreOffer?.value;
+  if (!Number.isFinite(buy) || buy < 0 || !(card.psa10 > 0) || !card.buyLimits?.clean || psaPlanProblem()) return null;
+  const stressedPrice = card.psa10 * 0.8;
+  const input = buildScenarioInput(card, "clean", card.psa10);
+  // Keep the existing lower-grade assumptions and scale the PSA10 buyback exit from today's anchor.
+  const buyback = decisionModel.conservativeBuybackExit({ ...input, currentPsa10Price: card.psa10,
+    centralPsa10Price: stressedPrice, rows: card.buybackAnalysis?.rows,
+    buybackStoreMode: state.buybackStoreMode, selectedBuybackStores: state.selectedBuybackStores,
+    storeTravelCost: state.storeTravelCost, deductionRate: state.buybackDeductionRate });
+  const result = currentMarketModel.evaluateReference({ card: { ...card, psa10: stressedPrice, currentStoreOffer: null },
+    assumptions: input.assumptions, marketUpdatedAt: marketConfirmedAt, now: Date.now(), manualPrice: buy, fee: input.fee,
+    feeRate: input.saleFeeRate, extraCost: input.saleExtraCost, lockDays: input.lockDays, exitPolicy: state.exitPolicy,
+    buybackExit: { ...buyback, scenarios: { current: buyback.scenarios.central } },
+    marketplaceFallback: marketplaceFallbackState(card, buyback).active }, decisionModel);
+  const profit = result.economics?.expectedProfit;
+  if (!Number.isFinite(profit) || profit > 0) return null;
+  return { key: "decline", label: "相場20%下落で利益0円以下・余裕が薄い",
+    evidence: `買値 ¥${fmt.format(buy)}、PSA10相場 ¥${fmt.format(card.psa10)} → ¥${fmt.format(stressedPrice)}で期待利益 ${signedExpectedMoney(profit).text}。過去のGO 179件で、この条件に該当した3件は全件赤字。` };
+}
+
+function weeklyPsa10RiseWarning(card, today, marketConfirmedAt) {
+  const summary = state.psa10PeriodSummary;
+  const row = summary?.weeklyPsa10Rises?.[card.id];
+  if (!Array.isArray(row) || summary.asOf !== today || card.identityReviewRequired || card.psa10Audit?.measured !== false) return null;
+  const [before, current, observedAt, identity] = row;
+  const confirmed = Date.parse(marketConfirmedAt);
+  if (!Number.isFinite(before) || !(before > 0) || current * 10 < before * 11
+    || current !== card.psa10 || current !== card.snkPsa10Price || identity !== card.identityKey
+    || !Number.isFinite(confirmed) || confirmed !== Date.parse(observedAt) || confirmed > Date.now()) return null;
+  const rise = (current - before) / before * 100;
+  return { key: "rise", label: `PSA10が7日で+${fmt.format(rise)}%急騰直後`,
+    evidence: `みんトレの同一カード・国内PSA10集約相場で7日前 ¥${fmt.format(before)} → 現在 ¥${fmt.format(current)}。過去の値下がり局面では、急騰後の72%が91日で10%以上下落（ほかは59%）。` };
+}
+
+function cardMarketWarnings(card, view, marketConfirmedAt) {
+  const today = csvJstDate();
+  return [recentReleaseWarning(card, today), marketDeclineWarning(card, view, marketConfirmedAt),
+    weeklyPsa10RiseWarning(card, today, marketConfirmedAt)].filter(Boolean);
+}
+
+function marketWarningsHtml(warnings, detail = false) {
+  if (!warnings.length) return "";
+  const explanation = warning => escapeHtml(`${warning.evidence} 1回の値下がり局面に基づく参考の注意です。判定には反映しません。`);
+  if (detail) return `<ul class="market-warning-evidence" aria-label="相場の注意と根拠">${warnings.map(warning =>
+    `<li><strong>${escapeHtml(warning.label)}</strong> ${explanation(warning)}</li>`).join("")}</ul>`;
+  return `<div class="market-warnings" aria-label="相場の注意">${warnings.map(warning =>
+    `<details class="market-warning ${warning.key}"><summary>${escapeHtml(warning.label)}</summary><p>${explanation(warning)}</p></details>`).join("")}</div>`;
+}
+
 function favoriteCards() {
   const byId = new Map(state.cards.map((card) => [String(card.id), card]));
   return [...state.favorites].map((id) => byId.get(id)).filter(Boolean);
@@ -7758,6 +7825,7 @@ function renderContent() {
       ? `<div class="candidate-action"><strong>現相場維持の仮定探索・購入GOではありません</strong><small>既存の安定重視判定：${escapeHtml(displayVerdict)}。供給ストレス・返却時予測・資金の安全条件は変えていません。</small></div>`
       : `<div class="candidate-action ${readyToBuy ? "ready" : "waiting"}"><strong>${escapeHtml(actionLabel)}</strong><small>${escapeHtml(actionNote)}</small></div>`;
     const chosenProfit = searchProfitView(card);
+    const marketWarnings = rawMode ? [] : cardMarketWarnings(card, chosenProfit, marketConfirmedAt);
     const comparisonStore = detailsOpen ? searchProfitView(card, "normal", "store") : null;
     const comparisonLimit = detailsOpen ? searchProfitView(card, "normal", "limit") : null;
     const comparisonMatrix = detailsOpen ? {storeOffer:{centralForecast:comparisonStore.economics,supplyStress:comparisonStore.stress},operationalLimit:{centralForecast:comparisonLimit.economics,supplyStress:comparisonLimit.stress}} : null;
@@ -7768,7 +7836,7 @@ function renderContent() {
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
         <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${currentExploration ? "" : goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
-        ${priceCells}
+        ${marketWarningsHtml(marketWarnings)}${priceCells}
         <div data-verified-listings="${escapeHtml(card.id)}" data-listing-compact="true">${verifiedListingPanel(card,true)}</div>
       </section>
       ${searchProfitPanel(chosenProfit,true)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${legacyBuyComparisonShell(card)}
@@ -7825,6 +7893,7 @@ function renderContent() {
               ${state.openCardDetails.has(String(card.id)) ? `
               ${challenge ? `<button type="button" data-challenge-buy="${escapeHtml(card.id)}">挑戦枠で買った</button>` : ''}
               ${catalogStatusHtml}${gradeHistoryHtml}${searchDiagnosticPanel}
+              ${marketWarningsHtml(marketWarnings, true)}
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>

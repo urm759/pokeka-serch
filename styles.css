@@ -1567,6 +1567,15 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .toolbar-audit .shop-reference-links{padding:0 10px 10px;flex-wrap:wrap}
 .toolbar-meta{white-space:normal}
 .candidate-glance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.market-warnings{grid-column:1/-1;display:flex;align-items:flex-start;gap:4px;min-width:0}
+.market-warning{flex:0 1 auto;min-width:0;color:var(--text);font-size:.7rem;line-height:1.4;overflow-wrap:anywhere}
+.market-warning>summary{list-style:none;cursor:pointer;border:1px solid #c78937;border-radius:8px;padding:4px 6px;background:#452e17;color:#ffe3a8;font-weight:700}
+.market-warning>summary::-webkit-details-marker{display:none}
+.market-warning.release-early>summary{border-color:#f57c77;background:#632b2c;color:#ffe4e3}
+.market-warning>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.market-warning>p{margin:4px 0 0;padding:4px 6px;border-inline-start:2px solid #c78937}
+.market-warning-evidence{margin:0 0 8px;padding-inline-start:1.25em;color:var(--text);font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}
+.market-warning-evidence>li+li{margin-top:4px}
 .candidate-action{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:10px;padding:9px 12px;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.08);color:#fde68a}
 .candidate-action.ready{border-color:rgba(56,217,150,.55);background:rgba(56,217,150,.13);color:#a7f3d0}
 .candidate-action strong{font-size:13px;line-height:1.35}
