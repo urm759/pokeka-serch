@@ -1631,7 +1631,8 @@ function goLimitNoteHtml(card, view, guide) {
   const reference = card.forecastPeriodMismatch ? "慎重な天井・91日モデルの参考値" : "慎重な天井";
   // The glance no longer repeats the profit-guide cell (owner 2026-12-02: same number as the normal limit); its
   // warnings move here. The full cell stays in the card details.
-  const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", ...(guide.reasons || []), ...(guide.warnings || []), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
+  // Same short wording the removed glance cell used (compactWarningText), so routine notes stay one short line.
+  const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
   const guideNote = notes.length ? `<small class="go-compare-note reference-warning">ふつうの上限の注意：${escapeHtml(notes.join("／"))}</small>` : "";
   return `<div class="go-compare${tone}"><div><span>計算買値</span><strong>${yen(median)}</strong>${basis}</div><div><span>今の最安</span><strong>${yen(price)}</strong></div><div class="go-compare-normal"><span>ふつうの上限</span><strong>${normalText}</strong><small>ふつうに売れた場合</small></div><div class="go-compare-go"><span>GOの上限</span><strong>${goText}</strong><small>${reference}</small></div><p class="go-compare-status">${status}${safe}</p>${guideNote}</div>`;
 }
