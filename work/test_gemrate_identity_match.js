@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{resolve}=require('./gemrate_identity_match'),{key}=require('./gemrate_csv_import');
+const assert=require('node:assert/strict'),{printed,resolve}=require('./gemrate_identity_match'),{key}=require('./gemrate_csv_import');
 const context={grader:'PSA',language:'Japanese',set:'saved Japanese set',year:2021};
 const rows=[{'Card #':'071',Name:'Full Art/Leafeon V',Parallel:'Base'},
  {'Card #':'070',Name:'Full Art/Leafeon V',Parallel:'Base'},
@@ -26,4 +26,33 @@ assert.equal(resolve([shakeRow],context,[shake],shakeEnglish,options).mappings.l
 for(const bad of [{...shake,name:'ぐんぐんシェイク UR[S6a 100/069]'},{...shake,name:'ぐんぐんシェイク UR[S6a 099/070]'},{...shake,name:'別カード UR[S6a 099/069]'}])
   assert.equal(resolve([shakeRow],context,[bad],shakeEnglish,options).mappings.length,0);
 assert.equal(resolve([{...shakeRow,Parallel:'Missing Texture'}],context,[shake],shakeEnglish,options).mappings.length,0);
+assert.deepEqual(printed(cards[0].name),{set:'s6a',number:71,denominator:69});
+assert.deepEqual(printed('Pikachu [SV-P 001]'),{set:'svp',number:1,denominator:null});
+assert.equal(printed('Pikachu [SM3++ 001/072]'),null);
+
+// Local print fixtures. The GemRate page labels and rows need separate source evidence.
+for(const [setCode,denominator,number,name,en] of [
+  ['SM3+',72,'075','ミュウツーGX','Mewtwo GX'],
+  ['SM4+',114,'118','スイレン','Lana'],
+  ['SM5+',50,'054','ディアルガGX','Dialga GX']
+]){
+  const label=`SR[${setCode} ${number}/${String(denominator).padStart(3,'0')}]`;
+  const card={id:setCode,name:`${name} ${label}`,identityKey:setCode,language:'ja'};
+  const translation={englishName:`${en} ${label}`};
+  const expected={set:setCode.toLowerCase(),number:Number(number),denominator};
+  assert.deepEqual(printed(card.name),expected);
+  assert.deepEqual(printed(translation.englishName),expected);
+  const row={'Card #':number,Name:`Full Art/${en}`,Parallel:'Base'};
+  const scope={setCode,denominator,contextProof:'offline-fixture'};
+  const withoutPlus=setCode.slice(0,-1);
+  const plain={...card,id:withoutPlus,name:card.name.replace(setCode,withoutPlus)};
+  const names={[card.id]:translation,[plain.id]:{englishName:translation.englishName.replace(setCode,withoutPlus)}};
+  const matched=resolve([row],context,[card,plain],names,scope).mappings;
+  assert.deepEqual(matched.map(m=>[m.cardId,m.identityKey]),[[card.id,card.identityKey]]);
+  assert.deepEqual(resolve([row],context,[card,plain],names,{...scope,setCode:withoutPlus}).mappings,
+    resolve([row],context,[plain],names,{...scope,setCode:withoutPlus}).mappings);
+  assert.equal(resolve([row],context,[card,plain],{...names,[card.id]:names[plain.id]},scope).mappings.length,0);
+  assert.equal(resolve([row],context,[card,{...card,id:'duplicate'}],{...names,duplicate:translation},scope).review[0].reason,'ambiguous-catalog');
+  assert.equal(resolve([row,row],context,[card],names,scope).review[0].reason,'multiple-source-specifications');
+}
 console.log('PASS GemRate exact Japanese set/number/name/finish, SA vs SR, duplicate candidates, foreign and persistent discrepancy hold');
