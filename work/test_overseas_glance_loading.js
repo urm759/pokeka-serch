@@ -8,6 +8,119 @@ function setup(fetch){
     state:{pokedataManifest:{sets:[{localCardIds:['test']}]}},uiDataManifest:{revision:'v1'},fetchJsonMaybe:fetch});
   vm.runInContext(code+'\nglobalThis.api={ensureOverseasGlance,overseasPriceGlance,cache:overseasGlanceCache};',c);return c;
 }
+
+async function verifySearchLinks() {
+  const markup = app.slice(app.indexOf('${candidateGlance}'), app.indexOf('const markupMs'));
+  assert.match(markup, /<section class="market-links overseas-links"[^>]*>[\s\S]*?data-overseas-search-links=""[\s\S]*?<\/section>[\s\S]*?<details class="card-details"/);
+  assert.equal(markup.match(/data-overseas-search-links=""/g).length, 1, 'only one section, outside even when details are open');
+  assert.match(app, /const committed = commitCardRows\(els\.grid, cardRows\);\s*observeOverseasSearchLinks\(\)/);
+  const toggle = app.slice(app.indexOf('committed.changed.forEach(bindPsaHistoryDetails)'));
+  assert.equal([...toggle.matchAll(/if \(!overseasSearchObserver\) void loadOverseasSearchLinks\(details\.closest\('\.card'\)\)/g)].length, 2, 'opening details is a fallback only');
+
+  const requests = [], rows = [], cardById = Object.create(null);
+  let observer;
+  class Observer {
+    constructor(callback, options) {
+      this.callback = callback;
+      assert.equal(options.rootMargin, '200px');
+      this.targets = new Set();
+      observer = this;
+    }
+    observe(row) { this.targets.add(row); }
+    unobserve(row) { this.targets.delete(row); }
+    disconnect() { this.targets.clear(); }
+    emit(...entries) { this.callback(entries.map(([target,isIntersecting])=>({target,isIntersecting}))); }
+  }
+  for (let i = 0; i < 60; i++) {
+    const id = `test-${String.fromCharCode(65+i)}`, target = {dataset:{overseasSearchLinks:''},isConnected:true};
+    cardById[id] = {id,identityKey:'same'};
+    rows.push({dataset:{cardId:id},isConnected:true,target,querySelector(selector) {
+      assert.equal(selector, '[data-overseas-search-links=""]');
+      return this.target.dataset.overseasSearchLinks === '' ? this.target : null;
+    }});
+  }
+  const source = app.slice(app.indexOf('const overseasSearchRequests'), app.indexOf('const psa10PeriodDetails'));
+  const shard = app.match(/^function overseasGlanceShard\(id\).*$/m)[0];
+  const fetch = url => new Promise(resolve => {
+    assert.match(url, /^\.\/assets\/overseas-search\/\d+\.json\?v=20261130$/);
+    requests.push({url,resolve});
+  });
+  const globals = {state:{cardById},els:{grid:{children:rows}},URLSearchParams,fetch,escapeHtml:s=>s.replaceAll('&','&amp;')};
+  const setup = IntersectionObserver => vm.runInNewContext(`${source}\n${shard}\n({observeOverseasSearchLinks,loadOverseasSearchLinks,overseasGlanceShard})`, {...globals,IntersectionObserver});
+  const api = setup(Observer), [first,offscreen] = rows;
+  const shared = rows.slice(1).find(row => api.overseasGlanceShard(row.dataset.cardId) === api.overseasGlanceShard(first.dataset.cardId));
+  assert(shared && shared !== offscreen);
+  api.observeOverseasSearchLinks();
+  assert.equal(observer.targets.size,60);
+  assert.equal(requests.length,0);
+  observer.emit([offscreen,false], [first,true], [shared,true]);
+  assert.equal(requests.length,1,'two visible rows share one pending shard; offscreen rows request nothing');
+  assert.equal(observer.targets.size,58);
+  const fixture = {version:1,cards:{[first.dataset.cardId]:['same','Test Card','Test Set','12/100']}};
+  requests[0].resolve({ok:true,json:async()=>fixture});
+  await new Promise(setImmediate);
+  const links = [...first.target.innerHTML.matchAll(/<a class="market-link" href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)];
+  assert.deepEqual(links.map(m=>m[2]), ['eBay 落札済み・PSA 10','eBay 落札済み・素体','PriceCharting 検索']);
+  const urls = links.map(m=>new URL(m[1].replaceAll('&amp;','&')));
+  for (const url of urls.slice(0,2)) {
+    assert.equal(url.hostname,'www.ebay.com');
+    assert.equal(url.searchParams.get('LH_Sold'),'1');
+    assert.equal(url.searchParams.get('LH_Complete'),'1');
+  }
+  assert.match(urls[0].searchParams.get('_nkw'), /PSA 10$/);
+  assert.match(urls[1].searchParams.get('_nkw'), /-graded/);
+  assert.equal(urls[2].hostname,'www.pricecharting.com');
+  assert.equal(urls[2].searchParams.get('q'),'Pokemon Japanese Test Set Test Card #12');
+  assert.equal(shared.target.textContent,'海外リンクなし（英語名未登録）');
+  assert.equal(offscreen.target.dataset.overseasSearchLinks,'');
+
+  const sameShard = rows.slice(rows.indexOf(shared)+1).find(row => api.overseasGlanceShard(row.dataset.cardId) === api.overseasGlanceShard(first.dataset.cardId));
+  assert(sameShard);
+  api.observeOverseasSearchLinks();
+  observer.emit([sameShard,true]);
+  await new Promise(setImmediate);
+  assert.equal(requests.length,1,'the shard is reused after it resolves');
+  observer.emit([offscreen,true]);
+  assert.equal(requests.length,2,'entering the viewport margin loads another shard');
+  requests[1].resolve({ok:false});
+  await new Promise(setImmediate);
+  assert.match(offscreen.target.textContent,/失敗/);
+  const fallback = setup(undefined);
+  fallback.observeOverseasSearchLinks();
+  assert.equal(requests.length,2,'without IntersectionObserver, wait for details to open');
+  const opened = fallback.loadOverseasSearchLinks(offscreen);
+  assert.equal(requests.length,3);
+  requests[2].resolve({ok:true,json:async()=>fixture});
+  await opened;
+  assert.equal(offscreen.target.textContent,'海外リンクなし（英語名未登録）');
+  assert.equal(requests.length,3);
+  console.log('PASS overseas search links outside details; 60 rows lazy, shard reuse, safe new tabs, missing names and toggle fallback');
+}
+
+function verifySearchResults(baseline) {
+  const {execFileSync} = require('node:child_process');
+  const {createHash} = require('node:crypto');
+  const {load} = require('./audit_search_profit_consistency');
+  const {searchModeProfiles} = require('./search_profile_variants');
+  const at = require('./search-profile-targets.json').at;
+  const before = execFileSync('git', ['show', `${baseline}:app.js`], {encoding:'utf8'});
+  function snapshot(source,url) {
+    const api = load(source,at,{url});
+    const cards = api.prepareCalculatedCards(api.state.cards);
+    const financial = createHash('sha256');
+    for (const card of cards) financial.update(JSON.stringify([card.id,card.buyLimits,card.psaDecision,
+      card.purchaseDecision,card.purchaseAvailability,card.goConfidence,api.searchProfitView(card),api.cardSearchExclusions(card)]));
+    const {strict,boundary} = api.candidateSearchResults(cards);
+    return {calculated:cards.length,financial:financial.digest('hex'),
+      strict:strict.sort(api.resultSorter()).map(card=>card.id), boundary:[...boundary].map(card=>card.id)};
+  }
+  for (const {id,url} of searchModeProfiles(require('./priority-search-profiles.json'))) {
+    const expected = snapshot(before,url), actual = snapshot(app,url);
+    assert.deepEqual(actual,expected,id);
+    console.log(`PASS ${id}: calculation, GO and candidates match ${baseline} (${actual.calculated} cards, ${actual.strict.length} candidates)`);
+  }
+}
+
 (async()=>{
   for(const fetch of [async()=>null,async()=>{throw Error('network');},async()=>({version:2,cards:{}}),async()=>({version:1,cards:[]})]){
     const c=setup(fetch);await c.api.ensureOverseasGlance([card]);
@@ -35,4 +148,7 @@ function setup(fetch){
     const c=setup(async()=>({version:1,cards:{test:bad}}));await c.api.ensureOverseasGlance([card]);assert(c.api.overseasPriceGlance(card,'psa10',now).includes('要約読込失敗'));
   }
   console.log('PASS overseas summary null/schema/identity/stale/version/race handling; visible-only loading; no financial fallback');
+  await verifySearchLinks();
+  const baseline = process.argv[2];
+  if (baseline) verifySearchResults(baseline);
 })().catch(e=>{console.error(e);process.exitCode=1;});

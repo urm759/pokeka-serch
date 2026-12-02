@@ -10,8 +10,14 @@ function controls(h) {
 }
 const ratioAdditions=['listingMean75MinInput','listingMean75MaxInput','rawListingMean75MinInput','rawListingMean75MaxInput','listingMean200MinInput','listingMean200MaxInput','rawListingMean200MinInput','rawListingMean200MaxInput','rawListingCurrentMinInput','rawListingCurrentMaxInput','rawListingMeanMinInput','rawListingMeanMaxInput','listingCurrentMinInput','listingCurrentMaxInput','listingMeanMinInput','listingMeanMaxInput','buybackMeanMinInput','buyback7RatioMinInput','buyback30RatioMinInput','buyback75RatioMinInput','buybackRatioDaysMinInput','buybackRatioReferenceInput'];
 const buyAdditions=['calculationBuyModeInput','medianBuyPctInput'];
+// 2026-12-02: authorized Collectors Club settings and PSA plan choices.
+const psaAdditions=['ccMemberInput','ccCardsInput'];
+assert.deepEqual(controls(html).filter(row=>psaAdditions.includes(row[0])),[['ccCardsInput','180',false],['ccMemberInput','',false]]);
+const reviewedControls=controls(html.replace(/\s*<option value="(?:bulk|value)">(?:バルク|バリュー)<\/option>/g,''));
 // Opt-in substitute exit (2026-11-24 plan A, user-approved); covered by test_marketplace_fallback.js. Starts off.
-const fallbackAdditions=['marketplaceFallbackInput'];
+// 2026-12-01 owner approval: one-shop purchase price (oneShopBuy=1), opt-in and off by default.
+const fallbackAdditions=['marketplaceFallbackInput','singleShopBuyInput'];
+assert.deepEqual(controls(html).find(r=>r[0]==='singleShopBuyInput'),['singleShopBuyInput','',false],'one-shop purchase price starts off');
 assert.deepEqual(controls(html).find(r=>r[0]===fallbackAdditions[0]),[fallbackAdditions[0],'',false],'substitute exit starts off');
 // 4-J X、2026-11-29 利用者承認。test_stock_watch_reference.js で検証。
 // 2026-11-30 利用者承認。表示専用の境目設定は初期値オフ。
@@ -22,7 +28,7 @@ assert.deepEqual(controls(html).find(r=>r[0]===stockWatchAdditions[0]),[stockWat
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[0]),[buyAdditions[0],'<option value="median" selected>素体参考相場・中央値へ統一</option><option value="store">旧・実店舗買値を詳細で比較（主計算は中央値）</option><option value="legacy">旧URLの買値を詳細で比較（主計算は中央値）</option>',false]);
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[1]),[buyAdditions[1],'',false],'optional hypothetical percentage starts off');
 for(const id of ratioAdditions){const row=controls(html).find(r=>r[0]===id);assert(row,'authorized optional ratio control present: '+id);assert.equal(row[1],'');assert.equal(row[2],false,'new ratio controls remain disabled by default');}
-assert.deepEqual(controls(html).filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
+assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
 for(const days of [7,30,75,200])assert(html.includes(`value="obs${days}"`),'all declared average choices exist');
 for(const [id,value,type] of [['roiInput','20','number'],['expectedRoiFilterInput','0','number'],['floorStateInput','stable','select'],['purchaseBelowCurrentCapInput','', 'checkbox']]) {
   const el={id,value,type,checked:true,tagName:type==='select'?'SELECT':'INPUT',options:[{value:'all'},{value:'stable'}]};
@@ -75,7 +81,20 @@ const filterBody=functionBody(normalizedApp,'computeCardSearchExclusions');
 assert.match(filterBody,/searchBounds = state/);
 assert.deepEqual([...new Set([...filterBody.matchAll(/\bsearchBounds\.(\w+)/g)].map(m=>m[1]))].sort(),
   ['efficiencyMin','minExpectedProfitFilter','minExpectedRoiFilter','minRoi','psa9RatioMax','psa9RatioMin','purchaseHeadroomMax','purchaseHeadroomMin']);
-const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=>filterBody
+// 4-J Y (2026-12-01). Remove only the opt-in cap bypass before checking the original fingerprints.
+const ordinaryFilter=filterBody
+  .replace(',ignoreCap=false','')
+  .replace("  const capBasis = ['limit', 'current-cap', 'current-target'].includes(profitView.basis);\n",'')
+  .replace('!(ignoreCap && efficiency.capBasis) && ','')
+  .replace(`      if (state.purchaseBelowCurrentCap) {
+        const reason = purchaseBelowCurrentCapReason(card);
+        if (reason && !(ignoreCap && ['購入価格比較・上限算出不可', '購入価格比較・上限以上（同額含む）'].includes(reason))) reasons.push(reason);
+      }`, '      if (state.purchaseBelowCurrentCap) { const reason = purchaseBelowCurrentCapReason(card); if (reason) reasons.push(reason); }')
+  .replace('!ignoreCap && (searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null)', 'searchBounds.purchaseHeadroomMin != null || searchBounds.purchaseHeadroomMax != null')
+  .replaceAll('!ignoreCap && ','')
+  .replace(' && !(ignoreCap && capBasis)','');
+assert.doesNotMatch(ordinaryFilter,/ignoreCap/);
+const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=>ordinaryFilter
   .replace(', searchBounds = state','').replace(/\bsearchBounds\./g,'state.')))
   // The paused-shop seven-day window has its own end-to-end regression.
   .replace(`  if (allowedShopRows.length && allowedShopRows.every((shop) => shop.c7 === null)) {
@@ -91,6 +110,10 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
       }`, `      if (card.buyback7 < state.minBuyback7) reasons.push("取引・掲載件数");
       if (state.maxBuyback7 != null && card.buyback7 > state.maxBuyback7) reasons.push("取引・掲載件数");`)
   .replace(approvedWithdrawal,'')
+  // Verify the reviewed URL body after undoing only the PSA settings covered by test_psa_bulk_plans.
+  .replace('  if (state.psaFeeFromUrl != null) url.searchParams.set("fee", String(state.psaFeeFromUrl)); else url.searchParams.delete("fee");\n','  url.searchParams.set("fee", String(state.fee));\n')
+  .replace('  if (state.ccMember) url.searchParams.set("ccMember", "1"); else url.searchParams.delete("ccMember");\n','')
+  .replace('  if (state.ccCards !== DEFAULT_CC_CARDS) url.searchParams.set("ccCards", String(state.ccCards)); else url.searchParams.delete("ccCards");\n','')
   .replace('  url.searchParams.set("calcBuy",state.calculationBuyMode);\n','')
   // Requested primary median and explicit comparison-only URL are tested in test_main_median_legacy_urls.
   .replace('  url.searchParams.set("calcBuy",\'median\');\n','')
@@ -101,6 +124,9 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
   // removing exactly these two lines must give the reviewed release.
   .replace('      const demandKey = marketplaceFallbackState(card).active ? "normal" : storeDemandKey(card.buybackAnalysis?.label);\n','      const demandKey = storeDemandKey(card.buybackAnalysis?.label);\n')
   .replace('  if (state.marketplaceFallback) url.searchParams.set("fleaFallback","1"); else url.searchParams.delete("fleaFallback");\n','')
+  // Opt-in one-shop purchase price (oneShopBuy, 2026-12-01 owner approval) is tested in test_challenge_tier.js;
+  // removing exactly this URL line must give the reviewed release.
+  .replace('  if (state.singleShopBuy) url.searchParams.set("oneShopBuy","1"); else url.searchParams.delete("oneShopBuy");\n','')
   // 4-J X、2026-11-29 利用者承認。絞り込みと共有URLの変更を戻すと承認済みの版に戻る。
   .replace('        const p = stockWatchFilterPrice(card);\n','        const p = purchaseExploration(card);\n')
   .replace('  if (state.stockWatchReference) url.searchParams.set("stockWatch","1"); else url.searchParams.delete("stockWatch");\n','')

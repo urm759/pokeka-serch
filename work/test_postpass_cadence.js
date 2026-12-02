@@ -83,3 +83,11 @@ assert.deepEqual(postpass.maintenanceBudget({batchSize:35,intervalMs:1100}),{bat
 assert.equal(postpass.maintenanceBudget({batchSize:18,intervalMs:2200}).batchSize,18,'source backoff keeps its smaller configured batch');
 assert.equal(postpass.maintenanceBudget({batchSize:35,intervalMs:10000}).batchSize,8,'runtime budget limits slower sources');
 assert(sourceText.includes('Number(options.intervalMs ?? 1100), Number(process.env.SHOP_ACCESS_INTERVAL_MS ?? 1100)'),'caller must not shorten a source backoff interval');
+// Owner-condition cards follow formal qualified cards and precede ordinary missing-field routes (12-01).
+{
+  const {campRequestedIds:requested,userProfileRefreshIds}=require('./update_yuyutei_torecacamp');
+  const order=requested({readyRoutes:{domesticShops:[{id:'route',field:'shopStateA'}]},profiles:[{id:'B-median',urlsMatched:['formal'],qualifiedFacts:{formal:{purchase:{url:'https://torecacamp-pokemon.com/products/x'}}}}]},['cmp'],[],['mine','formal']);
+  assert.deepEqual(order,['formal','mine','route','cmp']);
+  assert.deepEqual(requested({},[],[],[]),[],'no owner ids: unchanged');
+  assert.deepEqual(userProfileRefreshIds(require('node:os').tmpdir()+'/no-such-root'),[],'missing file is ignored');
+}

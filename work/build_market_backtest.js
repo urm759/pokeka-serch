@@ -5,10 +5,15 @@ const backtestModel = require("../backtest-model.js");
 
 const ROOT = path.join(__dirname, "..");
 const HISTORY_PATH = path.join(__dirname, "market_backtest_history.json");
+const LIMIT_HISTORY_PATH = path.join(ROOT, "data", "operational-limit-history.json");
 const SUMMARY_PATH = path.join(ROOT, "data", "market-backtest-summary.json");
 const DAY_MS = 86400000;
 const MAX_DAILY_CARDS = 2500;
 const HISTORY_VERSION = 3;
+const LIMIT_FORECAST_COLUMNS = ["forecastPrice", "stressPrice"];
+const HISTORY_SCHEMA = [...backtestModel.SNAPSHOT_SCHEMA, ...LIMIT_FORECAST_COLUMNS];
+const FORECAST_PRICE_INDEX = backtestModel.SNAPSHOT_SCHEMA.length;
+const STRESS_PRICE_INDEX = FORECAST_PRICE_INDEX + 1;
 
 function readJson(filePath, fallback) {
   try { return JSON.parse(fs.readFileSync(filePath, "utf8")); } catch { return fallback; }
@@ -48,6 +53,111 @@ function ratioSummary(samples) {
   return {horizonDays:91, unit:'%', method:'予測日のPSA10相場÷素体価格で区分。同じカードの91暦日後のPSA10相場の変化率。1カード・基準日を1組とし、当日に観測がない組は除外。',
     bands:samples.map(({values,missing},i) => ({ratioMin:ratioBands[i],ratioMaxExclusive:ratioBands[i+1] ?? null,
       observations:values.length,missingOnDueDate:missing,medianChangePct:pct(values,0.5),lowerQuartileChangePct:pct(values,0.25)}))};
+}
+
+function readLimitForecastHorizonDays() {
+  // Use the setting that produces the saved signals. Plan lock days are a separate input.
+  const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  const days = Number(source.match(/^const FORECAST_HORIZON_DAYS\s*=\s*(\d+)\s*;/m)?.[1]);
+  if (!Number.isSafeInteger(days) || days < 1) throw new Error("Invalid limit forecast horizon in app.js");
+  return days;
+}
+
+function appendLimitForecasts(history, limitCards, date) {
+  let changed = history.schema?.length !== HISTORY_SCHEMA.length;
+  history.schema = HISTORY_SCHEMA;
+  for (const [cardId, rows] of Object.entries(history.cards)) {
+    const row = rows.at(-1);
+    if (row?.[0] !== date || row.length !== FORECAST_PRICE_INDEX) continue;
+    const clean = limitCards[cardId]?.clean;
+    const signals = Array.isArray(clean) ? clean.find((entry) => entry.date === date)?.signals : null;
+    row.push(...LIMIT_FORECAST_COLUMNS.map((key) => signals?.[key] ?? null));
+    changed = true;
+  }
+  return changed;
+}
+
+function recordLimitForecast(period, snapshots, initial, signals, start, asOf) {
+  const marketPrice = positive(initial?.[1]);
+  const purchasePrice = positive(initial?.[2]);
+  if (!marketPrice || !purchasePrice) return false;
+
+  const ratio = marketPrice / purchasePrice;
+  const band = period.bands[ratioBands.findLastIndex((min) => ratio >= min)];
+  const forecastPrice = positive(signals?.forecastPrice);
+  const stressPrice = positive(signals?.stressPrice);
+  if (!forecastPrice || !stressPrice) {
+    band.missingForecast++;
+    return true;
+  }
+  const due = start + period.horizonDays * DAY_MS;
+  if (due > asOf) {
+    band.pending++;
+    return true;
+  }
+  const dueDate = new Date(due).toISOString().slice(0, 10);
+  const actual = positive(snapshots.get(dueDate)?.[1]);
+  if (!actual) {
+    band.missingOnDueDate++;
+    return true;
+  }
+  band.central.push(100 * (forecastPrice / marketPrice - 1));
+  band.stress.push(100 * (stressPrice / marketPrice - 1));
+  band.actual.push(100 * (actual / marketPrice - 1));
+  if (actual < stressPrice) band.belowStress++;
+  return true;
+}
+
+function buildLimitForecastCheck(limitCards, snapshotCards, updatedAt, forecastHorizonDays, isExcluded = () => false) {
+  const asOf = Date.parse(`${updatedAt}T00:00:00Z`);
+  const periods = [forecastHorizonDays, 30].map((horizonDays) => ({
+    horizonDays,
+    bands: ratioBands.map(() => ({ pending: 0, missingOnDueDate: 0, missingForecast: 0, belowStress: 0, central: [], stress: [], actual: [] })),
+  }));
+  let missingOnBaseDate = 0;
+  const [forecastPeriod, interimPeriod] = periods;
+  for (const cardId of new Set([...Object.keys(snapshotCards), ...Object.keys(limitCards)])) {
+    if (isExcluded(cardId)) continue;
+    const snapshots = new Map((snapshotCards[cardId] || []).map((entry) => {
+      const row = Array.isArray(entry) ? entry : backtestModel.encodeSnapshot(backtestModel.decodeSnapshot(entry));
+      return [row[0], row];
+    }));
+    for (const [date, row] of snapshots) {
+      const start = Date.parse(`${date}T00:00:00Z`);
+      if (!Number.isFinite(start) || start > asOf) continue;
+      recordLimitForecast(forecastPeriod, snapshots, row, {
+        forecastPrice: row[FORECAST_PRICE_INDEX] ?? null,
+        stressPrice: row[STRESS_PRICE_INDEX] ?? null,
+      }, start, asOf);
+    }
+    const clean = limitCards[cardId]?.clean;
+    if (!Array.isArray(clean)) continue;
+    const seenDates = new Set();
+    for (const { date, signals } of clean) {
+      const start = Date.parse(`${date}T00:00:00Z`);
+      if (!Number.isFinite(start) || start > asOf || seenDates.has(date)) continue;
+      seenDates.add(date);
+      if (!recordLimitForecast(interimPeriod, snapshots, snapshots.get(date), signals, start, asOf)) missingOnBaseDate++;
+    }
+  }
+  const pct = (values, q) => values.length ? Number(marketModel.quantile(values, q).toFixed(2)) : null;
+  const [forecastHorizon, after30Days] = periods.map(({ horizonDays, bands }) => ({
+    horizonDays,
+    bands: bands.map(({ pending, missingOnDueDate, missingForecast, belowStress, central, stress, actual }, index) => ({
+      ratioMin: ratioBands[index],
+      ratioMaxExclusive: ratioBands[index + 1] ?? null,
+      observations: actual.length,
+      pending,
+      missingOnDueDate,
+      missingForecast,
+      medianForecastChangePct: pct(central, 0.5),
+      medianStressChangePct: pct(stress, 0.5),
+      medianActualChangePct: pct(actual, 0.5),
+      lowerQuartileActualChangePct: pct(actual, 0.25),
+      actualBelowStressPct: actual.length ? Number((100 * belowStress / actual.length).toFixed(2)) : null,
+    })),
+  }));
+  return { unit: "%", missingOnBaseDate, forecastHorizon, after30Days };
 }
 
 function findFuture(rows, index, days) {
@@ -132,22 +242,48 @@ function aggregateByHorizon(outcomes, type) {
   };
 }
 
-function main() {
+function historyExclusions() {
+  const priceEvidence = readJson(path.join(ROOT, "data", "state-a-price-evidence.json"), { cards: {} });
+  const priceDisputes = readJson(path.join(ROOT, "data", "state-a-price-audit.json"), { cards: [] });
+  const disputedIds = new Set((priceDisputes.cards || []).map((row) => String(row.id)));
+  return { disputedIds, isExcluded: (cardId) => disputedIds.has(cardId) || priceEvidence.cards?.[cardId]?.status === "unbacked" };
+}
+
+function recordSavedLimitForecasts() {
+  const summary = readJson(SUMMARY_PATH, {});
+  const updatedAt = summary.updatedAt;
+  if (!updatedAt) return;
+  const limitHistory = readJson(LIMIT_HISTORY_PATH, {});
+  if (limitHistory.currentDataDate !== updatedAt) return;
+  const history = readJson(HISTORY_PATH, {});
+  if (history.version !== HISTORY_VERSION || !history.cards) return;
+
+  const limitCards = limitHistory.cards || {};
+  const changed = appendLimitForecasts(history, limitCards, updatedAt);
+  const { isExcluded } = historyExclusions();
+  const check = buildLimitForecastCheck(limitCards, history.cards, updatedAt, readLimitForecastHorizonDays(), isExcluded);
+  if (changed) fs.writeFileSync(HISTORY_PATH, JSON.stringify(history), "utf8");
+  if (JSON.stringify(summary.limitForecastCheckByInitialRatio) !== JSON.stringify(check)) {
+    summary.limitForecastCheckByInitialRatio = check;
+    fs.writeFileSync(SUMMARY_PATH, JSON.stringify(summary), "utf8");
+  }
+}
+
+function main({ deferLimitForecasts = false } = {}) {
   const cards = readJson(path.join(ROOT, "data", "pokemon-cards.json"), []);
   const meta = readJson(path.join(ROOT, "data", "pokemon-cards-meta.json"), {});
   const floorData = readJson(path.join(ROOT, "data", "market-stability-summary.json"), {});
   const buybackData = readJson(path.join(ROOT, "data", "shop-buyback-summary.json"), {});
   const officialData = readJson(path.join(ROOT, "data", "psa-population-summary.json"), {});
-  const priceEvidence = readJson(path.join(ROOT, "data", "state-a-price-evidence.json"), { cards: {} });
-  const priceDisputes = readJson(path.join(ROOT, "data", "state-a-price-audit.json"), { cards: [] });
-  const disputedIds = new Set((priceDisputes.cards || []).map((row) => String(row.id)));
+  const { disputedIds, isExcluded: isHistoryExcluded } = historyExclusions();
   const services = readJson(path.join(ROOT, "data", "psa-japan-services.json"), {});
   const settings = standardSettings(services);
   const updatedAt = dateOnly(meta.updatedAt || meta.generatedAt || floorData.updatedAt);
   if (!updatedAt) throw new Error("更新日を特定できません");
 
-  let history = readJson(HISTORY_PATH, { version: HISTORY_VERSION, schema: backtestModel.SNAPSHOT_SCHEMA, cards: {} });
-  if (history.version !== HISTORY_VERSION || !history.cards || typeof history.cards !== "object") history = { version: HISTORY_VERSION, schema: backtestModel.SNAPSHOT_SCHEMA, cards: {} };
+  let history = readJson(HISTORY_PATH, {});
+  if (history.version !== HISTORY_VERSION || !history.cards || typeof history.cards !== "object") history = { version: HISTORY_VERSION, schema: HISTORY_SCHEMA, cards: {} };
+  history.schema = HISTORY_SCHEMA;
 
   const demandCards = cards.map((card) => ({
     id: card.id, psa10: card.snkPsa10Price, source: card,
@@ -156,7 +292,7 @@ function main() {
   marketModel.applyStoreDemandRelativeRanking(demandCards, { strongShare: 0.3 });
   const demandById = new Map(demandCards.map((entry) => [String(entry.id), entry.buybackAnalysis]));
 
-  const candidates = cards.filter((card) => priceEvidence.cards?.[card.id]?.status !== "unbacked" && !disputedIds.has(String(card.id))).map((card) => buildSnapshotCandidate(
+  const candidates = cards.filter((card) => !isHistoryExcluded(String(card.id))).map((card) => buildSnapshotCandidate(
     card, floorData.cards?.[card.id], demandById.get(String(card.id)), officialData.cards?.[card.id], settings, updatedAt
   )).filter(Boolean)
     .filter((entry) => Number(entry.card.tv30 || 0) >= 3 || Number(entry.card.p10tv30 || 0) >= 3 || entry.demand.trustedCount > 0)
@@ -178,7 +314,7 @@ function main() {
   const samples91 = ratioBands.map(() => ({values:[],missing:0}));
   const asOf = Date.parse(updatedAt+'T00:00:00Z');
   for (const [cardId, rows] of Object.entries(history.cards)) {
-    if (disputedIds.has(cardId) || priceEvidence.cards?.[cardId]?.status === "unbacked") continue;
+    if (isHistoryExcluded(cardId)) continue;
     const snapshots = rows.map(backtestModel.decodeSnapshot);
     record91Days(samples91,snapshots,asOf,cutoff);
     for (let index = 0; index < rows.length; index += 1) {
@@ -194,12 +330,21 @@ function main() {
     }
   }
   outcomes.sort((a, b) => String(b.resultDate).localeCompare(String(a.resultDate)) || b.horizonDays - a.horizonDays);
-  const exitPending = Object.entries(history.cards).filter(([id]) => !disputedIds.has(id) && priceEvidence.cards?.[id]?.status !== "unbacked")
+  const exitPending = Object.entries(history.cards).filter(([id]) => !isHistoryExcluded(id))
     .flatMap(([, rows]) => rows.slice(0, 1)).map((row) => backtestModel.decodeSnapshot(row))
     .filter((row) => row.date && Number(row.lockDays) > 0)
     .map((row) => ({ date: row.date, readyAt: new Date(Date.parse(`${row.date}T00:00:00Z`) + Number(row.lockDays) * DAY_MS).toISOString().slice(0, 10) }));
   const nextExitReadyAt = exitPending.map((row) => row.readyAt).sort()[0] || null;
-  const latestSnapshots = Object.fromEntries(Object.entries(history.cards).map(([cardId, rows]) => [cardId, rows.at(-1)]));
+  const limitCards = readJson(LIMIT_HISTORY_PATH, {}).cards || {};
+  if (!deferLimitForecasts) appendLimitForecasts(history, limitCards, updatedAt);
+  // The public backtest keeps the original positional schema and values.
+  const latestSnapshots = Object.fromEntries(Object.entries(history.cards).map(([cardId, rows]) => {
+    const latest = rows.at(-1);
+    return [cardId, Array.isArray(latest) ? latest.slice(0, FORECAST_PRICE_INDEX) : latest];
+  }));
+  const limitForecastCheckByInitialRatio = buildLimitForecastCheck(
+    limitCards, history.cards, updatedAt, readLimitForecastHorizonDays(), isHistoryExcluded
+  );
   fs.writeFileSync(HISTORY_PATH, JSON.stringify(history), "utf8");
   fs.writeFileSync(SUMMARY_PATH, JSON.stringify({
     version: HISTORY_VERSION, updatedAt,
@@ -211,9 +356,13 @@ function main() {
     days7: aggregateByHorizon(outcomes, "days7"), days30: aggregateByHorizon(outcomes, "days30"), exit: aggregateByHorizon(outcomes, "exit"),
     exitReadiness: { nextEligibleDate: nextExitReadyAt, cardsTracked: exitPending.length, outcomeCount: outcomes.filter((row) => row.horizonType === "exit").length, disputedHistoryExcluded: [...disputedIds].filter((id) => history.cards[id]).length, note: "鑑定返却に近い資金ロック期間到達後だけ想定出口利益を評価。価格対立の過去記録は保持するが集計から除外。" },
     latestSnapshots, outcomes: outcomes.slice(0, 500),
+    limitForecastCheckByInitialRatio,
   }), "utf8");
   console.log(JSON.stringify({ updatedAt, candidates: candidates.length, snapshots: Object.values(history.cards).reduce((sum, rows) => sum + rows.length, 0), outcomes: outcomes.length, lockDays: settings.lockDays }));
 }
 
-if (require.main === module) main();
-module.exports = {record91Days,ratioSummary,ratioBands};
+if (require.main === module) {
+  if (process.argv.includes("--record-limit-forecasts")) recordSavedLimitForecasts();
+  else main({ deferLimitForecasts: process.argv.includes("--defer-limit-forecasts") });
+}
+module.exports = {record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts};

@@ -90,4 +90,19 @@ const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
 assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
+// 12-01: the one-shop note must pass the overseas publication guard (gapPct is reserved there).
+{
+  const guard = require('./enforce_overseas_publication');
+  const {publicSingleShop} = require('./digest_user_profiles');
+  const inApp = {source: '晴れる屋2', price: 60000, mintore: 43800, gapPct: 37};
+  assert.ok(guard.privateLeaks({profiles: [{rows: [{singleShop: inApp}]}]}).length, 'the in-app field name is the one the guard blocks');
+  const row = {profiles: [{rows: [{singleShop: publicSingleShop(inApp)}]}]};
+  assert.deepEqual(guard.privateLeaks(row), []); assert.deepEqual(guard.priceLeaks(row), []);
+  assert.equal(JSON.stringify(publicSingleShop(inApp)), JSON.stringify({source: '晴れる屋2', price: 60000, mintore: 43800, mintoreDiffPct: 37}));
+  assert.match(page, /x.mintoreDiffPct/, 'the phone page reads the published name');
+  // "目利きしだい" stands out on the phone page with the card's rate and the required rate (owner request 2026-12-01).
+  assert.match(page, /\.badge\.eye\{background:#7c3aed/);
+  assert.match(page, /目利きしだい・PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
+  assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
+}
 console.log('PASS daily digest: formal URL summary, JST day-over-day changes with reasons, small file, phone page reads only the digest');

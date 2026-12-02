@@ -647,6 +647,10 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .market-link.yuyutei{border-color:rgba(244,114,182,.38)}
 .market-link.torecacamp{border-color:rgba(34,211,238,.38)}
 .market-link.unavailable{border-style:dashed;color:var(--muted)}
+.market-links.overseas-links{margin:8px 0;padding:0;border:0;background:none}
+.overseas-links .market-links-title{margin-bottom:4px;letter-spacing:normal}
+.overseas-links [data-overseas-search-links]{display:flex;flex-wrap:wrap;gap:4px;color:var(--muted);font-size:11px}
+.overseas-links .market-link{max-width:100%;padding:4px 7px;border-radius:8px;font-weight:700;overflow-wrap:anywhere}
 .stock-panel{
   margin-top:12px;
   padding:13px;
@@ -1510,12 +1514,21 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .common-search-fields small,.common-search-fields .control>small:not(.control-help){
   margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere
 }
-.common-search-toggle .check-control{align-items:flex-start}
+/* On/off settings of よく使う条件, kept apart from the number fields (12-01 owner request). */
+.common-search-switches{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.common-search-switches h3{margin:0 0 8px;font-size:15px}
+.common-switch-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px}
+.common-switch-group{display:grid;gap:8px;align-content:start;min-width:0}
+.common-switch-group h4{margin:0;font-size:12px;color:var(--muted);font-weight:700}
+.common-switch-group .check-control{align-items:flex-start;font-size:13px}
+.common-switch-group small{margin:-4px 0 0 27px;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .grouped-search>.quick-ratio-search,
 .grouped-search>#legacyBuybackPostingDays{margin-inline:12px}
 @media(max-width:680px){
   .common-search-panes{grid-template-columns:minmax(0,1fr)}
   .common-search-pane{padding:10px}
+  .common-switch-groups{grid-template-columns:minmax(0,1fr)}
+  .common-search-switches{padding:10px}
 }
 .hero .controls,.hero details,.hero section,.hero fieldset,.hero label{min-width:0}
 .control-settings-note{grid-column:1/-1;font-size:12px;color:var(--muted)}
@@ -1554,6 +1567,15 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .toolbar-audit .shop-reference-links{padding:0 10px 10px;flex-wrap:wrap}
 .toolbar-meta{white-space:normal}
 .candidate-glance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.market-warnings{grid-column:1/-1;display:flex;align-items:flex-start;gap:4px;min-width:0}
+.market-warning{flex:0 1 auto;min-width:0;color:var(--text);font-size:.7rem;line-height:1.4;overflow-wrap:anywhere}
+.market-warning>summary{list-style:none;cursor:pointer;border:1px solid #c78937;border-radius:8px;padding:4px 6px;background:#452e17;color:#ffe3a8;font-weight:700}
+.market-warning>summary::-webkit-details-marker{display:none}
+.market-warning.release-early>summary{border-color:#f57c77;background:#632b2c;color:#ffe4e3}
+.market-warning>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.market-warning>p{margin:4px 0 0;padding:4px 6px;border-inline-start:2px solid #c78937}
+.market-warning-evidence{margin:0 0 8px;padding-inline-start:1.25em;color:var(--text);font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}
+.market-warning-evidence>li+li{margin-top:4px}
 .candidate-action{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:10px;padding:9px 12px;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.08);color:#fde68a}
 .candidate-action.ready{border-color:rgba(56,217,150,.55);background:rgba(56,217,150,.13);color:#a7f3d0}
 .candidate-action strong{font-size:13px;line-height:1.35}
@@ -1578,6 +1600,7 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .candidate-glance span,.candidate-glance small{display:block;color:var(--muted);font-size:11px;line-height:1.4}
 .candidate-glance strong{display:block;margin:4px 0;font-size:clamp(17px,1.8vw,23px);line-height:1.2;overflow-wrap:anywhere}
 .candidate-glance .glance-verdict{border-color:rgba(251,191,36,.48);background:rgba(251,191,36,.08)}
+.candidate-glance .go-compare{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px;border:1px solid rgba(251,191,36,.55);border-radius:8px;background:rgba(251,191,36,.07)}.candidate-glance .go-compare>div{display:flex;flex-direction:column;gap:2px;min-width:0}.candidate-glance .go-compare span{font-size:.75rem;color:var(--muted)}.candidate-glance .go-compare strong{font-size:1.05rem;color:var(--text);overflow-wrap:anywhere}.candidate-glance .go-compare small{font-size:.7rem;color:var(--muted)}.candidate-glance .go-compare .go-compare-normal strong{font-size:1.45rem;line-height:1.15;color:#f59e0b}.candidate-glance .go-compare .go-compare-go strong{font-size:.95rem}.candidate-glance .go-compare-status{grid-column:1/-1;margin:2px 0 0;font-size:.85rem;font-weight:700;color:var(--text)}.candidate-glance .go-compare-note{grid-column:1/-1}.candidate-glance .go-compare.within .go-compare-status{color:var(--value-profit)}.candidate-glance .go-compare.over .go-compare-status{color:var(--value-loss)}@media (max-width:640px){.candidate-glance .go-compare{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .candidate-glance .glance-stable{border-color:rgba(56,217,150,.48);background:rgba(56,217,150,.08)}
 .candidate-glance .glance-stable strong{color:#86efac}
 .candidate-glance .glance-break-even{border-color:rgba(125,211,252,.42)}
@@ -1835,3 +1858,84 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .quick-ratio-search.has-active-condition>summary::after{content:"（条件あり）";margin-left:6px;font-weight:600;color:var(--accent,#1a73e8)}
 
 .candidate-boundary-badge{display:inline-block;margin:.2rem 0;padding:.2rem .55rem;border:1px solid #976300;border-radius:.35rem;background:#ffe08a;color:#331f00;font-weight:800;line-height:1.35}
+.shell > .challenge-panel { order: 3; }
+.challenge-panel {
+  margin-block: 0.75rem;
+  padding: 0.8rem 1rem;
+  overflow-wrap: anywhere;
+}
+.challenge-panel h2, .challenge-panel p { margin: 0 0 0.4rem; }
+.challenge-panel input { max-width: 100%; }
+.challenge-panel label { display: block; margin-top: 0.5rem; }
+.challenge-panel ul { margin: 0; padding-inline-start: 1rem; }
+.challenge-panel li { margin-block: 0.6rem; }
+.challenge-panel li > span { display: block; }
+.challenge-panel button, [data-challenge-buy] {
+  margin-block: 0.2rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--card2);
+  color: var(--text);
+  cursor: pointer;
+}
+.challenge-badge {
+  display: inline-block;
+  color: #fff3d0;
+  background: #654712;
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.challenge-badge.challenge-eye {
+  color: #ffffff;
+  background: #7c3aed;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  box-shadow: 0 0 0 1px rgba(196, 181, 253, 0.7);
+}
+.eye-callout {
+  margin-top: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(167, 139, 250, 0.75);
+  border-radius: 0.6rem;
+  background: rgba(124, 58, 237, 0.16);
+}
+.eye-callout strong {
+  display: block;
+  color: #ddd6fe;
+  font-size: 1rem;
+}
+.eye-callout span {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+  margin-top: 0.15rem;
+}
+.eye-callout small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.2rem;
+  line-height: 1.4;
+}
+.single-shop-badge {
+  display: inline-block;
+  color: #e9f7ee;
+  background: #2f5a3f;
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-right: 0.3rem;
+}
+.challenge-card {
+  display: grid;
+  gap: 0.2rem;
+  margin-block: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #a67c32;
+  border-radius: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.challenge-card span b { display: inline-block; }

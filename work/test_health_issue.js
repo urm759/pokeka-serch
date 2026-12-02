@@ -75,9 +75,9 @@ fs.writeFileSync(path.join(root, 'data/update-health.json'), JSON.stringify({iss
 const runsQuery = 'runs?branch=main&status=completed&per_page=100';
 const actionsPath = 'repos/{owner}/{repo}/actions/';
 const pagesPath = actionsPath + 'workflows/check-pages-release.yml/' + runsQuery;
-const watchdogPath = actionsPath + 'workflows/watch-data-health.yml/' + runsQuery;
+const watchdogPath = actionsPath + 'workflows/watch-data-health.yml/runs?branch=main&status=completed&per_page=30';
 const jobsPath = actionsPath + `runs/${failedRun.id}/jobs?per_page=100`;
-function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false} = {}) {
+function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false, runsUnavailable = false} = {}) {
   const reads = [], issueCalls = [];
   const json = value => ({status: 0, stdout: JSON.stringify(value)});
   const result = run({root, dryRun: false, withPages: true, exec(cmd, args) {
@@ -85,7 +85,7 @@ function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false} = {}) {
     if (args[0] === 'api') {
       reads.push(args[1]);
       if (args[1] === pagesPath) return json({workflow_runs: [release(22, 'success')]});
-      if (args[1] === watchdogPath) return json({workflow_runs: workflowRuns});
+      if (args[1] === watchdogPath) return runsUnavailable ? {status: null, error: new Error('spawnSync gh ENOBUFS')} : json({workflow_runs: workflowRuns});
       if (args[1] === jobsPath) {
         return jobsUnavailable ? {status: 1, stderr: 'HTTP 503'} : json({jobs});
       }
@@ -116,4 +116,12 @@ const cancelled = syncWatchdog([cancelledRun]);
 assert.deepEqual(cancelled.reads, [pagesPath, watchdogPath]);
 assert.deepEqual(cancelled.issueCalls, ['issue list']);
 assert.deepEqual(cancelled.result, {action: 'none'});
+// 11-30: an oversized watchdog run list (ENOBUFS) must not stop the other alerts, and keeps open watchdog keys.
+const unreadable = syncWatchdog([], {runsUnavailable: true, open: [{number: 9, body: openedWatchdog.result.body}]});
+assert.deepEqual(unreadable.reads, [pagesPath, watchdogPath]);
+assert.deepEqual(unreadable.result, {action: 'none', number: 9});
+assert.deepEqual(unreadable.issueCalls, ['issue list']);
+const unreadableFresh = syncWatchdog([], {runsUnavailable: true});
+assert.deepEqual(unreadableFresh.issueCalls, ['issue list']);
+assert.deepEqual(unreadableFresh.result, {action: 'none'});
 console.log('PASS monitor alert issue: deduplication, Pages and Watchdog results, cancellation, job lookup fallback and Issue recovery');

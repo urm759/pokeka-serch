@@ -1,3 +1,5 @@
+const userRefresh = require('./user_refresh_targets');
+
 function prepare(progress, total, now=Date.now()) {
   const complete=Number(progress.totalSitemaps)>0 && (progress.processedSitemaps||[]).length>=progress.totalSitemaps;
   // Per-URL/page holds must not stop independent maintenance after the first pass.
@@ -33,6 +35,12 @@ function completionOrder(rows,criticalIds,completionIds){
   // Other priority maintenance and the separate normal exploration half remain.
   while(a.length||b.length||c.length){const lane=out.length%4===3&&b.length?b:a.length?a:b.length?b:c;out.push(lane.shift());}return out;
 }
+function nearMissOrder(rows, criticalIds, completionIds, options) {
+  if (!options.nearMissRanks?.size) return rows;
+  const reserved = new Set([...criticalIds, ...completionIds, ...(options.userIds || []), ...(options.fixedIds || [])]);
+  return userRefresh.prioritize(rows, options.nearMissRanks, row => row.cardId,
+    row => reserved.has(row.cardId) || row.identityHoldReason || row.cardMismatchSuspected || row.referenceOnly);
+}
 function prioritize(entries,start,catalog,requested,detailLimit,retries={},now=Date.now(),leadMs=0,criticalIds=[],completionIds=[],options={}) {
   const normal=entries.slice(start).map((r,i)=>({...r,normalIndex:start+i}));
   const front=new Set(normal.slice(0,Math.ceil(detailLimit/2)).map(r=>r.url));
@@ -50,7 +58,9 @@ function prioritize(entries,start,catalog,requested,detailLimit,retries={},now=D
   const ordered=completionOrder(urgent,criticalIds,completionIds);
   const chosen=[...ordered.slice(0,priorityBudget),...routine.slice(0,budget-Math.min(priorityBudget,urgent.length))];
   if(chosen.length<budget)chosen.push(...ordered.slice(priorityBudget,priorityBudget+budget-chosen.length));
-  const selected=chosen.map(r=>({url:r.detailUrl,title:r.title,handle:r.detailUrl.split('/').pop(),sourceSitemap:r.sourceSitemap,priorityRefresh:true}));
+  // Order the allocated URLs in place so sitemap deduplication keeps the same work and cursor.
+  const selected=nearMissOrder(chosen,criticalIds,completionIds,options)
+    .map(r=>({url:r.detailUrl,title:r.title,handle:r.detailUrl.split('/').pop(),sourceSitemap:r.sourceSitemap,priorityRefresh:true}));
   const moved=new Set(selected.map(r=>r.url)),remaining=normal.filter(r=>!moved.has(r.url));
   const result=[];let n=0,p=0;
   while(n<remaining.length||p<selected.length){if(n<remaining.length)result.push(remaining[n++]);if(p<selected.length)result.push(selected[p++]);}
@@ -64,7 +74,7 @@ function legacyTargets(catalog,requested,retries={},now=Date.now(),leadMs=0,crit
     &&due(r,true,now,leadMs)&&require('./acquisition_retry').eligible(retries[r.detailUrl],now))
     .sort((a,b)=>Number(critical.has(b.cardId))-Number(critical.has(a.cardId))||(Date.parse(a.observedAt)||0)-(Date.parse(b.observedAt)||0)||order.get(a.cardId)-order.get(b.cardId)),criticalIds,completionIds);
 }
-function unreachedTargets(catalog,requested,retries={},now=Date.now(),leadMs=0,criticalIds=[],completionIds=[],deadlines={},pageMisses={}) {
+function unreachedTargets(catalog,requested,retries={},now=Date.now(),leadMs=0,criticalIds=[],completionIds=[],deadlines={},pageMisses={},options={}) {
   // All confirmed known URLs, including those with sitemap numbers. Bulk pages
   // update adopted rows first; fresh cards therefore disappear from this lane.
   const wanted=new Set(requested),critical=new Set(criticalIds);
@@ -86,10 +96,11 @@ function unreachedTargets(catalog,requested,retries={},now=Date.now(),leadMs=0,c
     ||band(b)-band(a)||rank(a)-rank(b)||Number(critical.has(b.cardId))-Number(critical.has(a.cardId))||a.cardId.localeCompare(b.cardId));
   const criticalAndDue=[...criticalIds,...ordinary.filter(r=>plannedDeadline(deadlines,r)<=now+lead&&!deadlines[r.cardId]?.completion).map(r=>r.cardId)];
   const urls=new Set();
-  return [...formal,...completionOrder(ordinary,criticalAndDue,completionIds)].filter(r=>{
+  const unique = [...formal,...completionOrder(ordinary,criticalAndDue,completionIds)].filter(r=>{
     if(urls.has(r.detailUrl))return false;
     urls.add(r.detailUrl);return true;
   });
+  return nearMissOrder(unique,[...formal.map(r=>r.cardId),...criticalAndDue],completionIds,options);
 }
 function priorityMaintenance(catalog,requested,progress={},run={},now=Date.now(),leadMs=0) {
   const retry=require('./acquisition_retry');

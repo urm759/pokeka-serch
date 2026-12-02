@@ -22,7 +22,7 @@ function load(appSource, at, options = {}) {
   class FixedDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [at])); } static now() { return NativeDate.parse(at); } }
   let prefix = fs.readFileSync(path.join(__dirname, 'build_purchase_limit_audit.js'), 'utf8').split('const calculated = prepareCalculatedCards(state.cards);')[0];
   prefix = prefix.replace('const source = fs.readFileSync(path.join(root, "app.js"), "utf8");', `window.location={href:specifiedUrl};
-    window.ReleaseYearFilter=require('../release-year-filter.js');window.CandidateVisibility=require('../candidate-visibility.js');window.PurchaseRatioModel=require('../purchase-ratio-model.js');
+    window.ReleaseYearFilter=require('../release-year-filter.js');window.CandidateVisibility=require('../candidate-visibility.js');window.PurchaseRatioModel=require('../purchase-ratio-model.js');window.ChallengeTier=require('../challenge-tier-model.js');
     const source=appSource;`);
   prefix = prefix.replace('getElementById: () => null', "getElementById: id => {if(!inputElements.has(id)) inputElements.set(id,{value:'',checked:false,classList:{toggle(){}},dataset:{}});return inputElements.get(id);}");
   prefix = prefix.replace(/  console,\r?\n/, '  Date:FixedDate,\n  console,\n');
@@ -30,6 +30,7 @@ function load(appSource, at, options = {}) {
     vm.runInContext("render=()=>{};updateUrl=()=>{};saveQuickFilters=()=>{};scheduleCatalogQueryLoad=()=>{};readUrl();syncFromUI();globalThis.searchApi={state,prepareCalculatedCards,searchProfitView,cardSearchExclusions,presetQualifications,searchProfitPanel:typeof searchProfitPanel==='function'?searchProfitPanel:null,purchaseExploration:typeof purchaseExploration==='function'?purchaseExploration:null,currentMarketView,cardEfficiency:typeof cardEfficiency==='function'?cardEfficiency:null,cardEfficiencyPanel:typeof cardEfficiencyPanel==='function'?cardEfficiencyPanel:null,profitOutcomeAudit:typeof profitOutcomeAudit==='function'?profitOutcomeAudit:null,profitOutcomeCsvFields:typeof profitOutcomeCsvFields==='function'?profitOutcomeCsvFields:null,saleReferenceShell:typeof saleReferenceShell==='function'?saleReferenceShell:null,computationKey,calculatedCardsForSearch,buildShareUrl,priceComparisonCells:typeof priceComparisonCells==='function'?priceComparisonCells:null,purchaseBelowCurrentCapReason:typeof purchaseBelowCurrentCapReason==='function'?purchaseBelowCurrentCapReason:null,sorters,buildSearchAudit};",context);
     vm.runInContext("Object.assign(searchApi,{psa9GuideView:typeof psa9GuideView==='function'?psa9GuideView:null,psa9GuideExclusion:typeof psa9GuideExclusion==='function'?psa9GuideExclusion:null,psa9GuideCsvFields:typeof psa9GuideCsvFields==='function'?psa9GuideCsvFields:null,cardEfficiencyCsvFields:typeof cardEfficiencyCsvFields==='function'?cardEfficiencyCsvFields:null,periodEfficiencyPanel,cardBuybackSupport,buybackSupportHtml,buybackSupportCsvFields,purchasePsa9Ratio,currentProfitGuide:typeof currentProfitGuide==='function'?currentProfitGuide:null,selectedLimitDisplay:typeof selectedLimitDisplay==='function'?selectedLimitDisplay:null,efficiencySummary:typeof efficiencySummary==='function'?efficiencySummary:null,efficiencySearchValue:typeof efficiencySearchValue==='function'?efficiencySearchValue:null});",context);
     vm.runInContext("Object.assign(searchApi,{candidateSearchResults:typeof candidateSearchResults==='function'?candidateSearchResults:null,candidateBoundaryBounds:typeof candidateBoundaryBounds==='function'?candidateBoundaryBounds:null,candidateBoundaryEvidence:typeof candidateBoundaryEvidence==='function'?candidateBoundaryEvidence:null,candidateBoundaryMatch:typeof candidateBoundaryMatch==='function'?candidateBoundaryMatch:null,persistExplicitSearchSettings,restoreQuickFilters});",context);
+    vm.runInContext("Object.assign(searchApi,{challengeTierCandidate:typeof challengeTierCandidate==='function'?challengeTierCandidate:null,computeCardSearchExclusions,resultSorter,getPsaPlanSummary:()=>els.psaPlanSummary.textContent});",context);
     return context.searchApi;`;
   prefix=prefix.replace('state.psaPopulation = sourceFiles.psa.cards || {};',`state.psaPopulation = sourceFiles.psa.cards || {};
     state.psaSpecificationHeld=sourceFiles.psa.specificationHeld || {};
@@ -65,7 +66,8 @@ function load(appSource, at, options = {}) {
       const file=path.join(ROOT,path.basename(name));
       if(!modelCache.has(file)) {
         const module={exports:{}};modelCache.set(file,module);
-        vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,exports:module.exports,require:auditRequire,Date:FixedDate,URL,URLSearchParams,console},{filename:file});
+        const source = path.basename(file) === 'decision-model.js' && options.decisionModelSource || fs.readFileSync(file,'utf8');
+        vm.runInNewContext(source,{module,exports:module.exports,require:auditRequire,Date:FixedDate,URL,URLSearchParams,console},{filename:file});
       }
       return modelCache.get(file).exports;
     }

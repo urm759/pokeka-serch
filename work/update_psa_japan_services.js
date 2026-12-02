@@ -17,6 +17,10 @@ async function main() {
       reason:retry.reason,nextRetryAt:retry.nextRetryAt,resumeCondition:retry.resumeCondition,
       lastActualAttemptAt:previous.lastAttemptAt,previousFailureRetained:true}));return;
   }
+  const previousBulk = previous.plans?.find(p => p.id === "bulk");
+  const {membershipRequired, membershipAnnualFee, minCardsPerSubmission, maxCardsPerMonth, submissionConditions} = previousBulk || {};
+  const bulkTerms = {membershipRequired, membershipAnnualFee, minCardsPerSubmission, maxCardsPerMonth, submissionConditions};
+  const verified = plan => ({...(plan.id === "bulk" ? bulkTerms : {}), ...plan, verifiedAt:at, verificationMethod:"official-direct", validationStatus:"valid"});
   let parsed;
   try {
     const response = await fetch(URL,{headers:{'user-agent':'Mozilla/5.0 PSA-Japan-plan-monitor'},signal:AbortSignal.timeout(15000)});
@@ -28,12 +32,19 @@ async function main() {
     const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
     const inherited=Object.values(previous.announcedPlans||{}).filter(p=>!parsed.some(r=>r.id===p.id));
     const value = {...previous,updatedAt:date,checkedAt:date,verifiedAt:at,lastAttemptAt:at,checkStatus:'success',fetchMethod:'official-direct',sourceUrl:URL,handlingFee:1000,
-      plans:[...parsed.map(p=>({...p.plan,verifiedAt:at,validationStatus:'valid'})),...inherited],suspendedPlans:/バリュー.*受付.*停止/.test(html)?['バリュー']:[]};
-    atomicWrite(OUTPUT,value,0); console.log(JSON.stringify({completionStatus:'success',acquired:3,updated:3}));
+      plans:[...parsed.map(p=>verified(p.plan)),...inherited],suspendedPlans:/バリュー.*受付.*停止/.test(html)?['バリュー']:[]};
+    atomicWrite(OUTPUT,value,0); console.log(JSON.stringify({completionStatus:'success',acquired:parsed.length,updated:parsed.length}));
   } catch(error) {
-    const plans = [...model.definitions,...Object.values(previous.announcedPlans||{}).filter(p=>!model.definitions.some(([id])=>id===p.id)).map(p=>[p.id,p.name])].map(([id,name])=>{
-      const old = previous.plans?.find(p=>p.id===id), candidate=parsed?.find(p=>p.id===id);
-      if (candidate?.plan) return {...candidate.plan,verifiedAt:at,validationStatus:'valid'};
+    // An unavailable table cannot remove a previously verified plan or introduce an unlisted optional one.
+    const retained = [...(previous.plans || []), ...Object.values(previous.announcedPlans || {})];
+    const definitions = new Map([
+      ...model.definitions.filter(([id]) => id !== 'bulk'),
+      ...retained.map(p => [p.id,p.name]),
+      ...(parsed || []).map(p => [p.id,p.name]),
+    ]);
+    const plans = [...definitions].map(([id,name])=>{
+      const old = retained.find(p=>p.id===id), candidate=parsed?.find(p=>p.id===id);
+      if (candidate?.plan) return verified(candidate.plan);
       const reason = candidate?.reason || model.problem(old);
       return {...old,id,name,...(reason ? {validationStatus:'held',validationReason:reason} : {})};
     });

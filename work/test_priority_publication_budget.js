@@ -16,7 +16,27 @@ const retain = 'Retain validated Priority checkpoint independently of publicatio
 const publish = 'Publish validated data with conflict protection';
 const acquire = 'Refresh due purchase prices without new-set exploration or LLM';
 assert(at('Start Priority publication clock') < at('actions/checkout@'));
-assert.match(steps[at('Start Priority publication clock')], /22 \* 60/);
+assert.match(steps[at('Start Priority publication clock')], /30 \* 60/);
+assert.match(workflow, /timeout-minutes: 33/, 'the job limit keeps about three minutes after the publication deadline');
+
+// Source acquisition leaves the publication reserve before the deadline (12-01 run 46540487649 timed out in git).
+{
+  const {sourceTimeBudget, PUBLICATION_RESERVE_MS} = require('./run_priority_price_refresh');
+  const deadline = 2_000_000, end = deadline * 1000 - PUBLICATION_RESERVE_MS;
+  assert.equal(PUBLICATION_RESERVE_MS, 18 * 60000);
+  const none = sourceTimeBudget('work/daily_fast_update.js', {DAILY_RUNTIME_LIMIT_MS: '300000'}, end - 3_600_000, undefined);
+  assert.deepEqual([none.deferred, none.env.DAILY_RUNTIME_LIMIT_MS, none.timeout], [false, '300000', 600000]);
+  const ample = sourceTimeBudget('work/daily_fast_update.js', {DAILY_RUNTIME_LIMIT_MS: '300000'}, end - 3_600_000, deadline);
+  assert.deepEqual([ample.deferred, ample.env.DAILY_RUNTIME_LIMIT_MS, ample.timeout], [false, '300000', 600000]);
+  const tight = sourceTimeBudget('work/run_tracked_update.js', {TRACKED_TIMEOUT_MS: '300000'}, end - 120000, deadline);
+  assert.deepEqual([tight.deferred, tight.env.TRACKED_TIMEOUT_MS, tight.timeout], [false, '120000', 150000]);
+  const camp = sourceTimeBudget('work/run_tracked_update.js', {TORECACAMP_RUNTIME_LIMIT_MS: '90000'}, end - 80000, deadline);
+  assert.deepEqual([camp.env.TORECACAMP_RUNTIME_LIMIT_MS, camp.env.TRACKED_TIMEOUT_MS], ['80000', '80000']);
+  const shops = sourceTimeBudget('work/refresh_candidate_shops.js', {CANDIDATE_SHOP_MODE: 'deadline'}, end - 90000, deadline);
+  assert.deepEqual([shops.env.CANDIDATE_SHOP_TIME_MS, shops.env.CANDIDATE_SHOP_MODE], ['90000', 'deadline']);
+  assert.equal(sourceTimeBudget('work/refresh_candidate_shops.js', {}, end - 59999, deadline).deferred, true);
+  assert.equal(sourceTimeBudget('work/refresh_candidate_shops.js', {}, end + 1, deadline).deferred, true);
+}
 assert(at(verify) < at(preserve) && at(preserve) < at(retain) && at(retain) < at(publish));
 for (const name of [preserve, retain, publish]) {
   assert.match(steps[at(name)], /if: steps\.refresh\.outputs\.refresh_status == 'processed'/);
@@ -93,14 +113,16 @@ fi
     const expired = simulate('success',-1);
     assert.equal(expired.status,124,expired.stderr);
     assert.doesNotMatch(expired.stdout,/fixture:/);
-    const success = simulate('success',15);
+    // 60s, not 15s: a loaded CI runner once failed this fixture run (12-01 run 46547797402 attempt 1).
+    const success = simulate('success',60);
     assert.equal(success.status,0,success.stdout+success.stderr);
     const spans = success.stdout.split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
     assert.deepEqual(spans.filter(row=>row.phase==='started').map(row=>row.publicationStage),[
       'priority-publication','scheduled-cycle-evidence','build-ui-data','test-ui-data','git-config-name','git-config-email','git-stage-data','publish-checkpoint'
     ]);
-    assert(spans.filter(row=>row.phase==='finished').every(row=>row.exitCode===0 && row.durationMs>=0));
-    const failed = simulate('failure',15);
+    const unfinished = spans.filter(row=>row.phase==='finished' && !(row.exitCode===0 && row.durationMs>=0));
+    assert.deepEqual(unfinished,[],'every stage finishes with exit 0 and a non-negative duration: '+success.stdout+success.stderr);
+    const failed = simulate('failure',60);
     assert.equal(failed.status,7,failed.stderr);
     assert.doesNotMatch(failed.stdout,/fixture: git/);
     const timedOut = simulate('slow',1);

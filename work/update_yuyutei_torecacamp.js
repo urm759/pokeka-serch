@@ -744,7 +744,8 @@ async function updateTorecaCamp(cards, paths) {
       if(bulkState.formalPageMisses?.[entry.cardId]?.url===entry.detailUrl)delete bulkState.formalPageMisses[entry.cardId];
     }
   };
-  const legacyRequested=[...new Set([...campRequestedIds(requestedTargets,comparisonIds,alternateRequests),...Object.keys(deadlines),...fixed,...require('./confirmed_camp_products').ids(ROOT)])];
+  const refreshOrder = {...require('./user_refresh_targets').read(ROOT), fixedIds: fixed};
+  const legacyRequested=[...new Set([...campRequestedIds(requestedTargets,comparisonIds,alternateRequests,refreshOrder.userIds),...Object.keys(deadlines),...fixed,...require('./confirmed_camp_products').ids(ROOT)])];
   for(const id of legacyRequested)important.add(id);
   const bulk = require('./camp_collection_batch');
   const bulkVerified = new Set();
@@ -846,7 +847,7 @@ async function updateTorecaCamp(cards, paths) {
   bulkState.lastRun=bulkRun;
   const legacyRecords=[];
   const unassigned=catalog.filter(entry=>assignedFormalProducts.get(entry.cardId)!==entry.detailUrl);
-  const priorityDetails=stoppingReason?[]:postpass.unreachedTargets(unassigned,legacyRequested,{...progress.knownUrlRetries,...progress.retryByUrl},Date.now(),proactiveLead,criticalRequests,medianCompletions,deadlines,previousPageMisses).slice(0,Math.floor(detailLimit/2));
+  const priorityDetails=stoppingReason?[]:postpass.unreachedTargets(unassigned,legacyRequested,{...progress.knownUrlRetries,...progress.retryByUrl},Date.now(),proactiveLead,criticalRequests,medianCompletions,deadlines,previousPageMisses,refreshOrder).slice(0,Math.floor(detailLimit/2));
   markFixed(plannedFixed,priorityDetails.map(r=>r.cardId));
   for(const previousEntry of priorityDetails) {
     if(Date.now()>=stopBy-Math.max(15000,runtimeLimitMs/2))break;
@@ -920,8 +921,8 @@ async function updateTorecaCamp(cards, paths) {
       const normalStart=retryOnly || retrySitemap ? 0 : progress.currentSitemapIndex === sitemapIndex ? progress.currentEntryIndex : 0;
       const prioritized=!retryOnly&&!retrySitemap;
       if(prioritized) {
-        const requested=[...new Set([...campRequestedIds(read(path.join(__dirname,'search-profile-targets.json'),{}),comparisonIds,alternateRequests),...fixed,...require('./confirmed_camp_products').ids(ROOT)])];
-        entries=postpass.prioritize(entries,normalStart,catalog.filter(r=>r.sourceSitemap<=sitemapUrls.length),[...new Set(requested)],detailLimit,progress.retryByUrl,Date.now(),proactiveLead,criticalRequests,medianCompletions,{priorityBudgetRemaining:Math.max(0,Math.floor(detailLimit/2)-legacyRecords.length)});
+        const requested=[...new Set([...campRequestedIds(read(path.join(__dirname,'search-profile-targets.json'),{}),comparisonIds,alternateRequests,refreshOrder.userIds),...fixed,...require('./confirmed_camp_products').ids(ROOT)])];
+        entries=postpass.prioritize(entries,normalStart,catalog.filter(r=>r.sourceSitemap<=sitemapUrls.length),requested,detailLimit,progress.retryByUrl,Date.now(),proactiveLead,criticalRequests,medianCompletions,{...refreshOrder,priorityBudgetRemaining:Math.max(0,Math.floor(detailLimit/2)-legacyRecords.length)});
       }
       const startingEntry=prioritized?0:normalStart;
       let retryEntryCursor = 0;
@@ -1190,7 +1191,12 @@ function campCriticalIds(targets,focusProfileIds){
   return campRequestedIds({...targets,readyRoutes:{domesticShops:[]},freshnessRecovery:[],repairRequests:[],
     profiles:(targets.profiles||[]).filter(p=>focus.has(p.id))});
 }
-function campRequestedIds(targets,comparisonIds=[],alternate=[]) {
+// Owner-condition cards (work/user-profile-refresh-targets.json, written by the daily digest; owner approval
+// 2026-12-01) follow the formal qualified cards. Only the order inside the existing Camp budget changes.
+function userProfileRefreshIds(root=ROOT) {
+  return require('./user_refresh_targets').read(root).userIds;
+}
+function campRequestedIds(targets,comparisonIds=[],alternate=[],userIds=[]) {
   const fields=new Set(['referenceMedian','shopStateA']);
   const urgent=new Set([...(targets.freshnessRecovery||[]).map(r=>r.id),...(targets.repairRequests||[])
     .filter(r=>r.source==='domesticShops'&&r.automatic===true&&fields.has(r.field)).map(r=>r.id)]);
@@ -1204,7 +1210,7 @@ function campRequestedIds(targets,comparisonIds=[],alternate=[]) {
     const used=[facts?.purchase,...(profile.id.includes('median')?facts?.medianEvidence?.rows||[]:[])];
     if(used.some(r=>{try{const u=new URL(r?.url);return u.hostname==='torecacamp-pokemon.com'&&u.pathname.startsWith('/products/');}catch{return false;}}))qualified.push(id);
   }
-  return [...new Set([...rows.filter(r=>urgent.has(r.id)).map(r=>r.id),...qualified,...rows.map(r=>r.id),...alternate,...comparisonIds])];
+  return [...new Set([...rows.filter(r=>urgent.has(r.id)).map(r=>r.id),...qualified,...userIds,...rows.map(r=>r.id),...alternate,...comparisonIds])];
 }
 module.exports = {
   historySummary,
@@ -1212,6 +1218,6 @@ module.exports = {
   guardCatalogDrop, updateProgressHealth, migrateCampRetries,
   parseProductSitemap, parseProductSitemapIndex, preferCampEntry, campPurchaseUrl,
   yuyuteiPriority,
-  campRequestedIds,campCriticalIds,
+  campRequestedIds,campCriticalIds,userProfileRefreshIds,
   numberMatches, parseYuyuteiResults, parseYuyuteiProduct, replayYuyuteiProduct, titleMatches,
 };

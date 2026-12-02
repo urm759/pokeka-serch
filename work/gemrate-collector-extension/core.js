@@ -1,6 +1,7 @@
 (function(root){
   const ORIGIN='https://www.gemrate.com',DAY=86400000;
   const day=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
+  const validSetCode=code=>typeof code==='string'&&/^[A-Z0-9-]+\+?$/.test(code);
   function url(set){return ORIGIN+'/item-details?'+new URLSearchParams({grader:'psa',year:String(set.year),category:'tcg-cards',set_name:set.set});}
   function samePage(value,set){try{const a=new URL(value),b=new URL(url(set));return a.origin===b.origin&&a.pathname===b.pathname&&!a.hash&&[...a.searchParams].length===4&&[...b.searchParams].every(([k,v])=>a.searchParams.get(k)===v);}catch{return false;}}
   function groups(scope,reference,collection={version:1,sets:[]}){
@@ -8,7 +9,7 @@
     if(collection.version!==1||!Array.isArray(collection.sets))throw Error('取得設定の版不一致');
     const all=[...scope.sets,...collection.sets];
     if(new Set(all.map(s=>s.setCode)).size!==all.length||new Set(all.map(s=>s.year+'|'+s.set)).size!==all.length)throw Error('取得セット重複');
-    return all.filter(s=>s.language==='Japanese'&&s.grader==='PSA'&&/^[A-Z0-9-]+$/.test(s.setCode)&&s.set.startsWith('Pokemon Japanese ')).map(s=>{
+    return all.filter(s=>s.language==='Japanese'&&s.grader==='PSA'&&validSetCode(s.setCode)&&s.set.startsWith('Pokemon Japanese ')).map(s=>{
       const rows=Object.values(reference.cards).filter(r=>samePage(r[4],s));return {...s,url:url(s),cards:rows.length,baselineDate:rows.map(r=>r[3]).sort().at(-1)||null};
     });
   }
@@ -51,7 +52,7 @@
   function applyConfig(state,config,at){
     if(config.schema!==1||!/^[a-f0-9]{64}$/.test(config.version)||!Array.isArray(config.targets)||!config.targets.length||config.targets.length>200)throw Error('取得設定の形式不一致');
     const codes=new Set(),urls=new Set();
-    for(const s of config.targets){if(!/^[A-Z0-9-]+$/.test(s.setCode)||s.language!=='Japanese'||s.grader!=='PSA'||!Number.isSafeInteger(s.year)||!s.set.startsWith('Pokemon Japanese ')||!samePage(s.url,s)||!Number.isSafeInteger(s.cards)||s.cards<0||codes.has(s.setCode)||urls.has(s.url))throw Error('取得設定の仕様・重複不一致');codes.add(s.setCode);urls.add(s.url);}
+    for(const s of config.targets){if(!validSetCode(s.setCode)||s.language!=='Japanese'||s.grader!=='PSA'||!Number.isSafeInteger(s.year)||!s.set.startsWith('Pokemon Japanese ')||!samePage(s.url,s)||!Number.isSafeInteger(s.cards)||s.cards<0||codes.has(s.setCode)||urls.has(s.url))throw Error('取得設定の仕様・重複不一致');codes.add(s.setCode);urls.add(s.url);}
     state.sets||={};
     for(const s of config.targets){const old=state.config?.find(r=>r.setCode===s.setCode);if(old&&(old.set!==s.set||old.year!==s.year||old.language!==s.language||old.grader!==s.grader)){
       const row=state.sets[s.setCode]||{};state.sets[s.setCode]={...row,...(!row.hold?{hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}}:{})};
@@ -131,5 +132,5 @@
     const selectedSet=exact?.length===1&&exact[0].selected?expectedSet:null;
     return {url:location.href,...(expectedSet?{selectedSet}:{}),grader:value('grader'),category:value('category'),year:Number(value('year')),set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
   }
-  const api={day,url,samePage,groups,withExpansion,hasBudget,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
+  const api={day,url,samePage,validSetCode,groups,withExpansion,hasBudget,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
 })(typeof self==='object'?self:globalThis);

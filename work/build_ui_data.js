@@ -2,8 +2,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const codec = require('../ui-data-codec.js');
+const { calendarDay, identity } = require('./psa10_observation_evidence');
 const ROOT = path.join(__dirname, '..');
-function project(name, input) {
+function weeklyPsa10Rises(asOf, cards, history) {
+  const weekAgo = new Date(Date.parse(asOf) - 7 * 86400000).toISOString().slice(0, 10);
+  const rises = {};
+  for (const card of cards) {
+    if (!card.identityKey || card.identityReviewRequired || card.language !== 'ja' || !(card.snkPsa10Price > 0)) continue;
+    const rows = history.cards?.[card.id];
+    if (!rows) continue;
+    const key = identity(card);
+    // Both endpoints of this history series are confirmed domestic Mintore PSA10 aggregate observations.
+    const confirmedOn = day => rows.findLast(row => row[0] === day && Number.isFinite(row[2]) && row[2] > 0
+      && row[10]?.[1] === key && calendarDay(row[10][0]) === day);
+    const current = confirmedOn(asOf), previous = confirmedOn(weekAgo);
+    if (!current || !previous || current[2] !== card.snkPsa10Price || current[2] * 10 < previous[2] * 11) continue;
+    rises[card.id] = [previous[2], current[2], current[10][0], card.identityKey];
+  }
+  return rises;
+}
+function project(name, input, rises = null) {
   const value = structuredClone(input);
   if (['hareruya2-stock-summary','cardrush-stock-summary'].includes(name)) {
     delete value.stockStatistics;
@@ -54,6 +72,7 @@ function project(name, input) {
   }
   if(name==='psa10-period-summary') {
     delete value.variation;delete value.priceGap;value.displayDynamicsSharded=true;
+    if (rises) value.weeklyPsa10Rises = rises;
     if(value.tradeDemand)for(const row of Object.values(value.tradeDemand.cards))while(row.length && row.at(-1)==null)row.pop();
     if(value.variation?.version>=2){value.variation.defaultUnavailable=['history'];for(const [id,reasons]of Object.entries(value.variation.unavailable))if(reasons.length===1&&reasons[0]==='history')delete value.variation.unavailable[id];}
   }
@@ -88,7 +107,12 @@ function build(root = ROOT) {
     const original = `data/${name}.json`, file = `data/ui/${name}.json`;
     if (!fs.existsSync(path.join(root, original))) continue;
     const text = fs.readFileSync(path.join(root, original), 'utf8');
-    const packed = JSON.stringify(codec.encode(project(name, JSON.parse(text)),{version:2,repeats:REPEATED_ROWS.has(name),dateRuns:DATE_RUNS.has(name)}));
+    const input = JSON.parse(text);
+    const historyFile = path.join(root, 'work/market_stability_history.json');
+    const rises = name === 'psa10-period-summary' && fs.existsSync(historyFile)
+      ? weeklyPsa10Rises(input.asOf, JSON.parse(fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8')),
+        JSON.parse(fs.readFileSync(historyFile, 'utf8'))) : null;
+    const packed = JSON.stringify(codec.encode(project(name, input, rises),{version:2,repeats:REPEATED_ROWS.has(name),dateRuns:DATE_RUNS.has(name)}));
     write(file, packed); aliases[original] = file;
     bytes[original] = { original: Buffer.byteLength(text), summary: Buffer.byteLength(packed) };
   }
@@ -128,4 +152,4 @@ function build(root = ROOT) {
   return result;
 }
 if (require.main === module) console.log(JSON.stringify({ revision: build().revision }));
-module.exports = { build, project, SUMMARY };
+module.exports = { build, project, SUMMARY, weeklyPsa10Rises };

@@ -23,11 +23,11 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 33
     steps:
       - name: Start Priority publication clock
         # Leave roughly three minutes of the job limit for recovery and cleanup.
-        run: echo "PRIORITY_PUBLICATION_DEADLINE=$(($(date +%s) + 22 * 60))" >> "$GITHUB_ENV"
+        run: echo "PRIORITY_PUBLICATION_DEADLINE=$(($(date +%s) + 30 * 60))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: main

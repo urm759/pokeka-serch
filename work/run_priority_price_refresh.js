@@ -32,6 +32,27 @@ function dueForFormalEvidence(record, requests, now, config) {
   return Object.values(requests).some(row=>Number.isFinite(row.deadlineAt)
     && require('./proactive_refresh').eligibleDeadline(row.deadlineAt,true,now,config));
 }
+// The publication step needs time after acquisition: required rebuilds and finalize (up to ~6 min observed),
+// the separate verify step (~4 min) and the git publication (~1.5 min). Source acquisition only gets what is
+// left before PRIORITY_PUBLICATION_DEADLINE minus this reserve, so a slow run publishes fewer fresh prices
+// instead of missing the whole publication (12-01 run 46540487649 had 60 s left and timed out in git).
+// 12-01: 14 min was not enough when main moved during the run. The git publication then reconciles the
+// generated files (runs 46558727891 and 46561913373 timed out there with ~4 min left), so keep 18 min.
+const PUBLICATION_RESERVE_MS = 18 * 60000;
+const MIN_SOURCE_MS = 60000;
+const SOURCE_LIMIT_KEYS = ['DAILY_RUNTIME_LIMIT_MS', 'TRACKED_TIMEOUT_MS', 'TORECACAMP_RUNTIME_LIMIT_MS', 'CANDIDATE_SHOP_TIME_MS'];
+function sourceTimeBudget(script, env = {}, now = Date.now(), deadlineSeconds = process.env.PRIORITY_PUBLICATION_DEADLINE) {
+  const deadline = Number(deadlineSeconds) * 1000;
+  if (!deadlineSeconds || !Number.isFinite(deadline) || deadline <= 0) return { deferred: false, env, timeout: 600000, remainingMs: null };
+  const remainingMs = deadline - PUBLICATION_RESERVE_MS - now;
+  if (remainingMs < MIN_SOURCE_MS) return { deferred: true, env, timeout: 0, remainingMs };
+  const limited = { ...env };
+  if (script === 'work/refresh_candidate_shops.js' && limited.CANDIDATE_SHOP_TIME_MS == null)
+    limited.CANDIDATE_SHOP_TIME_MS = String(Number(read('data/priority-price-config.json').timeBudgetMs || 240000));
+  if (script === 'work/run_tracked_update.js' && limited.TRACKED_TIMEOUT_MS == null) limited.TRACKED_TIMEOUT_MS = String(600000);
+  for (const key of SOURCE_LIMIT_KEYS) if (limited[key] != null) limited[key] = String(Math.min(Number(limited[key]), remainingMs));
+  return { deferred: false, env: limited, timeout: Math.min(600000, remainingMs + 30000), remainingMs };
+}
 function sourceRunRecord(script,args,child,at,role) {
   let details = null;
   for (const line of String(child.stdout || "").trim().split(/\r?\n/).reverse()) { try { details = JSON.parse(line); break; } catch { /* Non-JSON progress text. */ } }
@@ -71,8 +92,20 @@ function main() {
   function run(script, args = [], env = {}, role = 'required') {
     if(finalizeOnly&&script==='work/audit_state_a_prices.js')env={...env,PRICE_EVIDENCE_FETCH_LIMIT:'0'};
     const at = Date.now();
+    let timeout = 600000;
+    if (role === 'source' && !finalizeOnly) {
+      const plan = sourceTimeBudget(script, env, at);
+      if (plan.deferred) {
+        runs.push({ script, startedAt: new Date(at).toISOString(), endedAt: new Date(at).toISOString(), durationMs: 0,
+          processStatus: 'deferred', failureClass: null, status: 'publication-deadline-deferred', remainingMs: plan.remainingMs,
+          reason: '公開に必要な時間を残すため、この取得は次回へ回した（取得していない）', llmCalls: 0, codexCalls: 0 });
+        save();
+        return false;
+      }
+      env = plan.env; timeout = plan.timeout;
+    }
     const child = spawnSync(process.execPath, [path.join(ROOT, script), ...args], { cwd: ROOT,
-      env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 600000 });
+      env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout });
     process.stdout.write(child.stdout || ""); process.stderr.write(child.stderr || "");
     runs.push(sourceRunRecord(script,args,child,at,role));
     save();
@@ -110,7 +143,7 @@ function main() {
   for (const sourceId of ["cardrush", "hareruya2"]) run("work/refresh_candidate_shops.js", [sourceId], { CANDIDATE_SHOP_MODE: "deadline" }, 'source');
   const campTargets=read('work/search-profile-targets.json');
   const campDeadlines=require('./formal_freshness_queue').forSource(campTargets,read('work/priority-search-profiles.json').focusProfileIds||[],'torecacamp');
-  const campIds=[...new Set([...require('./update_yuyutei_torecacamp').campRequestedIds(campTargets,read('work/comparison-price-targets.json').ids||[]),...Object.keys(campDeadlines),...require('./fixed_price_cohort').ids(ROOT,'torecacamp')])];
+  const campIds=[...new Set([...require('./update_yuyutei_torecacamp').campRequestedIds(campTargets,read('work/comparison-price-targets.json').ids||[],[],require('./update_yuyutei_torecacamp').userProfileRefreshIds(ROOT)),...Object.keys(campDeadlines),...require('./fixed_price_cohort').ids(ROOT,'torecacamp')])];
   const campTiming=require('./proactive_refresh').lead(require('./priority_price_queue').timingConfig(ROOT,Date.now(),'torecacamp'));
   const campLead=require('./camp_postpass').proactiveLead(campTiming.leadMs);
   const campPlan={...require('./camp_postpass').priorityMaintenance(read('work/torecacamp_catalog.json',[]),campIds,read('work/torecacamp_progress.json'),read('work/source-update-runs.json').sources?.torecacamp,Date.now(),campLead),proactiveLeadMs:campLead,requestedLeadMs:campTiming.requestedMs,pipelineAllowanceMs:campTiming.processingMs,capacityWarning:campTiming.capacityWarning};
@@ -147,4 +180,4 @@ if (require.main === module) {
   if (result.status === 'skipped') console.log(JSON.stringify(result));
   }
 }
-module.exports = { sourceRunRecord,due,scheduledSlot,marketBeforeBuyback,dueForFormalEvidence };
+module.exports = { sourceTimeBudget,PUBLICATION_RESERVE_MS,sourceRunRecord,due,scheduledSlot,marketBeforeBuyback,dueForFormalEvidence };

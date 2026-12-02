@@ -24,7 +24,8 @@ function plan(issues, acknowledged, open) {
 }
 
 function gh(args, run = spawnSync) {
-  const r = run('gh', args, { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  // Actions run lists can exceed spawnSync's 1 MB default buffer (ENOBUFS on 11-30), so allow up to 64 MB.
+  const r = run('gh', args, { cwd: ROOT, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
   if (r.error || r.status !== 0) throw Error(`gh ${args[0]} ${args[1]} failed: ${String(r.error?.message || r.stderr || r.status).slice(0, 300)}`);
   return r.stdout;
 }
@@ -70,10 +71,19 @@ function run({ root = ROOT, exec = spawnSync, dryRun = process.argv.includes('--
   const extra = [];
   if (withPages) {
     const actions = endpoint => JSON.parse(call(['api', `repos/{owner}/{repo}/actions/${endpoint}`]));
-    const completedRuns = workflow => actions(`workflows/${workflow}/runs?branch=main&status=completed&per_page=100`).workflow_runs;
+    const completedRuns = (workflow, perPage = 100) => actions(`workflows/${workflow}/runs?branch=main&status=completed&per_page=${perPage}`).workflow_runs;
     extra.push(...pagesIssues(completedRuns('check-pages-release.yml')));
-    extra.push(...watchdogIssues(completedRuns('watch-data-health.yml'),
-      id => actions(`runs/${id}/jobs?per_page=100`).jobs));
+    // The watchdog check is additive: if GitHub cannot be read this time, keep any watchdog keys the open
+    // issue already carries and still deliver the other alerts (11-30: an oversized run list stopped them all).
+    try {
+      extra.push(...watchdogIssues(completedRuns('watch-data-health.yml', 30),
+        id => actions(`runs/${id}/jobs?per_page=100`).jobs));
+    } catch (error) {
+      console.log(`::warning::watchdog run check skipped: ${String(error.message).slice(0, 300)}`);
+      const openKeys = String(listed[0]?.body || '').match(MARK)?.[1]?.split('|') || [];
+      extra.push(...openKeys.filter(k => k.startsWith('watchdog:'))
+        .map(key => ({ key, reason: `前回までに見つかった見張りの失敗（${key}）。今回は GitHub の実行一覧を読めず、確認できませんでした。` })));
+    }
   }
   const step = plan([...health.issues, ...extra], baseline.acknowledged, listed[0] || null);
   if (dryRun) { console.log(JSON.stringify({ dryRun: true, ...step, body: undefined })); return step; }

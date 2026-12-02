@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { atomicWrite, lock } = require('./acquisition_retry');
 const { outside } = require('./gemrate_private_store');
+const { validSetCode } = require('./gemrate-collector-extension/core');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILE = 'work/gemrate-collection-expansion.json';
@@ -19,12 +20,12 @@ function load(root) {
   if (!fs.existsSync(file)) return null;
   const plan = read(file);
   const { candidates, activeStage, stageEnds } = plan;
-  if (plan.version !== 1 || JSON.stringify(stageEnds) !== '[10,20,38,49]'
+  if (plan.version !== 1 || JSON.stringify(stageEnds) !== '[10,22,40,51]'
     || !Number.isSafeInteger(activeStage) || activeStage < 1 || activeStage > stageEnds.length
     || candidates?.length !== stageEnds.at(-1)
     || new Set(candidates.map(s => s.setCode)).size !== candidates.length
     || new Set(candidates.map(s => s.year + '|' + s.set)).size !== candidates.length
-    || candidates.some(s => !/^[A-Z0-9-]+$/.test(s.setCode) || !s.set.startsWith('Pokemon Japanese ')
+    || candidates.some(s => !validSetCode(s.setCode) || !s.set.startsWith('Pokemon Japanese ')
       || !Number.isSafeInteger(s.year) || !Number.isSafeInteger(s.popOnly) || !Number.isSafeInteger(s.ordinary)
       || s.popOnly < s.ordinary || s.ordinary < 0
       || (s.denominator != null && (!Number.isSafeInteger(s.denominator) || s.denominator <= 0)))) {

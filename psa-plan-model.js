@@ -3,7 +3,7 @@
   if (typeof module === 'object') module.exports = model;
   else root.PsaPlanModel = model;
 })(typeof window !== 'undefined' ? window : globalThis, function() {
-  const definitions = [['standard','スタンダード'],['priority','プライオリティ'],['express','エクスプレス']];
+  const definitions = [['standard','スタンダード'],['priority','プライオリティ'],['express','エクスプレス'],['bulk','バルク']];
   function positive(value) { return value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) > 0; }
   function problem(plan) {
     if (!plan || !positive(plan.price) || !positive(plan.businessDays) || !positive(plan.calendarDays) || !positive(plan.declaredValueMax)) return 'PSA料金・納期が欠損しているため判断保留';
@@ -19,11 +19,15 @@
     const text = String(html).replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ')
       .replace(/<[^>]*>/g,' ').replace(/&yen;|&#165;|&#x0*a5;/gi,'￥').replace(/&nbsp;|&#160;/gi,' ')
       .normalize('NFKC').replace(/\s+/g,' ');
-    const supported=/バリュー\s*[¥￥]\s*[\d,]+\s*\/\s*枚/.test(text)?[...definitions,['value','バリュー']]:definitions;
+    const bulkRow = /バルク\s*(?:COLLECTORS\s+CLUB\s*)?[¥￥]\s*[\d,]+\s*\/\s*枚/i;
+    const valueRow = /バリュー\s*[¥￥]\s*[\d,]+\s*\/\s*枚/;
+    const supported = definitions.filter(([id]) => id !== 'bulk' || bulkRow.test(text));
+    if (valueRow.test(text)) supported.push(['value','バリュー']);
     return supported.map(([id,name]) => {
       const candidates = [...text.matchAll(new RegExp(name,'g'))].flatMap(m => {
         if (id==='express' && /スーパー[・･\s-]*$/.test(text.slice(Math.max(0,m.index-15),m.index))) return [];
-        const block = text.slice(m.index+name.length, m.index + 700).split(/(?:スーパー・)?エクスプレス|プライオリティ|スタンダード|バリュー/)[0] || '';
+        const block = text.slice(m.index+name.length, m.index + 700).split(/(?:スーパー・)?エクスプレス|プライオリティ|スタンダード|バリュー|バルク/)[0] || '';
+        if (id==='bulk' && (name + block).search(bulkRow) !== 0) return [];
         const read = regex => { const s=block.match(regex)?.[1]; return s ? Number(s.replace(/,/g,'')) : null; };
         const row = {id,name,price:read(/[¥￥]\s*([\d,]+)\s*\/\s*枚/),businessDays:read(/予定納期\s*[:：]\s*([\d,]+)\s*営業日/),calendarDays:read(/日数換算\s*[:：]\s*約\s*([\d,]+)\s*日/),declaredValueMax:read(/申告価格\s*[:：]\s*[¥￥]\s*([\d,]+)\s*以下/),available:true};
         return problem(row) ? [] : [row];

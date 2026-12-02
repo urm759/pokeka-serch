@@ -5,10 +5,20 @@ const { execFileSync } = require('node:child_process');
 const { load } = require('./audit_search_profit_consistency');
 const { cardFacts } = require('./profile_candidate_evidence');
 const listings = require('../psa10-listing-counts');
+const evidence = require('./psa10_observation_evidence');
+const { nearMiss } = require('./user_near_miss');
+const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
 
+// The digest is public data. gapPct is reserved for overseas gaps and blocks publication
+// (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
+function publicSingleShop(x) {
+  return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
+}
 function evaluate(root, profile, at, before) {
   const url = new URL(profile.url);
+  url.searchParams.set('challenge', '1');
+  const challengeUrl = url.href;
   const max = Number(url.searchParams.get('listingCurrentMax'));
   if (!url.searchParams.has('listingCurrentMax') || !Number.isInteger(max) || max < 0) {
     throw Error('マイ条件のPSA10出品数上限を確認してください');
@@ -22,24 +32,47 @@ function evaluate(root, profile, at, before) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const selected = [], rows = [];
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [];
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
-    if (!reasons.length || previouslySelected) {
-      const views = listings.providerViews(payload, c, options);
-      reasons.push(...listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'}));
+    const existingRefresh = refreshTarget(reasons);
+    if (existingRefresh) refreshIds.push(c.id);
+    const views = listings.providerViews(payload, c, options);
+    const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
+    if (!existingRefresh) {
+      const target = nearMiss(c, api, reasons, listingReasons);
+      if (target) nearMisses.push(target);
     }
+    const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
+    const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons, listingCount});
+    if (trial) challenge.set(c, trial);
+    if (!reasons.length || previouslySelected) reasons.push(...listingReasons);
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
     rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
-      buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict});
+      buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
+      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})});
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
-  return {...profile, originalUrl: profile.url, rows};
+  const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
+    const {band, low, median, basis, eye, required} = challenge.get(c);
+    return {id: c.id, identity: evidence.identity(c), name: c.name, plan: api.state.psaPlan, buy: basis.buy,
+      psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
+      lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
+  });
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses};
+}
+
+// Cards inside the owner's price window that are current candidates or cannot be calculated only
+// because the fresh two-shop median is missing. The price queue refreshes them first (same budget).
+const PRICE_WINDOW = /状態A価格範囲|購入価格条件|価格帯|表示範囲/;
+const NOT_CALCULABLE = /単体資金効率算出不可|上限算出不可/;
+function refreshTarget(reasons) {
+  return !reasons.some(r => PRICE_WINDOW.test(r)) && (!reasons.length || reasons.some(r => NOT_CALCULABLE.test(r)));
 }
 
 function build(root, at, baseline) {
@@ -54,4 +87,4 @@ if (require.main === module) {
   const {profile, at, before} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before)));
 }
-module.exports = {build};
+module.exports = {build, evaluate, refreshTarget, publicSingleShop};
