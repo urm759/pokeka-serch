@@ -1609,17 +1609,27 @@ function buyLimitText(limit) {
   return limit?.maxPrice > 0 ? `¥${fmt.format(limit.maxPrice)}以下` : "仕入れ見送り";
 }
 
-// The GO limit beside the list verdict: the limit, the cheapest buyable price now and the gap.
-// With a return period other than the 91-day forecast the limit is a reference only (verdict never becomes GO).
-function goLimitNoteHtml(card) {
+// Buy-price comparison beside the list verdict (owner requests 2026-12-01/02): the calculation buy price (median),
+// the cheapest buyable price now, the normal limit (current-market profit guide: the highest buy price that still meets
+// the owner's profit conditions when the card sells normally) shown largest, and the cautious GO limit (the same
+// finalMaxPrice the GO check uses) shown small. Display only. With a return period other than the 91-day forecast the
+// GO limit is a reference only (verdict never becomes GO).
+function goLimitNoteHtml(card, view, guide) {
   const limit = Number(card.buyLimits?.clean?.finalMaxPrice);
-  if (!Number.isFinite(limit)) return "";
-  if (!(limit > 0)) return `<small class="go-limit-note">GOの上限：今の条件では上限なし</small>`;
-  const offer = Number(card.currentStoreOffer?.value);
-  const gap = Number.isFinite(offer) && offer > 0 ? offer - limit : null;
-  const place = gap == null ? "今買える値段は未確認" : gap > 0 ? `今の最安 ¥${fmt.format(offer)}・あと ¥${fmt.format(gap)} 下がれば上限内` : `今の最安 ¥${fmt.format(offer)}・上限内`;
-  const reference = card.forecastPeriodMismatch ? "（91日モデルの参考値）" : "";
-  return `<small class="go-limit-note"><b>GOの上限 ¥${fmt.format(limit)}</b>${reference}／${place}</small>`;
+  const normal = guide?.capState === "available" ? Number(guide.cap) : NaN;
+  if (!Number.isFinite(limit) && !Number.isFinite(normal)) return "";
+  const yen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(Math.round(value))}` : "未確認";
+  const median = Number(view?.purchasePrice), offer = Number(card.currentStoreOffer?.value);
+  const price = Number.isFinite(offer) && offer > 0 ? offer : null;
+  const normalText = Number.isFinite(normal) && normal > 0 ? yen(normal) : guide?.capState === "loss-at-zero" ? "条件を満たす買値なし" : "算出不可";
+  const goText = Number.isFinite(limit) ? limit > 0 ? yen(limit) : "上限なし" : "算出不可";
+  const gap = price != null && Number.isFinite(normal) && normal > 0 ? normal - price : null;
+  const status = price == null ? "今買える値段は未確認" : gap == null ? "ふつうの上限は算出できません" : gap >= 0 ? `今の最安はふつうの上限内・あと ¥${fmt.format(gap)} まで余裕` : `今の最安はふつうの上限より ¥${fmt.format(-gap)} 高い`;
+  const safe = price != null && Number.isFinite(limit) && limit > 0 && price <= limit ? "（GOの上限内・特に安心）" : "";
+  const tone = gap == null ? "" : gap >= 0 ? " within" : " over";
+  const basis = view && Number.isFinite(median) && median > 0 ? `<small>${escapeHtml(calculationBuyBasis(view))}</small>` : "";
+  const reference = card.forecastPeriodMismatch ? "慎重な天井・91日モデルの参考値" : "慎重な天井";
+  return `<div class="go-compare${tone}"><div><span>計算買値</span><strong>${yen(median)}</strong>${basis}</div><div><span>今の最安</span><strong>${yen(price)}</strong></div><div class="go-compare-normal"><span>ふつうの上限</span><strong>${normalText}</strong><small>ふつうに売れた場合</small></div><div class="go-compare-go"><span>GOの上限</span><strong>${goText}</strong><small>${reference}</small></div><p class="go-compare-status">${status}${safe}</p></div>`;
 }
 
 function favoriteCards() {
@@ -7727,7 +7737,6 @@ function renderContent() {
     const readyToBuy = presetFlags.now === true;
     // Show the GO limit next to the verdict so "価格次第" says how far the price has to fall.
     // Display only: the same buyLimits.clean.finalMaxPrice the GO check compares with the store price.
-    const goLimitNote = currentExploration ? "" : goLimitNoteHtml(card);
     const actionLabel = readyToBuy ? "購入先確認済み・今すぐ仕入れ候補"
       : card.forecastPeriodMismatch ? "期間不一致・参考探索（購入GOではない）"
       : ["見送り", "要確認", "資金不足"].includes(purchaseDecision?.verdict) ? `${purchaseDecision.verdict}・今は買わない`
@@ -7754,7 +7763,7 @@ function renderContent() {
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
-        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small>${goLimitNote}</div>
+        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${currentExploration ? "" : goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
         ${priceCells}
         <div data-verified-listings="${escapeHtml(card.id)}" data-listing-compact="true">${verifiedListingPanel(card,true)}</div>
       </section>
