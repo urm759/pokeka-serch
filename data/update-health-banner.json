@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-02T16:20:26.134Z",
+  "generatedAt": "2026-12-02T16:28:14.108Z",
   "sourceLastSuccessAt": "2026-12-02T15:43:26.878Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-02T15:31:36.750Z",
-    "lastSuccessAt": "2026-12-02T15:31:36.750Z",
-    "runId": "46915033332",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/46915033332"
+    "lastAttemptAt": "2026-12-02T16:28:14.095Z",
+    "lastSuccessAt": "2026-12-02T16:28:14.095Z",
+    "runId": "46920995042",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/46920995042"
   },
   "dailyOutcomes": [
+    {
+      "runId": "46917820497",
+      "attempt": 1,
+      "state": "pages-unverified",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "46817041564",
       "attempt": 1,
@@ -21,18 +27,19 @@
       "attempt": 1,
       "state": "saved-not-published",
       "publicVerifiedAt": null
-    },
-    {
-      "runId": "46510532607",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-11-30T21:41:25.741Z"
     }
   ],
   "dailyOutcomeLabels": {
+    "pages-unverified": "保存・push済み・Pages公開照合待ち",
     "saved-not-published": "原票退避あり・未公開"
   },
   "issues": [
+    {
+      "key": "daily:pages-unverified",
+      "category": "確認が必要",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/46917820497",
+      "reason": "Daily：保存・push済み・Pages公開照合待ち"
+    },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
@@ -66,7 +73,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/46817041564",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/46917820497",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -192,6 +199,7 @@
     }
   ],
   "reasons": [
+    "Daily：保存・push済み・Pages公開照合待ち",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
