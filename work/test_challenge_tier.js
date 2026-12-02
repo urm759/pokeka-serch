@@ -135,7 +135,7 @@ const prices = {win: [observation(20_000), observation(21_000, '02:00'), observa
 assert.equal(priceOnDate(prices.win, maturity, 'same-id'), 21000);
 assert.deepEqual(summarize(snapshots, prices, '2027-03-01'), {pending: 4, settled: 0, wins: 0, losses: 0, even: 0, profit: 0, missing: 0});
 assert.deepEqual(summarize(snapshots, prices, maturity), {pending: 0, settled: 3, wins: 1, losses: 1, even: 1, profit: 10000, missing: 1});
-assert.equal(challenge.addDays('2026-12-01', config.returnDays.value), '2027-05-25');
+assert.equal(challenge.addDays('2026-12-01', config.returnDays.value), '2027-04-27');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-challenge-'));
 const historyFile = path.join(root, 'work/challenge-tier-history.jsonl');
