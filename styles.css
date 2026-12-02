@@ -647,6 +647,10 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .market-link.yuyutei{border-color:rgba(244,114,182,.38)}
 .market-link.torecacamp{border-color:rgba(34,211,238,.38)}
 .market-link.unavailable{border-style:dashed;color:var(--muted)}
+.market-links.overseas-links{margin:8px 0;padding:0;border:0;background:none}
+.overseas-links .market-links-title{margin-bottom:4px;letter-spacing:normal}
+.overseas-links [data-overseas-search-links]{display:flex;flex-wrap:wrap;gap:4px;color:var(--muted);font-size:11px}
+.overseas-links .market-link{max-width:100%;padding:4px 7px;border-radius:8px;font-weight:700;overflow-wrap:anywhere}
 .stock-panel{
   margin-top:12px;
   padding:13px;
