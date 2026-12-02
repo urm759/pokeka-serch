@@ -101,18 +101,13 @@ try {
   esac
 }
 
-# Use GNU timeout's normal TERM and process-group handling. In the slow case,
-# the build fixture delivers the alarm after launching its descendant.
+# Verify the workflow passes its one-second budget to the real GNU timer.
 timeout() (
-  if [[ $MODE != slow ]]; then exec timeout "$@"; fi
-  local verbose=$1 kill_after=$2
-  if [[ $3 != 1s ]]; then
+  if [[ $MODE == slow && $3 != 1s ]]; then
     printf 'Expected a 1s publication budget, got %s\\n' "$3" >&2
     return 2
   fi
-  shift 3
-  export FIXTURE_TIMEOUT_PID=$BASHPID
-  exec timeout "$verbose" "$kill_after" 0s "$@"
+  exec timeout "$@"
 )
 `);
     write('bin/node',`#!/usr/bin/env bash
@@ -120,8 +115,7 @@ echo "fixture: $*"
 if [[ $1 == work/build_ui_data.js ]]; then
   if [[ $MODE == failure ]]; then exit 7; fi
   if [[ $MODE == slow ]]; then
-    ( sleep 3; touch escaped-child ) &
-    kill -ALRM "$FIXTURE_TIMEOUT_PID" || exit $?
+    ( : > child-started; sleep 3; touch escaped-child ) &
     wait
   fi
 fi
@@ -129,7 +123,7 @@ fi
     write('bin/git','#!/usr/bin/env bash\necho "fixture: git $*"\n',0o755);
     function simulate(mode, seconds) {
       const result = spawnSync(process.env.PRIORITY_TEST_BASH || 'bash',['-e','-s'],{input:publicationScript,cwd:root,encoding:'utf8',timeout:12000,env:{...process.env,
-        PATH:path.join(root,'bin')+path.delimiter+process.env.PATH, MODE:mode,
+        PATH:path.join(root,'bin')+path.delimiter+process.env.PATH, MODE:mode, LC_ALL:'C',
         BASH_ENV:path.join(root,'publication-fixture.bash'), FIXTURE_CLOCK_SECONDS:String(clockSeconds),
         PRIORITY_PUBLICATION_DEADLINE:String(clockSeconds+seconds)}});
       assert.ifError(result.error);
@@ -165,7 +159,9 @@ fi
     assert.match(timedOut.stdout,/"remainingSeconds":1}/);
     assert.match(timedOut.stdout,/"publicationStage":"build-ui-data","phase":"started"/);
     assert.match(timedOut.stdout,/"publicationStage":"priority-publication","phase":"finished".*"exitCode":124/);
+    assert.match(timedOut.stderr,/timeout: sending signal TERM to command/);
     assert.doesNotMatch(timedOut.stdout,/fixture: git/);
+    assert(fs.existsSync(path.join(root,'child-started')),'the descendant must start before timeout');
     // The descendant inherits the captured output pipes. If still running, it
     // has time to write the marker before spawnSync finishes draining them.
     assert(!fs.existsSync(path.join(root,'escaped-child')),'timeout must terminate the in-flight descendant too');
