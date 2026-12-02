@@ -2,6 +2,7 @@
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
 const { buildChallengeHistory } = require('./digest_challenge_history');
+const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
@@ -17,15 +18,11 @@ function card(row) {
 }
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
-const USER_REFRESH_FILE = 'work/user-profile-refresh-targets.json';
-const USER_REFRESH_LIMIT = 400;
-function writeUserRefreshTargets(root, personal, now) {
+function writeUserRefreshTargets(root, personal, now, formalIds) {
   if (!personal.some(p => Array.isArray(p.refreshIds))) return;
-  const byProfile = Object.fromEntries(personal.map(p => [p.id, (p.refreshIds || []).slice(0, USER_REFRESH_LIMIT)]));
-  const ids = [...new Set(Object.values(byProfile).flat())].slice(0, USER_REFRESH_LIMIT);
-  const file = path.join(root, USER_REFRESH_FILE);
+  const file = path.join(root, userRefresh.FILE);
   fs.mkdirSync(path.dirname(file), {recursive: true});
-  fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ids, byProfile}));
+  fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ...userRefresh.select(personal, formalIds)}));
 }
 
 function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
@@ -35,7 +32,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
   const personal = userProfiles(root, audit.at, baseline);
-  writeUserRefreshTargets(root, personal, now);
+  const formalIds = audit.profiles.flatMap(p => p.urlOnly?.ids || []);
+  writeUserRefreshTargets(root, personal, now, formalIds);
   const challenge = buildChallengeHistory(root, personal, previous, today);
   const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
