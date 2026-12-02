@@ -34,17 +34,24 @@ function daysBetween(left, right) {
 }
 
 const ratioBands = [0,2,3,5,10];
-function record91Days(samples, snapshots, asOf, cutoff) {
+function forEachMarketChange(snapshots, asOf, cutoff, horizonDays, visit) {
   const prices = new Map(snapshots.map(s => [s.date,s.marketPrice]));
   for (const s of snapshots) {
-    const base = Date.parse(s.date+'T00:00:00Z'), due = base + 91*DAY_MS;
+    const base = Date.parse(s.date+'T00:00:00Z'), due = base + horizonDays*DAY_MS;
     if (!Number.isFinite(base) || base < cutoff || due > asOf || !(s.marketPrice > 0 && s.purchasePrice > 0)) continue;
+    const dueDate = new Date(due).toISOString().slice(0,10);
+    const future = prices.get(dueDate);
+    visit(s, dueDate, future > 0 ? 100*(future/s.marketPrice-1) : null);
+  }
+}
+
+function record91Days(samples, snapshots, asOf, cutoff) {
+  forEachMarketChange(snapshots, asOf, cutoff, 91, (s, dueDate, change) => {
     const ratio = s.marketPrice/s.purchasePrice;
     const band = samples[ratioBands.findLastIndex(min => ratio >= min)];
-    const future = prices.get(new Date(due).toISOString().slice(0,10));
-    if (!(future > 0)) { band.missing++; continue; }
-    band.values.push(100*(future/s.marketPrice-1));
-  }
+    if (change == null) band.missing++;
+    else band.values.push(change);
+  });
 }
 
 function ratioSummary(samples) {
@@ -365,4 +372,4 @@ if (require.main === module) {
   if (process.argv.includes("--record-limit-forecasts")) recordSavedLimitForecasts();
   else main({ deferLimitForecasts: process.argv.includes("--defer-limit-forecasts") });
 }
-module.exports = {record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts};
+module.exports = {forEachMarketChange,historyExclusions,record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts};

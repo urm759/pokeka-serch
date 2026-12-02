@@ -14,7 +14,7 @@ const today = '2026-12-02';
 const now = Date.parse('2026-12-02T13:22:41Z');
 const state = { fee: 1000, saleFeeRate: 0, saleExtraCost: 0, lockDays: 91, exitPolicy: 'marketplace',
   buybackStoreMode: 'all', selectedBuybackStores: [], storeTravelCost: 0, buybackDeductionRate: 0 };
-const context = vm.createContext({ state, currentMarketModel, decisionModel,
+const context = vm.createContext({ state, currentMarketModel, decisionModel, releaseYearFilter: require('../release-year-filter'),
   Date: class extends Date { static now() { return now; } },
   csvJstDate: () => today, fmt: new Intl.NumberFormat('ja-JP'), escapeHtml: String,
   psaPlanProblem: () => null, guideConfig: () => ({ hitRate: 0.8, label: 'test' }) });
