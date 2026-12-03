@@ -17,9 +17,11 @@ function build(root=path.join(__dirname,'..')){
      if(!known&&targets.some(s=>s.year===scope.year&&s.set===scope.set))throw Error('Staged GemRate page already belongs to another code '+setCode);
      return known?{setCode,expansionRank,cadenceDays}:{setCode,...scope,url:core.url(scope),cards:0,baselineDate:null,expansionRank,cadenceDays,provisional:true};
    });
-   result.expansion={version:digest(core.withExpansion(targets,staged)),targets:staged};
+   // Older collectors only read expansion. Give them the base schedule until
+   // the collector that protects established rechecks has been reloaded.
+   result.weeklyExpansion={version:digest(core.withExpansion(targets,staged)),targets:staged};
  }
  const file=path.join(root,'data/gemrate-collector-config.json'),text=JSON.stringify(result);if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text)fs.writeFileSync(file,text);
  return result;
 }
-module.exports={build};if(require.main===module){const r=build();console.log(JSON.stringify({version:r.version,targets:r.expansion?require('./gemrate-collector-extension/core').withExpansion(r.targets,r.expansion.targets).length:r.targets.length,cards:r.targets.reduce((n,s)=>n+s.cards,0)}));}
+module.exports={build};if(require.main===module){const r=build();console.log(JSON.stringify({version:r.version,targets:r.weeklyExpansion?core.withExpansion(r.targets,r.weeklyExpansion.targets).length:r.targets.length,cards:r.targets.reduce((n,s)=>n+s.cards,0)}));}

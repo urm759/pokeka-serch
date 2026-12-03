@@ -9,10 +9,11 @@ async function config(){
   const value=await read('data/gemrate-collector-config.json');
   const digest=async targets=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(targets))))).map(b=>b.toString(16).padStart(2,'0')).join('');
   if(await digest(value.targets)!==value.version)throw Error('公開取得設定の版ハッシュ不一致');
-  if(!value.expansion)return value;
-  const targets=C.withExpansion(value.targets,value.expansion.targets);
-  if(await digest(targets)!==value.expansion.version)throw Error('公開取得設定の版ハッシュ不一致');
-  return {schema:value.schema,version:value.expansion.version,targets};
+  const expansion=value.weeklyExpansion??value.expansion;
+  if(!expansion)return value;
+  const targets=C.withExpansion(value.targets,expansion.targets);
+  if(await digest(targets)!==expansion.version)throw Error('公開取得設定の版ハッシュ不一致');
+  return {schema:value.schema,version:expansion.version,targets};
 }
 async function synchronize(state){const at=new Date().toISOString(),value=await config();C.applyConfig(state,value,at);await save(state);return state;}
 async function jsonReceipt(job,download=null){
@@ -38,7 +39,7 @@ async function finish(state,job,download=null){
       const next=state.sets[job.set.setCode];next.holdHistory=[...(old.holdHistory||[]),{...old.hold,resolvedAt:new Date().toISOString(),resolution:'new-exact-bound-download-complete',newJobId:job.id}];delete next.hold;
     }
   }
-  if(!job.set.cards)state.newSetDay=C.day(job.page.checkedAt);
+  if(C.usesNewSetSlot(job.set,old))state.newSetDay=C.day(job.page.checkedAt);
   state.checks=[...(state.checks||[]),{set:job.set.setCode,at:job.page.checkedAt,sourceDate:job.page.updated,csv:Boolean(download),newDate:job.decision.newSourceDate}].slice(-100);
   state.active=null;state.nextAllowedAt=Date.now()+60000;await save(state);await chrome.tabs.remove(job.tabId).catch(()=>{});
 }
@@ -50,7 +51,9 @@ async function hold(state,job,reason){
   state.active=null;state.nextAllowedAt=Date.now()+60000;await save(state);await chrome.tabs.remove(job.tabId).catch(()=>{});
 }
 async function inspect(state,job){
-  const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage,args:[job.set.provisional?job.set.set:null]});const page=result[0]?.result;
+  const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage,args:[
+    job.set.provisional?job.set.set:null,job.set.nameStatus==='needs-confirmation'?job.set.year:null
+  ]});const page=result[0]?.result;
   if(page?.error==='page-not-ready'&&Date.now()-job.openedAt<60000)return;
   if(!page||page.error)throw Error(page?.error||'ページ確認失敗');
   const decision=C.decide(job.set,state.sets[job.set.setCode],page,{testExport:job.testExport,bindingVerified:state.exportBindingVersion===chrome.runtime.getManifest().version});job.page=page;job.decision=decision;
