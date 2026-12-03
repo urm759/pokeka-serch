@@ -16,6 +16,15 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const published = require("../data/drop-guard-thresholds.json");
 const serialize = value => JSON.stringify(value, null, 2) + "\n";
 const sourceCommit = "17c3a9c5888687ddbe07eacfe3ad297bb529f4b1";
+const { execFileSync } = require("node:child_process");
+// CI checks out one commit only. Fetch the pinned source commit on demand so the
+// regeneration check reads the original committed input instead of failing.
+function hasSourceCommit() {
+  const has = () => { try { execFileSync("git", ["cat-file", "-e", sourceCommit + "^{commit}"], { cwd: root, stdio: "ignore" }); return true; } catch { return false; } };
+  if (has()) return true;
+  try { execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", sourceCommit], { cwd: root, stdio: "ignore", timeout: 120000 }); } catch {}
+  return has();
+}
 const rows = [["2026-09-01", 100, 50], ["2026-12-01", 60, 50], ["2027-01-26", 40, 50]];
 const input = {
   asOf: "2027-01-26", retentionDays: 154,
@@ -37,6 +46,9 @@ assert.throws(() => build({ input: { ...input, asOf: "2026-12-03" }, sourceCommi
 assert([91, 147].includes(published.horizonDays));
 assert.equal(published.observations, Object.values(published.bands).reduce((total, row) => total + row.observations, 0));
 const reference = [[90, 44.7, 58.6], [598, 29.7, 40], [2039, 25.7, 35.9], [858, 17.8, 28.2], [1754, 24.7, 35.7]];
+if (published.horizonDays === 91 && published.sourceCommit === sourceCommit && !hasSourceCommit()) {
+  throw new Error(`Pinned source commit ${sourceCommit} is unavailable; fetch it before running this test.`);
+}
 if (published.horizonDays === 91 && published.sourceCommit === sourceCommit) {
   assert.deepEqual(build(), published, 'default regeneration reads the original committed input, including exclusions');
   assert.equal(published.observations, 5339);
