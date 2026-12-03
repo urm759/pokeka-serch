@@ -18,7 +18,7 @@ function buybackState(row,meta,now=Date.now()) {
   if(meta.fullListingConfirmedAt!==meta.lastSuccess)return 'coverage-incomplete';
   return meta.unmatched===0?'confirmed-unlisted':'unmatched-or-unlisted';
 }
-function sourceForUrl(url){try{const u=new URL(url);if(u.protocol!=='https:')return null;return {'hareruya2.com':'hareruya2','torecacamp-pokemon.com':'torecacamp','cardrush-pokemon.jp':'cardrush','yuyu-tei.jp':'yuyutei'}[u.hostname.replace(/^www\./,'')]||null;}catch{return null;}}
+function sourceForUrl(url){try{const u=new URL(url);if(u.protocol!=='https:')return null;return {'hareruya2.com':'hareruya2','torecacamp-pokemon.com':'torecacamp','cardrush-pokemon.jp':'cardrush','yuyu-tei.jp':'yuyutei','magicardshop.jp':'magi'}[u.hostname.replace(/^www\./,'')]||null;}catch{return null;}}
 function requestForSource(row,source){return !Array.isArray(row.sourceTargets)||row.sourceTargets.some(t=>t.source===source);}
 function minimalMedian(evidence){
   const origins=new Set((evidence.rows||[]).filter(r=>r.fresh&&r.origin).map(r=>r.origin));
@@ -74,7 +74,7 @@ function prospectPlan(card,fields,{shops={},linkage={},psaProgress={},psaAccess=
       const rows=(card.priceAggregation?.included || []).filter(r=>{
         const at=Date.parse(r.updatedAt||r.observedAt||'');return !Number.isFinite(at)||at>now||now-at>48*3600000;
       });
-      const sources=rows.map(r=>({source:/hareruya2\.com/.test(r.url||'')?'hareruya2':/torecacamp-pokemon\.com/.test(r.url||'')?'torecacamp':/cardrush-pokemon\.jp/.test(r.url||'')?'cardrush':/yuyu-tei\.jp/.test(r.url||'')?'yuyutei':'toreca',url:r.url||null,at:r.updatedAt||r.observedAt||null}));
+      const sources=rows.map(r=>({source:/hareruya2\.com/.test(r.url||'')?'hareruya2':/torecacamp-pokemon\.com/.test(r.url||'')?'torecacamp':/cardrush-pokemon\.jp/.test(r.url||'')?'cardrush':/yuyu-tei\.jp/.test(r.url||'')?'yuyutei':sourceForUrl(r.url)==='magi'?'magi':'toreca',url:r.url||null,at:r.updatedAt||r.observedAt||null}));
       const automatic=sources.some(r=>['hareruya2','torecacamp','toreca'].includes(r.source));
       const conflicted=(card.priceAggregation?.comparison||card.priceAggregation)?.conflicted;
       requirements.push({field,source:'domesticShops',state:conflicted?'price-conflict-review':sources.length?'adopted-source-refresh':'median-evidence-unavailable',

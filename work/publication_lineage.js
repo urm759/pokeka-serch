@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {spawnSync}=require('node:child_process');
 const SOURCES=['pokemon-cards','psa-official-populations','psa-population-summary','shop-buyback-summary',
   'cardrush-stock-summary','hareruya2-stock-summary','yuyutei-stock-summary','torecacamp-stock-summary',
+  'magi-stock-summary',
   'state-a-price-evidence','state-a-price-audit'].map(n=>'data/'+n+'.json');
 const DERIVED=['data/card-catalog-completion.json','data/completion-outcomes.json','data/modern-high-rarity-audit.json'];
 const FILE='data/publication-lineage.json';

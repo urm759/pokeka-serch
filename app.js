@@ -97,7 +97,7 @@ let uiDataError = null;
 const uiFetchCache = new Map();
 const uiLoadMetrics = [];
 const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
-const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
+const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
 function computationKey() {
   return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>state[key]),
     psaPlanProblem(),psaPlanSubmissionProblem(),
@@ -120,6 +120,7 @@ function freshnessDeadline(cards, now) {
     }
     consider(card.currentStoreOffer?.updatedAt,48);
     consider(card.currentStoreOffer?.inventoryAt,48);
+    consider(card.magiStock?.inventoryObservedAt,48);
     consider(card.psa9Audit?.latestSaleAt || card.psa9Audit?.updatedAt,720);
     consider(card.psa10Audit?.lastTradeAt,720);
     consider(card.official?.f,48);
@@ -193,6 +194,7 @@ const state = {
   hareruya2Stock: Object.create(null),
   yuyuteiStock: Object.create(null),
   torecacampStock: Object.create(null),
+  magiStock: Object.create(null),
   shopBuybacks: Object.create(null),
   buybackShops: Object.create(null),
   buybackDates: [],
@@ -3361,6 +3363,11 @@ function calc(card) {
   const hareruya2Stock = state.hareruya2Stock[card.id] || null;
   const yuyuteiStock = state.yuyuteiStock[card.id] || null;
   const torecacampStock = state.torecacampStock[card.id] || null;
+  const magiRow = state.magiStock[card.id];
+  const magiStock = magiRow && [magiRow, ...(magiRow.alternates || [])].find(row =>
+    row.state === 'A' && row.identityVerified === true && row.conditionAccepted === true
+    && explorationMetrics.offerPrice({value: row.magiPrice, updatedAt: row.priceObservedAt,
+      inventoryAt: row.inventoryObservedAt, available: row.available, fresh: true}) != null);
   const stock = combineShopStock(cardrushStock, hareruya2Stock, yuyuteiStock);
   const snkrListing = state.snkrListingSummary[card.id] || null;
   const rawCardrushPrice = Number(cardrushStock?.cardrushPrice);
@@ -3379,10 +3386,16 @@ function calc(card) {
     { source: "トレカキャンプ状態A", value: torecacampPrice, kind: "販売価格", condition: "美品扱い", conditionAccepted: torecacampStock?.conditionAccepted !== false, updatedAt: decisionModel.shopObservation(torecacampStock || {}).priceAt, url: card.torecacampUrl, available: torecacampStock?.available === true, availabilityLabel: torecacampStock?.available === true ? "在庫あり" : "在庫なし・未確認", valid: !decisionModel.isSuspectedCardMismatch(torecacampStock) && torecacampStock?.priceQuarantined !== true, invalidReason: torecacampStock?.quarantineReason || undefined },
   ];
   const shopRows = [cardrushStock, hareruya2Stock, yuyuteiStock, torecacampStock];
+  const shopIds = ['cardrush', 'hareruya2', 'yuyutei', 'torecacamp', 'magi'];
+  if (magiStock) {
+    priceEntries.push({source: 'magi状態A', value: magiStock.magiPrice, kind: '販売価格', condition: '状態ランクA',
+      conditionAccepted: true, url: magiStock.detailUrl, available: true, availabilityLabel: '在庫あり', valid: true});
+    shopRows.push(magiStock);
+  }
   for (let index = 1; index < priceEntries.length; index += 1) {
     const row = shopRows[index - 1] || {};
     const observed = decisionModel.shopObservation(row);
-    const sourceId = ['cardrush', 'hareruya2', 'yuyutei', 'torecacamp'][index - 1];
+    const sourceId = shopIds[index - 1];
     const sourceStop = state.updateStatus?.priorityPriceMonitor?.sources?.[sourceId]?.stopReason || state.updateStatus?.sources?.[sourceId]?.lastError;
     Object.assign(priceEntries[index], { updatedAt: observed.priceAt, inventoryAt: observed.inventoryAt,
       stock: row.stock ?? null, inventoryKnown: typeof row.available === 'boolean' || Number.isFinite(row.stock),
@@ -3454,7 +3467,8 @@ function calc(card) {
   const storePriceAudit = decisionModel.storeOffers(priceEntries, priceAggregation);
   const currentStoreOffer = storePriceAudit.offer;
   // Keep every saved quote visible in details, including expired and undated observations.
-  card = { ...card, storePriceAudit: storePriceAudit.rows, purchasePriceStatus: storePriceAudit.state };
+  card = { ...card, storePriceAudit: storePriceAudit.rows, purchasePriceStatus: storePriceAudit.state,
+    ...(magiStock && {magiStock}) };
   const snkrRawFlip = buildSnkrRawFlip(card, currentStoreOffer, priceIntegrity, referenceEvidence);
   const psa9Audit = buildPsa9Audit(card, price, psa10);
   const official = state.psaPopulation[card.id] || null;
@@ -8369,10 +8383,13 @@ async function init() {
     // Optional search settings are independent of the financial data revision.
     const challengeConfigTask = fetchJsonMaybe('./data/challenge-tier-config.json', {affectsCalculation: false});
     loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
+    const magiFile = "data/magi-stock-summary.json";
+    const hasMagi = Boolean(uiDataManifest.hashes[uiDataManifest.aliases?.[magiFile] || magiFile]);
     const initialFiles = ["update-status", "psa-japan-services", "evaluation-model", "evaluation-governance",
       "pokemon-cards-meta", "card-catalog-completion", "state-a-price-evidence", "operational-limit-history",
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
       "cardrush-stock-summary", "hareruya2-stock-summary", "yuyutei-stock-summary", "torecacamp-stock-summary",
+      ...(hasMagi ? ["magi-stock-summary"] : []),
       "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
@@ -8438,6 +8455,8 @@ async function init() {
     const torecacampData = await fetchJsonMaybe("./data/torecacamp-stock-summary.json");
     state.torecacampStock = torecacampData?.cards || Object.create(null);
     state.sourceUpdates.torecacamp = torecacampData?.updatedAt || null;
+    const magiData = hasMagi ? await fetchJsonMaybe("./data/magi-stock-summary.json") : null;
+    state.magiStock = magiData?.held ? Object.create(null) : magiData?.cards || Object.create(null);
     state.sourceUpdates.toreca = meta.updatedAt || meta.generatedAt || null;
     const buybackData = await fetchJsonMaybe("./data/shop-buyback-summary.json");
     state.shopBuybacks = buybackData?.cards || Object.create(null);

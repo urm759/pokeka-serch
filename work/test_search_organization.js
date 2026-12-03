@@ -139,6 +139,12 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
       }
 `,'')
   .replace('  if (state.dropGuard !== "off" || url.searchParams.has("dropGuard")) url.searchParams.set("dropGuard", state.dropGuard);\n','')
+  // The approved magi input is exercised in test_magi_stock. Check the remaining
+  // calculation against the same reviewed formulas and store inputs.
+  .replace(/  const magiRow = state\.magiStock\[card\.id\];\n  const magiStock = .+[\s\S]*?fresh: true\}\) != null\);\n/,'')
+  .replace(/  const shopIds = \['cardrush', 'hareruya2', 'yuyutei', 'torecacamp', 'magi'\];\n  if \(magiStock\) \{\n[\s\S]*?    shopRows\.push\(magiStock\);\n  \}\n/,'')
+  .replace('const sourceId = shopIds[index - 1];',"const sourceId = ['cardrush', 'hareruya2', 'yuyutei', 'torecacamp'][index - 1];")
+  .replace(',\n    ...(magiStock && {magiStock})','')
   // 4-J Q2 (2026-11-24, owner-delegated): the shop-dispute audit uses the same 48h store-price freshness as every
   // other store check; tested in test_price_integrity_freshness.js. Removing the now option gives the reviewed release.
   .replace('priceIntegrityModel?.audit(torecaPrice, priceEntries, { asOfDate: meta.updatedAt || meta.generatedAt, now: Date.now() })','priceIntegrityModel?.audit(torecaPrice, priceEntries, { asOfDate: meta.updatedAt || meta.generatedAt })');
@@ -194,6 +200,7 @@ const reports=[];
 for(const preset of process.argv.includes('--report') ? ['combined','now','current-market','low-risk','turnover','snkr-raw'] : ['combined']) {
   const url=new URL(specifiedUrl);url.searchParams.set('preset',preset);
   const after=load(app,at,{url:url.href}),before=process.argv.includes('--report')?load(oldApp,at,{url:url.href}):after;
+  if (before !== after) after.state.magiStock = {};
   const b=after.prepareCalculatedCards(after.state.cards),a=before===after?b:before.prepareCalculatedCards(before.state.cards);
   assert.equal(JSON.stringify(a.map(c=>[c.id,c.buyLimits,c.purchaseDecision])),JSON.stringify(b.map(c=>[c.id,c.buyLimits,c.purchaseDecision])));
   const ids=(api,rows)=>rows.filter(c=>!api.cardSearchExclusions(c).length).map(c=>c.id);

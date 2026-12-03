@@ -2,6 +2,11 @@ name: Daily Fast Update
 
 on:
   workflow_dispatch:
+    inputs:
+      magi_release:
+        description: "Resume magi after normal access has been verified"
+        type: boolean
+        default: false
   schedule:
     # 04:30 and 17:00 JST. GitHub cron is UTC.
     - cron: "30 19 * * *"
@@ -19,8 +24,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    # Measured acquisition + mandatory verification exceeded 15m; do not skip tests.
-    timeout-minutes: 25
+    # Keep the existing 25-minute budget and allow up to six minutes for magi.
+    timeout-minutes: 31
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,10 +49,20 @@ jobs:
           SNKR_RAW_MAX_RUNTIME_MS: "360000"
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
+          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *') && '1' || '0' }}
+          MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           node work/audit_acquisition_progress.js --baseline
           node work/run_daily_sources.js
           node work/test_daily_source_isolation.js
+      - name: Retain the first magi cloud GET result
+        if: always() && hashFiles('work/magi-cloud-probe.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: magi-cloud-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: work/magi-cloud-probe.json
+          retention-days: 14
       - name: Rebuild market demand and supply analysis
         run: |
           node work/reconcile_saved_psa_summary.js
@@ -81,6 +96,7 @@ jobs:
             node work/test_saved_shop_recovery.js
             node work/test_stock_history_statistics.js
             node work/test_daily_source_isolation.js
+            node work/test_magi_stock.js
             node work/test_market_trend.js
             node work/test_homura_public_feed.js
             node work/test_postpass_cadence.js

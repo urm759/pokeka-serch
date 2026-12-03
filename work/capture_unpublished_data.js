@@ -59,6 +59,7 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
     const inputs=['data/pokemon-cards.json','data/pokemon-cards-meta.json','data/shop-buyback-summary.json',
       'data/psa10-observation-receipt.json','data/domestic-trade-source-audit.json','data/state-a-price-evidence.json',
       'data/hareruya2-stock-summary.json','data/cardrush-stock-summary.json',
+      'data/magi-stock-summary.json','data/magi-collection-status.json',
       'data/torecacamp-stock-summary.json','work/torecacamp_catalog.json','work/torecacamp_stock_history.json','work/torecacamp_progress.json',
       'data/priority-price-execution.json','data/price-catchup-status.json','work/priority-freshness-history.json',
       'work/source-update-runs.json','work/source-update-history.json','work/changed-card-ids.json',
