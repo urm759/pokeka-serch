@@ -1,0 +1,49 @@
+{
+  "baseDate": "2026-12-03",
+  "sets": [
+    {
+      "id": "pr198",
+      "label": "#198 買取75日比の下限引き下げ",
+      "change": "added",
+      "source": "AI-HANDOFF 12-03 昼、#198 (5eaff26de)",
+      "cards": [
+        {"id":"x-387059","profile":"user-value"},
+        {"id":"x-122056","profile":"user-value"},
+        {"id":"x-407831","profile":"user-value"},
+        {"id":"pk-23001","profile":"user-value"},
+        {"id":"x-104636","profile":"user-priority"}
+      ]
+    },
+    {
+      "id": "drop-guard",
+      "label": "dropGuard による除外",
+      "change": "removed",
+      "source": "#199 導入時の再現報告と 12-03 最終保存の日報 (f3ddb75ae)",
+      "cards": [
+        {"id":"pk-49132","profile":"user-value","source":"両方"},
+        {"id":"x-91114","profile":"user-value","source":"導入時"},
+        {"id":"x-122056","profile":"user-value","source":"導入時"},
+        {"id":"pk-60261","profile":"user-value","source":"両方"},
+        {"id":"pk-59575","profile":"user-value","source":"導入時"},
+        {"id":"pk-33707","profile":"user-value","source":"両方"},
+        {"id":"pk-14592","profile":"user-value","source":"両方"},
+        {"id":"pk-2282","profile":"user-value","source":"両方"},
+        {"id":"pk-2190","profile":"user-value","source":"両方"},
+        {"id":"pk-23008","profile":"user-value","source":"最終保存"},
+        {"id":"pk-78744","profile":"user-value","source":"最終保存"},
+        {"id":"pk-20747","profile":"user-value","source":"最終保存"}
+      ]
+    },
+    {
+      "id": "pr200",
+      "label": "#200 下落条件を維持したまま条件を緩和",
+      "change": "added",
+      "source": "AI-HANDOFF 12-03、#200 (dc2100f2a)",
+      "cards": [
+        {"id":"pk-4376","profile":"user-priority"},
+        {"id":"x-110938","profile":"user-value"},
+        {"id":"pk-5202","profile":"user-value"}
+      ]
+    }
+  ]
+}
