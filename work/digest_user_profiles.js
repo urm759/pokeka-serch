@@ -58,6 +58,7 @@ function evaluate(root, profile, at, before) {
     const efficiency = api.cardEfficiency(c);
     rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
+      ...(api.stockWatchBadge(c) && {stockWatch: true}),
       ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})});
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});

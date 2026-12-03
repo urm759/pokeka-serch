@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const vm = require('node:vm');
+const previous = require('./fixtures/gemrate-v0.1.5');
 const core = require('./gemrate-collector-extension/core');
 const { build } = require('./build_gemrate_collector_config');
 const expansion = require('./gemrate_collection_expansion');
@@ -15,6 +17,7 @@ const PLAN = 'work/gemrate-collection-expansion.json';
 const plan = expansion.load(ROOT);
 const config = require('../data/gemrate-collector-config.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const oldTargets = [...previous.base, ...previous.staged];
 assert.equal(config.expansion, undefined, 'the previous worker only reads the existing targets');
 const targets = core.withExpansion(config.targets, config.weeklyExpansion.targets);
 assert.equal(hash(JSON.stringify(config.targets)), config.version);
@@ -33,7 +36,7 @@ assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.set
 assert.equal(sample.filter(s => s.nameStatus === 'needs-confirmation').length, 10);
 
 const start = Date.parse('2026-11-29T15:00:00Z');
-function replay(sets, days) {
+function replay(sets, days, chooser = core.choose, usesNewSetSlot = core.usesNewSetSlot) {
   const first = [], counts = {}, schedule = [], starts = [], state = { sets: {}, attempts: [], checks: [] };
   let largest = 0;
   for (let day = 0; day < days; day++) {
@@ -41,12 +44,12 @@ function replay(sets, days) {
     let newSuccesses = 0;
     for (let slot = 0; slot <= 25; slot++) {
       const at = new Date(start + day * core.DAY + slot * 60000).toISOString();
-      const set = core.choose(sets, state, at);
+      const set = chooser(sets, state, at);
       if (!set) break;
       daily.push(set.setCode);
       state.attempts = [...state.attempts, { at }].slice(-100);
       if (!state.sets[set.setCode] && set.provisional) first.push(set.setCode);
-      if (core.usesNewSetSlot(set, state.sets[set.setCode])) {
+      if (usesNewSetSlot(set, state.sets[set.setCode])) {
         state.newSetDay = core.day(at);
         newSuccesses++;
       }
@@ -69,6 +72,17 @@ const recurring = replay([...base, ...sample.map(s => ({ ...s, provisional: fals
 assert.deepEqual(initial.first, stage1Codes, 'existing rechecks leave room for the ranked queue');
 const initialCompletionDay = initial.schedule.findIndex(day => day.includes(stage1Codes.at(-1))) + 1;
 const baseCodes = new Set(base.map(s => s.setCode));
+assert.deepEqual(new Set(previous.base.map(s => s.setCode)), baseCodes);
+const oldReplay = replay(oldTargets, 105, previous.choose, previous.usesNewSetSlot);
+const newReplay = replay(targets, 105);
+const patrolChanges = oldReplay.schedule.flatMap((oldDay, index) => {
+  const newDay = newReplay.schedule[index];
+  const added = newDay.filter(code => baseCodes.has(code) && !oldDay.includes(code));
+  const removed = oldDay.filter(code => baseCodes.has(code) && !newDay.includes(code));
+  return added.length || removed.length ? [{day:index + 1, added, removed}] : [];
+});
+assert(patrolChanges.some(row => row.day === 7 && row.added.includes('MC')));
+assert(patrolChanges.some(row => row.day === 9 && row.added.includes('SM8B')));
 for (const result of [initial, recurring]) {
   assert.deepEqual(result.schedule.map(sets => sets.filter(code => baseCodes.has(code)).sort()),
     baseline.schedule.slice(0, result.schedule.length).map(sets => [...sets].sort()),
@@ -99,11 +113,36 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
   const doc = { body: { innerText: '' }, getElementById: id => fields[id],
     querySelectorAll: selector => [{ innerText: { small: 'Updated: 2026-11-30',
       h5: 'Total Gems 1 Total Grades 2', '.ag-status-bar': 'Rows: 1' }[selector] }] };
-  const readPage = new (require('node:vm').Script)('(' + core.readPage.toString() + ')')
-    .runInNewContext({ document: doc, location: { href: candidate.url } });
+  const location = { href: candidate.url };
+  const readPage = new vm.Script('(' + core.readPage.toString() + ')')
+    .runInNewContext({ document: doc, location });
   const page = readPage(candidate.set, candidate.year);
   assert.equal(page.setNameHint, hint);
   assert.throws(() => core.decide(candidate, null, page), /set-option-mismatch.*Celebration/);
+  const corrected = { ...candidate, set: hint, nameStatus: 'confirmed' };
+  corrected.url = core.url(corrected);
+  const sync = (target, row) => core.applyConfig({config: [candidate], sets: {[candidate.setCode]: row}},
+    {schema: 1, version: hash(JSON.stringify([target])), targets: [target]}, at);
+  const hold = {stage: 'provider-check', at, reason: 'set-option-mismatch — ' + hint};
+  const reopened = sync(corrected, {hold});
+  assert.equal(reopened.sets[candidate.setCode].hold, undefined);
+  assert.equal(reopened.sets[candidate.setCode].holdHistory[0].reason, hold.reason);
+  assert.equal(core.choose(reopened.config, reopened, at), corrected);
+  location.href = corrected.url;
+  assert(core.decide(corrected, reopened.sets[candidate.setCode], readPage(corrected.set, corrected.year)).exportCsv);
+  assert.throws(() => core.decide(corrected, null, {...page, url: corrected.url}), /set-option-mismatch/);
+  location.href = candidate.url;
+  const different = {...corrected, year: corrected.year - 1};
+  different.url = core.url(different);
+  const renamed = {...corrected, set:'Pokemon Japanese Corrected Fixture'};
+  renamed.url = core.url(renamed);
+  const noHint = {...hold, reason:'set-option-mismatch'};
+  assert.equal(sync(renamed,{hold:noHint}).sets[candidate.setCode].hold,undefined);
+  for(const [target,row] of [[candidate,{hold}], [different,{hold}], [corrected,{hold,exportedDate:'2026-11-30'}],
+    [renamed,{hold}], [{...renamed,nameStatus:'needs-confirmation'},{hold:noHint}],
+    [corrected,{hold:{...hold,reason:'access-page-visible'}}], [corrected,{hold:{...hold,stage:'csv-receipt'}}]]) {
+    assert.deepEqual(sync(target,row).sets[candidate.setCode].hold,row.hold);
+  }
   assert.equal(readPage(candidate.set, candidate.year - 1).setNameHint, undefined);
   assert.equal(readPage(candidate.set).setNameHint, undefined);
   fields.grader.value = 'cgc';
@@ -150,6 +189,30 @@ try {
     contextProof: 'sha256:' + hash(fs.readFileSync(path.join(store, 'proof.json'))) };
   const scope = inbox.validate({ context, proofFile: 'proof.json', csvSha256: hash(csv) }, csv, store, root);
   assert(scope.provisional);
+  const oldCollectorConfig = {version:previous.configVersion, setCodes:oldTargets.map(s=>s.setCode),
+    targetCount:oldTargets.length, syncedAt:at};
+  const retired = previous.staged.filter(s=>!stage1Codes.includes(s.setCode));
+  assert.equal(retired.length, 9);
+  for(const s of retired){
+    const url = core.url(s);
+    const previousPage = {...page, url, set:s.set, selectedSet:s.set, year:s.year};
+    const previousReceipt = {...meta, setCode:s.setCode, page:previousPage, collectorConfig:oldCollectorConfig,
+      exportIntent:{...meta.exportIntent, pageUrl:url}};
+    const previousHold = {version:1,kind:'gemrate-source-hold-v1',jobId:job,setCode:s.setCode,url,at,
+      stage:'provider-check',reason:'access-page-visible',temporary:false};
+    receipts.validateHold(previousHold,root);
+    assert.throws(()=>receipts.validateHold({...previousHold,url:candidate.url},root),/Unproven collector hold/);
+    const previousProof = receipts.validate(previousReceipt,csv,root);
+    write(path.join(store, 'old-proof.json'), previousProof);
+    const previousContext = {...context, set:s.set, year:s.year, pageUrl:url,
+      contextProof:'sha256:'+hash(fs.readFileSync(path.join(store,'old-proof.json')))};
+    const previousScope = inbox.validate({context:previousContext,proofFile:'old-proof.json',csvSha256:hash(csv)},csv,store,root);
+    assert.deepEqual([previousScope.setCode,previousScope.denominator,previousScope.provisional],[s.setCode,s.denominator,true]);
+    assert.throws(()=>receipts.validate({...previousReceipt,collectorConfig:{...oldCollectorConfig,version:'a'.repeat(64)}},csv,root),/Unreviewed/);
+    assert.throws(()=>receipts.validate({...previousReceipt,page:{...previousPage,selectedSet:candidate.set}},csv,root),/unproven/);
+    assert.throws(()=>receipts.validate({...previousReceipt,exportIntent:meta.exportIntent},csv,root),/association unproven/);
+  }
+  assert.equal(receipts.dailySummary(root,{receipts:{old:{setCode:retired[0].setCode,checkedAt:at,csv:true}}},at).confirmedSets,0);
   const card = { id: 'bulbasaur', identityKey: 'fixture', language: 'ja', name: '\u30d5\u30b7\u30ae\u30c0\u30cd [SM4+ 001/114]' };
   const english = { bulbasaur: { englishName: 'Bulbasaur [SM4+ 001/114]' } };
   assert.equal(assessExpansion(csv, scope, [card], english, []).matched, 1);
@@ -217,4 +280,7 @@ const average = (result, start = 0) => {
 console.log(JSON.stringify({ result: 'PASS', baselinePeak: baseline.largest, firstStagePeak: initial.largest,
   firstStageOrder: initial.first, initialCompletionDay, firstStageAverage: average(initial), recurringPeak: recurring.largest,
   recurringAverage: average(recurring, 35), baselineAverage: average(baseline, 35),
-  fullyReviewedPeak: steady.largest }));
+  fullyReviewedPeak: steady.largest, previousVersionComparison: { days: oldReplay.schedule.length,
+    changedDays: patrolChanges.length, firstChanges: patrolChanges.slice(0, 5),
+    added: patrolChanges.flatMap(row=>row.added).length, removed: patrolChanges.flatMap(row=>row.removed).length,
+    oldPeak: oldReplay.largest, newPeak: newReplay.largest } }));

@@ -20,6 +20,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin-right:6px;background:#e3eefc;color:#1d4f91}
 .badge.eye{background:#7c3aed;color:#fff;font-size:13px;padding:1px 8px;box-shadow:0 0 0 1px rgba(196,181,253,.7)}
 @media (prefers-color-scheme: dark){.badge{background:#22385a;color:#cfe0fb}.badge.eye{background:#7c3aed;color:#fff}}
+.badge.stock-watch{color:var(--down);background:none;border:1px solid currentColor}
 .focus{border-color:var(--accent)}.focus h2{font-size:16px}.focus .who{font-weight:600;margin-top:8px}
 .market p{margin:5px 0}.market small{color:var(--muted)}.market details{margin-top:10px}.market summary{cursor:pointer;color:var(--accent)}
 .market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
@@ -110,13 +111,15 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     return '<div class="reason"><span class="badge">1店の値段</span>'+esc(x.source)+'（他店と未比較・'+gap+'）</div>';
   }
   function cardHtml(c,marks){
-    var url=safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
-    var buy=yen(c.buy)+(c.store?' '+esc(c.store.replace(/状態A$/,'')):'');
-    return '<li><div class="name">'+badgeHtml(marks&&marks[c.id])+esc(c.name)+'</div><div class="row">'+
-      '<span>購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b>'+(c.fresh?'':' <span class="stale">古い</span>')+'</span>'+
+    var reference=c.stockWatch||c.referenceBuy||(!c.store&&!c.url);
+    var url=reference?null:safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
+    var buy=yen(c.buy)+(!reference&&c.store?' '+esc(c.store.replace(/状態A$/,'')):'');
+    var stockBadge=c.stockWatch?'<span class="badge stock-watch">在庫なし・今は買えない</span>':'';
+    return '<li><div class="name">'+stockBadge+badgeHtml(marks&&marks[c.id])+esc(c.name)+'</div><div class="row">'+
+      '<span>'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b>'+(reference||c.fresh?'':' <span class="stale">古い</span>')+'</span>'+
       '<span>上限 <b>'+yen(c.cap)+'</b>'+(gap!=null?(gap>0?' <span class="down">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':' <span class="up">上限以下</span>'):'')+'</span>'+
       '<span>利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
-      '<span>確認 '+jst(c.priceAt)+'</span></div>'+singleShopHtml(c.singleShop)+'</li>';
+      (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+'</li>';
   }
   function challengeHtml(c){
     if(!c)return '';

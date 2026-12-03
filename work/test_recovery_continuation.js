@@ -5,11 +5,14 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const zip=require('./fixtures/recovery_zip');
-const {main}=require('./recover_failed_price_run');
+const {main,latestDaily,inspectedForRun}=require('./recover_failed_price_run');
 const {decide}=require('./catchup_validation_mode');
 
 const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/watch-data-health.yml'),'utf8');
 const planStep=workflow.indexOf('id: catchup_plan');
+assert.match(workflow,/id: restore_daily[\s\S]*--latest-daily/);
+assert.match(workflow,/outputs\.mode != 'reuse' \|\| steps\.restore_daily\.outputs\.inspection_run_id != ''/);
+assert.match(workflow,/git add "work\/recovery-inspected-\$\{DAILY_INSPECTION_RUN_ID\}\.json"/);
 const file='data/pokemon-cards.json';
 const original=JSON.stringify([{id:'one',price:100}]);
 const incoming=JSON.stringify([{id:'one',price:110}]);
@@ -112,6 +115,18 @@ async function runFixture(mode,problem){
         assert.equal(result.git.stderr,'fatal: remote unavailable');
         assert.equal(commands.filter(argv=>argv[0]==='fetch').length,1);
         assert.deepEqual(fs.readFileSync(archive),bytes);
+        const endpoints=requested.length;
+        assert.equal((await recover()).status,'no-unpublished-daily-checkpoint');
+        assert.deepEqual(requested.slice(endpoints),[...responses.keys()].slice(0,1));
+        assert.equal(commands.filter(argv=>argv[0]==='fetch').length,1);
+        const saved=JSON.parse(fs.readFileSync(path.join(root,'work/recovery-inspected-123.json')));
+        assert.equal(saved.requiredSha,head);
+        assert.equal(saved.headSha,run.head_sha);
+        assert.equal(saved.git.stderr,undefined,'keep raw Git diagnostics out of the published inspection');
+        assert(!inspectedForRun(root,{...run,run_attempt:run.run_attempt+1}));
+        assert(!inspectedForRun(root,{...run,head_sha:'a'.repeat(40)}));
+        const older={...run,id:122,updated_at:new Date(Date.parse(run.updated_at)-1000).toISOString()};
+        assert.equal(latestDaily([run,older],{alreadyApplied:(_,candidate)=>inspectedForRun(root,candidate)}),older);
       }else{
         assert.deepEqual(result.restored,[file]);
         assert.equal(result.acquisitionCheckoutCommit,head);

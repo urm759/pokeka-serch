@@ -2,6 +2,7 @@
   const ORIGIN='https://www.gemrate.com',DAY=86400000;
   const day=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
   const validSetCode=code=>typeof code==='string'&&/^[A-Z0-9-]+\+?$/.test(code);
+  const normalizedSetName=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
   function url(set){return ORIGIN+'/item-details?'+new URLSearchParams({grader:'psa',year:String(set.year),category:'tcg-cards',set_name:set.set});}
   function samePage(value,set){try{const a=new URL(value),b=new URL(url(set));return a.origin===b.origin&&a.pathname===b.pathname&&!a.hash&&[...a.searchParams].length===4&&[...b.searchParams].every(([k,v])=>a.searchParams.get(k)===v);}catch{return false;}}
   function groups(scope,reference,collection={version:1,sets:[]}){
@@ -62,9 +63,22 @@
     const codes=new Set(),urls=new Set();
     for(const s of config.targets){if(!validSetCode(s.setCode)||s.language!=='Japanese'||s.grader!=='PSA'||!Number.isSafeInteger(s.year)||!s.set.startsWith('Pokemon Japanese ')||!samePage(s.url,s)||!Number.isSafeInteger(s.cards)||s.cards<0||codes.has(s.setCode)||urls.has(s.url))throw Error('取得設定の仕様・重複不一致');codes.add(s.setCode);urls.add(s.url);}
     state.sets||={};
-    for(const s of config.targets){const old=state.config?.find(r=>r.setCode===s.setCode);if(old&&(old.set!==s.set||old.year!==s.year||old.language!==s.language||old.grader!==s.grader)){
-      const row=state.sets[s.setCode]||{};state.sets[s.setCode]={...row,...(!row.hold?{hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}}:{})};
-    }}
+    for(const s of config.targets){
+      const old=state.config?.find(r=>r.setCode===s.setCode);
+      if(!old||(old.set===s.set&&old.year===s.year&&old.language===s.language&&old.grader===s.grader))continue;
+      const row=state.sets[s.setCode]||{};
+      const mismatch=row.hold?.stage==='provider-check'&&/^set-option-mismatch(?: — (.+))?$/.exec(row.hold.reason);
+      const sameSpelling=normalizedSetName(old.set)===normalizedSetName(s.set);
+      const confirmed=old.nameStatus==='needs-confirmation'&&s.nameStatus==='confirmed';
+      if(mismatch&&old.provisional&&s.provisional&&!checked(row)&&!row.exportedDate&&!row.sourceDate
+        &&old.year===s.year&&old.language===s.language&&old.grader===s.grader
+        &&old.set!==s.set&&(sameSpelling||confirmed)&&(!mismatch[1]||mismatch[1]===s.set)){
+        const {hold,...rest}=row;
+        state.sets[s.setCode]={...rest,holdHistory:[...(row.holdHistory||[]),{...hold,resolvedAt:at,resolution:'exact-option-corrected-in-config'}]};
+      }else if(!row.hold){
+        state.sets[s.setCode]={...row,hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}};
+      }
+    }
     if(state.configVersion!==config.version){
       state.configChanges={at,version:config.version,added:config.targets.filter(s=>!state.config?.some(o=>o.setCode===s.setCode)).map(s=>s.setCode),removed:(state.config||[]).filter(s=>!codes.has(s.setCode)).map(s=>s.setCode)};
       state.configHistory=[...(state.configHistory||[]),state.configChanges].slice(-20);

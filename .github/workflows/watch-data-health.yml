@@ -107,6 +107,7 @@ jobs:
           FAILED_PRICE_RUN_ID: ${{ github.event.workflow_run.id }}
         run: node work/recover_failed_price_run.js
       - name: Recover missed trusted Daily publication before optional acquisition
+        id: restore_daily
         if: github.event_name != 'workflow_run'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -183,14 +184,20 @@ jobs:
           node -e "const fs=require('fs'),r=JSON.parse(fs.readFileSync('data/scheduled-cycle-receipts.json')).pipelines?.catchup;if(String(r?.runId)===process.env.GITHUB_RUN_ID)fs.appendFileSync(process.env.GITHUB_OUTPUT,'receipt_run_id='+r.runId+'\n');"
       - name: Publish changed health state only
         id: publication
-        if: always() && steps.catchup_validation.outcome == 'success' && steps.catchup_plan.outputs.mode != 'reuse'
+        if: always() && steps.catchup_validation.outcome == 'success' && (steps.catchup_plan.outputs.mode != 'reuse' || steps.restore_daily.outputs.inspection_run_id != '')
+        env:
+          DAILY_INSPECTION_RUN_ID: ${{ steps.restore_daily.outputs.inspection_run_id }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          node work/build_ui_data.js
-          node work/test_ui_data.js
-          git add data work
-          git add data/ui
+          if [ "${{ steps.catchup_plan.outputs.mode }}" = "reuse" ]; then
+            git add "work/recovery-inspected-${DAILY_INSPECTION_RUN_ID}.json"
+          else
+            node work/build_ui_data.js
+            node work/test_ui_data.js
+            git add data work
+            git add data/ui
+          fi
           if git diff --cached --quiet; then exit 0; fi
           node work/publish_data_checkpoint.js "Report data update health"
       - name: Report independent acquisition failures without hiding them

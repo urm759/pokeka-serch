@@ -238,9 +238,13 @@ async function main({root=ROOT,env=process.env,args=process.argv,request=fetch,e
     try{ensureTrustedBase(root,acquisitionBase,execute);}
     catch(error){
       if(!dailyScan||error.code!=='TRUSTED_SOURCE_BASE_UNAVAILABLE')throw error;
-      return {status:'daily-trusted-source-base-unavailable',runId:id,runAttempt:run.run_attempt,artifactId:artifact.id,
+      const result={status:'daily-trusted-source-base-unavailable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
+        checkedAt:new Date().toISOString(),artifactId:artifact.id,
         requiredSha:acquisitionBase,git:error.git,reason:error.message,archive:recoveryArchiveName(id,artifact.id),
         originalRetained:true,recoveryApplied:false,normalUpdatesMayContinue:true,sourceRequests:0};
+      const {stderr,...git}=result.git;
+      require('./acquisition_retry').atomicWrite(path.join(root,'work/recovery-inspected-'+id+'.json'),{...result,git},0);
+      return result;
     }
   }
   try{
@@ -255,6 +259,11 @@ if(require.main===module){
     const rows=activeSourceHolds();if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,'pending='+Boolean(rows.length)+'\n');
     if(rows.length)console.warn('::warning::原票照合保留 '+rows.length+'実行。回収完了・新規分析可能には数えません。');
     console.log(JSON.stringify({pending:Boolean(rows.length),runIds:rows.map(r=>r.runId),recoveryApplied:false}));
-  }else main().then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1;});
+  }else main().then(r=>{
+    if(r.status==='daily-trusted-source-base-unavailable'&&process.env.GITHUB_OUTPUT){
+      fs.appendFileSync(process.env.GITHUB_OUTPUT,'inspection_run_id='+r.runId+'\n');
+    }
+    console.log(JSON.stringify(r));
+  }).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
 module.exports={main,trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};

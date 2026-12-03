@@ -249,9 +249,10 @@ function aggregateByHorizon(outcomes, type) {
   };
 }
 
-function historyExclusions() {
-  const priceEvidence = readJson(path.join(ROOT, "data", "state-a-price-evidence.json"), { cards: {} });
-  const priceDisputes = readJson(path.join(ROOT, "data", "state-a-price-audit.json"), { cards: [] });
+function historyExclusions(
+  priceEvidence = readJson(path.join(ROOT, "data", "state-a-price-evidence.json"), { cards: {} }),
+  priceDisputes = readJson(path.join(ROOT, "data", "state-a-price-audit.json"), { cards: [] })
+) {
   const disputedIds = new Set((priceDisputes.cards || []).map((row) => String(row.id)));
   return { disputedIds, isExcluded: (cardId) => disputedIds.has(cardId) || priceEvidence.cards?.[cardId]?.status === "unbacked" };
 }

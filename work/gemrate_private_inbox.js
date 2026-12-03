@@ -43,7 +43,8 @@ function validate(sidecar,bytes,store,root=ROOT) {
     if(!(legacy&&legacy.set===context.set&&Number(legacy.year)===Number(context.year)))matches=(collection?.sets||[]).filter(same);
   }
   const expansion=require('./gemrate_collection_expansion');
-  const candidate=!matches.length&&expansion.active(expansion.load(root)).find(same);
+  const candidate=!matches.length&&(expansion.active(expansion.load(root)).find(same)
+    ||require('./gemrate_browser_receipts').previousStageScope(proof.collectorConfig,proof.observedAt,same));
   if(matches.length||candidate){
     const s=matches[0]||candidate;
     if((!candidate&&matches.length!==1)||s.language!=='Japanese'||s.grader!=='PSA'||!s.setCode

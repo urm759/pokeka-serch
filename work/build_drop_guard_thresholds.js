@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { decodeSnapshot } = require("../backtest-model");
 const { releaseAgeBand, releaseAgeBands } = require("../release-year-filter");
 const { forEachMarketChange, historyExclusions } = require("./build_market_backtest");
@@ -9,20 +10,25 @@ const ROOT = path.join(__dirname, "..");
 const SOURCE_COMMIT = "17c3a9c5888687ddbe07eacfe3ad297bb529f4b1";
 const DAY_MS = 86400000;
 
-function savedBacktest() {
-  const read = file => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
+function savedBacktest(sourceCommit) {
+  const read = file => JSON.parse(execFileSync("git", ["show", `${sourceCommit}:${file}`], {
+    cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+  }));
   const { updatedAt: asOf, retentionDays } = read("data/market-backtest-summary.json");
   return {
     asOf, retentionDays,
     history: read("work/market_backtest_history.json"),
     completion: read("data/card-catalog-completion.json").cards,
     catalog: read("data/pokemon-cards.json"),
-    isExcluded: historyExclusions().isExcluded,
+    isExcluded: historyExclusions(read("data/state-a-price-evidence.json"), read("data/state-a-price-audit.json")).isExcluded,
   };
 }
 
-function build({ horizonDays = 91, sourceCommit, input = savedBacktest() } = {}) {
+function build({ horizonDays = 91, sourceCommit, input } = {}) {
   if (![91, 147].includes(horizonDays)) throw new Error("Specify a 91- or 147-day horizon.");
+  if (!input && horizonDays === 91) sourceCommit ??= SOURCE_COMMIT;
+  if (!/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("Specify the full source commit SHA.");
+  input ??= savedBacktest(sourceCommit);
   const { history, asOf, retentionDays, completion, catalog, isExcluded } = input;
   const releaseDates = new Map(catalog.map(card => [String(card.id), card.releaseDate]));
   const end = Date.parse(`${asOf}T00:00:00Z`);
@@ -49,8 +55,6 @@ function build({ horizonDays = 91, sourceCommit, input = savedBacktest() } = {})
   }
   if (!observations) throw new Error("No exact-date pairs are available for this horizon.");
   const initialTable = asOf === "2026-12-03" && horizonDays === 91;
-  if (initialTable) sourceCommit ??= SOURCE_COMMIT;
-  if (!/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("Specify the full source commit SHA.");
   const range = dates => {
     const ordered = [...dates].sort();
     return { from: ordered[0], to: ordered.at(-1), observedDays: ordered.length };

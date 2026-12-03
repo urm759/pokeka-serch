@@ -9,9 +9,13 @@ const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slic
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
 function card(row) {
   const m = row.metrics || {}, p = m.purchase || {};
+  const stockWatch = row.stockWatch === true;
+  const shopPrice = !stockWatch && p.available !== false && Number.isFinite(p.price);
   return { id: row.id, name: String(row.name || '').replace(/\s*\(.*$/, '').slice(0, 60),
-    buy: Number.isFinite(p.price) ? p.price : (Number.isFinite(row.buy) ? row.buy : null), store: p.source || null, url: p.url || null,
-    fresh: p.fresh === true, priceAt: p.priceObservedAt || null,
+    buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null),
+    store: shopPrice ? p.source || null : null, url: shopPrice ? p.url || null : null,
+    fresh: shopPrice && p.fresh === true, priceAt: shopPrice ? p.priceObservedAt || null : null,
+    ...(stockWatch && {stockWatch}), ...(!shopPrice && {referenceBuy: true}),
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
     verdict: row.go || m.decision?.verdict || null,
