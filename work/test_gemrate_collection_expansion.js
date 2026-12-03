@@ -10,6 +10,7 @@ const { build } = require('./build_gemrate_collector_config');
 const expansion = require('./gemrate_collection_expansion');
 const receipts = require('./gemrate_browser_receipts');
 const inbox = require('./gemrate_private_inbox');
+const csvImport = require('./gemrate_csv_import');
 const { assessExpansion } = require('./gemrate_promotion_review');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -19,17 +20,28 @@ const config = require('../data/gemrate-collector-config.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const oldTargets = [...previous.base, ...previous.staged];
 assert.equal(config.expansion, undefined, 'the previous worker only reads the existing targets');
-const targets = core.withExpansion(config.targets, config.weeklyExpansion.targets);
+const targets = core.withExpansion(config.targets, config.advancedExpansion.targets);
+const stage1Targets = core.withExpansion(config.targets, config.weeklyExpansion.targets);
 assert.equal(hash(JSON.stringify(config.targets)), config.version);
-assert.equal(hash(JSON.stringify(targets)), config.weeklyExpansion.version);
+assert.equal(hash(JSON.stringify(stage1Targets)), config.weeklyExpansion.version);
+assert.equal(hash(JSON.stringify(targets)), config.advancedExpansion.version);
 const expected = expansion.active(plan);
-assert.deepEqual(config.weeklyExpansion.targets.map(s => s.setCode), expected.map(s => s.setCode));
+assert.deepEqual(config.advancedExpansion.targets.map(s => s.setCode), expected.map(s => s.setCode));
 const pending = targets.filter(s => s.provisional);
 assert.deepEqual(pending.map(s => s.setCode), expected.filter(s => !config.targets.some(r=>r.setCode===s.setCode)).map(s => s.setCode));
 const base = config.targets.filter(s => !expected.some(r=>r.setCode===s.setCode));
 const sample = expansion.active({ ...plan, activeStage: 1 }).map(s=>({...s, url:core.url(s), cards:0, provisional:true}));
 const plusCodes = ['SM3+', 'SM4+', 'SM5+'];
 const stage1Codes = ['M6A','M6','M5','M4','M3','M2A','M2','SV10','SV9A','SV9','SM4+'];
+const stage2Codes = ['SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019'];
+const stage2Targets = config.advancedExpansion.targets.slice(stage1Codes.length);
+assert.deepEqual(config.weeklyExpansion.targets.map(s => s.setCode), stage1Codes);
+assert.deepEqual(config.weeklyExpansion.targets, config.advancedExpansion.targets.slice(0, stage1Codes.length));
+assert.deepEqual(stage2Targets.map(s => s.setCode), stage2Codes);
+assert(stage2Targets.every(s => s.cadenceDays === 7 && s.provisional));
+assert.deepEqual(stage2Targets.filter(s => s.nameStatus === 'needs-confirmation').map(s => s.setCode),
+  stage2Codes.filter(code => !code.startsWith('SM-P-')));
+assert.equal(new Set(targets.map(s => s.setCode)).size, 45);
 assert.deepEqual(sample.map(s => s.setCode), stage1Codes);
 assert(sample.every(s => s.cadenceDays === 7 && s.year >= 2017));
 assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.setCode), ['SM4+']);
@@ -74,7 +86,7 @@ const initialCompletionDay = initial.schedule.findIndex(day => day.includes(stag
 const baseCodes = new Set(base.map(s => s.setCode));
 assert.deepEqual(new Set(previous.base.map(s => s.setCode)), baseCodes);
 const oldReplay = replay(oldTargets, 105, previous.choose, previous.usesNewSetSlot);
-const newReplay = replay(targets, 105);
+const newReplay = replay(stage1Targets, 105);
 const patrolChanges = oldReplay.schedule.flatMap((oldDay, index) => {
   const newDay = newReplay.schedule[index];
   const added = newDay.filter(code => baseCodes.has(code) && !oldDay.includes(code));
@@ -89,6 +101,22 @@ for (const result of [initial, recurring]) {
     'all 24 existing sets are checked on the same days');
 }
 for (const set of sample) assert.equal(recurring.counts[set.setCode], 10, set.setCode);
+const stage2Initial = replay(targets, 105);
+assert.deepEqual(stage2Initial.first, [...stage1Codes, ...stage2Codes]);
+// Model the weekly load after reconciliation, including the three manual-review pages.
+const weekly = s => ({ ...s, provisional: false, cards: 1 });
+const stage2Recurring = replay([...base, ...[...sample, ...stage2Targets].map(weekly)], 105);
+function changedPatrolDays(before, after, codes) {
+  const forCodes = sets => sets.filter(code => codes.has(code)).sort().join(',');
+  return before.schedule.filter((sets, i) => forCodes(sets) !== forCodes(after.schedule[i])).length;
+}
+const groups = { existing: baseCodes, stage1: new Set(stage1Codes), all: new Set([...baseCodes, ...stage1Codes]) };
+const stage2Changes = {
+  initial: Object.fromEntries(Object.entries(groups).map(([key, codes]) => [key, changedPatrolDays(newReplay, stage2Initial, codes)])),
+  recurring: Object.fromEntries(Object.entries(groups).map(([key, codes]) => [key, changedPatrolDays(recurring, stage2Recurring, codes)]))
+};
+assert(Object.values(stage2Changes).every(result => result.all === 0));
+for (const set of stage2Targets) assert.equal(stage2Recurring.counts[set.setCode], 10, set.setCode);
 const full = [...base, ...expansion.active({ ...plan, activeStage: 4 })].map(s => ({ ...s, cards: 1 }));
 const steady = replay(full, 105);
 assert(steady.largest <= 25);
@@ -251,16 +279,17 @@ try {
   assert.deepEqual(firstConfig.weeklyExpansion.targets.filter(s => plusCodes.includes(s.setCode)).map(s => s.setCode), ['SM4+']);
   assert.equal(expansion.monitor(root, store, { advance: true, at }).advancedTo, 2);
   assert.equal(expansion.load(root).activeStage, 2);
-  const secondConfig = build(root), secondTargets = core.withExpansion(secondConfig.targets, secondConfig.weeklyExpansion.targets);
+  const secondConfig = build(root), secondTargets = core.withExpansion(secondConfig.targets, secondConfig.advancedExpansion.targets);
   assert.equal(firstConfig.version, secondConfig.version);
-  assert.notEqual(firstConfig.weeklyExpansion.version, secondConfig.weeklyExpansion.version);
-  assert.equal(hash(JSON.stringify(secondTargets)), secondConfig.weeklyExpansion.version);
+  assert.deepEqual(firstConfig.weeklyExpansion, secondConfig.weeklyExpansion);
+  assert.notEqual(firstConfig.weeklyExpansion.version, secondConfig.advancedExpansion.version);
+  assert.equal(hash(JSON.stringify(secondTargets)), secondConfig.advancedExpansion.version);
   const plusTargets = secondTargets.filter(s => plusCodes.includes(s.setCode));
   assert.deepEqual(plusTargets.map(s => s.setCode), ['SM4+', 'SM3+', 'SM5+']);
   assert(plusTargets.every(s => s.provisional && s.cards === 0));
-  assert.deepEqual(plusTargets.map(s => s.cadenceDays), [7, 10, 10]);
+  assert.deepEqual(plusTargets.map(s => s.cadenceDays), [7, 7, 7]);
   assert.deepEqual(core.applyConfig({ config: firstConfig.weeklyExpansion.targets }, {
-    schema: secondConfig.schema, version: secondConfig.weeklyExpansion.version, targets: secondTargets
+    schema: secondConfig.schema, version: secondConfig.advancedExpansion.version, targets: secondTargets
   }, at).config, secondTargets);
   assert.deepEqual(replay(secondTargets, 35).first, secondTargets.map(s => s.setCode));
   for (const s of plusTargets) {
@@ -269,6 +298,98 @@ try {
   const receiptLedger = JSON.parse(fs.readFileSync(path.join(store, 'gemrate-expansion-capacity.json')));
   assert.equal(receiptLedger.advancedTo, 2);
   assert(expansion.estimate({ data: 0, ui: 0, gemrateUi: 0, private: 24 * 1024 ** 3 }, []).overBudget.includes('private'));
+
+  const yearly = secondTargets.filter(s => s.printedSetCode === 'SM-P');
+  const [year2018, year2017, year2019] = yearly;
+  assert.deepEqual(yearly.map(s => s.year), [2018, 2017, 2019]);
+  assert.throws(() => core.withExpansion([], [year2017, year2017]), /Duplicate staged/);
+  assert.throws(() => core.withExpansion([year2017], [{ ...year2018, setCode: year2017.setCode }]), /disagrees/);
+  assert.throws(() => core.withExpansion([year2017], [{ setCode: year2017.setCode, cards: 99 }]), /disagrees/);
+  assert.throws(() => core.withExpansion([candidate], [{ ...candidate, setCode: 'OTHER' }]), /重複/);
+  assert.throws(() => core.applyConfig({}, { schema: 1, version: secondConfig.advancedExpansion.version,
+    targets: [year2017, { ...year2017, url: year2017.url.replaceAll('%20', '+') }] }, at), /重複/);
+  const setRegistry = path.join(root, 'work/gemrate-reviewed-sets.json');
+  write(setRegistry, { version: 1, sets: [{ ...candidate, year: 2018 }] });
+  assert.throws(() => build(root), /disagrees/);
+  assert.throws(() => receipts.dailySummary(root, { receipts: {} }, at), /disagrees/);
+  write(setRegistry, { version: 1, sets: [] });
+
+  // An older, in-flight receipt still belongs to its original page, even
+  // when the code reappears with a different name candidate in stage 2.
+  const oldDragon = retired.find(s => s.setCode === 'SM6A');
+  assert.notEqual(secondTargets.find(s => s.setCode === 'SM6A').set, oldDragon.set);
+  const oldDragonPage = { ...page, url: core.url(oldDragon), year: oldDragon.year, set: oldDragon.set, selectedSet: oldDragon.set };
+  const oldDragonMeta = { ...meta, setCode: oldDragon.setCode, page: oldDragonPage, collectorConfig: oldCollectorConfig,
+    exportIntent: { ...meta.exportIntent, pageUrl: oldDragonPage.url } };
+  assert(receipts.validate(oldDragonMeta, csv, root));
+  assert.throws(() => receipts.validate({ ...oldDragonMeta, collectorConfig: undefined }, csv, root), /selection.*unproven/);
+
+  const yearlyStore = path.join(temp, 'yearly'), downloads = path.join(temp, 'Downloads');
+  fs.mkdirSync(path.join(yearlyStore, 'incoming'), { recursive: true });
+  fs.writeFileSync(path.join(yearlyStore, '.gitignore'), '*\n');
+  write(path.join(yearlyStore, 'verification-report.json'), { receipts: [] });
+  const collectorConfig = { version: secondConfig.advancedExpansion.version, targetCount: secondTargets.length,
+    setCodes: secondTargets.map(s => s.setCode), syncedAt: at };
+  const csvByYear = new Map();
+  for (const [index, [s, number]] of [[year2017, 141], [year2018, 287], [year2019, 407]].entries()) {
+    assert.equal(s.url, 'https://www.gemrate.com/item-details-advanced?grader=psa&year='+s.year+'&category=tcg-cards&set_name=Pokemon%20Japanese%20SM-P%20Promo');
+    const yearPage = { ...page, url: s.url, set: s.set, selectedSet: s.set, year: s.year };
+    const bytes = Buffer.from('Card #,Name,Parallel,Gems,Total\n'+number+',Fixture,Base,1,2\n');
+    csvByYear.set(s.year, bytes);
+    const receipt = { ...meta, jobId: '22222222-2222-4222-8222-22222222222'+index, setCode: s.setCode,
+      page: yearPage, collectorConfig, exportIntent: { ...meta.exportIntent, pageUrl: s.url },
+      download: { ...meta.download, fileSize: bytes.length } };
+    const other = yearly.find(t => t.year !== s.year);
+    const wrongBinding = { ...receipt.exportIntent, pageUrl: other.url };
+    assert(core.decide(s, null, yearPage).exportCsv);
+    assert.throws(() => core.decide(s, null, { ...yearPage, year: other.year }), /不一致/);
+    assert.throws(() => receipts.validate({ ...receipt, setCode: other.setCode }, bytes, root), /page\/date/);
+    assert.throws(() => receipts.validate({ ...receipt, exportIntent: wrongBinding }, bytes, root), /association/);
+    assert.throws(() => receipts.validate({ ...receipt, download: { ...receipt.download, referrer: other.url } }, bytes, root), /association/);
+    assert.throws(() => receipts.validate({ ...receipt, collectorConfig: { ...collectorConfig,
+      setCodes: collectorConfig.setCodes.map(code => code===s.setCode?other.setCode:code) } }, bytes, root), /configuration/);
+    const holdMeta = { ...holdReceipt, jobId: receipt.jobId, setCode: s.setCode, url: s.url };
+    receipts.validateHold(holdMeta,root);
+    assert.throws(() => receipts.validateHold({ ...holdMeta, url: other.url },root), /Unproven/);
+    assert.throws(() => receipts.validateHold({ ...holdMeta, url: s.url.replace('-advanced','') },root), /Unproven/);
+    const pending = path.join(downloads, 'GemRate-Auto', 'pending', receipt.jobId);
+    write(path.join(pending, 'receipt.json'), receipt);
+    fs.writeFileSync(path.join(pending, 'export.csv'), bytes);
+  }
+  const received = receipts.receive(root, yearlyStore, downloads, at);
+  assert.equal(received.queuedCsv, 3);
+  assert.equal(received.summary.provisionalSets.confirmed, 3);
+  const row = { 'Card #': '141', Name: 'Same Name', Parallel: 'Base' };
+  const identities = new Set();
+  for (const result of received.results) {
+    const sidecar = JSON.parse(fs.readFileSync(result.incoming+'.context.json', 'utf8'));
+    const s = yearly.find(t => t.setCode===result.setCode);
+    const bytes = csvByYear.get(s.year);
+    const other = yearly.find(t => t.year!==s.year);
+    const scope = inbox.validate(sidecar, bytes, yearlyStore, root);
+    assert.equal(scope.setCode, s.setCode);
+    assert.equal(scope.printedSetCode, 'SM-P');
+    assert.throws(() => inbox.validate(sidecar, csvByYear.get(other.year), yearlyStore, root), /evidence mismatch/);
+    assert.throws(() => inbox.validate({ ...sidecar, context: { ...sidecar.context, year: other.year } }, bytes, yearlyStore, root), /evidence mismatch/);
+    const proof = JSON.parse(fs.readFileSync(path.join(yearlyStore, sidecar.proofFile), 'utf8'));
+    const wrongProof = path.join(yearlyStore, 'wrong-proof.json');
+    write(wrongProof, { ...proof, setCode: other.setCode });
+    assert.throws(() => inbox.validate({ ...sidecar, proofFile: path.basename(wrongProof),
+      context: { ...sidecar.context, contextProof: 'sha256:'+hash(fs.readFileSync(wrongProof)) } }, bytes, yearlyStore, root), /route mismatch/);
+    assert.throws(() => csvImport.importCsv(bytes.toString(), { ...sidecar.context, receiptPagePath: undefined }, []), /provenance/);
+    identities.add(csvImport.key(row, scope.context));
+  }
+  assert.equal(identities.size, 3);
+  const imported = inbox.run(yearlyStore);
+  assert.equal(imported.files.length, 3);
+  assert.equal(imported.newPrivateObservations, 0);
+  assert(imported.files.every(r => r.status === 'imported-private' && r.expansionReview.printedSetCode === 'SM-P'
+    && r.expansionReview.reason === 'manual-promo-print-review-required'));
+  assert.equal(receipts.finalize(root, yearlyStore, downloads).cleaned, 3);
+  assert.equal(receipts.receive(root, yearlyStore, downloads, at).queuedCsv, 0);
+  const next = expansion.monitor(root, yearlyStore, { advance: true, at });
+  assert.equal(next.status, 'reconciliation-hold');
+  for (const s of yearly) assert(next.unresolved.includes(s.setCode));
 } finally {
   assert.equal(path.dirname(temp), os.tmpdir());
   fs.rmSync(temp, { recursive: true, force: true });
@@ -280,6 +401,8 @@ const average = (result, start = 0) => {
 console.log(JSON.stringify({ result: 'PASS', baselinePeak: baseline.largest, firstStagePeak: initial.largest,
   firstStageOrder: initial.first, initialCompletionDay, firstStageAverage: average(initial), recurringPeak: recurring.largest,
   recurringAverage: average(recurring, 35), baselineAverage: average(baseline, 35),
+  stage2: { days: stage2Initial.schedule.length, initialPeak: stage2Initial.largest, recurringPeak: stage2Recurring.largest,
+    recurringAverage: average(stage2Recurring, 35), changeDays: stage2Changes },
   fullyReviewedPeak: steady.largest, previousVersionComparison: { days: oldReplay.schedule.length,
     changedDays: patrolChanges.length, firstChanges: patrolChanges.slice(0, 5),
     added: patrolChanges.flatMap(row=>row.added).length, removed: patrolChanges.flatMap(row=>row.removed).length,

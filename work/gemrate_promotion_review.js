@@ -52,7 +52,8 @@ function matchRows(bytes, context, set, cards, english, heldKeys, knownCards = n
 }
 
 function assessExpansion(bytes, scope, cards, english, heldKeys) {
-  const { context, setCode, denominator } = scope;
+  const { context, setCode, denominator, printedSetCode } = scope;
+  if (printedSetCode) return { setCode, printedSetCode, matched: 0, reason: 'manual-promo-print-review-required' };
   if (!denominator) return { setCode, matched: 0, reason: 'domestic-print-scope-unconfirmed' };
   try {
     const counts = matchRows(bytes, context, scope, cards, english, heldKeys);

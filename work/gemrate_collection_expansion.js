@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { atomicWrite, lock } = require('./acquisition_retry');
 const { outside } = require('./gemrate_private_store');
-const { validSetCode } = require('./gemrate-collector-extension/core');
+const { validRoute, sameRoute } = require('./gemrate-collector-extension/core');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILE = 'work/gemrate-collection-expansion.json';
@@ -27,7 +27,7 @@ function load(root) {
     || candidates?.length !== stageEnds.at(-1)
     || new Set(candidates.map(s => s.setCode)).size !== candidates.length
     || new Set(candidates.map(s => s.year + '|' + s.set)).size !== candidates.length
-    || candidates.some(s => !validSetCode(s.setCode) || !s.set.startsWith('Pokemon Japanese ')
+    || candidates.some(s => !validRoute(s) || !s.set.startsWith('Pokemon Japanese ')
       || !Number.isSafeInteger(s.year) || !Number.isSafeInteger(s.popOnly) || !Number.isSafeInteger(s.ordinary)
       || s.popOnly < s.ordinary || s.ordinary < 0
       || (s.cadenceDays != null && (!Number.isSafeInteger(s.cadenceDays) || s.cadenceDays <= 0))
@@ -40,9 +40,10 @@ function load(root) {
 
 function active(plan) {
   return (plan?.candidates.slice(0, plan.stageEnds[plan.activeStage - 1]) || [])
-    .map(({ setCode, set, year, denominator, nameStatus, cadenceDays }, index) => ({
+    .map(({ setCode, set, year, denominator, nameStatus, cadenceDays, printedSetCode, pagePath }, index) => ({
       setCode, set, year, denominator, language: 'Japanese', grader: 'PSA',
       ...(nameStatus ? { nameStatus } : {}),
+      ...(printedSetCode ? { printedSetCode, pagePath } : {}),
       expansionRank: index + 1, cadenceDays: cadence({ year, cadenceDays })
     }));
 }
@@ -106,10 +107,11 @@ function reconciliation(root, store, plan) {
   const overrides = path.join(store, 'gemrate-expansion-reference-only.json');
   const referenceOnly = fs.existsSync(overrides) ? read(overrides) : {};
   return active(plan).map(s => {
-    const promoted = reviewed.some(r => r.setCode === s.setCode && r.set === s.set && r.year === s.year
-      && r.language === 'Japanese' && r.grader === 'PSA' && r.automaticReference?.rule === 'exact-reviewed-set-v1');
+    const promoted = !s.printedSetCode && reviewed.some(r => r.setCode === s.setCode && sameRoute(r, s)
+      && r.automaticReference?.rule === 'exact-reviewed-set-v1');
     const receipt = receipts.findLast(r => ['processed', 'review'].includes(r.status)
-      && r.context?.set === s.set && r.context?.year === s.year && r.expansionReview?.setCode === s.setCode);
+      && r.context?.set === s.set && r.context?.year === s.year && r.expansionReview?.setCode === s.setCode
+      && r.expansionReview.reason !== 'manual-promo-print-review-required');
     const hold = referenceOnly[s.setCode];
     return {
       setCode: s.setCode,

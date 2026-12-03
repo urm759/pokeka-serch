@@ -3,6 +3,7 @@
 // recovers this collector's fully validated, misnamed JSON receipts, never general downloads.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const storage=require('./gemrate_private_store'),inbox=require('./gemrate_private_inbox'),retry=require('./acquisition_retry');
+const collector=require('./gemrate-collector-extension/core');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex'),ROOT=path.resolve(__dirname,'..');
 const uuid=s=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 // Stage 1 immediately before #205. These settings may authenticate a pending
@@ -34,9 +35,20 @@ function previousStageScope(config,checkedAt,match){
 }
 function inside(root,file){const rel=path.relative(fs.realpathSync(root),fs.realpathSync(file));if(rel.startsWith('..')||path.isAbsolute(rel))throw Error('Collector path escapes reserved directory');}
 function read(file){return JSON.parse(fs.readFileSync(file));}
-function scopes(root){const extra=path.join(root,'work/gemrate-collection-sets.json'),a=read(path.join(root,'work/gemrate-reviewed-sets.json')).sets,b=fs.existsSync(extra)?read(extra).sets:[],all=[...a,...b];if(new Set(all.map(s=>s.setCode)).size!==all.length)throw Error('Duplicate collector set context');
+function scopes(root){
+  const extra=path.join(root,'work/gemrate-collection-sets.json');
+  const registered=[...read(path.join(root,'work/gemrate-reviewed-sets.json')).sets,...(fs.existsSync(extra)?read(extra).sets:[])];
+  collector.checkRoutes(registered);
   const expansion=require('./gemrate_collection_expansion');
-  return [...all,...expansion.active(expansion.load(root)).filter(s=>!all.some(r=>r.setCode===s.setCode)).map(s=>({...s,provisional:true}))];
+  const byCode=new Map(registered.map(s=>[s.setCode,s]));
+  for(const s of expansion.active(expansion.load(root))){
+    const known=byCode.get(s.setCode);
+    if(!known)byCode.set(s.setCode,{...s,provisional:true});
+    else if(!collector.sameRoute(known,s))throw Error('Collector receipt scope disagrees with staged page '+s.setCode);
+  }
+  const scopes=[...byCode.values()];
+  collector.checkRoutes(scopes);
+  return scopes;
 }
 function put(file,bytes){if(fs.existsSync(file)){if(hash(fs.readFileSync(file))!==hash(bytes))throw Error('Existing collector proof conflict');}else fs.writeFileSync(file,bytes,{flag:'wx'});}
 function directories(root,store,downloads){
@@ -46,15 +58,17 @@ function directories(root,store,downloads){
 }
 function validate(meta,bytes,root,now=Date.now()){
   const known=scopes(root),p=meta.page;
-  const s=known.find(s=>s.setCode===meta.setCode)||previousStageScope(meta.collectorConfig,p?.checkedAt,s=>s.setCode===meta.setCode);
+  const current=known.find(s=>s.setCode===meta.setCode);
+  const s=previousStageScope(meta.collectorConfig,p?.checkedAt,s=>s.setCode===meta.setCode&&collector.samePage(p?.url,s))||current;
   if(meta.version!==1||meta.kind!=='gemrate-normal-csv-v1'||!uuid(meta.jobId)||!s||!p||p.language!=='Japanese'||p.grader!=='psa'||p.category!=='tcg-cards'||s.language!=='Japanese'||s.grader!=='PSA')throw Error('Unreviewed collector context');
   if(s.provisional&&(p.selectedSet!==s.set||!bytes||!meta.exportIntent))throw Error('Provisional collector selection or CSV binding unproven');
+  if(s.printedSetCode&&(p.selectedSet!==s.set||!meta.collectorConfig||(bytes&&!meta.exportIntent)))throw Error('Year-specific collector selection or CSV binding unproven');
   if(!Number.isSafeInteger(p.csvRows)||p.csvRows<=0||!Number.isSafeInteger(p.setTotals?.psa10)||!Number.isSafeInteger(p.setTotals?.total)||p.setTotals.psa10<0||p.setTotals.psa10>p.setTotals.total)throw Error('Collector page count/total evidence missing');
-  const same=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='www.gemrate.com'&&u.pathname==='/item-details'&&!u.hash&&[...u.searchParams].length===4&&u.searchParams.get('grader')==='psa'&&u.searchParams.get('category')==='tcg-cards'&&u.searchParams.get('set_name')===s.set&&Number(u.searchParams.get('year'))===s.year;}catch{return false;}};
+  const same=value=>collector.samePage(value,s);
   if(!same(p.url)||p.set!==s.set||p.year!==s.year||!/^\d{4}-\d{2}-\d{2}$/.test(p.updated)||new Date(p.updated).toISOString().slice(0,10)!==p.updated||!Number.isFinite(Date.parse(p.checkedAt))||Date.parse(p.checkedAt)>now+120000||p.updated>new Date(Date.parse(p.checkedAt)+9*3600000).toISOString().slice(0,10))throw Error('Collector page/date mismatch');
   if(meta.collectorConfig){const c=meta.collectorConfig,allowed=new Set(known.map(s=>s.setCode));if(!/^[a-f0-9]{64}$/.test(c.version)||!Array.isArray(c.setCodes)||c.targetCount!==c.setCodes.length||new Set(c.setCodes).size!==c.setCodes.length||!c.setCodes.includes(meta.setCode)||(c.setCodes.some(code=>!allowed.has(code))&&!previousStageConfig(c,p.checkedAt))||!Number.isFinite(Date.parse(c.syncedAt))||Date.parse(c.syncedAt)>Date.parse(p.checkedAt))throw Error('Collector configuration evidence mismatch');}
-  const sha=bytes&&hash(bytes),proof={url:p.url,grader:p.grader,category:p.category,language:p.language,year:p.year,set:p.set,...(p.selectedSet?{selectedSet:p.selectedSet}:{}),updated:p.updated,observedAt:p.checkedAt,csvRows:p.csvRows,setTotals:p.setTotals,...(meta.collectorConfig?{collectorConfig:meta.collectorConfig}:{}),...(sha?{csvSha256:sha}:{}),collectorJobId:meta.jobId};
-  if(bytes){const d=meta.download,bound=d&&require('./gemrate-collector-extension/core').bindingMatches(d,{set:s,exportRequestedAt:meta.exportIntent?.clickedAt,exportIntent:meta.exportIntent});if(!d||d.state!=='complete'||!(meta.exportIntent?bound:same(d.referrer))||!String(d.url).startsWith('blob:https://www.gemrate.com/')||d.fileSize!==bytes.length||Date.parse(d.startTime)<Date.parse(p.checkedAt)-1000||!Number.isFinite(Date.parse(d.startTime))||!Number.isFinite(Date.parse(d.endTime))||Date.parse(d.endTime)<Date.parse(d.startTime)||Date.parse(d.endTime)>now+120000)throw Error('CSV download association unproven');
+  const sha=bytes&&hash(bytes),proof={url:p.url,grader:p.grader,category:p.category,language:p.language,year:p.year,set:p.set,...(p.selectedSet?{selectedSet:p.selectedSet}:{}),updated:p.updated,observedAt:p.checkedAt,csvRows:p.csvRows,setTotals:p.setTotals,...(meta.collectorConfig?{collectorConfig:meta.collectorConfig}:{}),...(sha?{csvSha256:sha}:{}),collectorJobId:meta.jobId,...(s.printedSetCode?{setCode:s.setCode}:{})};
+  if(bytes){const d=meta.download,bound=d&&collector.bindingMatches(d,{set:s,exportRequestedAt:meta.exportIntent?.clickedAt,exportIntent:meta.exportIntent});if(!d||d.state!=='complete'||!(meta.exportIntent?bound:same(d.referrer))||!String(d.url).startsWith('blob:https://www.gemrate.com/')||d.fileSize!==bytes.length||Date.parse(d.startTime)<Date.parse(p.checkedAt)-1000||!Number.isFinite(Date.parse(d.startTime))||!Number.isFinite(Date.parse(d.endTime))||Date.parse(d.endTime)<Date.parse(d.startTime)||Date.parse(d.endTime)>now+120000)throw Error('CSV download association unproven');
     const csv=require('./gemrate_csv_import'),rows=csv.parseCsv(bytes.toString('utf8')),head=rows.shift(),g=head.indexOf('Gems'),t=head.indexOf('Total');let ten=0,total=0;
     if(g<0||t<0||rows.length!==p.csvRows||!p.setTotals)throw Error('Collector CSV/page row count mismatch');
     for(const r of rows){const a=csv.count(r[g]),b=csv.count(r[t]);if(a===null||b===null||a>b)throw Error('Collector CSV invalid PSA counts');ten+=a;total+=b;}
@@ -66,8 +80,9 @@ function validate(meta,bytes,root,now=Date.now()){
 function validateHold(meta,root,now=Date.now()){
   // Old hold receipts carry no config block and cannot supply a CSV. Keep
   // their exact page evidence for review under the same URL checks.
-  const s=scopes(root).find(s=>s.setCode===meta.setCode)||retiredStageSets.find(s=>s.setCode===meta.setCode),u=new URL(meta.url);
-  if(meta.version!==1||meta.kind!=='gemrate-source-hold-v1'||!uuid(meta.jobId)||!s||u.origin!=='https://www.gemrate.com'||u.pathname!=='/item-details'||u.hash||[...u.searchParams].length!==4||u.searchParams.get('set_name')!==s.set||Number(u.searchParams.get('year'))!==s.year||u.searchParams.get('grader')!=='psa'||u.searchParams.get('category')!=='tcg-cards'||!Number.isFinite(Date.parse(meta.at))||Date.parse(meta.at)>now+120000)throw Error('Unproven collector hold');
+  const matches=s=>s.setCode===meta.setCode&&collector.samePage(meta.url,s);
+  const s=scopes(root).find(matches)||retiredStageSets.find(matches);
+  if(meta.version!==1||meta.kind!=='gemrate-source-hold-v1'||!uuid(meta.jobId)||!s||!Number.isFinite(Date.parse(meta.at))||Date.parse(meta.at)>now+120000)throw Error('Unproven collector hold');
 }
 function recoverLooseReceipts(root,store,downloads,now=new Date().toISOString()){
   const paths=directories(root,store,downloads),file=path.join(store,'loose-receipt-recovery.json'),index=fs.existsSync(file)?read(file):{version:1,receipts:{}},results=[];
@@ -121,7 +136,8 @@ function receive(root=ROOT,store=path.resolve(root,'../private-research/gemrate'
         if(bytes){
           incoming=index.receipts[name]?.incoming;
           if(!incoming){let n=0;do{incoming=path.join(store,'incoming','export'+(n?' ('+n+')':'')+'.csv');n++;}while(fs.existsSync(incoming)||fs.existsSync(incoming+'.context.json'));}
-          const context={language:'Japanese',set:proof.set,year:proof.year,grader:'PSA',sourceUpdatedDate:proof.updated,retrievedAt:proof.observedAt,contextProof:'sha256:'+hash(proofBytes),pageUrl:proof.url};
+          const context={language:'Japanese',set:proof.set,year:proof.year,grader:'PSA',sourceUpdatedDate:proof.updated,retrievedAt:proof.observedAt,contextProof:'sha256:'+hash(proofBytes),pageUrl:proof.url,
+            ...(proof.setCode?{receiptPagePath:new URL(proof.url).pathname}:{})};
           const sidecar={csvSha256:hash(bytes),proofFile:path.relative(store,proofFile),context};
           inbox.validate(sidecar,bytes,store,root);
           // A prepared/processed original can be replayed through the existing inbox, never re-downloaded.
