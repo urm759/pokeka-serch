@@ -1,5 +1,6 @@
 // Offline validation only. No fetch, official-POP mutation, or public output.
 const crypto = require('node:crypto');
+const collector = require('./gemrate-collector-extension/core');
 
 function parseCsv(text) {
   const rows = []; let row = [], cell = '', quoted = false, closed = false;
@@ -61,7 +62,12 @@ function validateContext(context, pathname) {
   return page;
 }
 function importCsv(text, context, mappings, previous = []) {
-  validateContext(context, '/item-details');
+  const pathname = context.receiptPagePath ?? '/item-details';
+  if (pathname !== '/item-details') {
+    const set = {...context, setCode:'SM-P-'+context.year, printedSetCode:'SM-P', denominator:null, pagePath:pathname};
+    if (!collector.validRoute(set) || !collector.samePage(context.pageUrl, set)) throw Error('PSA set-page provenance mismatch');
+  }
+  validateContext(context, pathname);
   const rows = parseCsv(text), headers = rows.shift() || [];
   const required = ['Card #', 'Name', 'Parallel', 'Gems', 'Total'];
   if (new Set(headers).size !== headers.length || required.some(h => !headers.includes(h))) {

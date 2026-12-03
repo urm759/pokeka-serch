@@ -1,6 +1,7 @@
 // Consume locally received files only. No browser/API/HTTP, publication or official data changes.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const csv=require('./gemrate_csv_import'),matcher=require('./gemrate_identity_match'),storage=require('./gemrate_private_store');
+const collector=require('./gemrate-collector-extension/core');
 const ROOT=path.resolve(__dirname,'..'),STORE=process.env.GEMRATE_PRIVATE_STORE||path.resolve(ROOT,'..','private-research/gemrate');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function pendingFiles(store,reviewRevision=null) {
@@ -47,18 +48,23 @@ function validate(sidecar,bytes,store,root=ROOT) {
     ||require('./gemrate_browser_receipts').previousStageScope(proof.collectorConfig,proof.observedAt,same));
   if(matches.length||candidate){
     const s=matches[0]||candidate;
+    const pagePath=collector.pagePath(s);
+    if(s.printedSetCode&&(!collector.validRoute(s)||proof.setCode!==s.setCode||proof.year!==s.year
+      ||proof.selectedSet!==s.set||!proof.collectorJobId||proof.csvSha256!==sidecar.csvSha256
+      ||context.receiptPagePath!==pagePath||!collector.samePage(context.pageUrl,s)))throw Error('Year-specific collector route mismatch');
     if((!candidate&&matches.length!==1)||s.language!=='Japanese'||s.grader!=='PSA'||!s.setCode
       ||(candidate?proof.selectedSet!==s.set||!proof.collectorJobId||proof.csvSha256!==sidecar.csvSha256:
-        (!(Number.isInteger(s.denominator)&&s.denominator>0)&&!matcher.promoScope(s))||!s.reviewedAt||!s.officialSetUrl?.startsWith('https://www.pokemon-card.com/'))
+        (!(Number.isInteger(s.denominator)&&s.denominator>0)&&!matcher.promoScope(s)&&!s.printedSetCode)||!s.reviewedAt||!s.officialSetUrl?.startsWith('https://www.pokemon-card.com/'))
       ||proof.url!==context.pageUrl||proof.category!=='tcg-cards'||proof.language!=='Japanese')throw Error('Set identity has not been reviewed');
-    csv.validateContext(context,'/item-details');
+    csv.validateContext(context,pagePath);
     const rows=csv.parseCsv(bytes.toString('utf8')),headers=rows.shift();
     const gems=headers.indexOf('Gems'),total=headers.indexOf('Total');
     if(gems<0||total<0||rows.length!==proof.csvRows||!proof.setTotals)throw Error('CSV/set totals evidence missing');
     let ten=0,all=0;
     for(const row of rows){const a=csv.count(row[gems]),b=csv.count(row[total]);if(a===null||b===null||a>b)throw Error('CSV set counts invalid');ten+=a;all+=b;}
     if(ten!==proof.setTotals.psa10||all!==proof.setTotals.total)throw Error('CSV/set page totals mismatch');
-    return {context,setCode:s.setCode,denominator:s.denominator,...(candidate?{provisional:true}:{}),...(matcher.promoScope(s)?{promoCampaign:s.promoCampaign}:{})};
+    return {context,setCode:s.setCode,denominator:s.denominator,...(candidate?{provisional:true}:{}),
+      ...(s.printedSetCode?{printedSetCode:s.printedSetCode}:{}),...(matcher.promoScope(s)?{promoCampaign:s.promoCampaign}:{})};
   }
   // Keep the original S6a proof path intact; new sets require the registry above.
   const oldProof=JSON.parse(fs.readFileSync(path.resolve(store,'..','gemrate-public-review-20261023.json')));
@@ -93,7 +99,7 @@ function run(store=STORE) {
       const held=prior.receipts.filter(r=>r.kind==='list').flatMap(r=>JSON.parse(fs.readFileSync(r.parsedPath)).quarantined.filter(q=>q.reason==='source-discrepancy-hold').map(q=>q.identity));
       const additions=reviewed.mappings(source,v.context,catalog,registry,held);
       const set=confirmed.scope(ROOT,v.context);
-      const assessment=v.provisional?require('./gemrate_promotion_review').assessExpansion(bytes,v,catalog,english,held):null;
+      const assessment=v.provisional||v.printedSetCode?require('./gemrate_promotion_review').assessExpansion(bytes,v,catalog,english,held):null;
       const matches=assessment?{mappings:[],review:[],added:0,reused:0}:confirmed.resolve(source,v.context,catalog,english,{...v,contextProof:v.context.contextProof,heldKeys:held,
         ...(confirmed.enabled(set)?{parallels:set.automaticReference.parallels}:{})},links,additions);
       const firstMatches=matches.mappings.filter(m=>!m.hold&&!known.has(m.key)).length;
