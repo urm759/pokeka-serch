@@ -35,8 +35,12 @@ function evaluate(root, profile, at, before) {
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
   const priceRefresh = profile.priceRefresh !== false;
-  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [];
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {};
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
+    if (c.magiStock) {
+      const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
+      if (stores.some(row => row.source === 'magi状態A')) magiShops[c.id] = stores.length;
+    }
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
     const existingRefresh = priceRefresh && refreshTarget(reasons);
@@ -68,7 +72,8 @@ function evaluate(root, profile, at, before) {
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses};
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses,
+    ...(Object.keys(magiShops).length && {magiShops})};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only

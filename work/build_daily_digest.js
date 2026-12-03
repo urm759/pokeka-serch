@@ -79,6 +79,17 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
         ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
+  const magiStatus = readJson(path.join(root, 'data/magi-collection-status.json'), null);
+  if (magiStatus) {
+    const {fresh} = require('./magi_daily_plan');
+    const summary = readJson(path.join(root, 'data/magi-stock-summary.json'), {cards:{}});
+    const shops = Object.assign({}, ...personal.map(profile => profile.magiShops));
+    const counts = Object.values(shops);
+    const expired = Object.values(summary.cards).filter(row => ![row, ...(row.alternates || [])]
+      .some(offer => fresh(offer.priceObservedAt, now) && fresh(offer.inventoryObservedAt, now))).length;
+    digest.magi = {firstShop: counts.filter(count => count === 1).length, secondShop: counts.filter(count => count === 2).length,
+      expired, held: magiStatus.held, lastStop: magiStatus.lastStop};
+  }
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
   const marketCandidateHistory = marketTrend.candidateStates(previous, current);

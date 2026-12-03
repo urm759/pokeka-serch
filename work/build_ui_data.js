@@ -79,7 +79,7 @@ function project(name, input, rises = null) {
   return value;
 }
 const SUMMARY = ['card-catalog-completion', 'operational-limit-history', 'market-stability-summary', 'market-research-summary',
-  'cardrush-stock-summary', 'hareruya2-stock-summary', 'yuyutei-stock-summary', 'torecacamp-stock-summary',
+  'cardrush-stock-summary', 'hareruya2-stock-summary', 'yuyutei-stock-summary', 'torecacamp-stock-summary', 'magi-stock-summary',
   'shop-buyback-summary', 'buyback-observation-summary', 'buyback-posting-coverage', 'state-a-price-evidence', 'snkr-listing-summary', 'snkr-raw-flip-summary',
   'psa-population-summary', 'psa10-period-summary', 'gemrate-reference-summary', 'card-catalog/analysis', 'card-catalog/search-index', 'update-status'];
 // Store identical rows once in the browser payload. The decoder restores every value.

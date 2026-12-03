@@ -27,7 +27,8 @@ function run(tasks, execute, root=ROOT) {
 const tasks=[{source:'psaJapan',args:['work/run_tracked_update.js','psaJapan','work/update_psa_japan_services.js']},
   {source:'shopBuyback',args:['work/run_tracked_update.js','shopBuyback','work/update_shop_buybacks.js']},
   {source:'snkrRaw',args:['work/run_tracked_update.js','snkrRaw','work/update_snkr_raw_flip.js']},
-  ...['cardrush','hareruya2'].map(source=>({source,args:['work/refresh_candidate_shops.js',source]}))];
+  ...['cardrush','hareruya2'].map(source=>({source,args:['work/refresh_candidate_shops.js',source]})),
+  ...(process.env.MAGI_DAILY === '1' ? [{source:'magi',args:['work/update_magi_stock.js','--actions']}] : [])];
 if(require.main===module){
   if(process.argv.includes('--report-failures')) {const d=JSON.parse(fs.readFileSync(path.join(ROOT,'data/daily-source-isolation.json')));if(d.sources.some(r=>r.status==='failed')){console.error('Independent acquisition failures retained: '+d.sources.filter(r=>r.status==='failed').map(r=>r.source).join(','));process.exitCode=1;}}
   else console.log(JSON.stringify(run(tasks,task=>{const r=spawnSync(process.execPath,task.args,{cwd:ROOT,env:{...process.env,TRACKED_TIMEOUT_MS:'300000'},encoding:'utf8',timeout:330000,maxBuffer:64*1024*1024});process.stdout.write(r.stdout||'');process.stderr.write(r.stderr||'');return r;})));

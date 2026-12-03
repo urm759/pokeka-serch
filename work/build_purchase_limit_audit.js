@@ -61,6 +61,7 @@ const sourceFiles = {
   hareruya2: loadCards("data/hareruya2-stock-summary.json"),
   yuyutei: loadCards("data/yuyutei-stock-summary.json"),
   torecacamp: loadCards("data/torecacamp-stock-summary.json"),
+  magi: loadCards("data/magi-stock-summary.json"),
   buyback: loadCards("data/shop-buyback-summary.json"),
   marketStability: loadCards("data/market-stability-summary.json"),
   snkrListing: loadCards("data/snkr-listing-summary.json"),
@@ -75,6 +76,7 @@ state.cardrushStock = sourceFiles.cardrush.cards || {};
 state.hareruya2Stock = sourceFiles.hareruya2.cards || {};
 state.yuyuteiStock = sourceFiles.yuyutei.cards || {};
 state.torecacampStock = sourceFiles.torecacamp.cards || {};
+state.magiStock = sourceFiles.magi.held ? {} : sourceFiles.magi.cards || {};
 state.shopBuybacks = sourceFiles.buyback.cards || {};
 state.buybackShops = sourceFiles.buyback.shops || {};
 state.buybackDates = sourceFiles.buyback.dates || [];
