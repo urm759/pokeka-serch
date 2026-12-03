@@ -2,6 +2,7 @@
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
 const { buildChallengeHistory } = require('./digest_challenge_history');
+const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
@@ -76,6 +77,15 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     current: { date: current.date, at: current.at, ids: current.ids } };
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
+  const marketCandidateHistory = marketTrend.candidateStates(previous, current);
+  if (marketCandidateHistory.length) digest.marketCandidateHistory = marketCandidateHistory;
+  // A reference-data failure should not stop the existing candidate digest.
+  try {
+    const market = marketTrend.build(root, now, marketCandidateHistory);
+    if (market) digest.market = market;
+  } catch (error) {
+    console.warn('::warning::market trend not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
