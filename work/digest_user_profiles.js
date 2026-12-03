@@ -34,15 +34,16 @@ function evaluate(root, profile, at, before) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
+  const priceRefresh = profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [];
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
-    const existingRefresh = refreshTarget(reasons);
+    const existingRefresh = priceRefresh && refreshTarget(reasons);
     if (existingRefresh) refreshIds.push(c.id);
     const views = listings.providerViews(payload, c, options);
     const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
-    if (!existingRefresh) {
+    if (priceRefresh && !existingRefresh) {
       const target = nearMiss(c, api, reasons, listingReasons);
       if (target) nearMisses.push(target);
     }
