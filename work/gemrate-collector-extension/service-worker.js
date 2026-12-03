@@ -9,7 +9,7 @@ async function config(){
   const value=await read('data/gemrate-collector-config.json');
   const digest=async targets=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(targets))))).map(b=>b.toString(16).padStart(2,'0')).join('');
   if(await digest(value.targets)!==value.version)throw Error('公開取得設定の版ハッシュ不一致');
-  const expansion=value.weeklyExpansion??value.expansion;
+  const expansion=value.advancedExpansion??value.weeklyExpansion??value.expansion;
   if(!expansion)return value;
   const targets=C.withExpansion(value.targets,expansion.targets);
   if(await digest(targets)!==expansion.version)throw Error('公開取得設定の版ハッシュ不一致');
@@ -52,7 +52,7 @@ async function hold(state,job,reason){
 }
 async function inspect(state,job){
   const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage,args:[
-    job.set.provisional?job.set.set:null,job.set.nameStatus==='needs-confirmation'?job.set.year:null
+    job.set.provisional||job.set.printedSetCode?job.set.set:null,job.set.nameStatus==='needs-confirmation'?job.set.year:null
   ]});const page=result[0]?.result;
   if(page?.error==='page-not-ready'&&Date.now()-job.openedAt<60000)return;
   if(!page||page.error)throw Error(page?.error||'ページ確認失敗');
