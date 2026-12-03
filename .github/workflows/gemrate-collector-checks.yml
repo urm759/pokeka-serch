@@ -4,11 +4,13 @@ on:
     paths:
       - 'work/gemrate-collector-extension/**'
       - 'work/gemrate_browser_receipts.js'
+      - 'work/gemrate_private_inbox.js'
       - 'work/build_gemrate_collector_config.js'
       - 'work/gemrate_collection_expansion.js'
       - 'work/gemrate-collection-expansion.json'
       - 'work/run_gemrate_worker.js'
       - 'work/test_gemrate_*.js'
+      - 'work/fixtures/gemrate-v0.1.5.js'
       - '.github/workflows/gemrate-collector-checks.yml'
 permissions:
   contents: read

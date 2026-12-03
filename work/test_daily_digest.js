@@ -2,6 +2,7 @@
 // Japan calendar day, and a phone page that only reads it. Fixtures only; no requests.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const vm = require('node:vm');
 const { build: buildDigest, jstDate } = require('./build_daily_digest');
 const build = (root, now) => buildDigest(root, now, () => []);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-'));
@@ -53,11 +54,17 @@ const personal = rows => () => [{id:'user-value', reportName:'マイ条件・バ
 let user = buildDigest(root, Date.parse('2026-11-25T09:30:00Z'), personal([row('pk-9', true)])).profiles.at(-1);
 assert.equal(user.previousCount, null);
 user = buildDigest(root, Date.parse('2026-11-25T16:00:00Z'), personal([
-  row('pk-9', false, {reasons:['みんトレ掲載PSA10出品数・上限超過']}), row('pk-6', true)
+  row('pk-9', false, {reasons:['みんトレ掲載PSA10出品数・上限超過']}), row('pk-6', true, {
+    buy: 15500, stockWatch: true, metrics: { purchase: { ...c, price: 20000, source: c.store, available: false } }
+  }), row('pk-1', true)
 ])).profiles.at(-1);
 assert.equal(user.previousCount, 1);
-assert.deepEqual(user.gained.map(c => c.id), ['pk-6']);
+assert.deepEqual(user.gained.map(c => c.id), ['pk-6','pk-1']);
 assert.deepEqual(user.lost.map(c => [c.id, c.reasons]), [['pk-9', ['みんトレ掲載PSA10出品数・上限超過']]]);
+const stockWatch = user.candidates[0];
+assert.deepEqual(stockWatch,user.gained[0]);
+assert.deepEqual([stockWatch.stockWatch,stockWatch.referenceBuy,stockWatch.buy,stockWatch.url,stockWatch.fresh,stockWatch.priceAt],
+  [true,true,15500,null,false,null]);
 
 // A formal departure may disappear from the short profile rows while the full audit still has the evidence.
 put([row('pk-15', true)]);
@@ -105,4 +112,22 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(page, /目利きしだい・PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
   assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
 }
-console.log('PASS daily digest: formal URL summary, JST day-over-day changes with reasons, small file, phone page reads only the digest');
+const elements = {meta: {}, list: {}};
+const profile = {...user, candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000}]};
+vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
+  URL,
+  document:{getElementById:id=>elements[id]},
+  fetch:async url=>{
+    assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
+    return {ok:true,json:async()=>({profiles:[profile]})};
+  }
+});
+setImmediate(()=>{
+  const rendered=elements.list.innerHTML;
+  assert.equal(rendered.match(/在庫なし・今は買えない/g).length,2,'ordinary and gained rows show the badge');
+  assert.equal(rendered.match(/参考買値 <b>¥15,500<\/b><\/span>/g).length,2);
+  assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
+  assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
+  assert.doesNotMatch(rendered,/古い/);
+  console.log('PASS daily digest: JST changes, stock-watch badge and reference prices, only the saved digest is fetched');
+});

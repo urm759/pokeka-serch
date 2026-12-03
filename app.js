@@ -267,8 +267,8 @@ const state = {
   stockWatchReference: false,
   candidateBoundary: false,
   dropGuard: "off",
-  dropGuardThresholds: null,
-  dropGuardRecoveryRecent: null,
+  dropGuardThresholds: undefined,
+  dropGuardRecoveryRecent: undefined,
   psa9CostWithin5: false,
   buybackRatioReference: false,
   marketplaceFallback: false,
@@ -1662,7 +1662,7 @@ function marketDeclineScenario(card, view, marketConfirmedAt) {
   const input = buildScenarioInput(card, "clean", card.psa10);
   const now = Date.now(), stressedCard = { ...card, currentStoreOffer: null };
   const priceAt = dropPct => card.psa10 * (1 - dropPct / 100);
-  const profitAt = dropPct => {
+  const evaluateAt = dropPct => {
     const stressedPrice = priceAt(dropPct);
     // Keep the existing lower-grade assumptions and scale the PSA10 buyback exit from today's anchor.
     const buyback = decisionModel.conservativeBuybackExit({ ...input, currentPsa10Price: card.psa10,
@@ -1670,14 +1670,14 @@ function marketDeclineScenario(card, view, marketConfirmedAt) {
       buybackStoreMode: state.buybackStoreMode, selectedBuybackStores: state.selectedBuybackStores,
       storeTravelCost: state.storeTravelCost, deductionRate: state.buybackDeductionRate });
     stressedCard.psa10 = stressedPrice;
-    const result = currentMarketModel.evaluateReference({ card: stressedCard,
+    return currentMarketModel.evaluateReference({ card: stressedCard,
       assumptions: input.assumptions, marketUpdatedAt: marketConfirmedAt, now, manualPrice: buy, fee: input.fee,
       feeRate: input.saleFeeRate, extraCost: input.saleExtraCost, lockDays: input.lockDays, exitPolicy: state.exitPolicy,
       buybackExit: { ...buyback, scenarios: { current: buyback.scenarios.central } },
       marketplaceFallback: marketplaceFallbackState(card, buyback).active }, decisionModel);
-    return result.economics?.expectedProfit;
   };
-  return { buy, priceAt, profitAt };
+  return { buy, priceAt, profitAt: dropPct => evaluateAt(dropPct).economics?.expectedProfit,
+    usesBuybackAt: dropPct => state.exitPolicy !== 'marketplace' && !evaluateAt(dropPct).marketplaceFallback };
 }
 
 function marketDeclineWarning(card, view, marketConfirmedAt) {
@@ -1690,6 +1690,23 @@ function marketDeclineWarning(card, view, marketConfirmedAt) {
 
 function dropGuardMode(value) {
   return value === "a" || value === "b" ? value : "off";
+}
+
+const dropGuardLoads = new Map();
+function loadDropGuardData(mode) {
+  if (mode === "off") return;
+  const files = [["dropGuardThresholds", "drop-guard-thresholds"]];
+  if (mode === "b") files.push(["dropGuardRecoveryRecent", "drop-guard-recovery-recent"]);
+  return Promise.all(files.map(([key, name]) => {
+    if (state[key] !== undefined) return;
+    if (!dropGuardLoads.has(key)) {
+      dropGuardLoads.set(key, fetchJsonMaybe(`./data/${name}.json`, {affectsCalculation: false}).then(data => {
+        state[key] = data;
+        if (searchRuntime.booted) render();
+      }));
+    }
+    return dropGuardLoads.get(key);
+  }));
 }
 
 function tolerableMarketDecline(scenario, limit = 100) {
@@ -1728,7 +1745,9 @@ function dropGuardAssessment(card, view, forSearch = false) {
   const value = band?.[relaxed ? "a" : state.dropGuard];
   const threshold = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
   const scenario = forSearch && threshold == null ? null : marketDeclineScenario(card, view, marketConfirmationAt(card));
-  return { threshold, tolerance: tolerableMarketDecline(scenario, forSearch ? threshold : 100),
+  const tolerance = tolerableMarketDecline(scenario, forSearch ? threshold : 100);
+  const buybackFloor = !forSearch && tolerance >= 65 && scenario.usesBuybackAt(65);
+  return { threshold, tolerance, buybackFloor,
     label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : ""), relaxed };
 }
 
@@ -1745,11 +1764,12 @@ function dropGuardExclusion(card, view) {
 
 function dropGuardNoteHtml(card, view) {
   if (state.dropGuard === "off") return "";
-  const { threshold, tolerance, label, relaxed } = dropGuardAssessment(card, view);
-  const rate = tolerance == null ? "算出不可" : tolerance === 100 ? "100%まで" : dropGuardToleranceText(tolerance);
+  const { threshold, tolerance, label, relaxed, buybackFloor } = dropGuardAssessment(card, view);
+  const rate = tolerance == null ? "算出不可" : tolerance === 100 ? (buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(tolerance);
   const basis = threshold == null ? "基準なし" : `基準 ${threshold.toFixed(1)}%`;
   const recovery = relaxed ? `・${DROP_GUARD_RECOVERY_NOTE}` : "";
-  return `<small class="drop-guard-note">耐えられる下落 ${rate}（${basis}・${label}${recovery}）</small>`;
+  const floor = buybackFloor ? "・65%下落以降の買取想定額は固定" : "";
+  return `<small class="drop-guard-note">耐えられる下落 ${rate}（${basis}・${label}${recovery}${floor}）</small>`;
 }
 
 function weeklyPsa10RiseWarning(card, today, marketConfirmedAt) {
@@ -7023,6 +7043,12 @@ let commitCardRows;
 function render() {
   if (uiDataInvalid) { failSearch(uiDataError || new Error('公開データの版不一致。再読込してください。')); return; }
   if (searchRuntime.bootError) { failSearch(searchRuntime.bootError); return; }
+  if (searchRuntime.booted && ((state.dropGuard !== "off" && state.dropGuardThresholds === undefined)
+    || (state.dropGuard === "b" && state.dropGuardRecoveryRecent === undefined))) {
+    searchResultStatus('loading');
+    loadDropGuardData(state.dropGuard);
+    return;
+  }
   if (!searchRuntime.booted || searchRuntime.pending || searchRuntime.queryPending) { searchResultStatus('loading'); return; }
   const loadError = searchRuntime.catalogError || searchRuntime.queryError;
   if (loadError) { failSearch(loadError); return; }
@@ -8342,8 +8368,7 @@ async function init() {
     }
     // Optional search settings are independent of the financial data revision.
     const challengeConfigTask = fetchJsonMaybe('./data/challenge-tier-config.json', {affectsCalculation: false});
-    const dropGuardThresholdsTask = fetchJsonMaybe('./data/drop-guard-thresholds.json', {affectsCalculation: false});
-    const dropGuardRecoveryTask = fetchJsonMaybe('./data/drop-guard-recovery-recent.json', {affectsCalculation: false});
+    loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
     const initialFiles = ["update-status", "psa-japan-services", "evaluation-model", "evaluation-governance",
       "pokemon-cards-meta", "card-catalog-completion", "state-a-price-evidence", "operational-limit-history",
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
@@ -8474,8 +8499,7 @@ async function init() {
     } while (initialScope !== state.catalogScope);
     const loadedChallengeConfig = await challengeConfigTask;
     challengeConfig = window.ChallengeTier?.validConfig(loadedChallengeConfig) ? loadedChallengeConfig : null;
-    state.dropGuardThresholds = await dropGuardThresholdsTask;
-    state.dropGuardRecoveryRecent = await dropGuardRecoveryTask;
+    await loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
     searchRuntime.booted = true;
     syncFromUI();
     const metrics = document.createElement("details");

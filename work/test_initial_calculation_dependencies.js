@@ -67,8 +67,45 @@ async function verifyCatalogRequestOrdering() {
   fixture.input('',false);
   assert.equal(fixture.runtime.phase,'ready','clearing the query clears the query-specific error');
 }
+async function verifyDropGuardRequestOrdering() {
+  const {ctx} = context();
+  const requests = [], pending = new Map();
+  ctx.deferData = (url, options) => {
+    assert.equal(options.affectsCalculation, false);
+    requests.push(url);
+    return new Promise(resolve => pending.set(url, resolve));
+  };
+  const fixture = vm.runInContext(`
+    fetchJsonMaybe = deferData;
+    renderContent = () => {};
+    searchRuntime.booted = true;
+    ({phase: () => searchRuntime.phase, select(mode) { state.dropGuard = mode; render(); }})
+  `, ctx);
+  const table = './data/drop-guard-thresholds.json', recovery = './data/drop-guard-recovery-recent.json';
+  fixture.select('off');
+  assert.deepEqual(requests, []);
+  assert.equal(fixture.phase(), 'ready');
+  fixture.select('a');
+  assert.deepEqual(requests, [table]);
+  assert.equal(fixture.phase(), 'loading');
+  fixture.select('b');
+  assert.deepEqual(requests, [table, recovery]);
+  pending.get(table)({version: 1});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fixture.phase(), 'loading', 'B waits for both files');
+  fixture.select('a');
+  assert.equal(fixture.phase(), 'ready', 'A only needs the threshold table');
+  fixture.select('off');
+  assert.equal(fixture.phase(), 'ready');
+  fixture.select('b');
+  pending.get(recovery)({version: 1});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fixture.phase(), 'ready');
+  assert.deepEqual(requests, [table, recovery], 'switching modes reuses both files');
+}
 (async()=>{context().ctx.boot.check();
  await verifyCatalogRequestOrdering();
+ await verifyDropGuardRequestOrdering();
  for(const patch of [{PurchaseDecisionModel:{}},{PurchaseDecisionModel:{...require('../decision-model'),stockConfirmationCoverage:undefined}},{LimitDisplayModel:undefined},{LimitDisplayModel:{}},{CurrentMarketModel:{}},{PurchaseRatioModel:{}},{ExplorationMetrics:{}}]){
   const c=context(patch);await assert.rejects(c.ctx.boot.init(),e=>e.code==='CALCULATION_DEPENDENCY_UNAVAILABLE');assert.equal(c.fetched,0,'failed dependencies must not load data or produce partial candidates');
  }
@@ -85,7 +122,7 @@ async function verifyCatalogRequestOrdering() {
  for(const file of [...planAssets,...dropGuardAssets,'exploration-metrics.js','limit-display-model.js','current-market-model.js','purchase-ratio-model.js','psa10-listing-counts.js']){
   const tag=linked.find(m=>m[1]===file);assert(tag,file);assert(!/\b(?:async|defer)\b/.test(tag[3]));
   const integrity=tag[3].match(/integrity="([^"]+)"/)?.[1];assert.equal(integrity,'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('base64'),file+' exact asset version');
-  assert.equal(tag[2],dropGuardAssets.includes(file)?appVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':file==='exploration-metrics.js'?'20261113-profit-recovery':'20261101-guide80-stock');
+  assert.equal(tag[2],file==='app.js'?'20261203-review-fixes':dropGuardAssets.includes(file)?appVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':file==='exploration-metrics.js'?'20261113-profit-recovery':'20261101-guide80-stock');
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('drop-guard-recovery.js')<names.indexOf('app.js'));
