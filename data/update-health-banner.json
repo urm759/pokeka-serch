@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T20:31:46.728Z",
+  "generatedAt": "2026-12-03T20:57:48.925Z",
   "sourceLastSuccessAt": "2026-12-03T20:10:06.328Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-03T20:31:46.717Z",
-    "lastSuccessAt": "2026-12-03T20:31:46.717Z",
-    "runId": "47195648482",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47195648482"
+    "lastAttemptAt": "2026-12-03T20:57:48.914Z",
+    "lastSuccessAt": "2026-12-03T20:57:48.914Z",
+    "runId": "47200153385",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47200153385"
   },
   "dailyOutcomes": [
+    {
+      "runId": "47193777766",
+      "attempt": 1,
+      "state": "unclassified-failure",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "47080174266",
       "attempt": 1,
@@ -21,16 +27,18 @@
       "attempt": 1,
       "state": "success-no-receipt",
       "publicVerifiedAt": null
-    },
-    {
-      "runId": "46817041564",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-12-02T06:01:54.950Z"
     }
   ],
-  "dailyOutcomeLabels": {},
+  "dailyOutcomeLabels": {
+    "unclassified-failure": "失敗工程未確認"
+  },
   "issues": [
+    {
+      "key": "daily:unclassified-failure",
+      "category": "確認が必要",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47193777766",
+      "reason": "Daily：失敗工程未確認"
+    },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
@@ -184,6 +192,7 @@
     }
   ],
   "reasons": [
+    "Daily：失敗工程未確認",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
