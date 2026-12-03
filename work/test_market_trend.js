@@ -1,0 +1,132 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { build } = require('./build_daily_digest');
+const { privateLeaks, priceLeaks } = require('./enforce_overseas_publication');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'market-trend-'));
+const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+const write = (file, value) => {
+  const to = path.join(root, file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.writeFileSync(to, JSON.stringify(value));
+};
+const dates = ['2026-08-16', '2026-08-31', '2026-10-31', '2026-11-02', '2026-11-09', '2026-11-16',
+  '2026-11-23', '2026-11-25', '2026-11-30', '2026-12-01'];
+const end = '2026-11-30', start = '2026-11-23';
+const time = (date, hour = '08:00') => date + 'T' + hour + ':00Z';
+
+async function render(digest) {
+  const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
+  const elements = { meta: {}, list: {} };
+  vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    document: { getElementById: id => elements[id] },
+    fetch: async url => {
+      assert.match(url, /^\.\/data\/daily-digest\.json\?ts=/);
+      return { ok: true, json: async () => digest };
+    },
+    URL,
+  });
+  await new Promise(setImmediate);
+  assert.ok(elements.list.innerHTML, elements.meta.textContent);
+  return elements.list.innerHTML;
+}
+
+async function test() {
+  const cards = {};
+  for (let i = 0; i < 20; i++) {
+    const endPrice = [9000, 10000, 30000, 100000][i] || 20000;
+    const p = [1.14, 1.12, 1.04, 1.03, 0.93, i % 2 ? 0.94 : 0.92, 0.93, 0.93, 1, 1];
+    cards['c' + i] = dates.map((d, j) => [d, 5000, Math.round(endPrice * p[j])]);
+  }
+  cards.flat = dates.map(d => [d, 4000, 15000]);
+  // Starts and ends at the same price, but the value was different during the week.
+  cards.cycle = dates.map(d => [d, 5000, d === '2026-11-25' ? 18000 : 20000]);
+  write('work/market_stability_history.json', { dates, cards });
+  write('data/card-catalog-completion.json', { cards: {
+    c0: { rd: '2026-06-01' }, c1: { rd: '2026-05-30' },
+    c2: { rd: '2025-05-30' }, c3: { rd: '2020-11-30' },
+  }});
+  write('work/release-evidence.json', { sets: { TEST: { date: '2026-12-05', checkedAt: '2026-11-29' } } });
+  const receiptDates = ['2026-11-16', start, end];
+  const listing = (id, observations) => ({identityKey: id, days: Object.fromEntries(
+    receiptDates.map((date, i) => [date, observations(i)]))});
+  const listings = {
+    c0: listing('c0', i => [i, 2, 1, null, null, null]), // below ¥10,000
+    c1: listing('c1', i => [i, 1, 0, i, 0, 1]),        // censored positive counts still qualify for stage 2
+    c2: listing('c2', i => [null, null, null, i, 5, 1]), // raw listing alone qualifies
+    c3: listing('c3', i => [i, 0, 1, null, null, null]),
+  };
+  const writeListings = () => write('work/mintore-listing-history/2026-11.json', {
+    version: 1, source: 'MINTORE', receipts: receiptDates.map(d => [time(d)]), cards: listings,
+  });
+  writeListings();
+  const quote = (date, price, extra = {}) => ({ price, identity: 'domestic', grade: 'PSA10', currency: 'JPY', observedAt: time(date), ...extra });
+  write('work/buyback-price-observations.json', {shops: {
+    a: {c0: {[start]: quote(start, 5000), [end]: quote(end, 5500)}},
+    b: {c0: {[start]: quote(start, 1, {currency: 'USD'}), [end]: quote(end, 100000, {currency: 'USD'})}},
+    c: {c0: {[start]: quote(start, 1), [end]: quote(end, 100000, {quarantined: true})}},
+  }});
+  write('work/candidate-daily-history.json', {days: [
+    {date: start, settings: {v: 1}, rows: {a: [1], b: [1]}}, {date: end, settings: {v: 1}, rows: {b: [1], c: [1]}},
+  ]});
+  write('data/priority-search-profile-audit.json', {profiles: [{urlOnly: {id: 'formal'}}]});
+  const run = (date, ids) => build(root, Date.parse(time(date)), () => [
+    {id: 'user-priority', rows: ids.map(id => ({id, qualified: true}))},
+    {id: 'user-value', rows: []}, {id: 'user-xp', rows: []},
+  ]);
+  run(start, ['a', 'b']);
+  let digest = run(end, ['b', 'c', 'd']);
+  digest = run(end, ['b', 'c']);
+  const m = digest.market, history = read('data/market-trend.json');
+  const at = date => history.days.find(row => row.date === date);
+  assert.equal(history.days[0].date, '2026-08-16');
+  assert.equal(history.days.at(-1).date, end);
+  assert.equal(at('2026-08-19').asOf, '2026-08-16');
+  assert.equal(at('2026-08-19').stale, true);
+  assert.equal(at('2026-11-09').phase.key, 'decline');
+  assert.equal(at('2026-11-16').phase.key, 'slowing');
+  assert.equal(at(start).phase.key, 'bottom');
+  assert.equal(m.phase.key, 'rebound');
+  assert.deepEqual(m.weekly.changes.map(phase => phase.key), ['slowing', 'rebound']);
+  assert.equal(m.weekly.startingPhase.key, 'bottom');
+  assert.deepEqual(m.periods.map(o => o.compareDate), [start, '2026-10-31', '2026-08-31']);
+  const g = m.periods[0].groups;
+  assert.equal(g.all.compared, 22);
+  assert.equal(g.all.unchanged, 1);
+  assert.equal(g.all.up, 20);
+  assert.equal(g.stage2.compared, 2);
+  for (const key of ['under6', 'under18', 'under72', 'atLeast72']) assert.equal(g[key].compared, 1);
+  assert.deepEqual(['under10k', 'under30k', 'under100k', 'atLeast100k'].map(key => g[key].compared), [1, 19, 1, 1]);
+  assert.deepEqual(m.candidates.profiles['user-priority'], { label: 'プライオリティ', count: 2, delta: 0, gained: 1, lost: 1 });
+  assert.deepEqual(m.candidates.general, {count: 2, delta: 0, gained: 1, lost: 1});
+  assert.deepEqual([m.buyback.medianPct, m.buyback.compared], [10, 1]);
+  assert.equal(m.periods[0].raw.medianPct, 0);
+  assert.ok(m.periods[0].raw.premiumDeltaPp > 0);
+  assert.equal(at('2026-11-28').nextRelease, undefined);
+  assert.deepEqual(m.nextRelease, {date: '2026-12-05', daysAway: 5});
+  for (const data of [history, digest]) {
+    assert.deepEqual(priceLeaks(data), []);
+    assert.deepEqual(privateLeaks(data), []);
+  }
+  const html = await render(digest);
+  assert.match(html, /1週間のまとめ（11\/23 → 11\/30）/);
+  assert.match(html, /プライオリティ 追加1件・外れ1件/);
+  assert.match(html, /次の新弾 12\/5・あと5日/);
+  assert.match(html, /段2/);
+  // More matched listings veto the provisional signal, even with the same prices.
+  listings.c2.days[start][4] = 6;
+  writeListings();
+  const stale = run('2026-12-01', []);
+  assert.equal(read('data/market-trend.json').days.find(row => row.date === start).phase.key, 'slowing');
+  assert.equal(stale.market.stale, true);
+  assert.match(await render(stale), /（11\/30 のデータ・更新遅れ）/);
+  console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
+}
+
+test().finally(() => fs.rmSync(root, { recursive: true, force: true })).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

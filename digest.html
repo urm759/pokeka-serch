@@ -21,6 +21,10 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .badge.eye{background:#7c3aed;color:#fff;font-size:13px;padding:1px 8px;box-shadow:0 0 0 1px rgba(196,181,253,.7)}
 @media (prefers-color-scheme: dark){.badge{background:#22385a;color:#cfe0fb}.badge.eye{background:#7c3aed;color:#fff}}
 .focus{border-color:var(--accent)}.focus h2{font-size:16px}.focus .who{font-weight:600;margin-top:8px}
+.market p{margin:5px 0}.market small{color:var(--muted)}.market details{margin-top:10px}.market summary{cursor:pointer;color:var(--accent)}
+.market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.market th,.market td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;text-align:left;vertical-align:top}
+.market td{white-space:nowrap}.market th[scope=row]{min-width:95px}.market caption{text-align:left;margin:5px 0;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -36,6 +40,64 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var safeUrl=function(u){try{var x=new URL(u);return /^https:$/.test(x.protocol)?x.href:null;}catch(e){return null;}};
   var jst=function(iso){if(!iso)return '—';var d=new Date(Date.parse(iso)+9*3600000);return d.toISOString().slice(5,16).replace('T',' ');};
+  function marketHtml(m){
+    if(!m)return '';
+    var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
+    var signed=function(n,unit){
+      if(!Number.isFinite(n))return '—';
+      n=Math.round(n*10)/10;
+      return (n>0?'+':'')+n+(unit||'');
+    };
+    var percent=function(n){return n==null?'—':n+'%';};
+    var compared=function(p){return p.compareDate?day(p.compareDate)+'比':day(p.targetDate)+'の比較データなし';};
+    var delayed=function(asOf){return asOf!==m.date?'（'+day(asOf)+' のデータ・更新遅れ）':'';};
+    var phaseTitle=function(p){return p.label+'（'+day(p.since)+'〜）';};
+    var figures=m.periods.map(function(p){
+      var g=p.groups&&p.groups.all;
+      return p.days+'日（'+compared(p)+'）'+(g?signed(g.medianPct,'%'):'');
+    }).join('／');
+    var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
+    var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
+      (m.buying?'<p>'+esc(m.buying)+'</p>':'');
+    var counts=Object.values(m.candidates.profiles).map(function(p){
+      return esc(p.label)+' '+(p.count===null?'記録なし':p.count+'件（'+(p.delta===null?'前週の記録なし':signed(p.delta)+'件')+'）');
+    }).join('／');
+    var week=m.periods[0],raw=week.raw,b=m.buyback,s=m.supply,all=week.groups&&week.groups.all,general=m.candidates.general;
+    var breadth=all&&all.compared?'<p class="row">7日で2%以上 上昇 '+percent(all.upPct)+'／下落 '+percent(all.downPct)+
+      ' ・ 値動きありの中央値 '+signed(all.updatedMedianPct,'%')+'</p>':'';
+    var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
+      (general&&general.delta!==null?'<p class="row">公開監査の既定条件 '+general.count+'件（'+signed(general.delta)+'件）</p>':'')+
+      (raw&&raw.compared?'<p class="row">素体 '+signed(raw.medianPct,'%')+'／PSA10の素体に対する上乗せ率 '+signed(raw.premiumDeltaPp,'pt')+'（'+compared(week)+'・同一カード'+raw.compared+'件）</p>':'<p class="row">素体・PSA10との差は比較データなし</p>')+
+      (b&&b.compared?'<p class="row">PSA10買取 '+signed(b.medianPct,'%')+'（'+compared(b)+'・同じ店とカード'+b.compared+'組）'+delayed(b.asOf)+'</p>':'<p class="row">PSA10買取の比較データなし</p>')+
+      (s?'<p class="row">出品数 '+s.from.toLocaleString('ja-JP')+'→'+s.to.toLocaleString('ja-JP')+'件（'+compared(s)+'・同じカードと区分の確定件数）</p>':'')+
+      (m.nextRelease?'<p class="row">次の新弾 '+day(m.nextRelease.date)+'・あと'+m.nextRelease.daysAway+'日</p>':'');
+    var weekly='';
+    if(m.weekly){
+      var w=m.weekly,changes=w.changes.map(phaseTitle);
+      var start=w.startingPhase?phaseTitle(w.startingPhase):'比較開始日の局面は記録なし';
+      var turnover=Object.values(m.candidates.profiles).map(function(p){
+        return esc(p.label)+' '+(p.gained===null?'比較データなし':'追加'+p.gained+'件・外れ'+p.lost+'件');
+      }).join('／');
+      weekly='<h3>1週間のまとめ（'+day(w.from)+' → '+day(w.to)+'）</h3><p>'+esc([start].concat(changes).join(' → '))+
+        (changes.length===0&&w.startingPhase?' ・ 週内の局面切り替えの記録なし':'')+'</p><p class="row">候補の入れ替わり '+turnover+
+        (general&&general.gained!==null?'／公開監査の既定条件 追加'+general.gained+'件・外れ'+general.lost+'件':'')+'</p>';
+    }
+    var headings=m.periods.map(function(p){return '<th scope="col">'+p.days+'日<br><small>'+compared(p)+'</small></th>';}).join('');
+    var table=Object.keys(m.groups).map(function(key){
+      var cells=m.periods.map(function(p){
+        var g=p.groups&&p.groups[key];
+        if(key==='stage2'&&p.groups&&!p.stage2Observed)return '<td>出品記録なし</td>';
+        if(!g||!g.compared)return '<td>比較なし</td>';
+        return '<td><strong>'+signed(g.medianPct,'%')+'</strong><br>上 '+percent(g.upPct)+'／下 '+percent(g.downPct)+
+          '<br><small>'+g.compared+'件・同値が継続 '+g.unchanged+'件'+(g.updatedMedianPct==null?'':'<br>値動きあり '+signed(g.updatedMedianPct,'%'))+'</small></td>';
+      }).join('');
+      return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
+    }).join('');
+    return '<section class="market"><h2>全体相場（'+day(m.date)+' 集計・日本時間）</h2><p><strong>'+figures+'</strong>'+delayed(m.asOf)+'</p>'+
+      breadth+phase+words+extras+weekly+'<details><summary>区分別の相場推移</summary><div class="market-scroll"><table>'+
+      '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
+      '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div></details></section>';
+  }
   // A challenge-tier mark on an ordinary candidate row (same card id), so it is visible without scrolling.
   function badgeHtml(t){
     if(!t)return '';
@@ -83,7 +145,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
         (items?'<ul>'+items+'</ul>':'<p class="empty">挑戦枠・目利きしだいのカードなし</p>');
     }).join('');
     var focusHtml=focus?'<section class="focus"><h2><span>今日の注目（マイ条件の挑戦枠・目利きしだい）</span></h2>'+focus+'</section>':'';
-    document.getElementById('list').innerHTML=focusHtml+profiles.map(function(p){
+    document.getElementById('list').innerHTML=marketHtml(d.market)+focusHtml+profiles.map(function(p){
       var marks=marksOf(p),card=function(c){return cardHtml(c,marks);};
       var diff=p.previousCount==null?'':(p.count-p.previousCount),cls=diff>0?'up':diff<0?'down':'';
       var head='<h2><span>'+esc(p.name)+'</span><span class="count">'+p.count+'件'+(diff===''?'':' <span class="'+cls+'">('+(diff>0?'+':'')+diff+')</span>')+'</span></h2>';
