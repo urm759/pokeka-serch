@@ -39,6 +39,9 @@ function inferSeriesYear(setCode) {
 }
 
 function resolveRelease(card, auditRow = null) {
+  const override = releaseEvidence.cardOverrides?.[card?.id];
+  const overrideDate = validDate(override?.date);
+  if (overrideDate) return { date: overrideDate, year: Number(overrideDate.slice(0, 4)), source: override.source, precision: "date" };
   const cardDate = validDate(card?.releaseDate || card?.releasedAt);
   if (cardDate) return { date: cardDate, year: Number(cardDate.slice(0, 4)), source: "カード固有発売日", precision: "date" };
   const auditDate = validDate(auditRow?.releaseDate);
