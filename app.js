@@ -4617,6 +4617,41 @@ function currentMarketView(card, reference = false) {
 function searchProfitView(card, mode = state.purchaseMode, explicitBasis = null) {
   return renderValue(card, `profit:${mode}:${explicitBasis}`, () => computeSearchProfitView(card,mode,explicitBasis));
 }
+
+function psa9LossReference(card, buy) {
+  const {fee, saleFeeRate, saleExtraCost, exitPolicy, psaPlan, lockDays} = state;
+  const audit = card.psa9Audit;
+  const price = audit?.value;
+  const sale = explorationMetrics.meanSale(price,buy,fee,saleFeeRate,saleExtraCost);
+  const format = value => fmt.format(Math.round(Math.abs(value)));
+  const money = value => `${value < 0 ? '−' : value > 0 ? '+' : ''}${format(value)}円`;
+  const shop = card.buyLimits?.clean?.buybackExit;
+  const shopNet = storeBuybackExitUsable(shop) ? shop.scenarios.current.netPsa10 : null;
+  const fleaNet = card.psa10 > 0 && Number.isFinite(card.psa10Net) ? card.psa10Net : null;
+  const exits = [['フリマ',fleaNet],['買取',shopNet]];
+  const red = exits.filter(([,net]) => Number.isFinite(net) && buy > 0 && net < buy + fee);
+  const warnings = red.length ? `・PSA10でも${red.map(([label]) => label).join('・')}は赤字` : '';
+  const pct = value => fmt.format(Math.round(value * 10) / 10);
+  let retry = null;
+  if (psaPlan === 'express') {
+    const policy = marketplaceFallbackState(card,shop).active ? 'marketplace' : exitPolicy;
+    const psa10Net = policy === 'marketplace' ? fleaNet : policy === 'buyback' ? shopNet
+      : Number.isFinite(fleaNet) && Number.isFinite(shopNet) ? Math.min(fleaNet,shopNet) : null;
+    const gain = Number.isFinite(psa10Net) && Number.isFinite(sale.net) ? psa10Net - sale.net : null;
+    const threshold = gain == null ? '手取りのデータ不足で必要な昇格率は試算できません'
+      : gain < fee || gain <= 0 ? 'PSA10に上がっても即売りの損益を下回ります'
+      : `即売りより損を増やさないには PSA10 に上がる率が約${pct(fee / gain * 100)}%以上必要（失敗後もPSA9で売る前提）`;
+    retry = `出し直し1回：追加 約${format(fee)}円・${lockDays}日。${threshold}`;
+  }
+  if (!(buy > 0) || sale.profit == null) {
+    return {line: `PSA9 なら ${buy > 0 ? '価格・費用不足' : '買値未取得'}で試算できません${warnings}`,retry};
+  }
+  const source = audit.estimated !== false ? '推定' : audit.measurementType === 'aggregate' ? '国内集計値' : '国内実成約';
+  const line = `PSA9 なら 約${money(sale.profit)}（買値の${pct(Math.abs(sale.profit) / buy * 100)}%${sale.profit > 0 ? 'の黒字' : ''}・${source}）${warnings}`;
+  const detail = `買値 ${format(buy)}円・PSA9売価 ${format(price)}円・フリマ手取り ${money(sale.net).replace(/^\+/, '')}・鑑定料 ${format(fee)}円`;
+  return {line,detail,retry};
+}
+
 function currentGuideSource(card) {
   const strict=currentMarketView(card);
   return strict.eligible ? strict : currentMarketView(card,true);
@@ -7591,6 +7626,11 @@ function renderContent() {
     }[scenario?.limitingFactor] || "判定中");
     const currentExploration = state.purchaseMode === "current-market";
     const currentTrial = currentExploration ? searchProfitView(card) : null;
+    const lossBuy = activeChallenge ? challenge?.basis.buy : currentExploration ? currentTrial.purchasePrice
+      : state.psaPlan !== 'express' && !stockWatchBadge(card) && card.currentStoreOffer?.available !== false
+        && card.currentStoreOffer?.value > 0 ? card.currentStoreOffer.value
+        : cardEfficiency(card).purchasePrice;
+    const psa9Loss = state.purchaseMode === 'snkr-raw' ? null : psa9LossReference(card,lossBuy);
     const baseLimitDisplay = limitDisplayModel.summarize({
       limit: buyLimits?.clean,
       psa10Price: card.psa10,
@@ -8027,6 +8067,7 @@ function renderContent() {
           <div class="psa-decision-content">
           ${candidateAction}
           ${activeChallenge && challenge ? challengeCardPanel(challenge) : ''}
+          ${psa9Loss ? `<div class="candidate-warning">${escapeHtml(psa9Loss.line)}</div>` : ''}
           ${candidateGlance}
           </div>
           ${card.language === 'ja' && card.identityKey && !card.identityReviewRequired ? `
@@ -8041,6 +8082,7 @@ function renderContent() {
             <summary><span>計算内訳と相場データを見る</span><small>仕入れ上限・供給・相場・PSA公式</small></summary>
             <div class="card-details-body">
               ${state.openCardDetails.has(String(card.id)) ? `
+              ${psa9Loss ? `<p>${escapeHtml(psa9Loss.line)}${psa9Loss.detail ? `<br><small>${escapeHtml(psa9Loss.detail)}</small>` : ''}${psa9Loss.retry ? `<br><small>${escapeHtml(psa9Loss.retry)}</small>` : ''}</p>` : ''}
               ${challenge ? `<button type="button" data-challenge-buy="${escapeHtml(card.id)}">挑戦枠で買った</button>` : ''}
               ${catalogStatusHtml}${gradeHistoryHtml}${searchDiagnosticPanel}
               ${marketWarningsHtml(marketWarnings, true)}

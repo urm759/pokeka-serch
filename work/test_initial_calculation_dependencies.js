@@ -122,7 +122,7 @@ async function verifyDropGuardRequestOrdering() {
  for(const file of [...planAssets,...dropGuardAssets,'exploration-metrics.js','limit-display-model.js','current-market-model.js','purchase-ratio-model.js','psa10-listing-counts.js']){
   const tag=linked.find(m=>m[1]===file);assert(tag,file);assert(!/\b(?:async|defer)\b/.test(tag[3]));
   const integrity=tag[3].match(/integrity="([^"]+)"/)?.[1];assert.equal(integrity,'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('base64'),file+' exact asset version');
-  assert.equal(tag[2],['app.js','exploration-metrics.js'].includes(file)?'20261204-magi':dropGuardAssets.includes(file)?appVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':'20261101-guide80-stock');
+  assert.equal(tag[2],file==='app.js'?'20261204-psa9-loss':file==='exploration-metrics.js'?'20261204-magi':dropGuardAssets.includes(file)?appVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':'20261101-guide80-stock');
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('drop-guard-recovery.js')<names.indexOf('app.js'));

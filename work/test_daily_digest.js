@@ -55,7 +55,8 @@ let user = buildDigest(root, Date.parse('2026-11-25T09:30:00Z'), personal([row('
 assert.equal(user.previousCount, null);
 user = buildDigest(root, Date.parse('2026-11-25T16:00:00Z'), personal([
   row('pk-9', false, {reasons:['みんトレ掲載PSA10出品数・上限超過']}), row('pk-6', true, {
-    buy: 15500, stockWatch: true, metrics: { purchase: { ...c, price: 20000, source: c.store, available: false } }
+    buy: 15500, stockWatch: true, metrics: { purchase: { ...c, price: 20000, source: c.store, available: false } },
+    psa9Loss: 'PSA9 なら 約−5,920円（買値の22.4%・推定）'
   }), row('pk-1', true)
 ])).profiles.at(-1);
 assert.equal(user.previousCount, 1);
@@ -97,6 +98,29 @@ const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
 assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
+
+// XP worked example, using the saved URL's fee, timing and exit policy.
+{
+  const {load} = require('./audit_search_profit_consistency');
+  const url = require('./digest-user-profiles.json').find(profile => profile.id === 'user-xp').url;
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const {psa9LossReference} = load(app, '2026-12-04T01:02:55.687Z', {url});
+  const card = {
+    psa9Audit: {value: 70000, estimated: false, measurementType: 'aggregate'},
+    psa10: 200000, psa10Net: 179550,
+    buyLimits: {clean: {buybackExit: {
+      usable: true, storeCount: 2, scenarios: {current: {expectedSale: 100000, netPsa10: 163267}}
+    }}}
+  };
+  const result = psa9LossReference(card, 60000);
+  assert.match(result.line, /−28,430円（買値の47\.4%・国内集計値）/);
+  assert.match(result.retry, /30,980円・91日。.*約30\.8%以上/);
+  assert.match(psa9LossReference({...card, psa10Net: 80000}, 60000).line, /PSA10でもフリマは赤字/);
+  assert.match(psa9LossReference({...card, psa9Audit: {value: 69300, estimated: true}}, 92400).line,
+    /−61,460円（買値の66\.5%・推定）/);
+  assert.match(psa9LossReference({...card, psa9Audit: undefined}, 60000).line, /価格・費用不足/);
+}
+
 // 12-01: the one-shop note must pass the overseas publication guard (gapPct is reserved there).
 {
   const guard = require('./enforce_overseas_publication');
@@ -128,6 +152,7 @@ setImmediate(()=>{
   assert.equal(rendered.match(/参考買値 <b>¥15,500<\/b><\/span>/g).length,2);
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
+  assert.equal(rendered.match(/PSA9 なら 約−5,920円（買値の22.4%・推定）/g).length,2);
   assert.doesNotMatch(rendered,/古い/);
   console.log('PASS daily digest: JST changes, stock-watch badge and reference prices, only the saved digest is fetched');
 });
