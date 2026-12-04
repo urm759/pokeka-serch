@@ -6,7 +6,7 @@ const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 // This keeps the result independent of the hour the summary is built.
 const notAfter=(at,now)=>/T/.test(String(at))?Date.parse(at)<=now:String(at).slice(0,10)<=ev.calendarDay(new Date(now).toISOString());
 function rawProof(card,date,evidence,now=Date.now()) {
- if(!positive(card.price)||!card.identityKey||card.identityReviewRequired||card.language!=='ja')return null;
+ if(!positive(card.price)||!card.identityKey||card.identityReviewRequired||card.language!=='ja'||card.rawPriceGuard?.status==='pending')return null;
  const receipt=evidence?.receipt,checked=receipt?.rawCards?.[card.id],at=card.priceObservedAt;
  if(receipt?.payloadHash&&checked?.[0]===ev.identity(card)&&checked?.[1]===card.price&&ev.calendarDay(receipt.observedAt)===date&&Date.parse(receipt.observedAt)<=now)return [receipt.observedAt,ev.identity(card),SOURCE];
  // This explicit timestamp is set only for a supplied raw price, never the catalog generation time.
