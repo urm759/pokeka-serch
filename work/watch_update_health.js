@@ -98,7 +98,7 @@ async function main() {
   const dailyRecoveries=read('daily-publication-recoveries.json',{});
   const dailyRuns=(runs.workflow_runs||[]).filter(row=>row.status==='completed').slice(0,3);
   const observations=await Promise.all(dailyRuns.map(async run=>{
-    const failed=['failure','timed_out'].includes(run.conclusion);
+    const failed=dailyModel.FAILURES.has(run.conclusion);
     const [jobs,artifacts]=await Promise.all([
       jobsByRun[run.id]||api(`${API}/actions/runs/${run.id}/jobs`).then(r=>r.jobs||[]).catch(()=>[]),
       failed?api(`${API}/actions/runs/${run.id}/artifacts?per_page=20`).then(r=>r.artifacts||[]).catch(()=>[]):[],

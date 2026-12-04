@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { mock } = require("node:test");
+const childProcess = require("node:child_process");
 const { spawnSync } = require("node:child_process");
 const { publish } = require("./publish_data_checkpoint");
 
@@ -42,6 +45,101 @@ git(["bundle", "verify", path.join(repo, "work", "publish-recovery.bundle")], re
 const portable = spawnSync(process.execPath, ["-e", "Object.defineProperty(process,'platform',{value:'linux'});require('./work/update_psa_official_populations.js');console.log('portable import passed')"], { cwd: path.join(__dirname, ".."), encoding: "utf8" });
 assert.equal(portable.status, 0, portable.stderr);
 console.log("Portable PSA import, recoverable publication, non-overlapping merge and conflicting data isolation passed");
+
+function dailyPublicationFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokeka-daily-publication-'));
+  const origin = path.join(dir, 'remote.git');
+  const writer = path.join(dir, 'writer');
+  const data = 'data/source.json';
+  const readRecovery = cwd => JSON.parse(fs.readFileSync(path.join(cwd,'work/publish-recovery.json'),'utf8'));
+  const write = (cwd, file, value) => fs.writeFileSync(path.join(cwd,file),value);
+  function checkout(name) {
+    const cwd = path.join(dir,name);
+    git(['clone','--depth=1',pathToFileURL(origin).href,cwd],dir);
+    config(cwd);
+    fs.mkdirSync(path.join(cwd,'work'));
+    return cwd;
+  }
+  function advance(file, value) {
+    write(writer,file,value);
+    git(['add',file],writer);
+    git(['commit','-m','Advance remote'],writer);
+    git(['push','origin','main'],writer);
+  }
+  function stage(cwd, value) {
+    write(cwd,data,JSON.stringify({value}));
+    git(['add',data],cwd);
+  }
+  try {
+    git(['init','--bare','--initial-branch=main',origin],dir);
+    git(['clone',origin,writer],dir);
+    config(writer);
+    fs.mkdirSync(path.join(writer,'data'));
+    advance(data,'{"value":1}');
+
+    const direct = checkout('direct');
+    stage(direct,2);
+    assert.equal(publish({cwd:direct,deferWriteConflict:true}).status,'published');
+    assert.deepEqual(readRecovery(direct).attempts.map(({stage,ok})=>[stage,ok]),[['push',true]]);
+    assert.equal(publish({cwd:direct,deferWriteConflict:true}).status,'unchanged');
+    git(['pull','--ff-only'],writer);
+
+    const retry = checkout('retry');
+    stage(retry,3);
+    advance('README.md','Keep the concurrent update.');
+    assert.equal(publish({cwd:retry,deferWriteConflict:true}).status,'published');
+    assert.deepEqual(readRecovery(retry).attempts.map(({stage,ok})=>[stage,ok]),
+      [['push',false],['fetch',true],['merge',true],['push',true]]);
+    assert.equal(git(['show','main:README.md'],origin),'Keep the concurrent update.');
+    assert.equal(git(['show','main:'+data],origin),'{"value":3}');
+    git(['pull','--ff-only'],writer);
+
+    const slow = checkout('slow');
+    const conflict = checkout('conflict');
+    stage(slow,4);
+    stage(conflict,4);
+    advance(data,'{"value":5}');
+    const fetch = mock.method(childProcess,'spawnSync',(command,args,options)=>{
+      if (command !== 'git' || args[0] !== 'fetch') return spawnSync(command,args,options);
+      assert.deepEqual(args,['fetch','--deepen=1','--no-tags','--no-recurse-submodules','origin',
+        '+refs/heads/main:refs/remotes/origin/main']);
+      assert.equal(options.timeout,120_000);
+      assert.equal(options.killSignal,'SIGKILL');
+      return spawnSync(process.execPath,['-e','setTimeout(()=>{}, 10000)'],{...options,timeout:50});
+    });
+    try {
+      const result = publish({cwd:slow,deferWriteConflict:true});
+      assert.equal(result.status,'write-conflict-deferred');
+      assert.equal(result.reason,'fetch-timeout');
+      assert.equal(result.published,false);
+    } finally { fetch.mock.restore(); }
+    const slowRecovery = readRecovery(slow);
+    assert.equal(slowRecovery.status,'write-conflict-deferred');
+    assert.equal(slowRecovery.attempts.at(-1).timedOut,true);
+    assert.deepEqual(slowRecovery.attempts.map(row=>row.stage),['push','fetch']);
+    assert.equal(git(['show',slowRecovery.checkpointCommit+':'+data],slow),'{"value":4}');
+    git(['bundle','verify',path.join(slow,slowRecovery.bundle)],slow);
+
+    const publisher = path.join(conflict,'work/publish_data_checkpoint.js');
+    const outputs = path.join(conflict,'outputs.txt');
+    fs.copyFileSync(path.join(__dirname,'publish_data_checkpoint.js'),publisher);
+    const cli = spawnSync(process.execPath,[publisher,'--defer-write-conflict','Daily fixture'],{
+      cwd:conflict,encoding:'utf8',env:{...process.env,GITHUB_OUTPUT:outputs}
+    });
+    assert.equal(cli.status,1,cli.stderr || cli.stdout);
+    assert.equal(fs.readFileSync(outputs,'utf8'),'status=write-conflict-deferred\n');
+    const conflictRecovery = readRecovery(conflict);
+    assert.equal(conflictRecovery.reason,'merge-conflict');
+    assert.deepEqual(conflictRecovery.blockedFiles,[data]);
+    assert.deepEqual(conflictRecovery.attempts.map(row=>row.stage),['push','fetch','merge']);
+    assert.equal(git(['show','main:'+data],origin),'{"value":5}');
+    git(['bundle','verify',path.join(conflict,conflictRecovery.bundle)],conflict);
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+dailyPublicationFixture();
+console.log('PASS Daily normal publish, shallow fetch retry, timeout, merge conflict and retained bundles');
 
 function generatedFixture(failValidation, equalCadenceTime = false) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pokeka-generated-merge-'));
