@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const { canonicalIdentity } = require("./card_identity");
 const { sourceReference } = require("./source_identity_guard");
 const { retainedPriceObservations } = require("./retained_price_observation.js");
+const rawPriceGuard = require("./mintore_raw_price_guard");
 
 const FAST_UPDATE = process.env.FAST_UPDATE === "1";
 const HTTP_CACHE_PATH = path.join(__dirname, "daily-http-cache.json");
@@ -351,6 +352,7 @@ const startedAt = Date.now();
   const gate = FAST_UPDATE ? await fetchSourceGate(sourceUrl, process.env.FAST_DEEP_SCAN === "1" || pricePayloadDue) : null;
   if(gate?.changed && pricePayloadDue)gate.reason=requiredDay?'買取提示と同日の相場を既存一括枠で実確認':'価格原票の6時間目標・次回2時間枠へ先回り再確認';
   if (FAST_UPDATE && !gate.changed) {
+    require('./update_yuyutei_torecacamp').reconcileCampPriceChecks(resolveSiteRoot());
     console.log(`FAST_UPDATE_RESULT ${JSON.stringify({ changed: false, changedCards: 0, processedCards: 0, regeneratedFiles: 0, httpRequests: UPDATE_METRICS.httpRequests, cacheHits: UPDATE_METRICS.cacheHits, durationMs: Date.now() - startedAt, reason: gate.reason, llmCalls: 0 })}`);
     return;
   }
@@ -386,6 +388,10 @@ const startedAt = Date.now();
   lifecycle.cards ||= {};
   const updatedAt = jstDate();
   const priceBatchObservedAt = new Date().toISOString();
+  const payloadHash = contentHash(chunk);
+  const rawSales = rawPriceGuard.indexSales(safeReadJson(path.join(__dirname, 'domestic-raw-sale-evidence.json'), null));
+  const incidentHistory = previousMeta.updatedAt === rawPriceGuard.INCIDENT_DAY
+    ? safeReadJson(path.join(__dirname, 'market_stability_history.json'), {}).cards : null;
 
   let moduleMap = null;
   const sandbox = {
@@ -474,6 +480,15 @@ const startedAt = Date.now();
         const previous = previousById.get(c.id) || (aliasedId ? previousById.get(aliasedId) : null) || previousByIdentity.get(identity.key) || {};
         const stableId = aliasedId || previous.id || c.id;
         const sourceRef = sourceReference(c.id, stableId, previous, c.img);
+        const guard = rawPriceGuard.inspect({
+          id: stableId, sourceId: sourceRef.sourceId, name: c.name, model: c.model, rarity: c.rarity,
+          cardNumber: identity.cardNumber, language: identity.language,
+          identityKey: identity.key, identityReviewRequired: identity.reviewRequired,
+        }, previous, c.price, {
+          observedAt: priceBatchObservedAt, payloadHash, sales: rawSales.get(stableId),
+          history: incidentHistory, previousBatchAt: previousMeta.updatedAt,
+        });
+        const holdingRawPrice = guard?.status === 'pending';
         const arrival = arrivals.cards[stableId] || arrivals.cards[c.id] || null;
         // Cardrush matching scans its public catalog. Preserve existing links and
         // skip cards without a PSA10 market price, which cannot affect this site's
@@ -507,11 +522,13 @@ const startedAt = Date.now();
           psaQuery,
           img: sourceRef.image,
           snkrUrl: pageMeta.snkrUrl || "",
-          price: num(c.price) ?? num(previous.price),
+          price: holdingRawPrice ? guard.baseline.price : num(c.price) ?? num(previous.price),
           snkPrice: num(c.snkPrice) ?? num(previous.snkPrice),
           snkPsa10Price: num(c.snkPsa10Price) ?? num(previous.snkPsa10Price),
           snkPsa9Price: num(c.snkPsa9Price) ?? num(previous.snkPsa9Price),
           ...retainedPriceObservations(c, previous, previousMeta.updatedAt, priceBatchObservedAt),
+          ...(guard ? { rawPriceGuard: guard } : {}),
+          ...(holdingRawPrice ? { priceObservedAt: guard.baseline.observedAt } : {}),
           snkPsa10Min: num(c.snkPsa10Min) ?? num(previous.snkPsa10Min),
           snkPsa10Count: num(c.snkPsa10Count) ?? num(previous.snkPsa10Count),
           snkPsa9Count: num(c.snkPsa9Count) ?? num(previous.snkPsa9Count),
@@ -531,7 +548,8 @@ const startedAt = Date.now();
           kaitori: num(c.kaitori) ?? num(previous.kaitori),
           tLast: num(c.tLast) ?? num(previous.tLast),
           tLastAt: c.tLastAt || previous.tLastAt || "",
-          rawBacked: c.rawBacked === true || c.rawBacked === 1 ? true : c.rawBacked === false || c.rawBacked === 0 ? false : previous.rawBacked ?? null,
+          rawBacked: holdingRawPrice ? previous.rawBacked ?? null
+            : c.rawBacked === true || c.rawBacked === 1 ? true : c.rawBacked === false || c.rawBacked === 0 ? false : previous.rawBacked ?? null,
           stateATv7: num(c.stateATv7) ?? num(previous.stateATv7),
           stateATv30: num(c.stateATv30) ?? num(previous.stateATv30),
           snkListings: num(c.snkListings) ?? num(previous.snkListings),
@@ -563,6 +581,7 @@ const startedAt = Date.now();
     snkPsa9Price: card.snkPsa9Price,
     psa9ObservedAt: card.psa9ObservedAt || null,
     ...(Object.hasOwn(card, 'priceObservedAt') ? { priceObservedAt: card.priceObservedAt } : {}),
+    ...(card.rawPriceGuard ? { rawPriceGuard: card.rawPriceGuard } : {}),
     ...(Object.hasOwn(card, 'psa10ObservedAt') ? { psa10ObservedAt: card.psa10ObservedAt } : {}),
     snkPsa10Min: card.snkPsa10Min,
     snkPsa10Count: card.snkPsa10Count,
@@ -603,14 +622,15 @@ const startedAt = Date.now();
   // This receipt is written only after parsing the actual price payload, not the HTML/304 gate.
   const observedSourceRows=new Map(pokemonSource.map(card=>[String(card.id),card]));
   const listingCapture=require('./mintore_listing_observations').capture(resolveSiteRoot(),sitePokemon,observedSourceRows,
-    {observedAt:priceBatchObservedAt,sourceUrl,chunkUrl,payloadHash:contentHash(chunk)});
+    {observedAt:priceBatchObservedAt,sourceUrl,chunkUrl,payloadHash});
   console.log('MINTORE_LISTINGS_RESULT '+JSON.stringify(listingCapture));
   const tradeReceipt=require('./domestic_trade_evidence').capture(sitePokemon,observedSourceRows,
-    {observedAt:priceBatchObservedAt,sourceUrl,payloadHash:contentHash(chunk),completeCardList:true});
+    {observedAt:priceBatchObservedAt,sourceUrl,payloadHash,completeCardList:true});
   require('./acquisition_retry').atomicWrite(path.join(base,'domestic-trade-source-audit.json'),tradeReceipt,0);
   const observationReceipt = {
-    version: 1, observedAt: priceBatchObservedAt, sourceUrl, chunkUrl, payloadHash: contentHash(chunk),
+    version: 1, observedAt: priceBatchObservedAt, sourceUrl, chunkUrl, payloadHash,
     rawCards:Object.fromEntries(sitePokemon.filter(card=>!card.identityReviewRequired&&card.language==='ja'&&Number.isFinite(card.price)&&card.price>0
+      &&card.rawPriceGuard?.status!=='pending'
       &&num(observedSourceRows.get(String(card.sourceId||card.id))?.price)===card.price)
       .map(card=>[card.id,[require('./psa10_observation_evidence').identity(card),card.price]])),
     cards: Object.fromEntries(sitePokemon.filter(card=>observedSourceRows.has(String(card.sourceId||card.id)) && !card.identityReviewRequired && card.language === 'ja'
@@ -624,6 +644,7 @@ const startedAt = Date.now();
     fs.renameSync(receiptPath+'.tmp',receiptPath);
   }
   if (FAST_UPDATE && changedIds.length === 0) {
+    require('./update_yuyutei_torecacamp').reconcileCampPriceChecks(resolveSiteRoot(), sitePokemon);
     require('./mintore_listing_observations').build(resolveSiteRoot());
     console.log(`FAST_UPDATE_RESULT ${JSON.stringify({ changed: false, changedCards: 0, processedCards: sitePokemon.length, regeneratedFiles: 0, httpRequests: UPDATE_METRICS.httpRequests, cacheHits: UPDATE_METRICS.cacheHits, durationMs: Date.now() - startedAt, reason: "深掘り確認済み・新ID/価格変更なし", llmCalls: 0 })}`);
     return;
@@ -638,7 +659,13 @@ const startedAt = Date.now();
 
   fs.mkdirSync(base, { recursive: true });
 
-  fs.writeFileSync(jsonPath, JSON.stringify(sitePokemon), "utf8");
+  require('./acquisition_retry').atomicWrite(jsonPath, sitePokemon, 0);
+  const campRecheck = require('./update_yuyutei_torecacamp').reconcileCampPriceChecks(resolveSiteRoot(), sitePokemon);
+  const rawGuardStatus = rawPriceGuard.health(sitePokemon, priceBatchObservedAt);
+  console.log('MINTORE_RAW_GUARD_RESULT ' + JSON.stringify({
+    pendingCount: rawGuardStatus.pendingCount, campRecheck,
+    acceptedCount: sitePokemon.filter(card => card.rawPriceGuard?.status === 'accepted' && card.rawPriceGuard.observedAt === priceBatchObservedAt).length,
+  }));
   fs.writeFileSync(arrivalsPath, JSON.stringify({ ...arrivals, updatedAt, cards: arrivals.cards }, null, 2), "utf8");
   fs.writeFileSync(lifecyclePath, JSON.stringify({ ...lifecycle, updatedAt, cards: lifecycle.cards }, null, 2), "utf8");
   // Keep a compact, reproducible snapshot of the source identities used by the

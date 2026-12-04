@@ -493,6 +493,9 @@ function campVariantPrice(variant) {
   return Number.isFinite(minorUnits) && minorUnits > 0 ? minorUnits / 100 : null;
 }
 function campPriceQuarantine(card, price) {
+  if (card?.rawPriceGuard?.status === 'pending') {
+    return { quarantined: false, ratio: null, reason: null, pendingAnchor: true };
+  }
   const value = Number(price);
   const anchor = Number(card?.price);
   if (!(value > 0) || !(anchor > 0)) return { quarantined: false, ratio: null, reason: null };
@@ -507,6 +510,74 @@ function campPriceQuarantine(card, price) {
     reason: quarantined ? `みんトレ状態A相場の${ratio.toFixed(1)}倍。桁違い・別商品・複数枚セット・誤紐付け疑い` : null,
   };
 }
+function applyCampPriceCheck(entry, card, roundRatio = true) {
+  const check = campPriceQuarantine(card, entry.price);
+  entry.priceQuarantined = check.quarantined;
+  entry.quarantineReason = check.reason;
+  entry.marketPriceRatio = roundRatio && Number.isFinite(check.ratio) ? Math.round(check.ratio * 1000) / 1000 : check.ratio;
+  if (check.pendingAnchor) entry.marketPriceCheckPending = true;
+  else delete entry.marketPriceCheckPending;
+  return check;
+}
+
+function hasIndependentPriceHold(row) {
+  return row.priceQuarantined && !String(row.quarantineReason).startsWith('みんトレ状態A相場の');
+}
+
+// Recheck an already matched offer without changing its price, stock, or observation time.
+function recheckCampCatalog(catalog, summary, cards) {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  let catalogChanged = false;
+  let summaryChanged = false;
+  let restored = 0;
+  for (const entry of catalog) {
+    const card = byId.get(entry.cardId);
+    const row = summary.cards?.[entry.cardId];
+    if (!card || !row || (!card.rawPriceGuard && !entry.marketPriceCheckPending && !row.marketPriceCheckPending)) continue;
+    if (entry.priceUnit !== 'JPY' || row.torecacampPrice !== entry.price || row.detailUrl !== entry.detailUrl
+        || !entry.observedAt || row.observedAt !== entry.observedAt || row.identityVerified !== true) continue;
+    const identityCheck = require('./quarantine_shop_identity');
+    if (card.identityReviewRequired || !identityCheck.identityUsable(entry) || !identityCheck.identityUsable(row)
+        || entry.identityHoldReason || row.identityHoldReason || identityCheck.reason(card, entry.title)
+        || hasIndependentPriceHold(entry) || hasIndependentPriceHold(row)) continue;
+    const fields = ['priceQuarantined', 'quarantineReason', 'marketPriceRatio', 'marketPriceCheckPending'];
+    const previous = fields.map(field => entry[field]);
+    const wasQuarantined = row.priceQuarantined;
+    applyCampPriceCheck(entry, card);
+    for (const [index, field] of fields.entries()) {
+      if (previous[index] !== entry[field]) catalogChanged = true;
+      if (row[field] === entry[field]) continue;
+      summaryChanged = true;
+      if (entry[field] === undefined) delete row[field];
+      else row[field] = entry[field];
+    }
+    if (wasQuarantined && !row.priceQuarantined) restored++;
+  }
+  return { catalogChanged, summaryChanged, restored };
+}
+
+function reconcileCampPriceChecks(root, cards = read(path.join(root, 'data/pokemon-cards.json'), [])) {
+  const catalogPath = path.join(root, 'work/torecacamp_catalog.json');
+  const summaryPath = path.join(root, 'data/torecacamp-stock-summary.json');
+  if (!cards.some(card => card.rawPriceGuard)
+      && !Object.values(read(summaryPath, {}).cards || {}).some(row => row.marketPriceCheckPending)
+      && !read(catalogPath, []).some(row => row.marketPriceCheckPending)) {
+    return { catalogChanged: false, summaryChanged: false, restored: 0 };
+  }
+  const { lock, atomicWrite } = require('./acquisition_retry');
+  const release = lock(path.join(root, 'work/torecacamp-acquisition.lock'));
+  try {
+    const catalog = read(catalogPath, []);
+    const summary = read(summaryPath, {});
+    const result = recheckCampCatalog(catalog, summary, cards);
+    if (result.catalogChanged) atomicWrite(catalogPath, catalog, 0);
+    if (result.summaryChanged) atomicWrite(summaryPath, summary, 0);
+    return result;
+  } finally {
+    release();
+  }
+}
+
 function migrateCampCatalogPrices(catalog, cards) {
   const byId = new Map(cards.map((card) => [String(card.id), card]));
   let correctedCount = 0;
@@ -525,10 +596,8 @@ function migrateCampCatalogPrices(catalog, cards) {
       correctedCount += 1;
       if (examples.length < 20) examples.push({ cardId: entry.cardId, title: entry.title, before, after: entry.price, url: entry.detailUrl });
     }
-    const quarantine = campPriceQuarantine(byId.get(String(entry.cardId)), entry.price);
-    entry.priceQuarantined = quarantine.quarantined;
-    entry.quarantineReason = quarantine.reason;
-    entry.marketPriceRatio = Number.isFinite(quarantine.ratio) ? Math.round(quarantine.ratio * 1000) / 1000 : null;
+    const card = byId.get(String(entry.cardId));
+    if (card?.rawPriceGuard?.status !== 'pending' || !hasIndependentPriceHold(entry)) applyCampPriceCheck(entry, card);
     return entry;
   });
   return {
@@ -808,7 +877,7 @@ async function updateTorecaCamp(cards, paths) {
             const entry={cardId:card.id,productId:String(product.id),title:product.title,detailUrl,price:v.price,priceUnit:'JPY',available:v.available,
               observedAt:at,identityVerifiedAt:at,variantId:v.variantId,sourceCollection:plan.url,sourcePayloadHash:proof.payloadHash,
               ...(previousEntry?.detailUrl===detailUrl?{sourceSitemap:previousEntry.sourceSitemap}:{}),lastModified:product.updated_at||null};
-            const q=campPriceQuarantine(card,entry.price);Object.assign(entry,{priceQuarantined:q.quarantined,quarantineReason:q.reason,marketPriceRatio:q.ratio});
+            const q=applyCampPriceCheck(entry,card,false);
             if(q.quarantined){page.omitted.price++;continue;}
             if(require('./quarantine_shop_identity').recordReference(ROOT,'torecacamp',entry,card))referenceUpdated++;
             const chosen=preferCampEntry(previousEntry,entry);
@@ -865,7 +934,7 @@ async function updateTorecaCamp(cards, paths) {
       const entry={...previousEntry,title:product.title,productId:String(product.id),price:campVariantPrice(variant),priceUnit:'JPY',available:variant.available===true,
         observedAt:new Date().toISOString(),identityVerifiedAt:new Date().toISOString()};
       if(!(entry.price>0))throw new Error('実価格解析不能');
-      const q=campPriceQuarantine(matches[0],entry.price);Object.assign(entry,{priceQuarantined:q.quarantined,quarantineReason:q.reason,marketPriceRatio:q.ratio});
+      applyCampPriceCheck(entry,matches[0],false);
       if(require('./quarantine_shop_identity').recordReference(ROOT,'torecacamp',entry,matches[0]))referenceUpdated++;
       const chosen=preferCampEntry(previousEntry,entry);byId.set(entry.cardId,chosen);
       if(chosen===entry){updated+=Number(entry.price!==previousEntry.price||entry.available!==previousEntry.available);stateA+=Number(!entry.referenceOnly);knownByUrl.set(url,entry);recordFixed(entry,detailMetric.requestStartedAt);}
@@ -1004,10 +1073,7 @@ async function updateTorecaCamp(cards, paths) {
           available: variant.available === true, observedAt: new Date().toISOString(),
           sourceSitemap: sitemapEntry.sourceSitemap || sitemapIndex + 1, lastModified: sitemapEntry.lastModified || null,
         };
-        const quarantine = campPriceQuarantine(card, entry.price);
-        entry.priceQuarantined = quarantine.quarantined;
-        entry.quarantineReason = quarantine.reason;
-        entry.marketPriceRatio = Number.isFinite(quarantine.ratio) ? Math.round(quarantine.ratio * 1000) / 1000 : null;
+        applyCampPriceCheck(entry, card);
         const previousEntry = byId.get(card.id);
         if(require('./quarantine_shop_identity').recordReference(ROOT,'torecacamp',entry,card))referenceUpdated++;else stateA++;
         const chosen = preferCampEntry(previousEntry, entry);
@@ -1092,6 +1158,7 @@ async function updateTorecaCamp(cards, paths) {
     rawCondition: entry.rawCondition || null, referenceOnly: entry.referenceOnly === true,
     conditionAccepted: entry.referenceOnly ? false : entry.conditionAccepted,
     marketPriceRatio: Number.isFinite(entry.marketPriceRatio) ? entry.marketPriceRatio : null,
+    ...(entry.marketPriceCheckPending ? { marketPriceCheckPending: true } : {}),
   };
   const processedSitemapCount = progress.processedSitemaps.length;
   const knownProducts = Object.values(progress.sitemapProductCounts).reduce((total, count) => total + Number(count || 0), 0);
@@ -1215,6 +1282,7 @@ function campRequestedIds(targets,comparisonIds=[],alternate=[],userIds=[]) {
 module.exports = {
   historySummary,
   campA, campMatchesCard, campPriceQuarantine, campSignature, campVariantPrice, cardSignature, migrateCampCatalogPrices, normalizeSetCode,
+  recheckCampCatalog, reconcileCampPriceChecks,
   guardCatalogDrop, updateProgressHealth, migrateCampRetries,
   parseProductSitemap, parseProductSitemapIndex, preferCampEntry, campPurchaseUrl,
   yuyuteiPriority,

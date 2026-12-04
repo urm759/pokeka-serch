@@ -55,13 +55,14 @@ function build(root, now = Date.now()) {
       source, value:p[`${source}Price`],kind:'販売価格',updatedAt:at.priceAt,inventoryAt:at.inventoryAt,
       available:p.available === true || Number(p.stock)>0, identityVerified:p.identityVerified === true || Boolean(p.identityVerifiedAt),
       conditionAccepted:p.conditionAccepted !== false,valid:!decisionModel.isSuspectedCardMismatch(p) && !p.priceQuarantined }; });
-    priceEntries.push({ source: "toreca", value: card.price, valid: card.rawBacked !== false, updatedAt: meta.updatedAt || meta.generatedAt });
+    const rawAt = card.rawPriceGuard?.status === 'pending' ? card.priceObservedAt : meta.updatedAt || meta.generatedAt;
+    priceEntries.push({ source: "toreca", value: card.price, valid: card.rawBacked !== false, updatedAt: rawAt });
     const aggregation = decisionModel.aggregatePrices(priceEntries, { asOfDate: meta.updatedAt || meta.generatedAt, staleAfterDays: 14, excludeAfterDays: 45, minRatio: 0.55, maxRatio: 1.8, clusterRatio: 1.35, divergencePct: 35 });
     const items = {
       psaPopulation: observation(populationValid ? pop.total : null, pop?.f, now, config.ttlHours, { ten: populationValid ? Number(pop.ten) : null, url: pop?.u || null, source: "psaOfficial" }),
       psaRate: { ...observation(rate, pop?.f, now, config.ttlHours), value: rate, valid: populationValid, fresh: populationValid && observation(pop.total, pop.f, now, config.ttlHours).fresh,
         status: !populationValid ? "不足" : observation(pop.total, pop.f, now, config.ttlHours).fresh ? "鮮度適合" : "古い・日時未確認", source: "psaOfficial" },
-      domesticRaw: observation(card.price, meta.updatedAt || meta.generatedAt, now, config.ttlHours, { source: "toreca", backed: card.rawBacked === true, saleDate: card.tLastAt || null }),
+      domesticRaw: observation(card.price, rawAt, now, config.ttlHours, { source: "toreca", backed: card.rawBacked === true, saleDate: card.tLastAt || null }),
       domesticPsa10: observation(card.snkPsa10Price, meta.updatedAt || meta.generatedAt, now, config.ttlHours, { source: "toreca" }),
       buyback: best(bb) || observation(null, null, now, config.ttlHours, { source: "shopBuyback" }),
       shopStateA: best(quotes) || observation(null, null, now, config.ttlHours, { source: "hareruya2" }),

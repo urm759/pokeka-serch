@@ -176,6 +176,8 @@ const sources = {
   pokedata: { label: "PokeDATA海外相場", date: validDate(pokedataManifest.updatedAt || pokedata.updatedAt), automatic: false, note: "段階検証中。全カード完了とは別管理", diagnostics: { setCount: Number(pokedataManifest.sets?.length || 0), ...(pokedataManifest.acquisition || {}) } },
   snkrRaw: { label: "スニダン素体A相場", date: validDate(snkrRaw.updatedAt), automatic: true, note: "PSA相場とは分離した状態A価格・成約履歴", diagnostics: snkrRaw.coverage || null },
 };
+sources.toreca.rawPriceGuard = require('./mintore_raw_price_guard').health(
+  read('data/pokemon-cards.json', []), read('data/psa10-observation-receipt.json').observedAt);
 
 for (const [sourceId, source] of Object.entries(sources)) {
   const run = sourceId === "psaOfficial" ? {

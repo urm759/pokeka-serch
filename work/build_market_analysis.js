@@ -79,6 +79,11 @@ function appendCurrent(history, cards, date, sourceEvidence = null) {
   for (const card of cards) {
     if (!card?.id || !positive(card.snkPsa10Price)) continue;
     const previous = Array.isArray(history.cards[card.id]) ? history.cards[card.id] : [];
+    const legacyRejected = card.rawPriceGuard?.baseline?.legacyRejected;
+    const legacyRow = legacyRejected && previous.find(row => row[0] === legacyRejected.day);
+    if (legacyRow && legacyRow[1] === legacyRejected.price) {
+      legacyRow[1] = legacyRow[8] = legacyRow[11] = null;
+    }
     const observation = require('./psa10_observation_evidence').confirmation(card, date, sourceEvidence);
     if (!observation) continue;
     const sameDayPrevious = previous.find((row) => String(row?.[0] || "").slice(0, 10) === date) || null;
@@ -87,7 +92,17 @@ function appendCurrent(history, cards, date, sourceEvidence = null) {
       return Number.isFinite(timestamp) && timestamp >= cutoff && String(row[0]).slice(0, 10) !== date;
     });
     // A failed fetch never appends a calendar day; a real same-day receipt replaces it once.
-    rows.push(compactRow(date, card, sameDayPrevious, observation,require('./price_gap_observations').rawProof(card,date,sourceEvidence)));
+    const holdingRawPrice = card.rawPriceGuard?.status === 'pending';
+    if (holdingRawPrice) {
+      const savedRawProof = sameDayPrevious?.[11];
+      // A held price is not a new raw close or intraday low. Keep an earlier
+      // confirmed same-day raw observation while still updating the PSA side.
+      const rawPrice = savedRawProof ? sameDayPrevious[1] : null;
+      rows.push(compactRow(date, { ...card, price: rawPrice }, sameDayPrevious, observation, savedRawProof));
+    } else {
+      rows.push(compactRow(date, card, sameDayPrevious, observation,
+        require('./price_gap_observations').rawProof(card,date,sourceEvidence)));
+    }
     history.cards[card.id] = rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   }
   history.dates = [...new Set(Object.values(history.cards).flatMap((rows) => rows.map((row) => row[0])))].sort();
