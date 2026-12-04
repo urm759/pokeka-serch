@@ -206,6 +206,67 @@ function savedRematchProof(card, originalEnglishName, englishName, selected, can
       && variantsCompatible(card.name, englishName, row)
       && variantsCompatible(card.name, originalEnglishName, row)).length === 1);
 }
+function printRowKey(row) {
+  return JSON.stringify([row.set, row.no, row.url, row.name]);
+}
+function editionOf(label) {
+  if (/\bunlimited\b|アンリミ/i.test(label)) return 'unlimited';
+  if (/\b(?:1\s*ed|1st edition|first edition)\b|初版/i.test(label)) return 'first';
+  return '';
+}
+function printedRarityName(card, englishName, row) {
+  const [title, print] = card.name.split(/[[\]]/);
+  const [englishTitle, englishPrint] = englishName.split(/[[\]]/);
+  const rarity = /\s+(H|A|TR)\s*$/;
+  const marker = title.match(rarity)?.[1];
+  if (!marker || englishTitle.match(rarity)?.[1] !== marker
+      || !print || print.trim().toUpperCase() !== englishPrint?.trim().toUpperCase()) return null;
+  const name = englishTitle.replace(rarity, '').trim();
+  return namesCompatible(name, row) ? name : null;
+}
+function savedPrintMatch(card, englishName, candidates, proof) {
+  if (card.name !== proof.catalogName || card.identityReviewRequired
+      || /未開封|複数枚セット|\d+\s*枚セット/.test(card.name)) return null;
+  const identity = cardIdentity(card);
+  if (!identity?.no || identity.set !== proof.set || identity.no !== proof.number) return null;
+  const catalogBreak = /BREAK(?:\s+RR)?(?:\s*:\s*1ED)?\s*$/i.test(card.name.split('[')[0]);
+  const matches = candidates.filter(row => row.set === proof.set && row.no === proof.number
+    && row.url === proof.sourceUrl && row.name === proof.label
+    && /^https:\/\/www\.psacard\.com\/pop\/tcg-cards\/\d{4}\/pokemon-japanese-[\w-]+\/\d+$/.test(row.url)
+    && row.captureVersion >= 2 && row.completeSnapshot === true && observationTime(row.fetchedAt) != null
+    && Number.isInteger(row.ten) && Number.isInteger(row.total) && row.ten >= 0 && row.total > 0 && row.total >= row.ten
+    && populationLanguageCompatible(card, row) && variantsCompatible(card.name, englishName, row)
+    && editionOf(card.name) === editionOf(row.name)
+    && catalogBreak === /\bBREAK\s*$/i.test(row.name.split('|')[0]));
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  if (proof.rule === 'rarity') {
+    const name = printedRarityName(card, englishName, row);
+    return name ? { row, name } : null;
+  }
+  const promo = /-P$/.test(identity.set);
+  if ((proof.rule === 'promo' && promo) || (proof.rule === 'ordinary' && !promo)) return { row, name: englishName };
+  return null;
+}
+function savedPrintMatches(cards, english, groups, existing, claimedRows) {
+  const proofs = require('./psa-name-aliases.json').savedPrints;
+  const labelCounts = new Map();
+  for (const card of cards) labelCounts.set(card.name, (labelCounts.get(card.name) || 0) + 1);
+  const proposals = [];
+  const claims = new Map();
+  for (const card of cards) {
+    const proof = Object.hasOwn(proofs, card.id) ? proofs[card.id] : null;
+    if (!proof || Object.hasOwn(existing, card.id) || labelCounts.get(card.name) !== 1) continue;
+    const originalName = english[card.id]?.englishName || '';
+    const match = savedPrintMatch(card, originalName, groups.get(`${proof.set}|${proof.number}`) || [], proof);
+    if (!match) continue;
+    const key = printRowKey(match.row);
+    if (claimedRows.has(key)) continue;
+    claims.set(key, (claims.get(key) || 0) + 1);
+    proposals.push({ card, originalName, rule: proof.rule, key, ...match });
+  }
+  return proposals.filter(({ key }) => claims.get(key) === 1);
+}
 function shardFor(id) { let hash = 2166136261; for (const ch of String(id)) { hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619); } return (hash >>> 0) % SHARDS; }
 function daysBetween(a, b) { return Math.max(1, Math.round((Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8))-Date.UTC(+a.slice(0,4),+a.slice(4,6)-1,+a.slice(6,8)))/86400000)); }
 function observationTime(value) {
@@ -357,6 +418,23 @@ function main() {
   const summary = { v: 1, updatedAt: population.generatedAt || new Date().toISOString(), date: today, matched: 0, cards: {},
     reconciliationFingerprint: reconciliationFingerprint(cards, english, priorityRows) };
   const variantReview=[];
+  const claimedRows = new Set();
+  function addMatch(card, identity, selected, method, englishName, originalEnglishName, resolution) {
+    const shard = shardFor(card.id), store = shards[shard]; store.cards ||= {};
+    let history = Array.isArray(store.cards[card.id]) ? store.cards[card.id].filter((row)=>row[0]>=cutoff) : [];
+    history=reconcileHistory(store,card.id,history,selected,identity);
+    rememberPreviousConfirmation(store,card.id,history,selected);
+    history = appendObservation(history, selected, store.identities[card.id]);
+    store.cards[card.id] = history;
+    const latest = history.at(-1), selectedTime = observationTime(selected.fetchedAt);
+    const newerSaved = selectedTime != null && observationTime(latest?.[3]?.observedAt) > selectedTime;
+    const ten = newerSaved ? latest[1] : selected.ten, total = newerSaved ? latest[2] : selected.total;
+    summary.cards[card.id] = { n: selected.name, e: englishName, ten, total, rate: total ? ten/total*100 : null, u: selected.url, m: method, f: newerSaved ? latest[3].observedAt : selected.fetchedAt || "", sh: String(shard).padStart(2,"0"), w7: compactWindow(windowChange(history,7)), w30: compactWindow(windowChange(history,30)), w90: compactWindow(windowChange(history,90)) };
+    if (englishName !== originalEnglishName) summary.cards[card.id].nameResolution = {
+      originalEnglishName, method: resolution.method, evidence: resolution.evidence };
+    summary.matched += 1;
+    claimedRows.add(printRowKey(selected));
+  }
   for (const card of cards) {
     const identity = cardIdentity(card); if (!identity) continue;
     let candidates = identity.no ? (groups.get(`${identity.set}|${identity.no}`) || []) : (setGroups.get(identity.set) || []); if (!candidates.length) continue;
@@ -433,27 +511,21 @@ function main() {
         sourceName:selected.name,sourceUrl:selected.url,observedAt:selected.fetchedAt,reason:/pokemon-asia/i.test(selected.url)?'日本語版の根拠不足・POP採用保留':!namesCompatible(englishName,selected)?'名称不一致または英語名未確認・POP採用保留':'仕様不一致・POP採用保留'});
       continue;
     }
-    const shard = shardFor(card.id), store = shards[shard]; store.cards ||= {};
-    let history = Array.isArray(store.cards[card.id]) ? store.cards[card.id].filter((row)=>row[0]>=cutoff) : [];
-    history=reconcileHistory(store,card.id,history,selected,identity);
-    rememberPreviousConfirmation(store,card.id,history,selected);
-    history = appendObservation(history, selected, store.identities[card.id]);
-    store.cards[card.id] = history;
-    const latest = history.at(-1), selectedTime = observationTime(selected.fetchedAt);
-    const newerSaved = selectedTime != null && observationTime(latest?.[3]?.observedAt) > selectedTime;
-    const ten = newerSaved ? latest[1] : selected.ten, total = newerSaved ? latest[2] : selected.total;
-    summary.cards[card.id] = { n: selected.name, e: englishName, ten, total, rate: total ? ten/total*100 : null, u: selected.url, m: method, f: newerSaved ? latest[3].observedAt : selected.fetchedAt || "", sh: String(shard).padStart(2,"0"), w7: compactWindow(windowChange(history,7)), w30: compactWindow(windowChange(history,30)), w90: compactWindow(windowChange(history,90)) };
-    if (englishName !== originalEnglishName) summary.cards[card.id].nameResolution = {
-      originalEnglishName, method: resolution.method, evidence: resolution.evidence };
-    summary.matched += 1;
+    addMatch(card, identity, selected, method, englishName, originalEnglishName, resolution);
   }
+  // Resolve scoped exceptions after the existing matches have claimed their rows.
+  for (const { card, originalName, rule, row, name } of savedPrintMatches(cards, english, groups, summary.cards, claimedRows)) {
+    const method = `saved-print-${rule}`;
+    addMatch(card, cardIdentity(card), row, method, name, originalName, { method, evidence: [row.url] });
+  }
+  const remainingReview = variantReview.filter(row => !Object.hasOwn(summary.cards, row.id));
   for (let i=0;i<SHARDS;i+=1) fs.writeFileSync(path.join(HISTORY_DIR, `${String(i).padStart(2,"0")}.json`), JSON.stringify(shards[i]), "utf8");
-  summary.specificationHeld = Object.fromEntries(variantReview.map(row=>[row.id,{reason:row.reason,u:row.sourceUrl,f:row.observedAt}]));
+  summary.specificationHeld = Object.fromEntries(remainingReview.map(row=>[row.id,{reason:row.reason,u:row.sourceUrl,f:row.observedAt}]));
   fs.writeFileSync(SUMMARY_PATH, JSON.stringify(summary), "utf8");
-  fs.writeFileSync(path.join(path.dirname(SUMMARY_PATH),'psa-mapping-review.json'),JSON.stringify({generatedAt:new Date().toISOString(),count:variantReview.length,rows:variantReview}),'utf8');
+  fs.writeFileSync(path.join(path.dirname(SUMMARY_PATH),'psa-mapping-review.json'),JSON.stringify({generatedAt:new Date().toISOString(),count:remainingReview.length,rows:remainingReview}),'utf8');
   fs.writeFileSync(POP_PATH, JSON.stringify({ v: 2, generatedAt: population.generatedAt || new Date().toISOString(), totalSets: population.totalSets || 0, totalRows: allSourceRows.length, rows: allSourceRows.map((row) => ({ setCode: row.set, cardNo: row.no, cardName: row.name, psa10Count: row.ten, psaTotal: row.total, sourceUrl: row.url, fetchedAt: row.fetchedAt, captureVersion:row.captureVersion,completeSnapshot:row.completeSnapshot })) }), "utf8");
   console.log(JSON.stringify({ matched: summary.matched, total: cards.length, english: Object.keys(english).length, date: today }));
 }
 
 if (require.main === module) main();
-module.exports = { quarantineLanguageHistory, populationLanguageCompatible, cardIdentity, compactRows, cleanName, shortSet, normalizeNo, variantsCompatible, namesCompatible, authoritativeRows, reconcileHistory, dayKey, observationTime, appendObservation, windowChange, compactWindow, previousConfirmation, rememberPreviousConfirmation, japaneseTitle, savedNameIndex, resolvedEnglishName, reconciliationFingerprint, savedRematchProof };
+module.exports = { quarantineLanguageHistory, populationLanguageCompatible, cardIdentity, compactRows, cleanName, shortSet, normalizeNo, variantsCompatible, namesCompatible, authoritativeRows, reconcileHistory, dayKey, observationTime, appendObservation, windowChange, compactWindow, previousConfirmation, rememberPreviousConfirmation, japaneseTitle, savedNameIndex, resolvedEnglishName, reconciliationFingerprint, savedRematchProof, savedPrintMatch, savedPrintMatches };
