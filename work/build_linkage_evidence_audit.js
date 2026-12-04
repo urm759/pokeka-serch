@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {compareIdentity,extractIdentity}=require('./card_identity');
+const {cardIdentity}=require('./build_psa_history');
 const ROOT=path.join(__dirname,'..'),hash=b=>crypto.createHash('sha256').update(String(b).replace(/\r\n/g,'\n')).digest('hex');
 function build(root=ROOT,now=Date.now(),options={}) {
   const previousFile=path.join(root,'data/linkage-evidence-audit.json'),detailFile=path.join(root,'data/linkage-evidence-details.json');
@@ -44,7 +45,11 @@ function build(root=ROOT,now=Date.now(),options={}) {
   const officialRows=read('data/psa-official-populations.json').rows || [],official=new Map();
   for(const row of officialRows){const key=`${row.sourceUrl}|${row.cardName}`;if(!official.has(key))official.set(key,[]);official.get(key).push(row);}
   for(const row of result.filter(r=>r.source==='psaOfficial')){
-    const adopted=psa.cards[row.id],expectedNumber=row.expected.cardNumber.split('/')[0].replace(/^0+/,''),proof=(official.get(`${adopted.u}|${adopted.n}`)||[]).filter(r=>r.setCode?.toUpperCase()===row.expected.setCode&&String(r.cardNo).replace(/^0+/,'')===expectedNumber&&r.fetchedAt===adopted.f&&r.psa10Count===adopted.ten&&r.psaTotal===adopted.total&&r.captureVersion>=2&&r.completeSnapshot===true);
+    const adopted=psa.cards[row.id];
+    const print=adopted.m?.startsWith('saved-print-')?cardIdentity(byId.get(row.id)):null;
+    const expectedSet=print?.set || row.expected.setCode;
+    const expectedNumber=print?.no || row.expected.cardNumber.split('/')[0].replace(/^0+/,'');
+    const proof=(official.get(`${adopted.u}|${adopted.n}`)||[]).filter(r=>r.setCode?.toUpperCase()===expectedSet&&String(r.cardNo).replace(/^0+/,'')===expectedNumber&&r.fetchedAt===adopted.f&&r.psa10Count===adopted.ten&&r.psaTotal===adopted.total&&r.captureVersion>=2&&r.completeSnapshot===true);
     row.populationProof=proof.length===1?{setCode:proof[0].setCode,number:proof[0].cardNo,ten:proof[0].psa10Count,total:proof[0].psaTotal,fetchedAt:proof[0].fetchedAt,url:proof[0].sourceUrl,languageEvidence:/pokemon-japanese/.test(proof[0].sourceUrl),scope:'世界POP・国内流通在庫ではない',existingMatchMethod:adopted.m}:null;
   }
   for(const [source,field,dateField,grade]of [['mintorePsa10Aggregate','snkPsa10Price','psa10ObservedAt','PSA10'],['mintorePsa9Aggregate','snkPsa9Price','psa9ObservedAt','PSA9']]){
