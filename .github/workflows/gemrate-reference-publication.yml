@@ -4,7 +4,8 @@ on:
     branches: [codex/gemrate-reference-data]
   workflow_dispatch:
   schedule:
-    - cron: "47 5 * * *"
+    # 14:23 JST: get the daily publication check away from Watch at :47 and the PC import at :46.
+    - cron: "23 5 * * *"
 permissions:
   contents: write
 concurrency:

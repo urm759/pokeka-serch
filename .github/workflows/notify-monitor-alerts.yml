@@ -8,12 +8,16 @@ permissions:
   contents: read
   actions: read
   issues: write
-concurrency:
-  group: monitor-alert-issue
-  cancel-in-progress: false
 jobs:
   notify:
-    if: github.event.workflow_run.head_repository.full_name == github.repository
+    # A skipped Pages verification has no new result to report. Watch still notifies directly.
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.name != 'Check published Pages release' ||
+       github.event.workflow_run.conclusion != 'skipped')
+    concurrency:
+      group: monitor-alert-issue
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
