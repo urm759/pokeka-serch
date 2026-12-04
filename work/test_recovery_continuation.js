@@ -9,10 +9,14 @@ const {main,latestDaily,inspectedForRun}=require('./recover_failed_price_run');
 const {decide}=require('./catchup_validation_mode');
 
 const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/watch-data-health.yml'),'utf8');
+const dailyWorkflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/daily-fast-update.yml'),'utf8');
 const planStep=workflow.indexOf('id: catchup_plan');
 assert.match(workflow,/id: restore_daily[\s\S]*--latest-daily/);
 assert.match(workflow,/outputs\.mode != 'reuse' \|\| steps\.restore_daily\.outputs\.inspection_run_id != ''/);
 assert.match(workflow,/git add "work\/recovery-inspected-\$\{DAILY_INSPECTION_RUN_ID\}\.json"/);
+assert.match(dailyWorkflow,/node work\/publish_data_checkpoint\.js --defer-write-conflict/);
+assert.match(dailyWorkflow,/name: Record Daily write-conflict deferral\s+if: failure\(\) && steps\.publication\.outputs\.status == 'write-conflict-deferred'/);
+assert.match(dailyWorkflow,/name: Upload recovery checkpoint if publication or validation failed\s+if: failure\(\) && steps\.publication\.outcome != 'success'/);
 const file='data/pokemon-cards.json';
 const original=JSON.stringify([{id:'one',price:100}]);
 const incoming=JSON.stringify([{id:'one',price:110}]);
@@ -36,14 +40,20 @@ async function runFixture(mode,problem){
     const monitor=mode==='monitor';
     const repository={full_name:'urm759/pokeka-serch'};
     const run={id:123,run_attempt:2,name:monitor?'Data Update Health Watchdog':'Daily Fast Update',
-      event:monitor?'workflow_run':'schedule',conclusion:'failure',path:'.github/workflows/watch-data-health.yml',
+      event:monitor?'workflow_run':'schedule',conclusion:'failure',path:monitor?'.github/workflows/watch-data-health.yml':'.github/workflows/daily-fast-update.yml',
       head_branch:'main',repository,head_repository:repository,head_sha:head,updated_at:new Date().toISOString()};
     const started='2026-12-01T00:00:00Z',completed='2026-12-01T00:00:10Z';
     const job={id:789,run_id:run.id,name:monitor?'catchup':'update',status:'completed',conclusion:'failure',steps:[
       {name:'Run actions/checkout@v7',conclusion:'success',started_at:started,completed_at:completed},
-      {name:'Fill missed price intervals with shared cooldown and access budgets',conclusion:'success'},
-      {name:'Validate catchup data without changing purchase criteria',conclusion:problem==='stage'?'skipped':'success'},
-      {name:'Publish changed health state only',conclusion:'failure'}
+      ...(monitor ? [
+        {name:'Fill missed price intervals with shared cooldown and access budgets',conclusion:'success'},
+        {name:'Validate catchup data without changing purchase criteria',conclusion:problem==='stage'?'skipped':'success'},
+        {name:'Publish changed health state only',conclusion:'failure'}
+      ] : [
+        {name:'Retain prevalidation checkpoint independently of later cancellation',conclusion:'success'},
+        {name:'Commit changed data only',conclusion:'failure'},
+        {name:'Record Daily write-conflict deferral',conclusion:'success'}
+      ])
     ]};
     const checkoutLog=[
       '2026-12-01T00:00:01Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main',
