@@ -128,4 +128,4 @@ function sharedClockWarnings(formal, now) {
   }));
 }
 
-module.exports={build,forSource,evidenceDeadlines,plannedDeadline,formalPriority,pageMissFor,sharedClockWarnings};
+module.exports={build,forSource,evidenceDeadlines,plannedDeadline,formalPriority,pageMissFor,sharedClockWarnings,adoptionHours,REFRESH_HOURS};

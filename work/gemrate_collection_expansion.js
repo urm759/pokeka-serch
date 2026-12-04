@@ -4,12 +4,13 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { atomicWrite, lock } = require('./acquisition_retry');
 const { outside } = require('./gemrate_private_store');
-const { validSetCode } = require('./gemrate-collector-extension/core');
+const { validRoute, sameRoute } = require('./gemrate-collector-extension/core');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILE = 'work/gemrate-collection-expansion.json';
 const LEDGER = 'gemrate-expansion-capacity.json';
 const CADENCE = 10;
+const cadence = s => s.cadenceDays ?? (s.year <= 2019 ? CADENCE : 1);
 const MiB = 1024 ** 2;
 const BUDGET = { data: 600 * MiB, ui: 28 * MiB, gemrateUi: 2 * MiB, private: 24 * 1024 * MiB };
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -20,14 +21,17 @@ function load(root) {
   if (!fs.existsSync(file)) return null;
   const plan = read(file);
   const { candidates, activeStage, stageEnds } = plan;
-  if (plan.version !== 1 || JSON.stringify(stageEnds) !== '[10,22,40,51]'
+  if (plan.version !== 1 || !Array.isArray(stageEnds) || stageEnds.length !== 4
+    || stageEnds.some((end, i) => !Number.isSafeInteger(end) || end <= (stageEnds[i - 1] ?? 0))
     || !Number.isSafeInteger(activeStage) || activeStage < 1 || activeStage > stageEnds.length
     || candidates?.length !== stageEnds.at(-1)
     || new Set(candidates.map(s => s.setCode)).size !== candidates.length
     || new Set(candidates.map(s => s.year + '|' + s.set)).size !== candidates.length
-    || candidates.some(s => !validSetCode(s.setCode) || !s.set.startsWith('Pokemon Japanese ')
+    || candidates.some(s => !validRoute(s) || !s.set.startsWith('Pokemon Japanese ')
       || !Number.isSafeInteger(s.year) || !Number.isSafeInteger(s.popOnly) || !Number.isSafeInteger(s.ordinary)
       || s.popOnly < s.ordinary || s.ordinary < 0
+      || (s.cadenceDays != null && (!Number.isSafeInteger(s.cadenceDays) || s.cadenceDays <= 0))
+      || (s.nameStatus != null && !['confirmed', 'needs-confirmation'].includes(s.nameStatus))
       || (s.denominator != null && (!Number.isSafeInteger(s.denominator) || s.denominator <= 0)))) {
     throw Error('Invalid GemRate expansion plan');
   }
@@ -36,9 +40,11 @@ function load(root) {
 
 function active(plan) {
   return (plan?.candidates.slice(0, plan.stageEnds[plan.activeStage - 1]) || [])
-    .map(({ setCode, set, year, denominator }, index) => ({
+    .map(({ setCode, set, year, denominator, nameStatus, cadenceDays, printedSetCode, pagePath }, index) => ({
       setCode, set, year, denominator, language: 'Japanese', grader: 'PSA',
-      expansionRank: index + 1, cadenceDays: year <= 2019 ? CADENCE : 1
+      ...(nameStatus ? { nameStatus } : {}),
+      ...(printedSetCode ? { printedSetCode, pagePath } : {}),
+      expansionRank: index + 1, cadenceDays: cadence({ year, cadenceDays })
     }));
 }
 
@@ -86,7 +92,7 @@ function estimate(current, candidates) {
   const data = rows * 512 + packed + candidates.length * 1024;
   // Treat every success as an export. Allow 1 MiB for CSV, backup, parsed
   // rows, proof and indexing, over a rolling 90-day operating horizon.
-  const exports = candidates.reduce((n, s) => n + Math.ceil(90 / (s.year <= 2019 ? CADENCE : 1)), 0);
+  const exports = candidates.reduce((n, s) => n + Math.ceil(90 / cadence(s)), 0);
   const projected = {
     data: current.data + data, ui: current.ui + packed, gemrateUi: current.gemrateUi + packed,
     private: current.private + exports * MiB
@@ -101,10 +107,11 @@ function reconciliation(root, store, plan) {
   const overrides = path.join(store, 'gemrate-expansion-reference-only.json');
   const referenceOnly = fs.existsSync(overrides) ? read(overrides) : {};
   return active(plan).map(s => {
-    const promoted = reviewed.some(r => r.setCode === s.setCode && r.set === s.set && r.year === s.year
-      && r.language === 'Japanese' && r.grader === 'PSA' && r.automaticReference?.rule === 'exact-reviewed-set-v1');
+    const promoted = !s.printedSetCode && reviewed.some(r => r.setCode === s.setCode && sameRoute(r, s)
+      && r.automaticReference?.rule === 'exact-reviewed-set-v1');
     const receipt = receipts.findLast(r => ['processed', 'review'].includes(r.status)
-      && r.context?.set === s.set && r.context?.year === s.year && r.expansionReview?.setCode === s.setCode);
+      && r.context?.set === s.set && r.context?.year === s.year && r.expansionReview?.setCode === s.setCode
+      && r.expansionReview.reason !== 'manual-promo-print-review-required');
     const hold = referenceOnly[s.setCode];
     return {
       setCode: s.setCode,

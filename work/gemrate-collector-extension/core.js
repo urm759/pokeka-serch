@@ -2,33 +2,70 @@
   const ORIGIN='https://www.gemrate.com',DAY=86400000;
   const day=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
   const validSetCode=code=>typeof code==='string'&&/^[A-Z0-9-]+\+?$/.test(code);
-  function url(set){return ORIGIN+'/item-details?'+new URLSearchParams({grader:'psa',year:String(set.year),category:'tcg-cards',set_name:set.set});}
+  const normalizedSetName=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
+  const pagePath=set=>set.pagePath??'/item-details';
+  const yearlyPromoPath='/item-details-advanced';
+  const yearlyPromoName='Pokemon Japanese SM-P Promo';
+  function validRoute(set){
+    if(!validSetCode(set.setCode))return false;
+    if(set.printedSetCode===undefined)return pagePath(set)==='/item-details'
+      &&!/^SM-P-\d{4}$/.test(set.setCode)&&set.set!==yearlyPromoName;
+    return set.printedSetCode==='SM-P'&&set.setCode==='SM-P-'+set.year
+      &&[2017,2018,2019].includes(set.year)&&set.denominator===null
+      &&set.set===yearlyPromoName&&pagePath(set)===yearlyPromoPath;
+  }
+  const pageKey=set=>JSON.stringify([set.grader,set.language,set.year,set.set]);
+  const sameRoute=(a,b)=>pageKey(a)===pageKey(b)&&pagePath(a)===pagePath(b)&&a.printedSetCode===b.printedSetCode;
+  function checkRoutes(sets){
+    if(sets.some(s=>!validRoute(s))||new Set(sets.map(s=>s.setCode)).size!==sets.length
+      ||new Set(sets.map(pageKey)).size!==sets.length)throw Error('取得セットの経路不一致・重複');
+  }
+  function url(set){
+    const params=new URLSearchParams({grader:'psa',year:String(set.year),category:'tcg-cards',set_name:set.set}).toString();
+    const pathname=pagePath(set);
+    return ORIGIN+pathname+'?'+(pathname===yearlyPromoPath?params.replaceAll('+','%20'):params);
+  }
   function samePage(value,set){try{const a=new URL(value),b=new URL(url(set));return a.origin===b.origin&&a.pathname===b.pathname&&!a.hash&&[...a.searchParams].length===4&&[...b.searchParams].every(([k,v])=>a.searchParams.get(k)===v);}catch{return false;}}
   function groups(scope,reference,collection={version:1,sets:[]}){
     if(scope?.version!==1||reference?.version!==2||reference.source!=='GemRate'||reference.grader!=='PSA')throw Error('公開設定の版不一致');
     if(collection.version!==1||!Array.isArray(collection.sets))throw Error('取得設定の版不一致');
     const all=[...scope.sets,...collection.sets];
-    if(new Set(all.map(s=>s.setCode)).size!==all.length||new Set(all.map(s=>s.year+'|'+s.set)).size!==all.length)throw Error('取得セット重複');
+    checkRoutes(all);
     return all.filter(s=>s.language==='Japanese'&&s.grader==='PSA'&&validSetCode(s.setCode)&&s.set.startsWith('Pokemon Japanese ')).map(s=>{
       const rows=Object.values(reference.cards).filter(r=>samePage(r[4],s));return {...s,url:url(s),cards:rows.length,baselineDate:rows.map(r=>r[3]).sort().at(-1)||null};
     });
   }
   function withExpansion(targets,staged){
-    const merged=new Map(targets.map(s=>[s.setCode,s]));
-    for(const s of staged)merged.set(s.setCode,{...merged.get(s.setCode),...s});
-    return [...merged.values()];
+    checkRoutes(targets);
+    const merged=new Map(targets.map(s=>[s.setCode,s])),stagedCodes=new Set();
+    for(const s of staged){
+      if(stagedCodes.has(s.setCode))throw Error('Duplicate staged GemRate route');
+      stagedCodes.add(s.setCode);
+      const known=merged.get(s.setCode);
+      if(known&&Object.entries(s).some(([key,value])=>key!=='expansionRank'&&key!=='cadenceDays'&&known[key]!==value)){
+        throw Error('Staged GemRate scope disagrees with registered set '+s.setCode);
+      }
+      merged.set(s.setCode,{...known,...s});
+    }
+    const result=[...merged.values()];
+    checkRoutes(result);
+    return result;
   }
   const hasBudget=(state,at)=>(state.attempts||state.checks||[]).filter(c=>day(c.at)===day(at)).length<25;
+  const checked=old=>old?.checkedAt||old?.checkedDay||'';
+  const usesNewSetSlot=(set,old)=>!set.cards&&Boolean(set.expansionRank||!checked(old));
   function choose(sets,state,at){
     const verified=Boolean(state.runtimeVersion&&state.exportBindingVersion===state.runtimeVersion);
     const today=day(at), weekly=s=>Number.isInteger(s.year)&&s.year<=2019;
     if(!hasBudget(state,at))return null;
     const layered=sets.some(s=>s.expansionRank);
-    const lastCheck=s=>state.sets?.[s.setCode]?.checkedAt||state.sets?.[s.setCode]?.checkedDay||'';
+    const lastCheck=s=>checked(state.sets?.[s.setCode]);
+    const baseCollection=new Set(sets.filter(s=>!s.cards&&!s.expansionRank).map(s=>s.setCode));
+    const baseCollectionDone=(state.checks||[]).some(c=>baseCollection.has(c.set)&&day(c.at)===today);
     const lane=s=>{
-      if(s.cards) return !weekly(s)?0:s.expansionRank?5:1;
-      if(lastCheck(s)) return 4; // Rechecks of collection-only sets cannot starve first receipts.
-      return s.expansionRank?3:2;
+      if(s.expansionRank) return s.cards?(s.cadenceDays===1?4:7):lastCheck(s)?6:5;
+      if(s.cards) return weekly(s)?1:0;
+      return lastCheck(s)?3:2;
     };
     const due=sets.filter(s=>{
       const old=state.sets?.[s.setCode];
@@ -40,7 +77,11 @@
       return Date.parse(today)-Date.parse(last)>=(s.cadenceDays??(weekly(s)?7:1))*DAY;
     });
     const oldest=(a,b)=>lastCheck(a).localeCompare(lastCheck(b));
-    return due.filter(s=>s.cards||state.newSetDay!==today).sort((a,b)=>
+    // Keep the existing collection-only rotation at one check per day. Its
+    // rechecks run before expansion and leave the first-success slot available.
+    return due.filter(s=>
+      (!baseCollection.has(s.setCode)||!baseCollectionDone)
+      &&(!usesNewSetSlot(s,state.sets?.[s.setCode])||state.newSetDay!==today)).sort((a,b)=>
       (layered?lane(a)-lane(b):Number(b.cards>0)-Number(a.cards>0))
       || (a.provisional&&b.provisional?a.expansionRank-b.expansionRank:oldest(a,b))
       || Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
@@ -51,12 +92,26 @@
   }
   function applyConfig(state,config,at){
     if(config.schema!==1||!/^[a-f0-9]{64}$/.test(config.version)||!Array.isArray(config.targets)||!config.targets.length||config.targets.length>200)throw Error('取得設定の形式不一致');
-    const codes=new Set(),urls=new Set();
-    for(const s of config.targets){if(!validSetCode(s.setCode)||s.language!=='Japanese'||s.grader!=='PSA'||!Number.isSafeInteger(s.year)||!s.set.startsWith('Pokemon Japanese ')||!samePage(s.url,s)||!Number.isSafeInteger(s.cards)||s.cards<0||codes.has(s.setCode)||urls.has(s.url))throw Error('取得設定の仕様・重複不一致');codes.add(s.setCode);urls.add(s.url);}
+    checkRoutes(config.targets);
+    const codes=new Set(config.targets.map(s=>s.setCode));
+    for(const s of config.targets){if(s.language!=='Japanese'||s.grader!=='PSA'||!Number.isSafeInteger(s.year)||!s.set.startsWith('Pokemon Japanese ')||!samePage(s.url,s)||!Number.isSafeInteger(s.cards)||s.cards<0)throw Error('取得設定の仕様不一致');}
     state.sets||={};
-    for(const s of config.targets){const old=state.config?.find(r=>r.setCode===s.setCode);if(old&&(old.set!==s.set||old.year!==s.year||old.language!==s.language||old.grader!==s.grader)){
-      const row=state.sets[s.setCode]||{};state.sets[s.setCode]={...row,...(!row.hold?{hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}}:{})};
-    }}
+    for(const s of config.targets){
+      const old=state.config?.find(r=>r.setCode===s.setCode);
+      if(!old||sameRoute(old,s))continue;
+      const row=state.sets[s.setCode]||{};
+      const mismatch=row.hold?.stage==='provider-check'&&/^set-option-mismatch(?: — (.+))?$/.exec(row.hold.reason);
+      const sameSpelling=normalizedSetName(old.set)===normalizedSetName(s.set);
+      const confirmed=old.nameStatus==='needs-confirmation'&&s.nameStatus==='confirmed';
+      if(mismatch&&old.provisional&&s.provisional&&!checked(row)&&!row.exportedDate&&!row.sourceDate
+        &&sameRoute({...old,set:s.set},s)
+        &&old.set!==s.set&&(sameSpelling||confirmed)&&(!mismatch[1]||mismatch[1]===s.set)){
+        const {hold,...rest}=row;
+        state.sets[s.setCode]={...rest,holdHistory:[...(row.holdHistory||[]),{...hold,resolvedAt:at,resolution:'exact-option-corrected-in-config'}]};
+      }else if(!row.hold){
+        state.sets[s.setCode]={...row,hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}};
+      }
+    }
     if(state.configVersion!==config.version){
       state.configChanges={at,version:config.version,added:config.targets.filter(s=>!state.config?.some(o=>o.setCode===s.setCode)).map(s=>s.setCode),removed:(state.config||[]).filter(s=>!codes.has(s.setCode)).map(s=>s.setCode)};
       state.configHistory=[...(state.configHistory||[]),state.configChanges].slice(-20);
@@ -69,7 +124,7 @@
     return date>day(old.hold.at)&&date>baseline;
   }
   function decide(set,old,page,{testExport=false,bindingVerified=false}={}){
-    if(set.provisional&&page.selectedSet!==set.set)throw Error('set-option-mismatch');
+    if((set.provisional||set.printedSetCode)&&page.selectedSet!==set.set)throw Error('set-option-mismatch'+(page.setNameHint?' — '+page.setNameHint:''));
     if(!samePage(page.url,set)||page.grader!=='psa'||page.category!=='tcg-cards'||page.language!=='Japanese'||page.set!==set.set||Number(page.year)!==set.year)throw Error('ページの言語・セット・鑑定会社・URLが不一致');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(page.updated)||new Date(page.updated).toISOString().slice(0,10)!==page.updated||page.updated>day(page.checkedAt))throw Error('元基準日が無効');
     if(!Number.isSafeInteger(page.csvRows)||page.csvRows<=0||![page.setTotals?.psa10,page.setTotals?.total].every(Number.isSafeInteger)||page.setTotals.psa10<0||page.setTotals.psa10>page.setTotals.total)throw Error('公開件数・合計の根拠不足');
@@ -118,7 +173,7 @@
     const r=Object.values(intents).find(r=>r.url===item.url);
     return r&&/^GemRate-Auto\/pending\/[0-9a-f]{8}-[0-9a-f-]{27}\/receipt\.json$/.test(r.filename)?r.filename:null;
   }
-  function readPage(expectedSet=null){
+  function readPage(expectedSet=null,lookupYear=null){
     const text=document.body?.innerText||'';
     if(/captcha|access denied|403 forbidden|attention required|sign in to continue/i.test(text.slice(0,4000)))return {error:'access-page-visible'};
     const value=id=>document.getElementById(id)?.value;
@@ -128,9 +183,18 @@
     const count=Array.from(document.querySelectorAll('.ag-status-bar')).map(e=>e.innerText).join('\n').match(/Rows\s*:\s*([\d,]+)/)?.[1];
     if(!updated||!count||!document.getElementById('csv_download'))return {error:'page-not-ready'};
     const selector=document.getElementById('set_name');
-    const exact=expectedSet&&Array.from(selector?.options||[]).filter(o=>o.value===expectedSet);
+    const options=Array.from(selector?.options||[]);
+    const exact=expectedSet&&options.filter(o=>o.value===expectedSet);
     const selectedSet=exact?.length===1&&exact[0].selected?expectedSet:null;
-    return {url:location.href,...(expectedSet?{selectedSet}:{}),grader:value('grader'),category:value('category'),year:Number(value('year')),set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
+    const grader=value('grader'),category=value('category'),year=Number(value('year'));
+    let setNameHint;
+    if(!selectedSet&&expectedSet&&lookupYear===year&&grader==='psa'&&category==='tcg-cards'){
+      const normalize=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
+      const candidate=normalize(expectedSet);
+      const matches=options.filter(o=>normalize(o.value)===candidate);
+      if(matches.length===1)setNameHint=matches[0].value;
+    }
+    return {url:location.href,...(expectedSet?{selectedSet}:{}),...(setNameHint?{setNameHint}:{}),grader,category,year,set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
   }
-  const api={day,url,samePage,validSetCode,groups,withExpansion,hasBudget,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
+  const api={day,url,samePage,validSetCode,validRoute,pagePath,sameRoute,checkRoutes,groups,withExpansion,hasBudget,usesNewSetSlot,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
 })(typeof self==='object'?self:globalThis);

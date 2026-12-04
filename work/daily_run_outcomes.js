@@ -1,9 +1,12 @@
-const FAILURES = new Set(['failure', 'timed_out']);
+const FAILURES = new Set(['failure', 'timed_out', 'cancelled']);
 const LABELS = {
   'acquisition-failed': '取得工程で失敗',
   'validation-failed': '必須検証で失敗',
   'saved-not-published': '原票退避あり・未公開',
   'publication-failed': '公開工程で失敗・退避未確認',
+  'write-conflict-deferred': '書き込み競合による後回し',
+  'publication-cancelled': '公開工程で取り消し（書き込み競合の可能性）',
+  'cancelled': '実行が取り消し',
   'pages-unverified': '保存・push済み・Pages公開照合待ち',
   'source-warning': '一部取得元警告・正常分は公開照合済み',
   'recovered': '退避原票から回収・Pages確認済み',
@@ -15,6 +18,7 @@ function classify(run, { jobs = [], artifacts = [], proof = null, recovery = nul
     createdAt: run.created_at, url: run.html_url };
   const steps = jobs.flatMap(job => job.steps || []);
   const save = steps.find(step => step.name === 'Commit changed data only');
+  const deferred = steps.some(step => step.name === 'Record Daily write-conflict deferral' && step.conclusion === 'success');
   const failed = steps.filter(step => FAILURES.has(step.conclusion)).map(step => step.name);
   const verified = String(proof?.runId) === outcome.runId && proof.runAttempt === outcome.attempt
     && proof.publicationConfirmed && proof.receiptMatches && proof.hashes?.length && proof.hashes.every(item => item.matched)
@@ -31,6 +35,9 @@ function classify(run, { jobs = [], artifacts = [], proof = null, recovery = nul
   if (recovered) state = 'recovered';
   else if (verified && failedRun && failed.includes('Report independent acquisition failures without hiding them')) state = 'source-warning';
   else if (save?.conclusion === 'success' && !verified && (failedRun || proof?.receiptMatches)) state = 'pages-unverified';
+  else if (failedRun && save?.conclusion === 'failure' && deferred) state = 'write-conflict-deferred';
+  else if (run.conclusion === 'cancelled' && save?.conclusion === 'cancelled') state = 'publication-cancelled';
+  else if (run.conclusion === 'cancelled') state = verified ? 'published' : 'cancelled';
   else if (failedRun && archived.length) state = 'saved-not-published';
   else if (failedRun && FAILURES.has(save?.conclusion)) state = 'publication-failed';
   else if (failed.some(name => /mandatory verification|fast regression/.test(name))) state = 'validation-failed';
@@ -47,9 +54,11 @@ function updateHistory(previous, observations, limit = 30) {
     const prior = indexed.get(key);
     if (prior?.publicVerifiedAt && !row.publicVerifiedAt) continue;
     if (prior && row.state === 'unclassified-failure' && prior.state !== row.state) continue;
+    if (['write-conflict-deferred','publication-cancelled'].includes(prior?.state) &&
+      ['saved-not-published','publication-failed','cancelled'].includes(row.state)) continue;
     indexed.set(key, row);
   }
   return [...indexed.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.attempt - a.attempt).slice(0, limit);
 }
 
-module.exports = { classify, updateHistory, LABELS };
+module.exports = { classify, updateHistory, LABELS, FAILURES };

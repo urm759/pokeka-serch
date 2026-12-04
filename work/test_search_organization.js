@@ -24,11 +24,12 @@ assert.deepEqual(controls(html).find(r=>r[0]===fallbackAdditions[0]),[fallbackAd
 const boundaryAdditions=['candidateBoundaryInput'];
 assert.deepEqual(controls(html).find(r=>r[0]===boundaryAdditions[0]),[boundaryAdditions[0],'',false],'candidate boundary starts off');
 const stockWatchAdditions=['stockWatchReferenceInput'];
+const dropGuardAdditions=['dropGuardInput'];
 assert.deepEqual(controls(html).find(r=>r[0]===stockWatchAdditions[0]),[stockWatchAdditions[0],'',false],'stock watch starts off');
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[0]),[buyAdditions[0],'<option value="median" selected>素体参考相場・中央値へ統一</option><option value="store">旧・実店舗買値を詳細で比較（主計算は中央値）</option><option value="legacy">旧URLの買値を詳細で比較（主計算は中央値）</option>',false]);
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[1]),[buyAdditions[1],'',false],'optional hypothetical percentage starts off');
 for(const id of ratioAdditions){const row=controls(html).find(r=>r[0]===id);assert(row,'authorized optional ratio control present: '+id);assert.equal(row[1],'');assert.equal(row[2],false,'new ratio controls remain disabled by default');}
-assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
+assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions,...dropGuardAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
 for(const days of [7,30,75,200])assert(html.includes(`value="obs${days}"`),'all declared average choices exist');
 for(const [id,value,type] of [['roiInput','20','number'],['expectedRoiFilterInput','0','number'],['floorStateInput','stable','select'],['purchaseBelowCurrentCapInput','', 'checkbox']]) {
   const el={id,value,type,checked:true,tagName:type==='select'?'SELECT':'INPUT',options:[{value:'all'},{value:'stable'}]};
@@ -131,6 +132,19 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
   .replace('        const p = stockWatchFilterPrice(card);\n','        const p = purchaseExploration(card);\n')
   .replace('  if (state.stockWatchReference) url.searchParams.set("stockWatch","1"); else url.searchParams.delete("stockWatch");\n','')
   .replace('  if (state.candidateBoundary) url.searchParams.set("candidateBoundary","1"); else url.searchParams.delete("candidateBoundary");\n','')
+  // 2026-12-03 approved opt-in drop guard. Keep both existing fingerprints.
+  .replace(`      if (state.dropGuard === "a" || state.dropGuard === "b") {
+        const reason = dropGuardExclusion(card, profitView);
+        if (reason) reasons.push(reason);
+      }
+`,'')
+  .replace('  if (state.dropGuard !== "off" || url.searchParams.has("dropGuard")) url.searchParams.set("dropGuard", state.dropGuard);\n','')
+  // The approved magi input is exercised in test_magi_stock. Check the remaining
+  // calculation against the same reviewed formulas and store inputs.
+  .replace(/  const magiRow = state\.magiStock\[card\.id\];\n  const magiStock = .+[\s\S]*?fresh: true\}\) != null\);\n/,'')
+  .replace(/  const shopIds = \['cardrush', 'hareruya2', 'yuyutei', 'torecacamp', 'magi'\];\n  if \(magiStock\) \{\n[\s\S]*?    shopRows\.push\(magiStock\);\n  \}\n/,'')
+  .replace('const sourceId = shopIds[index - 1];',"const sourceId = ['cardrush', 'hareruya2', 'yuyutei', 'torecacamp'][index - 1];")
+  .replace(',\n    ...(magiStock && {magiStock})','')
   // 4-J Q2 (2026-11-24, owner-delegated): the shop-dispute audit uses the same 48h store-price freshness as every
   // other store check; tested in test_price_integrity_freshness.js. Removing the now option gives the reviewed release.
   .replace('priceIntegrityModel?.audit(torecaPrice, priceEntries, { asOfDate: meta.updatedAt || meta.generatedAt, now: Date.now() })','priceIntegrityModel?.audit(torecaPrice, priceEntries, { asOfDate: meta.updatedAt || meta.generatedAt })');
@@ -186,6 +200,7 @@ const reports=[];
 for(const preset of process.argv.includes('--report') ? ['combined','now','current-market','low-risk','turnover','snkr-raw'] : ['combined']) {
   const url=new URL(specifiedUrl);url.searchParams.set('preset',preset);
   const after=load(app,at,{url:url.href}),before=process.argv.includes('--report')?load(oldApp,at,{url:url.href}):after;
+  if (before !== after) after.state.magiStock = {};
   const b=after.prepareCalculatedCards(after.state.cards),a=before===after?b:before.prepareCalculatedCards(before.state.cards);
   assert.equal(JSON.stringify(a.map(c=>[c.id,c.buyLimits,c.purchaseDecision])),JSON.stringify(b.map(c=>[c.id,c.buyLimits,c.purchaseDecision])));
   const ids=(api,rows)=>rows.filter(c=>!api.cardSearchExclusions(c).length).map(c=>c.id);

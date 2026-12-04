@@ -1,0 +1,337 @@
+// Display-only projection of saved domestic observations.
+const fs = require('node:fs');
+const path = require('node:path');
+const { atomicWrite } = require('./acquisition_retry');
+const { calendarDay, identity } = require('./psa10_observation_evidence');
+const { dailyRows } = require('./build_psa10_period_statistics');
+const { releaseAgeBand, releaseAgeBands } = require('../release-year-filter');
+
+const ROOT = path.join(__dirname, '..');
+const FILE = 'data/market-trend.json';
+const DAY = 86400000;
+const PERIODS = [7, 30, 91];
+const PRICE_BANDS = [
+  [10000, 'under10k', '1万円未満'],
+  [30000, 'under30k', '1万〜3万円未満'],
+  [100000, 'under100k', '3万〜10万円未満'],
+  [Infinity, 'atLeast100k', '10万円以上'],
+];
+const GROUPS = {
+  all: '全体', stage2: '段2',
+  ...Object.fromEntries(Object.entries(releaseAgeBands).filter(([key]) => key !== 'unknown')),
+  ...Object.fromEntries(PRICE_BANDS.map(([, key, label]) => [key, label])),
+};
+const PROFILE_LABELS = {
+  'user-priority': 'プライオリティ', 'user-value': 'バリュー', 'user-xp': 'XP',
+};
+const PHASES = {
+  decline: ['下げ続き', '値動きのあったカードでは下落が優勢です。', '新しいカードは引き続き慎重に。'],
+  slowing: ['下げが鈍化', '値動きは小幅で、下げ止まりの印はまだ出ていません。', '仕入れを急がず、次の週も確認。'],
+  bottom: ['下げ止まりの印', '2週連続で値動きが小さく、出品増も見られません。', '下げ止まりの印・ただし答え合わせ前。'],
+  rebound: ['反発', '7日で2%以上上がったカードの割合が下落を上回りました。', '反発が続くか、買取の動きも確認。'],
+};
+
+const shift = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
+const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(Date.parse(value)) && shift(value, 0) === value;
+const positive = n => Number.isFinite(n) && n > 0;
+const pct = (a, b) => (a - b) * 100 / b;
+const round = n => n == null ? null : Math.round(n * 10) / 10 || 0;
+function median(values) {
+  if (!values.length) return null;
+  const sorted = values.sort((a, b) => a - b);
+  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+function read(root, file, fallback = null) {
+  try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return fallback; throw error; }
+}
+// A missing comparison may use a recent older day, stated explicitly in the digest.
+function comparison(dates, target) {
+  const oldest = shift(target, -3);
+  return dates.findLast(date => date <= target && date >= oldest) ?? null;
+}
+
+function marketDays(history, through) {
+  const byDate = new Map();
+  for (const [id, rows] of Object.entries(history.cards || {})) {
+    let last, changedOn;
+    for (const row of dailyRows(rows).sort((a, b) => a[0].localeCompare(b[0]))) {
+      const [date, raw, price] = row, proof = row[10]?.[1];
+      if (!isDate(date) || date > through) continue;
+      if (!last || price !== last.price || (proof && last.proof && proof !== last.proof)) changedOn = date;
+      if (!byDate.has(date)) byDate.set(date, new Map());
+      last = { price, raw, proof: proof || last?.proof, changedOn };
+      byDate.get(date).set(id, last);
+    }
+  }
+  const dates = [];
+  for (const date of [...byDate.keys()].sort()) {
+    const before = byDate.get(dates.at(-1)), current = byDate.get(date);
+    // A saved copy of an entire price snapshot is not a market update, even if
+    // the provider or the save job confirmed it again on a later day.
+    let overlap = false, changed = false;
+    for (const [id, row] of current) {
+      const old = before?.get(id);
+      if (!old) continue;
+      overlap = true;
+      if (old.price !== row.price) { changed = true; break; }
+    }
+    if (overlap && !changed) continue;
+    dates.push(date);
+  }
+  return { dates, byDate };
+}
+
+function listingDays(root, through) {
+  const dir = 'work/mintore-listing-history';
+  const days = new Map();
+  const files = fs.existsSync(path.join(root, dir)) ? fs.readdirSync(path.join(root, dir)) : [];
+  for (const name of files.filter(file => /^\d{4}-\d{2}\.json$/.test(file))) {
+    const data = read(root, dir + '/' + name);
+    if (data.source !== 'MINTORE' || data.version !== 1) continue;
+    const receiptDates = data.receipts.map(receipt => calendarDay(receipt[0]));
+    for (const [id, card] of Object.entries(data.cards)) {
+      const proof = identity({ id, identityKey: card.identityKey });
+      for (const [date, row] of Object.entries(card.days)) {
+        if (!isDate(date) || date > through) continue;
+        const count = offset => receiptDates[row[offset]] === date && Number.isSafeInteger(row[offset + 1]) &&
+          row[offset + 1] >= 0 && (row[offset + 2] === 0 || row[offset + 2] === 1)
+          ? { lower: row[offset + 1], exact: row[offset + 2] === 1 } : null;
+        const psa = count(0), raw = count(3);
+        if (!psa && !raw) continue;
+        if (!days.has(date)) days.set(date, new Map());
+        days.get(date).set(id, { psa, raw, proof });
+      }
+    }
+  }
+  return days;
+}
+
+function listingComparison(before, current, beforeListings, currentListings, compareDate, asOf) {
+  if (!beforeListings || !currentListings) return null;
+  let pairs = 0, from = 0, to = 0;
+  for (const [id, now] of currentListings) {
+    const then = beforeListings.get(id), a = before.get(id), b = current.get(id);
+    if (!then || !a || !b || then.proof !== now.proof || (a.proof && a.proof !== then.proof) || (b.proof && b.proof !== now.proof)) continue;
+    for (const grade of ['psa', 'raw']) {
+      if (!then[grade]?.exact || !now[grade]?.exact) continue;
+      pairs++;
+      from += then[grade].lower;
+      to += now[grade].lower;
+    }
+  }
+  return pairs ? { asOf, compareDate, pairs, from, to } : null;
+}
+
+function stats(rows) {
+  const n = rows.length;
+  const updates = rows.filter(row => row.updated);
+  const up = rows.filter(row => (row.to - row.from) * 50 >= row.from).length;
+  const down = rows.filter(row => (row.from - row.to) * 50 >= row.from).length;
+  return {
+    compared: n, unchanged: n - updates.length,
+    medianPct: round(median(rows.map(row => row.change))),
+    updatedMedianPct: median(updates.map(row => row.change)),
+    upPct: n ? round(up * 100 / n) : null,
+    downPct: n ? round(down * 100 / n) : null,
+    up, down,
+  };
+}
+
+function marketWindow(before, current, listings, releases, asOf) {
+  const groups = Object.fromEntries(Object.keys(GROUPS).map(key => [key, []]));
+  const rawChanges = [], premiumChanges = [];
+  let unknownRelease = 0;
+  for (const [id, now] of current) {
+    const then = before.get(id);
+    if (!then || (then.proof && now.proof && then.proof !== now.proof)) continue;
+    const row = {
+      from: then.price, to: now.price, change: pct(now.price, then.price),
+      updated: now.changedOn > then.changedOn,
+    };
+    groups.all.push(row);
+    const listing = listings?.get(id);
+    if (now.price >= 10000 && listing && (!now.proof || listing.proof === now.proof) &&
+        (listing.psa?.lower > 0 || listing.raw?.lower > 0)) groups.stage2.push(row);
+    const age = releases.get(id);
+    if (age && age !== 'unknown') groups[age].push(row);
+    else unknownRelease++;
+    groups[PRICE_BANDS.find(([max]) => now.price < max)[1]].push(row);
+    if (positive(now.raw) && positive(then.raw)) {
+      rawChanges.push(pct(now.raw, then.raw));
+      premiumChanges.push(pct(now.price, now.raw) - pct(then.price, then.raw));
+    }
+  }
+  return {
+    groups: Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, stats(rows)])),
+    unknownRelease, stage2Observed: Boolean(listings),
+    raw: { asOf, compared: rawChanges.length, medianPct: round(median(rawChanges)), premiumDeltaPp: round(median(premiumChanges)) },
+  };
+}
+
+function buybackDays(input, through) {
+  const days = new Map();
+  for (const [shop, cards] of Object.entries(input?.shops || {})) {
+    for (const [id, rows] of Object.entries(cards)) {
+      for (const [date, quote] of Object.entries(rows)) {
+        if (date > through || !positive(quote.price) || quote.grade !== 'PSA10' || quote.currency !== 'JPY' ||
+            !quote.identity || quote.quarantined || quote.campaign || quote.quantityLimited ||
+            quote.conditionsConfirmed === false || calendarDay(quote.observedAt) !== date) continue;
+        if (!days.has(date)) days.set(date, new Map());
+        days.get(date).set([shop, id, quote.identity].join('|'), quote.price);
+      }
+    }
+  }
+  return days;
+}
+
+function buybackTrend(days, dates, date) {
+  const asOf = dates.findLast(value => value <= date);
+  if (!asOf) return null;
+  const targetDate = shift(asOf, -7), compareDate = comparison(dates, targetDate);
+  const before = days.get(compareDate), values = [];
+  for (const [key, value] of days.get(asOf)) {
+    if (before?.has(key)) values.push(pct(value, before.get(key)));
+  }
+  return { asOf, targetDate, compareDate, compared: values.length, medianPct: round(median(values)) };
+}
+
+function candidateStates(previous, current) {
+  const states = new Map();
+  for (const row of [...(previous?.marketCandidateHistory || []), previous?.baselineState, previous?.current, current]) {
+    if (!isDate(row?.date) || !row.ids || row.date > current.date || row.date < shift(current.date, -7)) continue;
+    const ids = Object.fromEntries(Object.keys(PROFILE_LABELS).filter(id => Array.isArray(row.ids[id])).map(id => [id, row.ids[id]]));
+    if (Object.keys(ids).length && (!states.has(row.date) || row.at >= states.get(row.date).at)) states.set(row.date, { date: row.date, at: row.at, ids });
+  }
+  return [...states.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function candidateTrend(date, saved, states, archived) {
+  const compareDate = shift(date, -7);
+  const current = states.get(date), before = states.get(compareDate);
+  const general = saved.get(date), prior = saved.get(compareDate);
+  const compatible = general && prior && JSON.stringify(general.settings) === JSON.stringify(prior.settings);
+  const change = (ids, previous) => {
+    const now = new Set(ids), then = new Set(previous);
+    return { count: now.size, delta: now.size - then.size,
+      gained: [...now].filter(id => !then.has(id)).length, lost: [...then].filter(id => !now.has(id)).length };
+  };
+  return {
+    compareDate,
+    profiles: Object.fromEntries(Object.entries(PROFILE_LABELS).map(([id, label]) => {
+      const ids = current?.ids[id], previous = before?.ids[id], old = archived?.profiles?.[id];
+      const value = ids && previous ? change(ids, previous)
+        : ids && ids.length !== old?.count ? { count: ids.length, delta: null, gained: null, lost: null }
+        : old || { count: null, delta: null, gained: null, lost: null };
+      return [id, { label, ...value }];
+    })),
+    general: compatible ? change(general.ids, prior.ids)
+      : general && (prior || general.ids.length !== archived?.general?.count) ? { count: general.ids.length, delta: null, gained: null, lost: null }
+      : archived?.general ?? null,
+  };
+}
+
+function phaseFor(week, earlierWeek, listings) {
+  const now = week.groups?.all, prior = earlierWeek?.groups?.all;
+  const usable = group => group?.updatedMedianPct != null && group.compared - group.unchanged >= group.compared * 0.05;
+  if (!usable(now)) return null;
+  const m = now.updatedMedianPct;
+  const downShare = stats => stats.down / (stats.compared - stats.unchanged);
+  if (week.compareDate === week.targetDate && earlierWeek?.compareDate === earlierWeek?.targetDate &&
+      Math.abs(m) <= 2 && usable(prior) && Math.abs(prior.updatedMedianPct) <= 2 &&
+      downShare(now) < 0.5 && listings && listings.to <= listings.from) return 'bottom';
+  // A median of zero can hide improving breadth when prices revisit their baselines.
+  if (m >= 0 && now.up > now.down) return 'rebound';
+  const easing = usable(prior) && m - prior.updatedMedianPct >= 2 && downShare(now) < downShare(prior);
+  if (m < -2 && !easing) return 'decline';
+  return 'slowing';
+}
+
+function commentary(phase, groups) {
+  if (!phase) return { summary: '7日の比較に使える値動きの記録が不足しています。', movement: null, buying: null };
+  const ranked = Object.entries(groups || {}).filter(([key, g]) => key !== 'all' && key !== 'stage2' &&
+    g.compared >= 30 && g.compared - g.unchanged >= g.compared * 0.05 && g.updatedMedianPct !== null)
+    .sort((a, b) => a[1].updatedMedianPct - b[1].updatedMedianPct);
+  const low = ranked[0], high = ranked.at(-1), [, summary, buying] = PHASES[phase.key];
+  const format = ([key, row]) => {
+    const value = round(row.updatedMedianPct);
+    return GROUPS[key] + ' ' + (value > 0 ? '+' : '') + value + '%';
+  };
+  const movement = low && high !== low ?
+    (low[1].updatedMedianPct < 0 ? '下げが大きいのは' : '伸びが小さいのは') + format(low) + '。相対的に強いのは' + format(high) + '。' : null;
+  return { summary, movement, buying };
+}
+
+function build(root = ROOT, now = Date.now(), profileStates) {
+  const date = calendarDay(new Date(now).toISOString());
+  const history = read(root, 'work/market_stability_history.json');
+  if (!history) return null;
+  const { dates, byDate } = marketDays(history, date), start = dates[0];
+  if (!start) return null;
+  const archived = read(root, FILE), past = new Map((archived?.days || []).map(row => [row.date, row]));
+  const completion = read(root, 'data/card-catalog-completion.json')?.cards || {};
+  const release = read(root, 'work/release-evidence.json', {});
+  const releaseDates = new Map(Object.keys(history.cards).map(id => [id, release.cardOverrides?.[id]?.date || completion[id]?.rd]));
+  const listings = listingDays(root, date);
+  const buybacks = buybackDays(read(root, 'work/buyback-price-observations.json'), date);
+  const buybackDates = [...buybacks.keys()].sort();
+  const candidates = new Map((read(root, 'work/candidate-daily-history.json')?.days || []).map(day => [day.date, {
+    settings: day.settings, ids: Object.keys(day.rows || {}).filter(id => day.rows[id][0]),
+  }]));
+  const states = new Map((profileStates || read(root, 'data/daily-digest.json')?.marketCandidateHistory || []).map(row => [row.date, row]));
+  const days = [], byReportDate = new Map(), markets = new Map();
+  for (let day = archived?.days?.[0]?.date < start ? archived.days[0].date : start; day <= date; day = shift(day, 1)) {
+    const old = past.get(day), asOf = dates.findLast(value => value <= day);
+    if (!asOf && old) {
+      days.push(old);
+      byReportDate.set(day, old);
+      continue;
+    }
+    if (!asOf) continue;
+    if (!markets.has(asOf)) {
+      const current = byDate.get(asOf), currentListings = listings.get(asOf);
+      const releases = new Map([...current.keys()].map(id => [id, releaseAgeBand({ releaseDate: releaseDates.get(id) }, asOf).key]));
+      const periods = PERIODS.map(length => {
+        const targetDate = shift(asOf, -length), compareDate = comparison(dates, targetDate);
+        if (!compareDate) return old?.asOf === asOf && targetDate < start && old.periods.find(row => row.days === length)?.compareDate
+          ? old.periods.find(row => row.days === length) : { days: length, targetDate, compareDate };
+        return { days: length, targetDate, compareDate, ...marketWindow(byDate.get(compareDate), current, currentListings, releases, asOf) };
+      });
+      const week = periods[0], prior = byReportDate.get(week.compareDate);
+      const supply = week.compareDate && byDate.has(week.compareDate)
+        ? listingComparison(byDate.get(week.compareDate), current, listings.get(week.compareDate), currentListings, week.compareDate, asOf)
+        : old?.asOf === asOf ? old.supply : null;
+      const lastPhase = days.at(-1)?.phase;
+      const key = phaseFor(week, prior?.periods?.[0], supply);
+      const phase = key ? { key, label: PHASES[key][0], since: lastPhase?.key === key ? lastPhase.since : asOf } : null;
+      markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups) });
+    }
+    const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
+      (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
+    const latestBuyback = buybackTrend(buybacks, buybackDates, day);
+    const report = {
+      date: day, ...markets.get(asOf), stale: asOf !== day,
+      candidates: candidateTrend(day, candidates, states, old?.candidates),
+      buyback: latestBuyback?.compareDate || !old?.buyback ? latestBuyback : old.buyback,
+      ...(next && { nextRelease: { date: next, daysAway: (Date.parse(next) - Date.parse(day)) / DAY } }),
+    };
+    if (new Date(day).getUTCDay() === 1) {
+      const from = shift(day, -7), before = byReportDate.get(from);
+      const phases = days.slice(-7).filter(row => row.date > from && row.phase?.since === row.date).map(row => row.phase);
+      if (report.phase?.since === day) phases.push(report.phase);
+      report.weekly = { from, to: day, startingPhase: before?.phase ?? null, changes: phases };
+    }
+    days.push(report);
+    byReportDate.set(day, report);
+  }
+  const output = { version: 1, date, groups: GROUPS, days };
+  const file = path.join(root, FILE);
+  if (JSON.stringify(archived) !== JSON.stringify(output)) atomicWrite(file, output, 0);
+  return { groups: GROUPS, ...days.at(-1) };
+}
+
+if (require.main === module) {
+  const result = build();
+  console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
+}
+module.exports = { build, candidateStates };

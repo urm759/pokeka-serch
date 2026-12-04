@@ -31,7 +31,7 @@
     const evidence=rows.map(r=>{
       let host='';try{host=new URL(r.url).hostname.toLowerCase().replace(/^www\./,'');}catch{}
       if(!host||!/^https?:\/\//.test(r.url || '')||!finite(r.value)||r.value<=0||r.valid===false||r.conditionAccepted===false)reasons.push('中央値の採用価格・出典・状態の根拠不足');
-      const direct=/^(cardrush-pokemon\.jp|hareruya2\.com|yuyu-tei\.jp|torecacamp-pokemon\.com)$/.test(host);
+      const direct=/^(cardrush-pokemon\.jp|hareruya2\.com|yuyu-tei\.jp|torecacamp-pokemon\.com|magicardshop\.jp)$/.test(host);
       const origin=r.upstreamSource || r.originId || r.merchantId || (direct?host:null);
       const at=Date.parse(r.updatedAt),fresh=typeof r.updatedAt==='string'&&r.updatedAt.includes('T')&&Number.isFinite(at)&&at<=now&&now-at<=48*3600000;
       if(!fresh)reasons.push('中央値の採用価格に古値・日時不明あり');
@@ -165,6 +165,7 @@
     const direct=host==='hareruya2.com'&&/晴れる屋/.test(source)&&/^\/products\/[^/]+\/?$/.test(url.pathname)
       ||host==='torecacamp-pokemon.com'&&/トレカキャンプ/.test(source)&&/^\/products\/[^/]+\/?$/.test(url.pathname)
       ||host==='cardrush-pokemon.jp'&&/ラッシュ/.test(source)&&/^\/product\/\d+\/?$/.test(url.pathname)
+      ||host==='magicardshop.jp'&&source==='magi状態A'&&/^\/product\/\d+\/?$/.test(url.pathname)
       ||host==='yuyu-tei.jp'&&/遊々亭/.test(source)&&/^\/sell\/poc\/card\/[^/]+\/[^/]+\/?$/.test(url.pathname);
     return direct?url.href:null;
   }

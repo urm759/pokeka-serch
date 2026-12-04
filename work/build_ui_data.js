@@ -79,7 +79,7 @@ function project(name, input, rises = null) {
   return value;
 }
 const SUMMARY = ['card-catalog-completion', 'operational-limit-history', 'market-stability-summary', 'market-research-summary',
-  'cardrush-stock-summary', 'hareruya2-stock-summary', 'yuyutei-stock-summary', 'torecacamp-stock-summary',
+  'cardrush-stock-summary', 'hareruya2-stock-summary', 'yuyutei-stock-summary', 'torecacamp-stock-summary', 'magi-stock-summary',
   'shop-buyback-summary', 'buyback-observation-summary', 'buyback-posting-coverage', 'state-a-price-evidence', 'snkr-listing-summary', 'snkr-raw-flip-summary',
   'psa-population-summary', 'psa10-period-summary', 'gemrate-reference-summary', 'card-catalog/analysis', 'card-catalog/search-index', 'update-status'];
 // Store identical rows once in the browser payload. The decoder restores every value.
@@ -125,6 +125,9 @@ function build(root = ROOT) {
       variation:{...v,cards:select(v.cards),unavailable:select(v.unavailable),excluded:select(v.excluded),mediumStatus:select(v.mediumStatus),periods:Object.fromEntries(Object.entries(v.periods||{}).map(([d,p])=>[d,{...p,cards:select(p.cards),status:select(p.status),unavailable:select(p.unavailable)}])),short:{...v.short,cards:select(v.short?.cards)}},
       priceGap:{...dynamics.priceGap,cards:select(dynamics.priceGap.cards)}}));
   }
+  const { buildRecent, RECENT_FILE } = require('./build_drop_guard_recovery');
+  const recovery = buildRecent(root);
+  if (recovery) write(RECENT_FILE, JSON.stringify(recovery));
   function scan(dir) {
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const file = `${dir}/${e.name}`;

@@ -27,6 +27,7 @@
   }
   function applicable(id, state) {
     const mode = state.purchaseMode;
+    if (id === 'dropGuardInput') return mode !== 'snkr-raw';
     if (mode === 'specified' && state.specifiedImplicitInputs?.includes(id)) return false;
     if (mode === 'specified' && id === 'showSkippedInput') return false;
     if (['psa9GuideMinInput','psa9AboveGuideInput','psa9CostWithin5Input','psa9RoiMinInput'].includes(id)) return mode!=='snkr-raw' && !(mode==='normal'&&state.catalogScope&&state.catalogScope!=='analysis');
@@ -52,6 +53,7 @@
   }
   function active(el) {
     if (el.id === 'observationIncludeReferenceInput') return true;
+    if (el.id === 'dropGuardInput') return el.value === 'a' || el.value === 'b';
     if (['hidden','file'].includes(el.type)) return false;
     if (el.type === 'checkbox') return el.checked;
     const value = String(el.value ?? '');
@@ -63,8 +65,9 @@
     if (!removable(el.id)) return false;
     if (el.type === 'checkbox') el.checked = false;
     else if (el.tagName === 'SELECT') {
-      if (![...el.options].some(o => o.value === 'all')) return false;
-      el.value = 'all';
+      const neutral = el.id === 'dropGuardInput' ? 'off' : 'all';
+      if (![...el.options].some(o => o.value === neutral)) return false;
+      el.value = neutral;
     } else el.value = '';
     return true;
   }

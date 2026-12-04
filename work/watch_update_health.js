@@ -98,7 +98,7 @@ async function main() {
   const dailyRecoveries=read('daily-publication-recoveries.json',{});
   const dailyRuns=(runs.workflow_runs||[]).filter(row=>row.status==='completed').slice(0,3);
   const observations=await Promise.all(dailyRuns.map(async run=>{
-    const failed=['failure','timed_out'].includes(run.conclusion);
+    const failed=dailyModel.FAILURES.has(run.conclusion);
     const [jobs,artifacts]=await Promise.all([
       jobsByRun[run.id]||api(`${API}/actions/runs/${run.id}/jobs`).then(r=>r.jobs||[]).catch(()=>[]),
       failed?api(`${API}/actions/runs/${run.id}/artifacts?per_page=20`).then(r=>r.artifacts||[]).catch(()=>[]):[],
@@ -205,6 +205,17 @@ async function main() {
   try{postPublication=require('./post_publication_invariants').record(ROOT);watchIssues.push(...require('./post_publication_invariants').issues(postPublication));}
   catch(error){watchIssues.push({key:'post-publication:error',reason:'公開後の自動確認を実行できず：'+error.message,url:null});}
   watchIssues.push(...formalQueue.sharedClockWarnings(formalQueue.build(formalTargets,formalProfiles.focusProfileIds||[],clockAt).formal,clockAt));
+  const magiStatusFile = path.join(ROOT, 'data/magi-collection-status.json');
+  let magiStatus = fs.existsSync(magiStatusFile) ? JSON.parse(fs.readFileSync(magiStatusFile, 'utf8')) : null;
+  try {
+    // The acquisition checkpoint survives a failure before publication to main.
+    const saved = await require('./magi_actions_checkpoint').openCheckpoint(
+      {...process.env, GH_TOKEN: process.env.GITHUB_TOKEN}, fetch, {readOnly: true});
+    if (saved) magiStatus = saved.state;
+  } catch (error) {
+    console.log('::warning::magi の永続台帳を読み込めません: ' + error.message);
+  }
+  watchIssues.push(...require('./update_magi_stock').issues(magiStatus));
   const issues = [...dailyIssues, ...backfills.issues, ...sourceIssues, ...priceIssues, ...watchIssues].map(issue => ({ ...issue,
     category: require('../update-health-model.js').issueCategory(issue) }));
   const previousKeys = new Set(current?.activeAlertKeys || []);

@@ -2,19 +2,30 @@
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
 const { buildChallengeHistory } = require('./digest_challenge_history');
+const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
+function digestPurchase(row) {
+  const p = row.metrics?.purchase || {};
+  const shopPrice = row.stockWatch !== true && p.available !== false && Number.isFinite(p.price);
+  return {shopPrice, buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null)};
+}
 function card(row) {
   const m = row.metrics || {}, p = m.purchase || {};
+  const stockWatch = row.stockWatch === true;
+  const {shopPrice, buy} = digestPurchase(row);
   return { id: row.id, name: String(row.name || '').replace(/\s*\(.*$/, '').slice(0, 60),
-    buy: Number.isFinite(p.price) ? p.price : (Number.isFinite(row.buy) ? row.buy : null), store: p.source || null, url: p.url || null,
-    fresh: p.fresh === true, priceAt: p.priceObservedAt || null,
+    buy,
+    store: shopPrice ? p.source || null : null, url: shopPrice ? p.url || null : null,
+    fresh: shopPrice && p.fresh === true, priceAt: shopPrice ? p.priceObservedAt || null : null,
+    ...(stockWatch && {stockWatch}), ...(!shopPrice && {referenceBuy: true}),
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
     verdict: row.go || m.decision?.verdict || null,
-    ...(row.singleShop && {singleShop: row.singleShop}) };
+    ...(row.singleShop && {singleShop: row.singleShop}),
+    ...(row.psa9Loss && {psa9Loss: row.psa9Loss}) };
 }
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
@@ -35,6 +46,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const formalIds = audit.profiles.flatMap(p => p.urlOnly?.ids || []);
   writeUserRefreshTargets(root, personal, now, formalIds);
   const challenge = buildChallengeHistory(root, personal, previous, today);
+  for (const profile of personal) {
+    for (const candidate of challenge.get(profile.id)?.candidates || []) {
+      const loss = profile.challengePsa9Loss?.[candidate.id];
+      if (loss) candidate.psa9Loss = loss;
+    }
+  }
   const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -74,8 +91,28 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
         ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
+  const magiStatus = readJson(path.join(root, 'data/magi-collection-status.json'), null);
+  if (magiStatus) {
+    const {fresh} = require('./magi_daily_plan');
+    const summary = readJson(path.join(root, 'data/magi-stock-summary.json'), {cards:{}});
+    const shops = Object.assign({}, ...personal.map(profile => profile.magiShops));
+    const counts = Object.values(shops);
+    const expired = Object.values(summary.cards).filter(row => ![row, ...(row.alternates || [])]
+      .some(offer => fresh(offer.priceObservedAt, now) && fresh(offer.inventoryObservedAt, now))).length;
+    digest.magi = {firstShop: counts.filter(count => count === 1).length, secondShop: counts.filter(count => count === 2).length,
+      expired, held: magiStatus.held, lastStop: magiStatus.lastStop};
+  }
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
+  const marketCandidateHistory = marketTrend.candidateStates(previous, current);
+  if (marketCandidateHistory.length) digest.marketCandidateHistory = marketCandidateHistory;
+  // A reference-data failure should not stop the existing candidate digest.
+  try {
+    const market = marketTrend.build(root, now, marketCandidateHistory);
+    if (market) digest.market = market;
+  } catch (error) {
+    console.warn('::warning::market trend not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
@@ -84,4 +121,4 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   return digest;
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
-module.exports = { build, jstDate };
+module.exports = { build, jstDate, digestPurchase };

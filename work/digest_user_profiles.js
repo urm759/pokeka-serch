@@ -9,6 +9,7 @@ const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
+const { digestPurchase } = require('./build_daily_digest');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
@@ -26,21 +27,28 @@ function evaluate(root, profile, at, before) {
   url.searchParams.delete('listingCurrentMax');
   const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const api = load(source, at, {url: url.href});
+  // The digest runs before the new UI manifest is built. Read the same saved history as that build.
+  if (api.state.dropGuard === 'b') api.state.dropGuardRecoveryRecent = require('./build_drop_guard_recovery').buildRecent(root);
   const payload = JSON.parse(fs.readFileSync(path.join(root, 'data/mintore-listing-summary.json'), 'utf8'));
   const catalog = fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8');
   const catalogHash = crypto.createHash('sha256').update(catalog.replace(/\r\n/g, '\n')).digest('hex');
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [];
+  const priceRefresh = profile.priceRefresh !== false;
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {};
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
+    if (c.magiStock) {
+      const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
+      if (stores.some(row => row.source === 'magi状態A')) magiShops[c.id] = stores.length;
+    }
     const previouslySelected = remaining.delete(c.id);
     const reasons = Array.from(api.cardSearchExclusions(c));
-    const existingRefresh = refreshTarget(reasons);
+    const existingRefresh = priceRefresh && refreshTarget(reasons);
     if (existingRefresh) refreshIds.push(c.id);
     const views = listings.providerViews(payload, c, options);
     const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
-    if (!existingRefresh) {
+    if (priceRefresh && !existingRefresh) {
       const target = nearMiss(c, api, reasons, listingReasons);
       if (target) nearMisses.push(target);
     }
@@ -53,18 +61,24 @@ function evaluate(root, profile, at, before) {
   }
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
-    rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
+    const row = {id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
-      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})});
+      ...(api.stockWatchBadge(c) && {stockWatch: true}),
+      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})};
+    row.psa9Loss = api.psa9LossReference(c, digestPurchase(row).buy).line;
+    rows.push(row);
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
+  const challengePsa9Loss = {};
   const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
     const {band, low, median, basis, eye, required} = challenge.get(c);
+    challengePsa9Loss[c.id] = api.psa9LossReference(c, basis.buy).line;
     return {id: c.id, identity: evidence.identity(c), name: c.name, plan: api.state.psaPlan, buy: basis.buy,
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses};
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses,
+    ...(Object.keys(magiShops).length && {magiShops})};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only

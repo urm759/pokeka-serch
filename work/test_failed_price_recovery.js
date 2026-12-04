@@ -1,5 +1,6 @@
 const fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process'),crypto=require('crypto'),assert=require('assert/strict');
 const {trusted,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS}=require('./recover_failed_price_run'),{zipEntries,restore}=require('./restore_price_artifact');
+const zip=require('./fixtures/recovery_zip');
 assert.equal(METADATA_TIMEOUT_MS,60000);assert.equal(ARCHIVE_TIMEOUT_MS,240000);
 const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/priority-price-refresh.yml'),'utf8');
 const sourceArtifact=workflow.slice(workflow.indexOf('name: priority-price-recovery-'),workflow.indexOf('name: priority-git-recovery-'));
@@ -86,17 +87,6 @@ assert.equal(latestMonitor([monitor],{...recoveryOptions,lastAcquisitionAt:'2026
 assert.equal(latestMonitor([monitor],{...recoveryOptions,now:Date.parse('2026-11-05')}),null,'expired checkpoints are not re-requested');
 const health=fs.readFileSync(path.join(__dirname,'../.github/workflows/watch-data-health.yml'),'utf8');
 assert(health.indexOf('--latest-monitor')<health.indexOf('id: catchup_plan'),'restore before selecting optional acquisition');
-function zip(files){
-  let offset=0;const local=[],central=[];
-  for(const [name,value]of Object.entries(files)){
-    const n=Buffer.from(name),b=Buffer.from(value),l=Buffer.alloc(30),c=Buffer.alloc(46);
-    l.writeUInt32LE(0x04034b50);l.writeUInt16LE(20,4);l.writeUInt32LE(b.length,18);l.writeUInt32LE(b.length,22);l.writeUInt16LE(n.length,26);
-    c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(b.length,20);c.writeUInt32LE(b.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
-    local.push(l,n,b);central.push(c,n);offset+=l.length+n.length+b.length;
-  }
-  const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
-  return Buffer.concat([...local,directory,end]);
-}
 assert.throws(()=>zipEntries(Buffer.from('invalid')),/ZIP/);
 assert.throws(()=>zipEntries(zip({'../outside':'bad'})),/Unsafe/);
 const {reconstructionManifest}=require('./restore_price_artifact');

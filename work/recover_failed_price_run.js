@@ -3,10 +3,19 @@ const ROOT=path.join(__dirname,'..');
 const METADATA_TIMEOUT_MS=60000, ARCHIVE_TIMEOUT_MS=240000;
 function ensureTrustedBase(root,sha,execute=cp.spawnSync){
   if(!/^[a-f0-9]{40}$/.test(sha||''))throw Error('Exact trusted source commit required');
-  const has=()=>execute('git',['cat-file','-e',sha+'^{commit}'],{cwd:root,encoding:'utf8'}).status===0;
-  if(has())return {fetched:false};
-  const r=execute('git',['fetch','--no-tags','--depth=1','origin',sha],{cwd:root,encoding:'utf8',timeout:60000});
-  if(r.status!==0||r.error||!has())throw Error('Trusted source base unavailable; saved archive retained');
+  const check=()=>execute('git',['cat-file','-e',sha+'^{commit}'],{cwd:root,encoding:'utf8'});
+  const has=r=>r.status===0&&!r.error;
+  if(has(check()))return {fetched:false};
+  const fetchResult=execute('git',['fetch','--no-tags','--depth=1','origin',sha],{cwd:root,encoding:'utf8',timeout:60000});
+  const command=has(fetchResult)?'cat-file':'fetch';
+  const result=command==='cat-file'?check():fetchResult;
+  if(!has(result)){
+    const stderr=String(result.stderr||'').trim()
+      .replace(/(https?:\/\/)[^/\s@]+@/gi,'$1[redacted]@').slice(-1500);
+    const git={command,status:result.status,signal:result.signal||null,errorCode:result.error?.code||null,stderr};
+    throw Object.assign(Error('Trusted source base unavailable; saved archive retained'),
+      {code:'TRUSTED_SOURCE_BASE_UNAVAILABLE',git});
+  }
   return {fetched:true};
 }
 function trusted(run,repository='urm759/pokeka-serch'){
@@ -26,14 +35,21 @@ function monitorCheckpointOrigin(run,repository='urm759/pokeka-serch'){
   &&trusted({...run,name:'Priority Purchase Price Refresh',event:'schedule',conclusion:'failure'},repository)
   &&run.name==='Data Update Health Watchdog';
 }
-function trustedMonitorCheckpoint(run,jobs){
- if(!monitorCheckpointOrigin(run))return false;
- const selected=(jobs.jobs||[]).filter(j=>j.name==='catchup');if(selected.length!==1)return false;
+function missingMonitorCheckpointEvidence(jobs){
+ const selected=(jobs.jobs||[]).filter(j=>j.name==='catchup');
+ if(selected.length!==1)return ['exactly one catchup job required'];
  const job=selected[0],steps=job.steps||[];
- return job.status==='completed'&&['failure','cancelled','timed_out'].includes(job.conclusion)
-  &&steps.some(s=>s.name==='Fill missed price intervals with shared cooldown and access budgets'&&s.conclusion==='success')
-  &&steps.some(s=>s.name==='Validate catchup data without changing purchase criteria'&&s.conclusion==='success')
-  &&steps.some(s=>s.name==='Publish changed health state only'&&s.conclusion==='failure');
+ const missing=[];
+ if(job.status!=='completed'||!['failure','cancelled','timed_out'].includes(job.conclusion))missing.push('completed unsuccessful catchup job required');
+ for(const [name,conclusion] of [
+  ['Fill missed price intervals with shared cooldown and access budgets','success'],
+  ['Validate catchup data without changing purchase criteria','success'],
+  ['Publish changed health state only','failure']
+ ])if(!steps.some(s=>s.name===name&&s.conclusion===conclusion))missing.push(name+' must conclude '+conclusion);
+ return missing;
+}
+function trustedMonitorCheckpoint(run,jobs){
+ return monitorCheckpointOrigin(run)&&missingMonitorCheckpointEvidence(jobs).length===0;
 }
 function monitorFailedBeforeAcquisition(run,jobs){
  if(!trustedMonitor(run)&&!monitorCheckpointOrigin(run))return false;
@@ -137,44 +153,53 @@ function priorityCheckpointJob(jobs){
   if(!['success','failure','cancelled','timed_out','skipped'].includes(publication))throw Error('Exact Priority publication step required');
   return {job:refresh[0],published:publication==='success'};
 }
-async function main(){
-  let id=process.env.FAILED_PRICE_RUN_ID;const token=process.env.GITHUB_TOKEN,monitor=process.argv.includes('--latest-monitor'),dailyScan=process.argv.includes('--latest-daily');
+async function main({root=ROOT,env=process.env,args=process.argv,request=fetch,execute=cp.spawnSync}={}){
+  let id=env.FAILED_PRICE_RUN_ID;const token=env.GITHUB_TOKEN,monitor=args.includes('--latest-monitor'),dailyScan=args.includes('--latest-daily');
   if((!monitor&&!dailyScan&&!/^\d+$/.test(id||''))||!token||monitor&&dailyScan)throw Error('Trusted failed run ID and existing Actions read token required');
   const base='https://api.github.com/repos/urm759/pokeka-serch/actions',headers={Authorization:'Bearer '+token,'User-Agent':'pokeka-checkpoint-recovery'};
-  const get=async (url,timeoutMs=METADATA_TIMEOUT_MS)=>{const r=await fetch(url,{headers,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw Error('Recovery HTTP '+r.status);return r;};
+  const get=async (url,timeoutMs=METADATA_TIMEOUT_MS)=>{const r=await request(url,{headers,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw Error('Recovery HTTP '+r.status);return r;};
   if(monitor||dailyScan){
     const runs=(await(await get(base+'/workflows/'+(dailyScan?'daily-fast-update.yml':'watch-data-health.yml')+'/runs?'+(dailyScan?'event=schedule&':'')+'per_page=10')).json()).workflow_runs||[];
-    const candidate=(dailyScan?latestDaily:latestMonitor)(runs,{currentRunId:process.env.GITHUB_RUN_ID,lastAcquisitionAt:dailyScan?null:lastSuccessfulAcquisition(ROOT),
+    const candidate=(dailyScan?latestDaily:latestMonitor)(runs,{currentRunId:env.GITHUB_RUN_ID,lastAcquisitionAt:dailyScan?null:lastSuccessfulAcquisition(root),
       ...(!dailyScan?{isTrusted:r=>trustedMonitor(r)||monitorCheckpointOrigin(r)}:{}),
-      alreadyApplied:(runId,run)=>fs.existsSync(path.join(ROOT,'work/recovery-applied-'+runId+'.json'))||inspectedForRun(ROOT,run)});
+      alreadyApplied:(runId,run)=>fs.existsSync(path.join(root,'work/recovery-applied-'+runId+'.json'))||inspectedForRun(root,run)});
     if(!candidate)return {status:dailyScan?'no-unpublished-daily-checkpoint':'no-unpublished-monitor-checkpoint',sourceRequests:0};id=String(candidate.id);
   }
-  if(fs.existsSync(path.join(ROOT,'work/recovery-applied-'+id+'.json')))return {status:'already-restored',runId:id,sourceRequests:0};
+  if(fs.existsSync(path.join(root,'work/recovery-applied-'+id+'.json')))return {status:'already-restored',runId:id,sourceRequests:0};
   const run=await(await get(base+'/runs/'+id)).json(),safe=!monitor&&!dailyScan&&trustedSafe(run),daily=!monitor&&trustedDaily(run);if(!(monitor?trustedMonitor(run)||monitorCheckpointOrigin(run):dailyScan?daily:trusted(run)||safe||daily))throw Error('Untrusted recovery event');
+  let monitorJobs;
   if(monitor){
-    const jobs=await(await get(base+'/runs/'+id+'/jobs')).json();
+    const jobs=await(await get(base+'/runs/'+id+'/attempts/'+run.run_attempt+'/jobs')).json();
+    monitorJobs=jobs.jobs;
     if(!monitorRecoveryNeeded(jobs)){
       const result={status:monitorPublicationCompleted(jobs)?'publication-completed-separate-failure-no-price-recovery':'observer-only-failure-no-price-recovery',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,checkedAt:new Date().toISOString(),sourceRequests:0,
         originalConclusion:run.conclusion,originalFailureRetained:true,publicationStepSucceeded:monitorPublicationCompleted(jobs),
         failedJobs:jobs.jobs.filter(j=>['failure','cancelled','timed_out'].includes(j.conclusion)).map(j=>j.name),
         nonSuccessStages:jobs.jobs.flatMap(j=>(j.steps||[]).filter(s=>['failure','cancelled','timed_out'].includes(s.conclusion)).map(s=>({job:j.name,step:s.name,conclusion:s.conclusion}))),
         reason:'保存公開の完了証拠を保持。終了後の取消・取得元警告・監視/照合の原失敗とartifactは残し、未公開原票として同じ回収を反復しない。新規取得や自然周期成功には加算しない'};
-      fs.writeFileSync(path.join(ROOT,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
+      fs.writeFileSync(path.join(root,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
     }
     if(monitorFailedBeforeAcquisition(run,jobs)){
       const result={status:'monitor-failed-before-acquisition',runId:run.id,runAttempt:run.run_attempt,headSha:run.head_sha,checkedAt:new Date().toISOString(),
         sourceRequests:0,sourceAcquisition:false,originalConclusion:run.conclusion,originalFailureRetained:true,
         failedStages:(jobs.jobs||[]).filter(j=>j.name==='catchup').flatMap(j=>(j.steps||[]).filter(s=>s.conclusion==='failure').map(s=>s.name)),
         reason:'取得前の失敗を保持。この実行には取得/検証/公開済み原票がないため、同じ回収要求を反復せず通常更新を継続。成功・原票回収には加算しない'};
-      fs.writeFileSync(path.join(ROOT,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
+      fs.writeFileSync(path.join(root,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
     }
-    if(!trustedMonitor(run)&&!trustedMonitorCheckpoint(run,jobs))throw Error('Followup recovery requires completed acquisition/validation and failed publication evidence');
+    if(!trustedMonitor(run)&&!trustedMonitorCheckpoint(run,jobs)){
+      const result={status:'monitor-checkpoint-evidence-incomplete',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
+        checkedAt:new Date().toISOString(),originalConclusion:run.conclusion,originalFailureRetained:true,
+        reason:'Followup recovery requires completed acquisition/validation and failed publication evidence',
+        missingEvidence:missingMonitorCheckpointEvidence(jobs),recoveryApplied:false,normalUpdatesMayContinue:true,sourceRequests:0};
+      fs.writeFileSync(path.join(root,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));
+      return result;
+    }
   }
   const artifacts=selectRecoveryArtifacts((await(await get(base+'/runs/'+id+'/artifacts')).json()).artifacts,run,{safe,daily,monitor});
   if(daily&&artifacts.length===0){
     const result={status:'daily-source-checkpoint-unavailable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,checkedAt:new Date().toISOString(),sourceRequests:0,
       reason:'Daily失敗は保持。回収可能な原票artifactなし。正常な他取得元の更新は継続'};
-    fs.writeFileSync(path.join(ROOT,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
+    fs.writeFileSync(path.join(root,'work/recovery-inspected-'+id+'.json'),JSON.stringify(result));return result;
   }
   if(safe&&artifacts.length===0)return {status:'legacy-safe-compact-checkpoint-unavailable',runId:id,sourceRequests:0,reason:'既存の全量artifactは保持。正常取得の先送りや同じ取得元への再要求はしない'};
   if(artifacts.length!==1)throw Error('One exact failure checkpoint is required');
@@ -187,7 +212,7 @@ async function main(){
     priorityJob=checkpoint.job;
   }
   if(!expected||artifact.size_in_bytes>(safe?32e6:256e6))throw Error('Artifact digest/size proof missing');
-  const file=path.join(ROOT,recoveryArchiveName(id,artifact.id)),partial=file+'.download-'+Date.now();
+  const file=path.join(root,recoveryArchiveName(id,artifact.id)),partial=file+'.download-'+Date.now();
   if(!fs.existsSync(file)){
     const response=await get(artifact.archive_download_url,ARCHIVE_TIMEOUT_MS),stream=fs.openSync(partial,'wx');let bytes=0;
     try{for await(const chunk of response.body){bytes+=chunk.length;if(bytes>256e6)throw Error('Artifact size budget');fs.writeSync(stream,chunk);}}finally{fs.closeSync(stream);}
@@ -197,10 +222,10 @@ async function main(){
   if(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')!==expected)throw Error('Saved artifact digest mismatch');
   let acquisitionBase=run.head_sha,checkoutProof=null;
   if(!safe){
-    const proofFile=path.join(ROOT,'work/recovery-checkout-proof-'+id+'.json');
+    const proofFile=path.join(root,'work/recovery-checkout-proof-'+id+'.json');
     try{const saved=JSON.parse(fs.readFileSync(proofFile));if(saved.triggerCommit===run.head_sha&&Number(saved.runAttempt)===Number(run.run_attempt))checkoutProof=saved;}catch{}
     if(!checkoutProof){
-      const jobs=priorityJob?[priorityJob]:(await(await get(base+'/runs/'+id+'/jobs')).json()).jobs||[];
+      const jobs=priorityJob?[priorityJob]:monitorJobs||((await(await get(base+'/runs/'+id+'/jobs')).json()).jobs||[]);
       const expected=run.name==='Data Update Health Watchdog'?'catchup':run.name==='Daily Fast Update'?'update':'refresh';
       const job=jobs.find(j=>j.name===expected&&j.status==='completed');
       if(!job)throw Error('Completed acquisition job required for actual checkout proof');
@@ -209,20 +234,36 @@ async function main(){
       checkoutProof=require('./recovery_checkout_proof').parse(run,job,text);
       fs.writeFileSync(proofFile,JSON.stringify(checkoutProof));
     }
-    acquisitionBase=checkoutProof.checkoutCommit;ensureTrustedBase(ROOT,acquisitionBase);
+    acquisitionBase=checkoutProof.checkoutCommit;
+    try{ensureTrustedBase(root,acquisitionBase,execute);}
+    catch(error){
+      if(!dailyScan||error.code!=='TRUSTED_SOURCE_BASE_UNAVAILABLE')throw error;
+      const result={status:'daily-trusted-source-base-unavailable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
+        checkedAt:new Date().toISOString(),artifactId:artifact.id,
+        requiredSha:acquisitionBase,git:error.git,reason:error.message,archive:recoveryArchiveName(id,artifact.id),
+        originalRetained:true,recoveryApplied:false,normalUpdatesMayContinue:true,sourceRequests:0};
+      const {stderr,...git}=result.git;
+      require('./acquisition_retry').atomicWrite(path.join(root,'work/recovery-inspected-'+id+'.json'),{...result,git},0);
+      return result;
+    }
   }
   try{
-    const result=safe?require('./safe_camp_checkpoint').restore(file,id,ROOT):require('./restore_price_artifact').restore(file,id,acquisitionBase,ROOT);
+    const result=safe?require('./safe_camp_checkpoint').restore(file,id,root):require('./restore_price_artifact').restore(file,id,acquisitionBase,root);
     if(!safe){result.triggerCommit=run.head_sha;result.acquisitionCheckoutCommit=acquisitionBase;result.checkoutProof=checkoutProof;
-      fs.writeFileSync(path.join(ROOT,'work/recovery-applied-'+id+'.json'),JSON.stringify(result));}
+      fs.writeFileSync(path.join(root,'work/recovery-applied-'+id+'.json'),JSON.stringify(result));}
     return result;
-  }catch(error){return retainSourceHold(ROOT,{...run,acquisitionCheckoutCommit:acquisitionBase},artifact,error);}
+  }catch(error){return retainSourceHold(root,{...run,acquisitionCheckoutCommit:acquisitionBase},artifact,error);}
 }
 if(require.main===module){
   if(process.argv.includes('--hold-status')){
     const rows=activeSourceHolds();if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,'pending='+Boolean(rows.length)+'\n');
     if(rows.length)console.warn('::warning::原票照合保留 '+rows.length+'実行。回収完了・新規分析可能には数えません。');
     console.log(JSON.stringify({pending:Boolean(rows.length),runIds:rows.map(r=>r.runId),recoveryApplied:false}));
-  }else main().then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1;});
+  }else main().then(r=>{
+    if(r.status==='daily-trusted-source-base-unavailable'&&process.env.GITHUB_OUTPUT){
+      fs.appendFileSync(process.env.GITHUB_OUTPUT,'inspection_run_id='+r.runId+'\n');
+    }
+    console.log(JSON.stringify(r));
+  }).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
-module.exports={trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};
+module.exports={main,trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};
