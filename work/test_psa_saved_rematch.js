@@ -122,3 +122,68 @@ assert.equal(b.populationLanguageCompatible({name:'_のピカチュウ [S8a-P 00
 
 const wrongLanguage={cards:{foreign:[['20261016',10,20,{observedAt:'2026-10-16T19:33:34.511Z'}]]}};const originalPoint=JSON.stringify(wrongLanguage.cards.foreign);assert(b.quarantineLanguageHistory(wrongLanguage,'foreign','2026-11-01T00:00:00Z'));assert.equal(JSON.stringify(wrongLanguage.quarantined.foreign[0].points),originalPoint);assert.equal(wrongLanguage.cards.foreign.length,0);assert.equal(b.quarantineLanguageHistory(wrongLanguage,'foreign'),false);
 require('./test_population_item_time');
+
+const savedPrints = require('./psa-name-aliases.json').savedPrints;
+function printFixture(id, englishName) {
+  const proof = savedPrints[id];
+  const card = { id, name: proof.catalogName, language: 'ja' };
+  const row = { set: proof.set, no: proof.number, name: proof.label, url: proof.sourceUrl,
+    fetchedAt: '2026-10-18T13:05:09.170Z', ten: 50, total: 75, captureVersion: 2, completeSnapshot: true };
+  return { card, row, proof, englishName,
+    match: (candidates = [row], input = card, name = englishName) => b.savedPrintMatch(input, name, candidates, proof) };
+}
+
+const poncho = printFixture('pk-14715', 'Pikachu wearing a poncho');
+const differentPoncho = { ...poncho.row, name: poncho.row.name.replace('Charizard X', 'Charizard Y') };
+assert.equal(poncho.match([differentPoncho, poncho.row]).row, poncho.row);
+assert.equal(poncho.match([differentPoncho]), null, 'similar promo product cannot substitute');
+assert.equal(poncho.match([{ ...poncho.row, url: poncho.row.url.replace('/2016/', '/2015/') }]), null);
+assert.equal(poncho.match([{ ...poncho.row, no: '208' }]), null);
+assert.equal(poncho.match([poncho.row, { ...poncho.row }]), null, 'multiple full-label candidates remain held');
+assert.equal(poncho.match([poncho.row], { ...poncho.card, name: poncho.card.name + ' 未開封パック' }), null);
+assert.equal(poncho.match([poncho.row], { ...poncho.card, language: 'zh' }), null);
+assert.equal(poncho.match([{ ...poncho.row, completeSnapshot: false }]), null);
+assert.equal(poncho.match([{ ...poncho.row, fetchedAt: null }]), null);
+
+const greninja = printFixture('x-169062', 'Ash Greninja EX');
+const lottery = { ...greninja.row, name: 'Ash-Greninja EX | TV Tokyo Lottery |' };
+assert.equal(greninja.match([lottery, greninja.row]).row, greninja.row);
+assert.equal(greninja.match([lottery]), null, 'same number and page can have different distributions');
+
+const gengar = printFixture('x-92089', "Matsuba's Gengar :1ED");
+assert.equal(gengar.match().row, gengar.row);
+for (const label of ["Morty's Gengar |", "Morty's Gengar | Unlimited |"]) {
+  const row = { ...gengar.row, name: label };
+  assert.equal(b.savedPrintMatch(gengar.card, gengar.englishName, [row], { ...gengar.proof, label }), null);
+}
+const rayquaza = printFixture('x-386095', 'Rayquaza Soul Link :Mirror');
+const standard = { ...rayquaza.row, name: 'Rayquaza Spirit Link |' };
+assert.equal(rayquaza.match([standard, rayquaza.row]).row, rayquaza.row);
+assert.equal(b.savedPrintMatch(rayquaza.card, rayquaza.englishName, [standard], { ...rayquaza.proof, label: standard.name }), null);
+const breakPrint = printFixture('pk-558', 'Greninja');
+assert.equal(breakPrint.match().row, breakPrint.row);
+const nonBreak = { ...breakPrint.row, name: 'Greninja |' };
+assert.equal(b.savedPrintMatch(breakPrint.card, 'Greninja', [nonBreak], { ...breakPrint.proof, label: nonBreak.name }), null);
+
+for (const [id, name, marker, print, otherName] of [
+  ['pk-1180', 'Shining Rayquaza', 'H', 'SM3+ 057/072', 'Rayquaza'],
+  ['pk-14044', 'Celebi', 'A', 'S3A 009/076', 'Zarude'],
+  ['pk-4605', 'Sightseer', 'TR', 'SM11 094/094', 'Lillie'],
+]) {
+  const entry = printFixture(id, `${name} ${marker}[${print}]`);
+  assert.equal(entry.match().name, name);
+  assert.equal(entry.match([entry.row], entry.card, `${otherName} ${marker}[${print}]`), null);
+  assert.equal(entry.match([entry.row], entry.card, `${name} ${marker} EX[${print}]`), null);
+  assert.equal(entry.match([entry.row], entry.card, `${name} ${marker}[${print.replace(/\d{3}\//, '001/')}]`), null);
+  assert(!b.namesCompatible(`${name} ${marker}`, entry.row), 'suffix is only interpreted with the matching print');
+}
+
+const groups = new Map([[`${poncho.proof.set}|${poncho.proof.number}`, [poncho.row]]]);
+const ponchoEnglish = { [poncho.card.id]: { englishName: poncho.englishName } };
+assert.equal(b.savedPrintMatches([poncho.card], ponchoEnglish, groups, {}, new Set()).length, 1);
+assert.deepEqual(b.savedPrintMatches([poncho.card], ponchoEnglish, groups, { [poncho.card.id]: {} }, new Set()), []);
+assert.deepEqual(b.savedPrintMatches([poncho.card], ponchoEnglish, groups, {}, new Set([
+  JSON.stringify([poncho.row.set, poncho.row.no, poncho.row.url, poncho.row.name]),
+])), [], 'an existing link owns its original');
+assert.deepEqual(b.savedPrintMatches([poncho.card, { ...poncho.card, id: 'duplicate' }], ponchoEnglish, groups, {}, new Set()), []);
+console.log('Scoped saved PSA promo, edition, finish, BREAK and printed rarity matching passed');
