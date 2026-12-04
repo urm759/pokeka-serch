@@ -264,7 +264,10 @@ jobs:
             echo "No source change. Commit and deployment skipped."
             exit 0
           fi
-          node work/publish_data_checkpoint.js "Run deterministic daily delta update"
+          node work/publish_data_checkpoint.js --defer-write-conflict "Run deterministic daily delta update"
+      - name: Record Daily write-conflict deferral
+        if: failure() && steps.publication.outputs.status == 'write-conflict-deferred'
+        run: echo "Daily publication deferred after a write conflict."
       - name: Report independent acquisition failures without hiding them
         run: node work/run_daily_sources.js --report-failures
       - name: Save unpublished source data on failure

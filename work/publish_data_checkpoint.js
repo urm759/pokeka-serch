@@ -1,6 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const childProcess = require("node:child_process");
+const { spawnSync } = childProcess;
+const WRITE_CONFLICT_DEFERRED = 'write-conflict-deferred';
+const CONFLICT_FETCH_TIMEOUT_MS = 120_000;
 
 function timePriorityStage(stage, operation, successful = () => true) {
   if (process.env.PRIORITY_PUBLICATION_TIMING !== '1') return operation();
@@ -16,13 +19,15 @@ function timePriorityStage(stage, operation, successful = () => true) {
   }
 }
 
-function git(args, cwd) {
+function git(args, cwd, timeout) {
   const started=Date.now();
   const timed=process.env.PRIORITY_PUBLICATION_TIMING==='1'||['commit','bundle','push','fetch','merge'].includes(args[0]);
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'started',at:new Date(started).toISOString()}));
-  const run = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer:64*1024*1024 });
+  const run = childProcess.spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer:64*1024*1024,
+    ...(timeout ? {timeout, killSignal:'SIGKILL'} : {}) });
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0}));
-  return { ok: run.status === 0, durationMs:Date.now()-started, stdout:run.stdout || "", output: `${run.stdout || ""}${run.stderr || ""}`.trim() };
+  return { ok: run.status === 0, status:run.status, timedOut:run.error?.code==='ETIMEDOUT',
+    durationMs:Date.now()-started, stdout:run.stdout || "", output: `${run.stdout || ""}${run.stderr || ""}`.trim() };
 }
 
 // A merge can update validation code and its transitive dependencies while the
@@ -44,7 +49,8 @@ function preparePublication(cwd = path.join(__dirname, '..')) {
   return {mode,durationMs:Date.now()-started,runtime:'fresh-node-current-tree'};
 }
 
-function publish({ cwd = path.join(__dirname, ".."), message = "Publish deterministic data checkpoint", retries = 2, captureOnly = false, reportCardrushLinks = false } = {}) {
+function publish({ cwd = path.join(__dirname, ".."), message = "Publish deterministic data checkpoint", retries = 2,
+  captureOnly = false, reportCardrushLinks = false, deferWriteConflict = false } = {}) {
   const began=Date.now(),projectionChecks=[];
   function syncUiData() {
     const started=performance.now();
@@ -84,6 +90,14 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
   record.bundleMs=bundled.durationMs;record.status=bundled.ok?'saved-before-publication':'bundle-failed';save();
   if (!bundled.ok) throw new Error(`Recovery bundle failed; publication stopped: ${bundled.output}`);
   if (captureOnly) return { status: "recovery-saved", published: false, commit: saved };
+  function defer(reason) {
+    record.status = WRITE_CONFLICT_DEFERRED;
+    record.reason = reason;
+    record.totalMs = Date.now()-began;
+    record.projectionChecks = projectionChecks;
+    save();
+    return {status:record.status, published:false, reason, commit:saved};
+  }
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     // Retain the last pre-push safeguard as well as preparation-time checks,
     // but never reuse the parent's policy module after a concurrent merge.
@@ -105,14 +119,38 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
       return { status: "published", published: true, commit,
         timings:{totalMs:record.totalMs,projectionChecks,commitMs:record.commitMs,bundleMs:record.bundleMs,bundleBytes:fs.statSync(bundle).size,attempts:record.attempts.map(({stage,durationMs,ok})=>({stage,durationMs:durationMs??null,ok}))} };
     }
-    if (!/rejected|fetch first|non-fast-forward/i.test(pushed.output) || attempt === retries) break;
-    const fetched = git(["fetch", "origin", "main"], cwd);
-    record.attempts.push({ at: new Date().toISOString(), stage: "fetch", durationMs:fetched.durationMs, ok: fetched.ok, message: fetched.output });
+    const writeConflict = /\[rejected\][^\r\n]*\((?:fetch first|non-fast-forward)\)/i.test(pushed.output);
+    if (!(deferWriteConflict ? writeConflict : /rejected|fetch first|non-fast-forward/i.test(pushed.output))) break;
+    if (attempt === retries) {
+      if (deferWriteConflict) return defer('push-retries-exhausted');
+      break;
+    }
+    const fetchArgs = ['fetch'];
+    if (deferWriteConflict) {
+      // Preserve access to the shared base in Actions' shallow checkout.
+      // Using --depth=1 on the incoming tip cuts off even its immediate parent.
+      const shallow = git(['rev-parse','--is-shallow-repository'],cwd).output === 'true';
+      if (shallow) fetchArgs.push('--deepen=1');
+      fetchArgs.push('--no-tags','--no-recurse-submodules','origin','+refs/heads/main:refs/remotes/origin/main');
+    } else fetchArgs.push('origin','main');
+    const fetched = git(fetchArgs, cwd, deferWriteConflict ? CONFLICT_FETCH_TIMEOUT_MS : undefined);
+    record.attempts.push({ at: new Date().toISOString(), stage: "fetch", durationMs:fetched.durationMs, ok: fetched.ok,
+      message: fetched.output, ...(fetched.timedOut ? {timedOut:true} : {}) });
+    if (deferWriteConflict && fetched.timedOut) return defer('fetch-timeout');
     if (!fetched.ok) break;
+    if (deferWriteConflict && git(['merge-base','HEAD','origin/main'],cwd).status === 1) return defer('merge-base-unavailable');
     // Git's three-way merge keeps independent source changes. Conflicts require review, never "ours" or force push.
     const merged = git(["merge", "--no-edit", "origin/main"], cwd);
     record.attempts.push({ at: new Date().toISOString(), stage: "merge", durationMs:merged.durationMs, ok: merged.ok, message: merged.output });
     if (!merged.ok) {
+      if (deferWriteConflict) {
+        const blocked = git(['diff','--name-only','-z','--diff-filter=U'],cwd);
+        if (blocked.ok && blocked.stdout) {
+          record.blockedFiles = blocked.stdout.split('\0').filter(Boolean);
+          return defer('merge-conflict');
+        }
+        break;
+      }
       let resolved=false;
       const regenerationStarted=Date.now();
       try { resolved=timePriorityStage('reconcile-generated-conflicts',()=>require('./resolve_generated_merge.js').resolve(cwd),Boolean); }
@@ -144,9 +182,19 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
 }
 
 if (require.main === module) {
-  try { console.log(JSON.stringify(process.argv.includes('--prepare-publication')?preparePublication(process.cwd()):publish({ captureOnly: process.argv.includes("--capture-only"),
-    reportCardrushLinks: process.argv.includes("--report-cardrush-links"),
-    message: process.argv.slice(2).filter((arg) => !["--capture-only","--report-cardrush-links"].includes(arg)).join(" ") || undefined }))); }
+  try {
+    const args = process.argv.slice(2);
+    const flags = ['--capture-only','--report-cardrush-links','--defer-write-conflict'];
+    const result = args.includes('--prepare-publication') ? preparePublication(process.cwd()) : publish({
+      captureOnly:args.includes('--capture-only'), reportCardrushLinks:args.includes('--report-cardrush-links'),
+      deferWriteConflict:args.includes('--defer-write-conflict'), message:args.filter(arg=>!flags.includes(arg)).join(' ') || undefined });
+    console.log(JSON.stringify(result));
+    if (result.status === WRITE_CONFLICT_DEFERRED) {
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `status=${result.status}\n`);
+      // The unsuccessful step keeps the existing artifact upload and catchup path active.
+      process.exitCode = 1;
+    }
+  }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 module.exports = { publish, preparePublication };
