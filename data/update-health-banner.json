@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-04T17:02:36.252Z",
+  "generatedAt": "2026-12-04T17:08:15.970Z",
   "sourceLastSuccessAt": "2026-12-04T16:10:29.964Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-04T16:38:38.334Z",
-    "lastSuccessAt": "2026-12-04T16:38:38.334Z",
-    "runId": "47376814240",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47376814240"
+    "lastAttemptAt": "2026-12-04T17:08:15.956Z",
+    "lastSuccessAt": "2026-12-04T17:08:15.956Z",
+    "runId": "47381373746",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47381373746"
   },
   "dailyOutcomes": [
+    {
+      "runId": "47378435879",
+      "attempt": 1,
+      "state": "write-conflict-deferred",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "47340347900",
       "attempt": 1,
@@ -21,18 +27,19 @@
       "attempt": 1,
       "state": "publication-cancelled",
       "publicVerifiedAt": null
-    },
-    {
-      "runId": "47080174266",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-12-03T10:06:47.426Z"
     }
   ],
   "dailyOutcomeLabels": {
+    "write-conflict-deferred": "書き込み競合による後回し",
     "publication-cancelled": "公開工程で取り消し（書き込み競合の可能性）"
   },
   "issues": [
+    {
+      "key": "daily:write-conflict-deferred",
+      "category": "公開の後回し・取り消し",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47378435879",
+      "reason": "Daily：書き込み競合による後回し"
+    },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
@@ -66,7 +73,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47340347900",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47378435879",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -198,6 +205,7 @@
     }
   ],
   "reasons": [
+    "Daily：書き込み競合による後回し",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
