@@ -10,3 +10,29 @@ assert.throws(()=>jobProperty('jobs:\n  catchup:\n    if: true\n    if: false\n'
 assert.throws(()=>jobProperty('jobs:\n  other:\n    if: true\n','catchup','if'),/job missing/);
 assert.deepEqual(testCommands('jobs:\n  a:\n    steps:\n      - run: |\n          # node work/test_comment.js\n          echo "node work/test_echo.js"\n          node --check work/test_syntax_only.js\n          node work/test_actual.js\n      - run: node work/test_inline.js\n'),['work/test_actual.js','work/test_inline.js']);
 console.log('PASS job ownership, outputs/env/concurrency reordering, folded conditions, nested/neighbor isolation, CRLF, duplicate/missing gate and executable test inventory');
+
+const workflow = name => fs.readFileSync(path.join(__dirname, '../.github/workflows', name), 'utf8');
+const notify = workflow('notify-monitor-alerts.yml');
+assert.match(notify, /workflows: \[Data Update Health Watchdog, Check published Pages release\]/);
+assert.equal(jobProperty(notify, 'notify', 'if'), [
+  'github.event.workflow_run.head_repository.full_name == github.repository &&',
+  "(github.event.workflow_run.name != 'Check published Pages release' ||",
+  "github.event.workflow_run.conclusion != 'skipped')",
+].join(' '), 'skip only the skipped Pages result from the same repository');
+assert.match(notify, /^    concurrency:\r?\n      group: monitor-alert-issue\r?\n      cancel-in-progress: false$/m);
+assert.doesNotMatch(notify, /^concurrency:/m, 'skipped notifications must stay out of the shared queue');
+assert.match(notify, /node work\/sync_health_issue\.js --with-pages/);
+
+const schedules = {
+  'resolve-unmatched-cards.yml': ['18 1 * * *'],
+  'gemrate-reference-publication.yml': ['23 5 * * *'],
+  'daily-fast-update.yml': ['30 19 * * *', '0 8 * * *'],
+  'priority-price-refresh.yml': ['20 */2 * * *'],
+  'watch-data-health.yml': ['47 * * * *'],
+  'safe-checkpoint-backfill.yml': ['0 17 * * *'],
+};
+for (const [name, expected] of Object.entries(schedules)) {
+  const crons = [...workflow(name).matchAll(/^\s*- cron: "([^"]+)"\s*$/gm)].map(match => match[1]);
+  assert.deepEqual(crons, expected, name);
+}
+console.log('PASS notification job gate, queue placement and scheduled workflow times');
