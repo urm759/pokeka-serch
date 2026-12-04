@@ -110,6 +110,9 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     var d=x.mintoreDiffPct;var gap=d==null?'みんトレ素体価格なし':d===0?'みんトレと同じ':d>0?'みんトレより+'+d+'%':'みんトレより'+Math.abs(d)+'%安い';
     return '<div class="reason"><span class="badge">1店の値段</span>'+esc(x.source)+'（他店と未比較・'+gap+'）</div>';
   }
+  function lossHtml(c){
+    return c.psa9Loss?'<div class="reason">'+esc(c.psa9Loss)+'</div>':'';
+  }
   function cardHtml(c,marks){
     var reference=c.stockWatch||c.referenceBuy||(!c.store&&!c.url);
     var url=reference?null:safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
@@ -119,13 +122,13 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
       '<span>'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b>'+(reference||c.fresh?'':' <span class="stale">古い</span>')+'</span>'+
       '<span>上限 <b>'+yen(c.cap)+'</b>'+(gap!=null?(gap>0?' <span class="down">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':' <span class="up">上限以下</span>'):'')+'</span>'+
       '<span>利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
-      (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+'</li>';
+      (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+lossHtml(c)+'</li>';
   }
   function challengeHtml(c){
     if(!c)return '';
     var url=safeUrl(c.url), a=c.answer, diff=c.previousCount==null?'':c.count-c.previousCount;
     var count=c.count+'件'+(diff===''?'（前日データなし）':'（前日比 '+(diff>0?'+':'')+diff+'）');
-    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?badgeHtml(row):'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div></li>';}).join('');
+    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?badgeHtml(row):'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div>'+lossHtml(row)+'</li>';}).join('');
     return '<h3>挑戦枠 '+count+(url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</h3>'+
       (c.gained.length?'<p class="row">追加 '+esc(c.gained.join('、'))+'</p>':'')+
       (c.lost.length?'<p class="row">外れた '+esc(c.lost.join('、'))+'</p>':'')+
@@ -143,7 +146,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     // Today's focus: challenge and eye-selected cards of the owner's conditions, at the top of the page.
     var focus=profiles.filter(function(p){return own(p)&&p.challenge;}).map(function(p){
       var rows=p.challenge.candidates||[],eye=rows.filter(function(r){return r.eye;}).length,url=safeUrl(p.challenge.url);
-      var items=rows.map(function(r){return '<li><div class="name">'+badgeHtml(r)+esc(r.name)+'</div><div class="row"><span>仕入れ <b>'+yen(r.buy)+'</b></span><span>下値 <b>'+yen(r.lowProfit)+'</b></span><span>中央 <b>'+yen(r.medianProfit)+'</b></span></div></li>';}).join('');
+      var items=rows.map(function(r){return '<li><div class="name">'+badgeHtml(r)+esc(r.name)+'</div><div class="row"><span>仕入れ <b>'+yen(r.buy)+'</b></span><span>下値 <b>'+yen(r.lowProfit)+'</b></span><span>中央 <b>'+yen(r.medianProfit)+'</b></span></div>'+lossHtml(r)+'</li>';}).join('');
       return '<div class="who">'+esc(p.name)+'：候補 '+p.count+'件 ・ 挑戦枠 '+(rows.length-eye)+'件 ・ 目利きしだい '+eye+'件'+(url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</div>'+
         (items?'<ul>'+items+'</ul>':'<p class="empty">挑戦枠・目利きしだいのカードなし</p>');
     }).join('');

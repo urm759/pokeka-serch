@@ -9,6 +9,7 @@ const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
+const { digestPurchase } = require('./build_daily_digest');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
@@ -60,19 +61,23 @@ function evaluate(root, profile, at, before) {
   }
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
-    rows.push({id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
+    const row = {id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
       ...(api.stockWatchBadge(c) && {stockWatch: true}),
-      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})});
+      ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})};
+    row.psa9Loss = api.psa9LossReference(c, digestPurchase(row).buy).line;
+    rows.push(row);
   }
   for (const id of remaining) rows.push({id, qualified: false, reasons: ['現在のカード一覧に掲載なし']});
+  const challengePsa9Loss = {};
   const challengeRows = [...challenge.keys()].sort(api.resultSorter()).map(c => {
     const {band, low, median, basis, eye, required} = challenge.get(c);
+    challengePsa9Loss[c.id] = api.psa9LossReference(c, basis.buy).line;
     return {id: c.id, identity: evidence.identity(c), name: c.name, plan: api.state.psaPlan, buy: basis.buy,
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, refreshIds, nearMisses,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
 

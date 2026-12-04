@@ -4,6 +4,7 @@
   if (root) root.UpdateHealthModel = model;
 })(typeof window === "object" ? window : null, function () {
   const HOUR = 3600000;
+  const failed = conclusion => ['failure','timed_out','cancelled'].includes(conclusion);
   function evaluate({ runs = [], sourceLastSuccessAt = null, now = Date.now(), ttlHours = 24, verifiedPublications = [], dailyOutcomes = [], outcomeLabels = {} } = {}) {
     const time = Number.isFinite(Number(now)) ? Number(now) : Date.parse(now);
     const completed = runs.filter((run) => run.status === "completed")
@@ -20,12 +21,12 @@
     let workflowConsecutiveFailures = 0;
     for(const run of completed) {
       if(run.conclusion==='success')break;
-      if(['failure','timed_out'].includes(run.conclusion))workflowConsecutiveFailures++;
+      if(failed(run.conclusion))workflowConsecutiveFailures++;
     }
     let consecutiveFailures = 0;
     for (const run of completed) {
       if (published(run)) break;
-      if (run.conclusion === "failure" || run.conclusion === "timed_out") consecutiveFailures += 1;
+      if (failed(run.conclusion)) consecutiveFailures += 1;
     }
     const sourceTime = Date.parse(sourceLastSuccessAt || "");
     const runTime = Date.parse(lastSuccessAt || "");
@@ -37,7 +38,8 @@
     if(partialPublished)reasons.push('Dailyの一部取得元が失敗・正常データは必須検証/保存/公開照合済み');
     else if (latestOutcome?.state==='recovered') reasons.push('Dailyは退避原票から回収・公開照合済み（元実行の失敗は履歴に保持）');
     else if (latestOutcome && outcomeLabels[latestOutcome.state]) reasons.push(`Daily：${outcomeLabels[latestOutcome.state]}`);
-    else if (latest?.conclusion === "failure" || latest?.conclusion === "timed_out") reasons.push(`Daily Fast Updateが${consecutiveFailures}回連続失敗`);
+    else if (latest?.conclusion === 'cancelled') reasons.push('Daily：実行が取り消し');
+    else if (failed(latest?.conclusion)) reasons.push(`Daily Fast Updateが${consecutiveFailures}回連続失敗`);
     if (sourceAgeHours === null || sourceAgeHours >= ttlHours) reasons.push(`みんトレ主要データの取得が${ttlHours}時間以上停止`);
     if (runAgeHours !== null && runAgeHours >= ttlHours) reasons.push(`日次更新の成功が${ttlHours}時間以上なし`);
     return {
@@ -66,6 +68,7 @@
   }
   function issueCategory(issue) {
     const text = `${issue.key || ''} ${issue.reason || ''}`;
+    if (/書き込み競合による後回し|公開工程で取り消し/.test(text)) return '公開の後回し・取り消し';
     if (/独立監視未登録/.test(text)) return 'アクセス・手動対応待ち';
     if (/workflow-failure|保存.*失敗|競合|起動前失敗|監視取得失敗/.test(text)) return '取得処理の故障';
     if (/403|認証|sign.?in|log.?in|許諾|独立監視未登録/i.test(text)) return 'アクセス・手動対応待ち';
@@ -84,6 +87,8 @@
     const category = issueCategory(issue);
     if (/退避原票から回収・公開照合済み/.test(text))
       return {cause:'Dailyの保存分は回収済み',impact:'元実行の結論と公開の結果を個別に記録',action:'取得元や期限の警告は別途確認'};
+    if (/書き込み競合による後回し|公開工程で取り消し/.test(text))
+      return {cause:text.replace(/^Daily：/,''),impact:'この回の公開は未確認',action:'退避と原票回収の状況を確認'};
     if (/原票退避あり・未公開/.test(text))
       return {cause:'保存済み・未公開',impact:'取得済み原票を退避',action:'原票を照合し公開工程を再試行'};
     if (/Pages公開照合待ち/.test(text))

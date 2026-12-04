@@ -7,19 +7,25 @@ const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
+function digestPurchase(row) {
+  const p = row.metrics?.purchase || {};
+  const shopPrice = row.stockWatch !== true && p.available !== false && Number.isFinite(p.price);
+  return {shopPrice, buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null)};
+}
 function card(row) {
   const m = row.metrics || {}, p = m.purchase || {};
   const stockWatch = row.stockWatch === true;
-  const shopPrice = !stockWatch && p.available !== false && Number.isFinite(p.price);
+  const {shopPrice, buy} = digestPurchase(row);
   return { id: row.id, name: String(row.name || '').replace(/\s*\(.*$/, '').slice(0, 60),
-    buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null),
+    buy,
     store: shopPrice ? p.source || null : null, url: shopPrice ? p.url || null : null,
     fresh: shopPrice && p.fresh === true, priceAt: shopPrice ? p.priceObservedAt || null : null,
     ...(stockWatch && {stockWatch}), ...(!shopPrice && {referenceBuy: true}),
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
     verdict: row.go || m.decision?.verdict || null,
-    ...(row.singleShop && {singleShop: row.singleShop}) };
+    ...(row.singleShop && {singleShop: row.singleShop}),
+    ...(row.psa9Loss && {psa9Loss: row.psa9Loss}) };
 }
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
@@ -40,6 +46,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const formalIds = audit.profiles.flatMap(p => p.urlOnly?.ids || []);
   writeUserRefreshTargets(root, personal, now, formalIds);
   const challenge = buildChallengeHistory(root, personal, previous, today);
+  for (const profile of personal) {
+    for (const candidate of challenge.get(profile.id)?.candidates || []) {
+      const loss = profile.challengePsa9Loss?.[candidate.id];
+      if (loss) candidate.psa9Loss = loss;
+    }
+  }
   const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -109,4 +121,4 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   return digest;
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
-module.exports = { build, jstDate };
+module.exports = { build, jstDate, digestPurchase };

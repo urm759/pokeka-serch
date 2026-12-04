@@ -40,6 +40,33 @@ assert.equal(daily.classify(failedRun,{jobs:jobs('Run fast regression tests')}).
 assert.equal(daily.classify(failedRun,{jobs:jobs('Commit changed data only'),artifacts:[archive]}).state,'saved-not-published');
 assert.equal(daily.classify(failedRun,{jobs:jobs('Commit changed data only'),artifacts:[{...archive,name:'daily-recovery-4-1'}]}).state,'publication-failed');
 assert.equal(daily.classify(failedRun,{jobs:jobs('Commit changed data only','success')}).state,'pages-unverified');
+const deferredJobs=jobs('Commit changed data only');
+deferredJobs[0].steps.push({name:'Record Daily write-conflict deferral',conclusion:'success'});
+const deferred=daily.classify(failedRun,{jobs:deferredJobs,artifacts:[archive]});
+assert.equal(deferred.state,'write-conflict-deferred');
+assert.deepEqual(deferred.archiveIds,[100]);
+assert.equal(daily.updateHistory([deferred],[daily.classify(failedRun,{artifacts:[archive]})])[0].state,'write-conflict-deferred');
+const cancelledRun={...failedRun,conclusion:'cancelled'};
+assert.equal(daily.classify(cancelledRun,{jobs:deferredJobs,artifacts:[archive]}).state,'write-conflict-deferred');
+const cancelled=daily.classify(cancelledRun,{jobs:jobs('Commit changed data only','cancelled'),artifacts:[
+  {...archive,name:'daily-prevalidation-4-2'}, {...archive,id:101,name:'daily-prevalidation-4-1'}
+]});
+assert(daily.FAILURES.has(cancelledRun.conclusion));
+assert.equal(cancelled.state,'publication-cancelled');
+assert.deepEqual(cancelled.failedStages,['Commit changed data only']);
+assert.deepEqual(cancelled.archiveIds,[100]);
+assert.equal(daily.classify(cancelledRun,{jobs:jobs('Commit changed data only','success')}).state,'pages-unverified');
+assert.equal(daily.classify(cancelledRun,{jobs:jobs('Run deterministic delta update','cancelled')}).state,'cancelled');
+for (const [row,attempt] of [[deferred,failedRun],[cancelled,cancelledRun]]) {
+  const health=model.evaluate({now,runs:[attempt],sourceLastSuccessAt:fresh,dailyOutcomes:[row],outcomeLabels:daily.LABELS});
+  const reason=`Daily：${daily.LABELS[row.state]}`;
+  assert.deepEqual(health.reasons,[reason]);
+  assert.equal(health.status,'alert');
+  assert.equal(health.consecutiveFailures,1);
+  assert.equal(health.workflowConsecutiveFailures,1);
+  assert.equal(model.summarizeIssue({reason}).cause,daily.LABELS[row.state]);
+}
+assert.match(model.evaluate({now,runs:[cancelledRun],sourceLastSuccessAt:fresh}).reasons[0],/取り消し/);
 const publishedProof={...proof,publicationConfirmed:true,runAttempt:2,publicVerifiedAt:'2026-09-29T18:15:00Z'};
 assert.equal(daily.classify(failedRun,{jobs:jobs('Report independent acquisition failures without hiding them'),proof:publishedProof}).state,'source-warning');
 assert.equal(daily.classify(failedRun,{jobs:jobs('Report independent acquisition failures without hiding them'),proof:{...publishedProof,runAttempt:1}}).state,'unclassified-failure');
