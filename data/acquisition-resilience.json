@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-04T23:57:54.597Z",
+  "generatedAt": "2026-12-05T01:33:19.225Z",
   "llmCalls": 0,
   "codexCalls": 0,
   "retryPolicy": {
@@ -169,8 +169,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-04T23:52:03.289Z",
-        "to": "2026-12-04T23:57:50.798Z"
+        "from": "2026-12-04T23:57:50.798Z",
+        "to": "2026-12-05T01:33:13.706Z"
       },
       "sinceBaseline": {
         "newLinked": 4041,
@@ -339,15 +339,15 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-04T23:52:03.289Z",
-        "to": "2026-12-04T23:57:50.798Z"
+        "from": "2026-12-04T23:57:50.798Z",
+        "to": "2026-12-05T01:33:13.706Z"
       },
       "sinceBaseline": {
         "newLinked": 947,
         "validAdded": 951,
         "validLost": 241,
         "usableNet": 710,
-        "freshnessRecovered": 5842
+        "freshnessRecovered": 5821
       },
       "freshness": null
     },
@@ -380,8 +380,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-04T23:52:03.289Z",
-        "to": "2026-12-04T23:57:50.798Z"
+        "from": "2026-12-04T23:57:50.798Z",
+        "to": "2026-12-05T01:33:13.706Z"
       },
       "sinceBaseline": {
         "newLinked": 0,
@@ -9534,6 +9534,6 @@
     "pending": 10472,
     "oneAway": 2182
   },
-  "newlyAnalyzable": 1,
+  "newlyAnalyzable": 0,
   "note": "一時障害の再試行、個別URL隔離、取得元停止を区別。未取得をデータ不存在に変更しない。巡回完了と全項目取得・最新価格は別"
 }
