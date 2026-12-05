@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T02:07:18.536Z",
+  "generatedAt": "2026-12-05T02:15:19.801Z",
   "sourceLastSuccessAt": "2026-12-05T01:58:46.920Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-05T01:46:43.386Z",
-    "lastSuccessAt": "2026-12-05T01:46:43.386Z",
-    "runId": "47463023724",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47463023724"
+    "lastAttemptAt": "2026-12-05T02:15:19.792Z",
+    "lastSuccessAt": "2026-12-05T02:15:19.792Z",
+    "runId": "47465961272",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47465961272"
   },
   "dailyOutcomes": [
+    {
+      "runId": "47464574191",
+      "attempt": 1,
+      "state": "published",
+      "publicVerifiedAt": "2026-12-05T02:14:32.745Z"
+    },
     {
       "runId": "47378435879",
       "attempt": 1,
@@ -21,25 +27,12 @@
       "attempt": 1,
       "state": "published",
       "publicVerifiedAt": "2026-12-04T13:28:06.405Z"
-    },
-    {
-      "runId": "47193777766",
-      "attempt": 1,
-      "state": "publication-cancelled",
-      "publicVerifiedAt": null
     }
   ],
   "dailyOutcomeLabels": {
-    "write-conflict-deferred": "書き込み競合による後回し",
-    "publication-cancelled": "公開工程で取り消し（書き込み競合の可能性）"
+    "write-conflict-deferred": "書き込み競合による後回し"
   },
   "issues": [
-    {
-      "key": "daily:write-conflict-deferred",
-      "category": "公開の後回し・取り消し",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47378435879",
-      "reason": "Daily：書き込み競合による後回し"
-    },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
@@ -73,7 +66,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47378435879",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47464574191",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -205,7 +198,6 @@
     }
   ],
   "reasons": [
-    "Daily：書き込み競合による後回し",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
