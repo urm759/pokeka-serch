@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-12-04T13:38:38.625Z",
-  "runId": "47345674326",
+  "startedAt": "2026-12-06T12:08:51.506Z",
+  "runId": "47647534830",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 16154026,
+  "ageMs": 8079207,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-04T13:53:36.632Z",
-  "durationMs": 898007,
+  "endedAt": "2026-12-06T12:23:36.465Z",
+  "durationMs": 884959,
   "outcomes": {
-    "baselineAt": "2026-12-04T13:38:38.625Z",
-    "commonCards": 13290,
-    "addedCards": 0,
+    "baselineAt": "2026-12-06T12:08:51.506Z",
+    "commonCards": 13307,
+    "addedCards": 3,
     "removedCards": 0,
-    "newlyAnalyzable": 1,
-    "lostAnalyzable": 1,
-    "filledCards": 16,
-    "filledItems": 16,
+    "newlyAnalyzable": 8,
+    "lostAnalyzable": 4,
+    "filledCards": 29,
+    "filledItems": 33,
     "sources": {
       "cardrush": {
-        "newLinked": 0,
-        "validAdded": 0,
-        "validLost": 0,
+        "newLinked": 1,
+        "validAdded": 1,
+        "validLost": 1,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 88
+        "freshnessRecovered": 68
       },
       "yuyutei": {
         "newLinked": 0,
@@ -47,10 +47,10 @@
       },
       "torecacamp": {
         "newLinked": 0,
-        "validAdded": 66,
-        "validLost": 2,
-        "usableNet": 64,
-        "freshnessRecovered": 183
+        "validAdded": 0,
+        "validLost": 0,
+        "usableNet": 0,
+        "freshnessRecovered": 77
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +66,9 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "psa9Evidence": 4
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
