@@ -136,6 +136,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::PSA10 rate reference not built: ' + error.message);
   }
+  // AIおすすめ: automatic picks from the formal candidates with a checked price outlook (display only, no AI call).
+  try {
+    const aiPicks = require('./build_ai_picks').build(root, digest, now);
+    if (aiPicks) digest.aiPicks = aiPicks;
+  } catch (error) {
+    console.warn('::warning::AI picks not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
