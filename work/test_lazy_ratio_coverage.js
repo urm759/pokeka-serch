@@ -34,7 +34,14 @@ const previousCalculations=calculations;toggle({target:{tagName:'DETAILS',contai
 assert.equal(calculations,previousCalculations,'unrelated disclosures do not calculate');
 assert.match(source,/renderPsa9RatioCoverage\(calculated\);/);
 assert.match(source,/bindPsa9RatioCoverage\(\);/);
-assert.ok(!source.slice(source.indexOf('function renderContent()'),source.indexOf('const enriched = calculated')).includes('for (const card of calculated)'));
+{
+  // Before sorting, renderContent may loop over every card only for the opt-in challenge tier.
+  const start=source.indexOf('function renderContent()'),end=source.indexOf('const enriched =',start);
+  assert.ok(start>=0&&end>start,'renderContent pre-sort region found');
+  const region=source.slice(start,end),loops=region.split('for (const card of calculated)').length-1;
+  assert.ok(loops<=1,'no extra full pass before sorting');
+  if(loops)assert.match(region,/if \(activeChallenge\) \{\s*for \(const card of calculated\)/);
+}
 const renderModule=source.slice(source.indexOf('let renderMemo = null;'),source.indexOf('let favoriteCalculationCache'));
 let now=100;
 const memoState={q:'',favorites:new Set(),gradeObservations:{},actualResults:{},openCardDetails:new Set(),sort:'name',sources:{}};

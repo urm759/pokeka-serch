@@ -41,12 +41,21 @@ function instrument(text) {
       get expires(){return calculatedCardCache?.expires;},freshnessDeadline,resultSorter
     }});\n${marker}`);
 }
+// The block now also branches on the challenge tier and the candidate boundary.
+// Pin both to their default (off) so only the comparator selection is compared;
+// the strict filter is the same cardSearchExclusions check the app uses.
+const challengeStart = '  const activeChallenge = challengeMode();\n';
+const sortEnd = '  renderChallengeHeader(';
 function sortFrom(text) {
-  const start = text.indexOf(selection) >= 0 ? text.indexOf(selection) : text.indexOf('  const enriched = calculated');
-  const end = text.indexOf('  efficiencyAuditCards = calculated;', start);
-  assert(start >= 0 && end > start);
-  return new Function('calculated', 'state', 'normalizedQuery', 'resultSorter', 'cardSearchExclusions',
+  const start = text.indexOf(selection) >= 0 ? text.indexOf(selection) : text.indexOf(challengeStart);
+  const end = text.indexOf(sortEnd, start);
+  assert(start >= 0 && end > start, 'render sorting block found');
+  const sort = new Function('calculated', 'state', 'normalizedQuery', 'resultSorter', 'cardSearchExclusions',
+    'challengeMode', 'challengeTierCandidate', 'candidateSearchResults',
     text.slice(start, end) + '\nreturn enriched;');
+  return (calculated, state, normalizedQuery, resultSorter, cardSearchExclusions) => sort(calculated, state,
+    normalizedQuery, resultSorter, cardSearchExclusions, () => false, () => null,
+    cards => ({strict: cards.filter(card => cardSearchExclusions(card).length === 0), boundary: new Set()}));
 }
 const oldSort = sortFrom(baseline), newSort = sortFrom(source);
 const pinnedData = new Map(), pinnedExistence = new Map();
