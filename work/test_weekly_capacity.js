@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Weekly capacity (4-J AG) is display only: funds live in this browser's localStorage, never in the digest.
+async function render(digest, stored) {
+  const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
+  const elements = { meta: {}, list: {} }, saved = {};
+  if (stored != null) saved['pokeka-digest-funds'] = stored;
+  vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    document: { getElementById: id => elements[id] }, URL,
+    localStorage: { getItem: key => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; }, removeItem: key => { delete saved[key]; } },
+    fetch: async () => ({ ok: true, json: async () => digest }),
+  });
+  await new Promise(setImmediate);
+  assert.ok(elements.list.innerHTML, elements.meta.textContent);
+  return elements.list.innerHTML;
+}
+const card = buy => ({ id: 'c' + buy, name: 'C' + buy, buy, cap: buy, store: 's', url: 'https://example.com/', fresh: true });
+const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
+  { id: 'user-priority', name: 'マイ条件・プライオリティ', count: 2, candidates: [card(30000), card(50000)],
+    plan: { lockDays: 91, fee: 12980, extraCost: 450, purchaseMin: 20000, purchaseMax: 99999 } },
+  { id: 'user-value', name: 'マイ条件・バリュー', count: 0, candidates: [],
+    plan: { lockDays: 147, fee: 5500, extraCost: 450, purchaseMin: 0, purchaseMax: 30000 } },
+  { id: 'user-xp', name: 'マイ条件・XP（エクスプレス）', count: 1, candidates: [card(60000)],
+    plan: { lockDays: 91, fee: 30980, extraCost: 450, purchaseMin: 60000, purchaseMax: 250000 } },
+  { id: 'formal', name: '正式', count: 0, candidates: [], plan: { lockDays: 91, fee: 1, extraCost: 0 } },
+]};
+
+async function test() {
+  const html = await render(digest);
+  assert.match(html, /今週出せる枚数（参考）/);
+  assert.match(html, /未入力のため450万円で計算/);
+  assert.match(html, /value="4500000"/);
+  // Priority: (30,000+50,000)/2 + 12,980 = 52,980 per card (the selling cost is not tied up);
+  // 4,500,000 / 13 weeks = 346,154 a week -> 6 cards.
+  assert.match(html, /プライオリティ：今週 <span class="key-num"><b>6枚<\/b><\/span> まで/);
+  assert.match(html, /1枚あたり <b>¥52,980<\/b>（仕入れ ¥40,000＋鑑定費 ¥12,980）/);
+  assert.doesNotMatch(html, /送料など ¥450/);
+  assert.match(html, /寝かせる 91日（13週）/);
+  assert.match(html, /今日の候補を全部出すと ¥105,960（1週間に使える額の 0\.3週分）/);
+  // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 = 20,500; 4,500,000 / 21 weeks -> 10 cards.
+  assert.match(html, /バリュー：今週 <span class="key-num"><b>10枚<\/b><\/span> まで/);
+  assert.match(html, /今日は候補なし。仕入れ値は価格帯（¥0〜¥30,000）の中央/);
+  // XP: 91,430 per card -> 3 cards, not limited yet.
+  assert.match(html, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで<\/div>/);
+  assert.doesNotMatch(html, /正式：今週/, 'formal URLs are not part of the owner capacity');
+  assert.match(html, /<b>今週出せる枚数<\/b> プライオリティ 6枚／バリュー 10枚／XP（エクスプレス） 3枚/);
+  assert.match(html, /どこにも送りません/);
+  // Saved funds are used, and XP stops at three cards out at once.
+  const rich = await render(digest, '10000000');
+  assert.match(rich, /value="10000000"/);
+  assert.doesNotMatch(rich, /未入力のため/);
+  assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>14枚<\/b>/);
+  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip warn">同時3枚まで（出し直し中を含む）<\/span>/);
+  // Without plan data (an older digest) the section is left out.
+  const old = await render({ ...digest, profiles: digest.profiles.map(({ plan, ...p }) => p) });
+  assert.doesNotMatch(old, /今週出せる枚数/);
+  console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, XP limit, local-only funds');
+}
+
+test().catch(error => { console.error(error); process.exitCode = 1; });

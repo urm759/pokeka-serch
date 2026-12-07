@@ -1,32 +1,32 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-06T16:17:15.767Z",
-  "sourceLastSuccessAt": "2026-12-06T15:55:04.676Z",
+  "generatedAt": "2026-12-07T15:09:12.450Z",
+  "sourceLastSuccessAt": "2026-12-07T12:40:18.672Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-06T16:17:15.755Z",
-    "lastSuccessAt": "2026-12-06T16:17:15.755Z",
-    "runId": "47671622118",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47671622118"
+    "lastAttemptAt": "2026-12-07T15:09:12.438Z",
+    "lastSuccessAt": "2026-12-07T15:09:12.438Z",
+    "runId": "47849702495",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47849702495"
   },
   "dailyOutcomes": [
+    {
+      "runId": "47728558670",
+      "attempt": 1,
+      "state": "published",
+      "publicVerifiedAt": "2026-12-07T01:40:36.355Z"
+    },
+    {
+      "runId": "47675422900",
+      "attempt": 1,
+      "state": "published",
+      "publicVerifiedAt": "2026-12-06T17:12:06.450Z"
+    },
     {
       "runId": "47591193024",
       "attempt": 1,
       "state": "published",
       "publicVerifiedAt": "2026-12-06T01:21:55.384Z"
-    },
-    {
-      "runId": "47544280521",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-12-05T17:10:43.582Z"
-    },
-    {
-      "runId": "47464574191",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-12-05T02:14:32.745Z"
     }
   ],
   "dailyOutcomeLabels": {},
@@ -34,7 +34,7 @@
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47579475040",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47713788675",
       "reason": "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち"
     },
     {
@@ -64,7 +64,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47591193024",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47728558670",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -79,10 +79,10 @@
       "reason": "PC側PSA: PC観測未受信 / 30時間以内の独立タスク観測なし。PC停止・観測起動失敗・未公開を区別して確認"
     },
     {
-      "key": "priority-prices:cadence-stale",
-      "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47669617434",
-      "reason": "重要価格更新：設定2時間に対し実績成功間隔（直近最大）10.37時間。6時間の鮮度維持能力不足。未生成と長時間遅延は識別不能"
+      "key": "priority-prices:workflow-failure",
+      "category": "取得処理の故障",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47847191256",
+      "reason": "購入価格高速更新：取得・検証・保存・公開のいずれかが未完了。実行ログで工程を確認"
     },
     {
       "key": "source-recovery:merge-review:41495095858",
@@ -210,7 +210,7 @@
     "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）",
     "買取ホムラ（郵送）: 形式変更: ホムラ取得0件。正常値保持",
     "PC側PSA: PC観測未受信 / 30時間以内の独立タスク観測なし。PC停止・観測起動失敗・未公開を区別して確認",
-    "重要価格更新：設定2時間に対し実績成功間隔（直近最大）10.37時間。6時間の鮮度維持能力不足。未生成と長時間遅延は識別不能",
+    "購入価格高速更新：取得・検証・保存・公開のいずれかが未完了。実行ログで工程を確認",
     "保存原票の同時更新照合が保留（28入力）。正常な取得・公開は継続、回収完了とは数えない。Concurrent source changes require merge; saved archive retained: data/domestic-trade-source-audit.json, data/hareruya2-stock-summary.json, data/pokemon-cards-meta.json, data/pokemon-cards.json, data/price-catchup-status.json, data/priority-price-execution.json, data/psa10-observation-receipt.json, data/shop-buyback-summary.json, data/state-a-price-evidence.json, work/buyback-price-observations.json, work/candidate-shop-refresh.json, work/card-lifecycle.json, work/card-new-arrivals.json, work/changed-card-ids.json, work/hareruya2_catalog.json, work/hareruya2_stock_history.json, work/homura-public-che",
     "保存原票の同時更新照合が保留（17入力）。正常な取得・公開は継続、回収完了とは数えない。Concurrent source changes require merge; saved archive retained: data/pokemon-cards.json, data/pokemon-cards-meta.json, data/shop-buyback-summary.json, data/hareruya2-stock-summary.json, work/source-update-runs.json, work/source-update-history.json, work/changed-card-ids.json, work/toreca-source-inventory.json, work/market_stability_history.json, work/buyback-price-observations.json, work/shop_buyback_history.json, work/shop_buyback_catalog.json, work/shop_buyback_unmatched.json, work/hareruya2_catalog.json, work/hareruya2_stock_history.json, work/priority-price-http-cache.json, work/candidate-shop-",
     "保存原票の同時更新照合が保留（20入力）。正常な取得・公開は継続、回収完了とは数えない。Concurrent source changes require merge; saved archive retained: data/pokemon-cards.json, data/pokemon-cards-meta.json, data/shop-buyback-summary.json, data/hareruya2-stock-summary.json, work/source-update-runs.json, work/source-update-history.json, work/changed-card-ids.json, work/toreca-source-inventory.json, work/toreca_source_diff.json, work/market_stability_history.json, work/buyback-price-observations.json, work/shop_buyback_history.json, work/shop_buyback_catalog.json, work/shop_buyback_unmatched.json, work/shop_buyback_item_matches.json, work/homura-public-checkpoint.json, work/hareruya2_cat",

@@ -19,7 +19,7 @@ assert.match(app,/openRawReferenceDetails\.has\(card\.id\)\?'open'/,'keep refere
 assert.match(app,/if\(panel.open\)void renderRawConditionReference\(panel\)/,'reconnect loaded content after a preserved open fold is rendered');
 assert(!app.match(/Promise\.all\([^;]*raw-condition-reference/s),'no initial full reference history request');
 assert.match(app,/非10はPSA9仮置き・PSA8以下未評価/);
-assert.match(app,/compactWarningText\(\[\.\.\.guide\.reasons,\.\.\.guide\.warnings\]\)/);
+assert.match(app,/compactWarningText\(\[\.\.\.\(guide\.reasons \|\| \[\]\), \.\.\.\(guide\.warnings \|\| \[\]\)\]\)/);
 const preset=app.slice(app.indexOf('function computePresetQualifications'),app.indexOf('function ',app.indexOf('function computePresetQualifications')+10));
 assert.match(preset,/get "current-market"\(\)/,'defer independent market trial until that preset is requested');
 console.log('PASS compact core values, visible warnings, lazy evidence and independent market eligibility');

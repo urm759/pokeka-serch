@@ -113,11 +113,11 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
     }}}
   };
   const result = psa9LossReference(card, 60000);
-  assert.match(result.line, /−28,430円（買値の47\.4%・国内集計値）/);
-  assert.match(result.retry, /30,980円・91日。.*約30\.8%以上/);
+  assert.match(result.line, /−27,825円（買値の46\.4%・国内集計値）/);
+  assert.match(result.retry, /30,375円・91日。.*約30\.2%以上/);
   assert.match(psa9LossReference({...card, psa10Net: 80000}, 60000).line, /PSA10でもフリマは赤字/);
   assert.match(psa9LossReference({...card, psa9Audit: {value: 69300, estimated: true}}, 92400).line,
-    /−61,460円（買値の66\.5%・推定）/);
+    /−60,855円（買値の65\.9%・推定）/);
   assert.match(psa9LossReference({...card, psa9Audit: undefined}, 60000).line, /価格・費用不足/);
 }
 
@@ -135,6 +135,12 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(page, /\.badge\.eye\{background:#7c3aed/);
   assert.match(page, /目利きしだい・PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
   assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
+  // Daily report layout (owner request 2026-12-05, 4-J AF/AI): name, newspaper order, and colors that always carry a word or mark.
+  assert.match(page, /<h1>ポケカ日報<\/h1><div class="sub">今日の相場と仕入れ<\/div>/);
+  assert.match(page, /headlineHtml\(d,profiles\)\+aiPicksHtml\(d\.aiPicks\)\+storeSheetHtml\(d\.storeSheet\)\+marketHtml\(d\.market\)\+focusHtml\+mine\.map\(section\)\.join\(''\)\+bottomWatchHtml\(d\.bottomWatch\)\+capacityHtml\(d,profiles\)\+formalHtml\+noticesHtml\(d\)/);
+  assert.match(page, /chip warn stale">⚠ 価格が古い/);
+  assert.match(page, /chip good">✓ 上限以下/);
+  assert.match(page, /var LARGE_PSA9_LOSS_PCT=50;/);
 }
 const elements = {meta: {}, list: {}};
 const profile = {...user, candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000}]};

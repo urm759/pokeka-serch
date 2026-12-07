@@ -58,7 +58,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     // The specified-condition URLs share the report name; say which one it is.
     const name = (u.reportName || u.id) + (/-specified$/.test(u.id) ? '（指定条件）' : '');
     return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids: qualified.map(r => r.id),
-      candidates: qualified.map(card), byId };
+      candidates: qualified.map(card), byId, plan: u.plan };
   });
   // Changes are measured against the last state of the previous Japan calendar day.
   const current = { date: today, at: new Date(now).toISOString(), ids: Object.fromEntries(profiles.map(p => [p.id, p.ids])) };
@@ -88,6 +88,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
           return { id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
+        ...(p.plan && {plan: p.plan}),
         ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
@@ -112,6 +113,42 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     if (market) digest.market = market;
   } catch (error) {
     console.warn('::warning::market trend not built: ' + error.message);
+  }
+  // Bottom watch (4-J AE): reference only; a failure must not stop the candidate digest.
+  try {
+    const bottomWatch = require('./bottom_watch').build(root, now, personal);
+    if (bottomWatch) digest.bottomWatch = bottomWatch;
+  } catch (error) {
+    console.warn('::warning::bottom watch not built: ' + error.message);
+  }
+  // PSA10 rate by era and card kind (4-J AH): reference only. Cards in a group whose median is low get a caution mark.
+  try {
+    const rateRef = require('./psa10_rate_reference');
+    const ref = rateRef.write(root);
+    if (ref) {
+      const ids = new Set();
+      const walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (typeof x.id === 'string' && typeof x.name === 'string') ids.add(x.id); Object.values(x).forEach(walk); } };
+      walk(digest.profiles); walk(digest.current); walk(digest.bottomWatch);
+      const cards = {};
+      for (const id of [...ids].sort()) { const r = rateRef.lookup(ref, id); if (r?.low) cards[id] = [r.label, r.median, r.cards]; }
+      digest.psa10RateRef = { asOf: ref.asOf, lowMedian: ref.lowMedian, fields: ['label', 'median', 'cards'], cards };
+    }
+  } catch (error) {
+    console.warn('::warning::PSA10 rate reference not built: ' + error.message);
+  }
+  // AIおすすめ: automatic picks from the formal candidates with a checked price outlook (display only, no AI call).
+  try {
+    const aiPicks = require('./build_ai_picks').build(root, digest, now);
+    if (aiPicks) digest.aiPicks = aiPicks;
+  } catch (error) {
+    console.warn('::warning::AI picks not built: ' + error.message);
+  }
+  // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
+  try {
+    const storeSheet = require('./build_store_sheet').build(root, digest);
+    if (storeSheet) digest.storeSheet = storeSheet;
+  } catch (error) {
+    console.warn('::warning::store sheet not built: ' + error.message);
   }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;

@@ -1,0 +1,56 @@
+'use strict';
+// Store sheet (店頭用の上限早見表): for buying at a real shop, one line per card with the price to stay under.
+// Cards: today's candidates of the formal and owner's conditions already in the digest, including ones the
+// online shops have no stock of or price above the cap (a shop sale can still be under the cap).
+// Display only: the cap is the site's own operational limit; nothing here changes caps, verdicts or conditions.
+const fs = require('node:fs'), path = require('node:path');
+
+const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check why it is cheap" (reference only)
+// Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
+// under the cap (owner decision 2026-12-07). The rest are folded away, not removed.
+const REACH_PCT = 20;
+const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
+
+function build(root, digest) {
+  if (!digest?.profiles?.length) return null;
+  const history = read(root, 'work/market_stability_history.json', {})?.cards || {};
+  const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
+  const rateRef = read(root, 'data/psa10-rate-reference.json', null);
+  const lookup = require('./psa10_rate_reference').lookup;
+  const byId = new Map();
+  for (const profile of digest.profiles) {
+    const lists = [profile.candidates, profile.challenge?.candidates];
+    const from = /^user-/.test(profile.id || '') ? 'マイ条件' : '正式条件';
+    for (const list of lists) for (const c of list || []) {
+      if (!c?.id || !(c.cap > 0)) continue;
+      const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false && c.buy > 0 ? c.buy : null;
+      const prev = byId.get(c.id);
+      if (prev) {
+        // The same card under two conditions: keep the lower (stricter) cap.
+        if (c.cap < prev.cap) prev.cap = c.cap;
+        if (online != null && (prev.buy == null || online < prev.buy)) { prev.buy = online; prev.store = c.store || null; }
+        if (!prev.from.includes(from)) prev.from.push(from);
+        continue;
+      }
+      byId.set(c.id, { id: c.id, name: c.name, cap: c.cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
+    }
+  }
+  const rows = [...byId.values()].map(r => {
+    const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
+    const rate = own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null;
+    return { ...r, psa10: last?.[2] > 0 ? last[2] : null,
+      rate: rate == null ? null : Math.round(rate * 1000) / 1000,
+      rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
+      // The card's own rate decides the caution when known; otherwise its era/kind group does.
+      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
+      // Discount from the online price needed to reach the cap (0 when already at or under it).
+      needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
+      // Within reach: online price at most REACH_PCT over the cap, or no online price to compare with.
+      reach: r.buy == null || r.buy <= r.cap * (1 + REACH_PCT / 100) };
+  }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows,
+    note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
+    reachNote: `通販の値段が上限の+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きで上限に届く）のカードと、通販に在庫がないカードです。` };
+}
+
+module.exports = { build, CAUTION_RATIO, REACH_PCT };

@@ -1,0 +1,47 @@
+'use strict';
+// Store sheet: one line per candidate card with the cap (stricter one when two conditions disagree),
+// out-of-stock cards kept, PSA10 rate caution, and display only.
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const sheet = require('./build_store_sheet');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'store-sheet-'));
+fs.mkdirSync(path.join(root, 'data')); fs.mkdirSync(path.join(root, 'work'));
+fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({ cards: { a: [['2026-12-07', 5000, 40000]], b: [['2026-12-07', 9000, 60000]] } }));
+fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
+const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
+const digest = { profiles: [
+  { id: 'V-median-main-20261111', name: '条件バリュー（中央値）', candidates: [row('b', 12000), row('a', 9000), row('nocap', null)] },
+  { id: 'user-value', name: 'マイ条件・バリュー', candidates: [row('a', 8000, { buy: 9500 }), row('c', 5000, { stockWatch: true })] },
+] };
+const s = sheet.build(root, digest);
+fs.rmSync(root, { recursive: true, force: true });
+assert.deepEqual(s.rows.map(r => r.id), ['a', 'b', 'c'], 'sorted by name, cards without a cap are left out');
+const a = s.rows.find(r => r.id === 'a');
+assert.equal(a.cap, 8000, 'the stricter cap wins when two conditions disagree');
+assert.equal(a.buy, 9500, 'the cheapest online price is shown');
+assert.deepEqual(a.from, ['正式条件', 'マイ条件']);
+assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
+assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
+assert.equal(s.rows.find(r => r.id === 'b').low, false);
+const c = s.rows.find(r => r.id === 'c');
+assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
+assert.match(s.note, /状態Aで見た目に問題がない/);
+assert.match(s.note, /計算・上限・条件は変えません/);
+assert.equal(sheet.build(root, { profiles: [] }), null);
+// Reach: online price up to 20% over the cap stays in the main list; further ones are folded away, not removed.
+assert.equal(sheet.REACH_PCT, 20);
+assert.equal(s.rows.find(r => r.id === 'b').reach, true, 'already under the cap');
+assert.equal(s.rows.find(r => r.id === 'b').needOff, 0);
+assert.equal(a.needOff, 0.158); assert.equal(a.reach, true, '9,500 is within 20% of 8,000');
+assert.equal(c.reach, true, 'no online price to compare with: kept in the main list');
+const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name: 'V', candidates: [row('far', 8000, { buy: 9700 })] }] });
+assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
+assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
+
+const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
+assert.match(page, /storeSheetHtml\(d\.storeSheet\)/);
+assert.match(page, /店頭用の上限早見表/);
+assert.match(page, /bindStoreSheet\(\)/);
+const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
+assert.match(builder, /store sheet not built/, 'a failure must not stop the daily article');
+console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');
