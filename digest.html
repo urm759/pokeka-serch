@@ -40,6 +40,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
+.capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .notices li{font-size:13px}.legend{font-size:12px;color:var(--muted)}
 @media (max-width:480px){main{padding:8px 10px 32px}section{padding:10px}.row{font-size:12.5px}}
 </style>
@@ -49,7 +50,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 <header class="masthead"><h1>ポケカ日報</h1><div class="sub">今日の相場と仕入れ</div></header>
 <div class="meta" id="meta">読み込み中…</div>
 <div id="list"></div>
-<p class="meta">見出し → 全体相場 → 今日の注目 → マイ条件の候補 → 底値圏ウォッチ → 正式4条件 → お知らせ の順です。「サイトで開く」で各カードの判定根拠を確認できます。</p>
+<p class="meta">見出し → 全体相場 → 今日の注目 → マイ条件の候補 → 底値圏ウォッチ → 今週出せる枚数 → 正式4条件 → お知らせ の順です。「サイトで開く」で各カードの判定根拠を確認できます。</p>
 </main>
 <script>
 (function(){
@@ -170,6 +171,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     var warns=[];
     if(stale)warns.push('価格が古い '+stale+'枚');if(stock)warns.push('在庫なし '+stock+'枚');if(loss)warns.push('PSA9の損が大きい '+loss+'枚');
     if(m&&m.stale)warns.push('相場の集計が更新遅れ');
+    var capLine=capacityLine(own);if(capLine)lines.push(capLine);
     var bw=d.bottomWatch&&d.bottomWatch.counts;
     if(bw)lines.push('<li class="key"><b>底値圏ウォッチ</b> '+(bw.listed||0)+'枚（印4つ以上 '+(bw.atLeast4||0)+'枚）</li>');
     lines.push(warns.length?'<li class="warn"><b>⚠ 注意</b> '+esc(warns.join('／'))+'</li>':'<li><b>注意</b> なし</li>');
@@ -197,6 +199,49 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
       '<p class="reason">マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚のうち、値段が下げ止まり、ほかの印と合わせて3つ以上出ているカードです。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'</p>'+
       (items?'<ul>'+items+'</ul>':'<p class="empty">今日は該当なし</p>')+
       '<p class="legend">参考表示です。候補・条件・計算は変わりません。何円まで上がるかは出しません。印の期間と幅は、30・60・91日後の答え合わせで調整します（'+esc(b.asOf)+' の相場）。</p></section>';
+  }
+  // Weekly capacity (4-J AG): reference only. Funds are typed here and kept only in this browser (localStorage).
+  // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
+  var FUNDS_KEY='pokeka-digest-funds',DEFAULT_FUNDS=4500000,XP_CONCURRENT=3;
+  function loadFunds(){try{var v=Number(localStorage.getItem(FUNDS_KEY));return v>0?v:null;}catch(e){return null;}}
+  function capacityRows(profiles,funds){
+    return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.lockDays>0;}).map(function(p){
+      var pl=p.plan,fee=Number(pl.fee)||0,extra=Number(pl.extraCost)||0;
+      var buys=(p.candidates||[]).map(function(c){return c.buy;}).filter(function(v){return Number.isFinite(v)&&v>0;});
+      var windowMid=Number.isFinite(pl.purchaseMin)&&Number.isFinite(pl.purchaseMax)&&pl.purchaseMax>pl.purchaseMin?(pl.purchaseMin+pl.purchaseMax)/2:null;
+      var avg=buys.length?buys.reduce(function(a,b){return a+b;},0)/buys.length:windowMid;
+      var basis=buys.length?'仕入れ値は今日の候補'+buys.length+'枚の平均':windowMid!=null?'今日は候補なし。仕入れ値は価格帯（'+yen(pl.purchaseMin)+'〜'+yen(pl.purchaseMax)+'）の中央':null;
+      var per=avg==null?null:avg+fee+extra,weeks=pl.lockDays/7,budget=funds/weeks;
+      var n=per>0?Math.floor(budget/per):null,limited=p.id==='user-xp'&&n!=null&&n>XP_CONCURRENT;
+      var all=buys.reduce(function(a,b){return a+b+fee+extra;},0);
+      return {name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,weeks:weeks,avg:avg,basis:basis,fee:fee,extra:extra,per:per,budget:budget,
+        n:limited?XP_CONCURRENT:n,limited:limited,count:buys.length,all:all,allWeeks:buys.length?all/budget:null};
+    });
+  }
+  function capacityLine(profiles){
+    var cap=capacityRows(profiles,loadFunds()||DEFAULT_FUNDS).filter(function(r){return r.n!=null;});
+    return cap.length?'<li class="key" id="capacity-line"><b>今週出せる枚数</b> '+cap.map(function(r){return esc(r.name)+' '+r.n+'枚';}).join('／')+'</li>':'';
+  }
+  function capacityHtml(d,profiles){
+    var saved=loadFunds(),funds=saved||DEFAULT_FUNDS,rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
+    if(!rows.length)return '';
+    var body=rows.map(function(r){
+      return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで'+(r.limited?' <span class="chip warn">同時3枚まで（出し直し中を含む）</span>':'')+'</div>'+
+        '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定料 '+yen(r.fee)+'＋送料など '+yen(r.extra)+'）</span><span>寝かせる '+r.lockDays+'日（'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
+        '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
+    }).join('');
+    return '<section class="capacity" id="capacity"><h2><span>今週出せる枚数（参考）</span></h2>'+
+      '<div class="row"><label>使える資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+funds+'"> 円</label>'+(saved?'':'<span class="chip muted">未入力のため450万円で計算</span>')+'</div>'+
+      '<ul>'+body+'</ul>'+
+      '<p class="legend">1週間に出せる枚数 ＝ 使える資金 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。資金を全部そのプランに使う場合の枚数なので、プランを組み合わせるときは合計がこれを超えないようにしてください。資金はこの端末の中だけに保存し、どこにも送りません。候補・条件・計算は変わりません。</p></section>';
+  }
+  function bindFunds(d,profiles){
+    var el=document.getElementById('funds');if(!el||!el.addEventListener)return;
+    el.addEventListener('change',function(){
+      var v=Math.round(Number(el.value));try{if(v>0)localStorage.setItem(FUNDS_KEY,String(v));else localStorage.removeItem(FUNDS_KEY);}catch(e){}
+      var box=document.getElementById('capacity'),line=document.getElementById('capacity-line');
+      if(line)line.outerHTML=capacityLine(profiles);if(box)box.outerHTML=capacityHtml(d,profiles);bindFunds(d,profiles);
+    });
   }
   // Notices at the end of the paper: data health that affects today's reading.
   function noticesHtml(d){
@@ -246,7 +291,8 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     var mine=profiles.filter(own),formal=profiles.filter(function(p){return !own(p);});
     var formalCount=formal.reduce(function(n,p){return n+(Number(p.count)||0);},0);
     var formalHtml=formal.length?'<details class="formal"><summary>正式4条件の候補（'+formal.length+'条件・のべ'+formalCount+'件）</summary>'+formal.map(section).join('')+'</details>':'';
-    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+formalHtml+noticesHtml(d);
+    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+capacityHtml(d,profiles)+formalHtml+noticesHtml(d);
+    bindFunds(d,profiles);
   }).catch(function(e){document.getElementById('meta').textContent='要約を読めませんでした（'+e.message+'）。定期処理の次の更新を待つか、サイト本体を開いてください。';});
 })();
 </script>

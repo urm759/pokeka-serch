@@ -85,7 +85,12 @@ function evaluate(root, profile, at, before) {
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch,
+  // Weekly capacity (4-J AG, reference only): the same grading fee, extra cost and return period this URL
+  // calculates with, and its purchase window for days without candidates.
+  const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
+  const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
+    purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
 
