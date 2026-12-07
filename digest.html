@@ -135,6 +135,12 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     if(!c.psa9Loss)return '';
     return largeLoss(c)?'<div class="reason warn"><span class="chip warn">⚠ PSA9の損が大きい</span>'+esc(c.psa9Loss)+'</div>':'<div class="reason">'+esc(c.psa9Loss)+'</div>';
   }
+  // PSA10 rate by era and card kind (4-J AH, display only): cards in a group with a low median get a caution mark.
+  var RATE_REF={};
+  function rateRefHtml(id){
+    var r=RATE_REF[id];if(!r)return '';
+    return '<div class="reason warn"><span class="chip warn">⚠ PSA10になりにくい種類</span>'+esc(r[0])+' のPSA10率は中央値 '+Math.round(r[1]*100)+'%（GemRate・'+r[2]+'枚・参考）</div>';
+  }
   function isReference(c){return c.stockWatch||c.referenceBuy||(!c.store&&!c.url);}
   function isStale(c){return !isReference(c)&&!c.fresh;}
   function cardHtml(c,marks){
@@ -146,7 +152,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+(isStale(c)?'<span class="chip warn stale">⚠ 価格が古い</span>':'')+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip warn">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num">利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
-      (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+lossHtml(c)+'</li>';
+      (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+lossHtml(c)+rateRefHtml(c.id)+'</li>';
   }
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
   function headlineHtml(d,profiles){
@@ -193,7 +199,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
       var status=x.candidate?'<div class="reason">今の候補に入っています</div>':'<div class="reason">候補から外れている理由：'+esc((x.reasons||[]).join(' / ')||'サイトで確認')+'</div>';
       return '<li><div class="name"><span class="badge">印 '+x.count+'/5</span>'+esc(x.name)+'</div><div class="row"><span>'+esc(x.plan)+'</span><span>PSA10 <b>'+yen(x.psa10)+'</b></span>'+
         (x.dropPct!=null?'<span>91日の高値から <b>-'+x.dropPct+'%</b></span>':'')+
-        '<span class="key-num">'+(x.buy!=null?'購入':'参考買値')+' <b>'+yen(price)+'</b></span><span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>'+capChip+'</div><div>'+chips+'</div>'+status+'</li>';
+        '<span class="key-num">'+(x.buy!=null?'購入':'参考買値')+' <b>'+yen(price)+'</b></span><span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>'+capChip+'</div><div>'+chips+'</div>'+status+rateRefHtml(x.id)+'</li>';
     }).join('');
     return '<section class="bottom-watch"><h2><span>底値圏ウォッチ（参考）</span><span class="count">'+(n.listed||0)+'枚</span></h2>'+
       '<p class="reason">マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚のうち、値段が下げ止まり、ほかの印と合わせて3つ以上出ているカードです。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'</p>'+
@@ -256,7 +262,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     if(!c)return '';
     var url=safeUrl(c.url), a=c.answer, diff=c.previousCount==null?'':c.count-c.previousCount;
     var count=c.count+'件'+(diff===''?'（前日データなし）':'（前日比 '+(diff>0?'+':'')+diff+'）');
-    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?badgeHtml(row):'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div>'+lossHtml(row)+'</li>';}).join('');
+    var list=c.candidates.map(function(row){return '<li><div class="name">'+(row.eye?badgeHtml(row):'')+esc(row.name)+'</div><div class="row"><span>仕入れ <b>'+yen(row.buy)+'</b></span><span>下値 <b>'+yen(row.lowProfit)+'</b></span><span>中央 <b>'+yen(row.medianProfit)+'</b></span></div>'+lossHtml(row)+rateRefHtml(row.id)+'</li>';}).join('');
     return '<h3>挑戦枠 '+count+(url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</h3>'+
       (c.gained.length?'<p class="row">追加 '+esc(c.gained.join('、'))+'</p>':'')+
       (c.lost.length?'<p class="row">外れた '+esc(c.lost.join('、'))+'</p>':'')+
@@ -266,6 +272,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
       (c.eyeAnswer&&(c.eyeAnswer.pending||c.eyeAnswer.settled)?'<p class="row">目利きしだい（カードの平均の率で採点） 返却待ち '+c.eyeAnswer.pending+'件 ・ 採点 '+c.eyeAnswer.settled+'件 ・ '+c.eyeAnswer.wins+'勝 '+c.eyeAnswer.losses+'敗 ・ 合計期待損益 '+yen(c.eyeAnswer.profit)+'</p>':'');
   }
   fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(d){
+    RATE_REF=(d.psa10RateRef&&d.psa10RateRef.cards)||{};
     document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）'+(d.baseline?' ・ 前日比は '+d.baseline.date+' の最後の状態と比較':' ・ 前日の記録がまだないので増減は明日から');
     // The owner's own conditions come first; the formal four follow unchanged.
     var profiles=(d.profiles||[]).slice(),own=function(p){return /^user-/.test(p.id||'');};

@@ -121,6 +121,21 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::bottom watch not built: ' + error.message);
   }
+  // PSA10 rate by era and card kind (4-J AH): reference only. Cards in a group whose median is low get a caution mark.
+  try {
+    const rateRef = require('./psa10_rate_reference');
+    const ref = rateRef.write(root);
+    if (ref) {
+      const ids = new Set();
+      const walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (typeof x.id === 'string' && typeof x.name === 'string') ids.add(x.id); Object.values(x).forEach(walk); } };
+      walk(digest.profiles); walk(digest.current); walk(digest.bottomWatch);
+      const cards = {};
+      for (const id of [...ids].sort()) { const r = rateRef.lookup(ref, id); if (r?.low) cards[id] = [r.label, r.median, r.cards]; }
+      digest.psa10RateRef = { asOf: ref.asOf, lowMedian: ref.lowMedian, fields: ['label', 'median', 'cards'], cards };
+    }
+  } catch (error) {
+    console.warn('::warning::PSA10 rate reference not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
