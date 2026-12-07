@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>今日の仕入れ候補</title>
+<title>ポケカ日報｜今日の相場と仕入れ</title>
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#b3261e;--accent:#2b5fab}
 @media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ececea;--muted:#a3a39d;--line:#34342f;--up:#5cc584;--down:#f08a80;--accent:#8ab4f8}}
@@ -26,14 +26,29 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .market th,.market td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;text-align:left;vertical-align:top}
 .market td{white-space:nowrap}.market th[scope=row]{min-width:95px}.market caption{text-align:left;margin:5px 0;color:var(--muted)}
+/* Daily report: buy-decision numbers in blue, good news in green, warnings in red. Every color also has a word or mark. */
+:root{--good-bg:#e7f4ec;--warn-bg:#fdecea;--key-bg:#e8effa}
+@media (prefers-color-scheme: dark){:root{--good-bg:#173524;--warn-bg:#3d1d1a;--key-bg:#1c2a40}}
+.masthead{border-bottom:3px double var(--line);margin-bottom:4px}.masthead h1{font-size:22px;letter-spacing:.08em;margin:8px 0 0}
+.masthead .sub{font-size:13px;color:var(--muted);font-weight:600}
+.headline{border-width:2px}.headline h2{font-size:17px}.lead li{padding:6px 0 6px 8px;border-left:4px solid var(--line);margin:4px 0;border-top:0}
+.lead li.good{border-left-color:var(--up);background:var(--good-bg)}.lead li.warn{border-left-color:var(--down);background:var(--warn-bg)}
+.lead li.key{border-left-color:var(--accent);background:var(--key-bg)}
+.key-num{display:inline-block;background:var(--key-bg);border-radius:5px;padding:0 5px}.row .key-num b{font-size:15px}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin:2px 6px 0 0}
+.chip.warn{background:var(--warn-bg);color:var(--down)}.chip.good{background:var(--good-bg);color:var(--up)}
+h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
+details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
+.notices li{font-size:13px}.legend{font-size:12px;color:var(--muted)}
+@media (max-width:480px){main{padding:8px 10px 32px}section{padding:10px}.row{font-size:12.5px}}
 </style>
 </head>
 <body>
 <main>
-<h1>今日の仕入れ候補</h1>
+<header class="masthead"><h1>ポケカ日報</h1><div class="sub">今日の相場と仕入れ</div></header>
 <div class="meta" id="meta">読み込み中…</div>
 <div id="list"></div>
-<p class="meta">マイ条件2件と正式4条件の候補です。「今日の注目」はマイ条件の挑戦枠・目利きしだいです。「サイトで開く」で各カードの判定根拠を確認できます。</p>
+<p class="meta">見出し → 全体相場 → 今日の注目 → マイ条件の候補 → 正式4条件 → お知らせ の順です。「サイトで開く」で各カードの判定根拠を確認できます。</p>
 </main>
 <script>
 (function(){
@@ -110,19 +125,61 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
     var d=x.mintoreDiffPct;var gap=d==null?'みんトレ素体価格なし':d===0?'みんトレと同じ':d>0?'みんトレより+'+d+'%':'みんトレより'+Math.abs(d)+'%安い';
     return '<div class="reason"><span class="badge">1店の値段</span>'+esc(x.source)+'（他店と未比較・'+gap+'）</div>';
   }
+  // A PSA9 loss of half the buy price or more is shown as a warning (display only; the calculation is unchanged).
+  var LARGE_PSA9_LOSS_PCT=50;
+  function lossPct(c){var m=c&&c.psa9Loss&&String(c.psa9Loss).match(/買値の([\d.]+)%/);return m?Number(m[1]):null;}
+  function largeLoss(c){var p=lossPct(c);return p!=null&&p>=LARGE_PSA9_LOSS_PCT;}
   function lossHtml(c){
-    return c.psa9Loss?'<div class="reason">'+esc(c.psa9Loss)+'</div>':'';
+    if(!c.psa9Loss)return '';
+    return largeLoss(c)?'<div class="reason warn"><span class="chip warn">⚠ PSA9の損が大きい</span>'+esc(c.psa9Loss)+'</div>':'<div class="reason">'+esc(c.psa9Loss)+'</div>';
   }
+  function isReference(c){return c.stockWatch||c.referenceBuy||(!c.store&&!c.url);}
+  function isStale(c){return !isReference(c)&&!c.fresh;}
   function cardHtml(c,marks){
-    var reference=c.stockWatch||c.referenceBuy||(!c.store&&!c.url);
+    var reference=isReference(c);
     var url=reference?null:safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
     var buy=yen(c.buy)+(!reference&&c.store?' '+esc(c.store.replace(/状態A$/,'')):'');
     var stockBadge=c.stockWatch?'<span class="badge stock-watch">在庫なし・今は買えない</span>':'';
     return '<li><div class="name">'+stockBadge+badgeHtml(marks&&marks[c.id])+esc(c.name)+'</div><div class="row">'+
-      '<span>'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b>'+(reference||c.fresh?'':' <span class="stale">古い</span>')+'</span>'+
-      '<span>上限 <b>'+yen(c.cap)+'</b>'+(gap!=null?(gap>0?' <span class="down">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':' <span class="up">上限以下</span>'):'')+'</span>'+
-      '<span>利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
+      '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+(isStale(c)?'<span class="chip warn stale">⚠ 価格が古い</span>':'')+
+      '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip warn">上限超 +'+gap.toLocaleString('ja-JP')+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
+      '<span class="key-num">利益 <b>'+yen(c.profit)+'</b></span><span>年換算 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
       (reference?'':'<span>確認 '+jst(c.priceAt)+'</span>')+'</div>'+singleShopHtml(c.singleShop)+lossHtml(c)+'</li>';
+  }
+  // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
+  function headlineHtml(d,profiles){
+    var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
+    if(m&&m.periods&&m.periods[0]){
+      var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.medianPct)?Math.round(g.medianPct*10)/10:null;
+      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日の中央値 '+(pct>0?'+':'')+pct+'%')+'</li>');
+    }
+    var own=profiles.filter(function(p){return /^user-/.test(p.id||'');});
+    if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
+      var diff=p.previousCount==null?null:p.count-p.previousCount;
+      return esc(String(p.name).replace(/^マイ条件・/,''))+' '+p.count+'件'+(diff?'（'+sign(diff)+'）':'');
+    }).join('／')+'</li>');
+    var seen={},gained=[];
+    own.forEach(function(p){(p.gained||[]).forEach(function(c){if(!seen[c.id]){seen[c.id]=1;gained.push(c.name);}});});
+    if(gained.length)lines.push('<li class="good"><b>✓ 新しく入った</b> '+gained.length+'枚：'+esc(gained.slice(0,3).join('、'))+(gained.length>3?' ほか':'')+'</li>');
+    var stale=0,stock=0,loss=0,done={};
+    own.forEach(function(p){(p.candidates||[]).forEach(function(c){
+      if(done[c.id])return;done[c.id]=1;
+      if(isStale(c))stale++;if(c.stockWatch)stock++;if(largeLoss(c))loss++;
+    });});
+    var warns=[];
+    if(stale)warns.push('価格が古い '+stale+'枚');if(stock)warns.push('在庫なし '+stock+'枚');if(loss)warns.push('PSA9の損が大きい '+loss+'枚');
+    if(m&&m.stale)warns.push('相場の集計が更新遅れ');
+    lines.push(warns.length?'<li class="warn"><b>⚠ 注意</b> '+esc(warns.join('／'))+'</li>':'<li><b>注意</b> なし</li>');
+    return '<section class="headline"><h2><span>今日の見出し</span></h2><ul class="lead">'+lines.join('')+'</ul>'+
+      '<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝注意</p></section>';
+  }
+  // Notices at the end of the paper: data health that affects today's reading.
+  function noticesHtml(d){
+    var items=[],mg=d.magi;
+    if(d.market&&d.market.stale)items.push('全体相場は最新日の集計がなく、前の日のデータで表示しています。');
+    if(mg&&(mg.held||mg.lastStop))items.push('magi の取得が止まっています'+(mg.lastStop?'（'+esc(typeof mg.lastStop==='string'?mg.lastStop:JSON.stringify(mg.lastStop))+'）':'')+'。前の正常な値を使っています。');
+    if(!d.baseline)items.push('前日の記録がまだないので、増減は明日から表示します。');
+    return '<section class="notices"><h2><span>お知らせ</span></h2>'+(items.length?'<ul>'+items.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ul>':'<p class="empty">特になし</p>')+'</section>';
   }
   function challengeHtml(c){
     if(!c)return '';
@@ -151,16 +208,20 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
         (items?'<ul>'+items+'</ul>':'<p class="empty">挑戦枠・目利きしだいのカードなし</p>');
     }).join('');
     var focusHtml=focus?'<section class="focus"><h2><span>今日の注目（マイ条件の挑戦枠・目利きしだい）</span></h2>'+focus+'</section>':'';
-    document.getElementById('list').innerHTML=marketHtml(d.market)+focusHtml+profiles.map(function(p){
+    var section=function(p){
       var marks=marksOf(p),card=function(c){return cardHtml(c,marks);};
       var diff=p.previousCount==null?'':(p.count-p.previousCount),cls=diff>0?'up':diff<0?'down':'';
       var head='<h2><span>'+esc(p.name)+'</span><span class="count">'+p.count+'件'+(diff===''?'':' <span class="'+cls+'">('+(diff>0?'+':'')+diff+')</span>')+'</span></h2>';
       var url=safeUrl(p.url),full=url?'<div class="full"><a href="'+esc(url)+'" target="_blank" rel="noopener">サイトで開く</a></div>':'';
-      var gained=p.gained&&p.gained.length?'<h3>新しく入った</h3><ul>'+p.gained.map(card).join('')+'</ul>':'';
-      var lost=p.lost&&p.lost.length?'<h3>外れた</h3><ul>'+p.lost.map(function(l){return '<li><div class="name">'+esc(l.name)+'</div><div class="reason">'+esc((l.reasons||[]).join(' / ')||'理由はサイトで確認')+'</div></li>';}).join('')+'</ul>':'';
+      var gained=p.gained&&p.gained.length?'<h3 class="good">✓ 新しく入った</h3><ul>'+p.gained.map(card).join('')+'</ul>':'';
+      var lost=p.lost&&p.lost.length?'<h3 class="warn">外れた</h3><ul>'+p.lost.map(function(l){return '<li><div class="name">'+esc(l.name)+'</div><div class="reason">'+esc((l.reasons||[]).join(' / ')||'理由はサイトで確認')+'</div></li>';}).join('')+'</ul>':'';
       var list=p.candidates&&p.candidates.length?'<h3>候補</h3><ul>'+p.candidates.map(card).join('')+'</ul>':'<p class="empty">候補なし</p>';
       return '<section>'+head+full+gained+lost+list+challengeHtml(p.challenge)+'</section>';
-    }).join('');
+    };
+    var mine=profiles.filter(own),formal=profiles.filter(function(p){return !own(p);});
+    var formalCount=formal.reduce(function(n,p){return n+(Number(p.count)||0);},0);
+    var formalHtml=formal.length?'<details class="formal"><summary>正式4条件の候補（'+formal.length+'条件・のべ'+formalCount+'件）</summary>'+formal.map(section).join('')+'</details>':'';
+    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+formalHtml+noticesHtml(d);
   }).catch(function(e){document.getElementById('meta').textContent='要約を読めませんでした（'+e.message+'）。定期処理の次の更新を待つか、サイト本体を開いてください。';});
 })();
 </script>
