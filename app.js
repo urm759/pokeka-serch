@@ -1665,25 +1665,27 @@ function goLimitNoteHtml(card, view, guide) {
   const normal = guide?.capState === "available" ? Number(guide.cap) : NaN;
   const yen = (value, missing = "算出不可") => Number.isFinite(value) && value > 0 ? `¥${fmt.format(value)}` : missing;
   const comparison = (label, price, basis = "") => {
-    let difference = "";
+    let difference = "", tone = "";
     if (Number.isFinite(price) && price > 0 && online > 0) {
       const gap = Math.round(price - online);
       difference = gap === 0 ? "／通販基準と同額"
         : `／通販基準より ¥${fmt.format(Math.abs(gap))} ${gap > 0 ? "高い" : "安い"}`;
+      tone = gap > 0 ? " over" : " within";
     }
-    return `<small>${label} ${yen(price, "未確認")}${basis}${difference}</small>`;
+    return `<span class="go-compare-price${tone}">${label} ${yen(price, "未確認")}${basis}${difference}</span>`;
   };
   const buy = view?.purchasePrice;
   const buyBasis = buy > 0 ? `（${escapeHtml(calculationBuyBasis(view))}）` : "";
-  const reference = card.forecastPeriodMismatch ? "<small>91日モデルの参考値</small>" : "";
+  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">3つとも91日モデルの参考値</small>` : "";
   const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
   const guideNote = notes.length ? `<small class="reference-warning">${escapeHtml(notes.join("／"))}</small>` : "";
   return `<div class="go-compare">
-    <div><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て選べる前提。この値段以下なら仕入れ候補</small>${reference}</div>
-    <div><span>通販基準の上限</span><strong>${yen(online)}</strong><small>通販はセンタリングや細かい傷を見られないので、PSA10 にならない確率を2割増やした仮の値（取りやすいカードほど差は小さい・購入記録がたまったら見直す）</small>${reference}
-      ${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</div>
-    <div><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）で売っても赤字にならない上限。これを超えたら買わない</small>${reference}</div>
-    <details><summary>ふつうの上限</summary><strong>${yen(normal)}</strong><small>ふつうに売れた場合${guide?.capState === "loss-at-zero" ? "・条件を満たす買値なし" : ""}</small>${guideNote}</details>
+    <div class="go-line go-line-store"><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て買うときの上限</small></div>
+    <div class="go-line go-line-online"><span>通販基準の上限</span><strong>${yen(online)}</strong><small>状態が見えないぶん低め（仮の値）</small></div>
+    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small></div>
+    <p class="go-compare-status">${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</p>
+    ${reference}
+    <details><summary>ふつうの上限・通販基準の決め方</summary><strong>${yen(normal)}</strong><small>ふつうに売れた場合${guide?.capState === "loss-at-zero" ? "・条件を満たす買値なし" : ""}</small>${guideNote}<small>通販基準：センタリングや細かい傷を見られないので、PSA10 にならない確率を2割増やして計算した値。取りやすいカードほど差は小さい。購入記録がたまったら見直す</small></details>
   </div>`;
 }
 
