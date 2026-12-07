@@ -3861,7 +3861,7 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
   // Callers cannot opt real financial inputs out of cache invalidation.
-  const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
+  const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|psa10-rate-reference\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
   const file = !detail && uiDataManifest?.aliases?.[original] || original;
   const cacheKey = `${uiDataManifest?.revision || "legacy"}:${file}`;
   if (uiFetchCache.has(cacheKey)) return uiFetchCache.get(cacheKey);
@@ -6882,6 +6882,38 @@ function bindPsaHistoryDetails(container) {
     if(details.open)void renderPsaHistory(details);
   }
 }
+// PSA10 rate by era and card kind (4-J AH). Saved GemRate totals only; display-only, never used by caps, GO or search.
+let psa10RateRefRevision=null,psa10RateRefIndex=null,psa10RateRefAsOf='',psa10RateRefRequest=null;
+function psa10RateRefPanel(card) {
+  if(psa10RateRefRevision!==(uiDataManifest?.revision||'legacy')||!psa10RateRefIndex)return '';
+  const r=psa10RateRefIndex.get(card.id);if(!r)return '';
+  const pct=x=>(100*x).toFixed(1)+'%';
+  return `<div class="pop-glance" data-psa10-rate-group="${escapeHtml(r.key)}"><span class="pop-glance-note"><strong>PSA10率の目安（年代・種類別・参考）</strong>
+    <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10になりにくい種類</b>':''}</small>
+    <small>保存済みのGemRate集計（基準日 ${escapeHtml(psa10RateRefAsOf)}）から。上限・GO・正式条件への適用なし。</small></span></div>`;
+}
+async function ensurePsa10RateRef(cards) {
+  const revision=uiDataManifest?.revision||'legacy';
+  if(psa10RateRefRevision!==revision){psa10RateRefRevision=revision;psa10RateRefIndex=null;psa10RateRefRequest=null;}
+  if(!cards.length)return;
+  if(!psa10RateRefRequest)psa10RateRefRequest=fetchJsonMaybe('./data/psa10-rate-reference.json',{affectsCalculation:false}).then(data=>{
+    if(!data||data.version!==1||!data.groups||!Array.isArray(data.groupKeys)||!data.cards||!(data.lowMedian>0))return;
+    const index=new Map();
+    for(const [i,ids] of Object.entries(data.cards)){
+      const key=data.groupKeys[Number(i)],g=data.groups[key];if(!g||typeof ids!=='string')continue;
+      const [series,kind,rarity]=key.split('|'),[n,median,pooled]=g;
+      if(!(n>0)||!(median>=0&&median<=1)||!(pooled>=0&&pooled<=1))continue;
+      const r={key,label:[series,kind==='trainer'?'トレーナーズ':'ポケモン',rarity].filter(Boolean).join('・'),cards:n,median,pooled,low:median<data.lowMedian};
+      for(const id of ids.split(','))index.set(id,r);
+    }
+    if(psa10RateRefRevision===revision){psa10RateRefIndex=index;psa10RateRefAsOf=String(data.asOf||'');}
+  }).catch(()=>{});
+  await psa10RateRefRequest;if(psa10RateRefRevision!==revision)return;
+  const byId=new Map(cards.map(c=>[c.id,c]));
+  for(const el of document.querySelectorAll('[data-psa10-rate-ref]')){
+    const card=byId.get(el.dataset.psa10RateRef);if(card)window.KeyedCardRenderer.replaceContent(el,psa10RateRefPanel(card));
+  }
+}
 async function ensureGemRateReference(cards) {
   const revision=uiDataManifest?.revision||'legacy';
   if(gemRateReferenceRevision!==revision){gemRateReferenceRevision=revision;gemRateReferencePayload=null;gemRateReferenceRequest=null;gemRateReferenceFailed=false;}
@@ -8103,6 +8135,7 @@ function renderContent() {
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>
               ${searchProfitPanel(chosenProfit)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${cardEfficiencyBody(card)}${tradeDemandReferenceHtml(card)}
               <div data-gemrate-pop-growth="${escapeHtml(card.id)}">${gemRateGrowthPanel(card)}</div>
+              <div data-psa10-rate-ref="${escapeHtml(card.id)}">${psa10RateRefPanel(card)}</div>
               ${purchasePsa9RatioHtml(card,currentExploration?currentTrial.purchasePrice:undefined,currentExploration?{purchaseKind:currentTrial.purchaseKind}:{})}
               <div class="detail-limit-comparison">${limitComparison}</div>
               ${periodProfitSummary}
@@ -8189,6 +8222,7 @@ function renderContent() {
   committed.changed.forEach((el) => observer.observe(el));
   void ensureOverseasGlance(visibleCards);
   void ensureGemRateReference(visibleCards).then(()=>ensurePsaPopGlance(visibleCards));
+  void ensurePsa10RateRef(visibleCards);
   void ensureVerifiedListingReferences(visibleCards);
   committed.changed.forEach(bindPsaHistoryDetails);
   committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail]')]).forEach(details => {
