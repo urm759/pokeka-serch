@@ -216,25 +216,32 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
   // Store sheet (店頭用の上限早見表, display only): the cap per card, searchable by name, for shop sales.
   function storeSheetHtml(s){
     if(!s||!(s.rows||[]).length)return '';
-    var items=s.rows.map(function(x){
+    function item(x){
       var online=x.buy!=null?'通販 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'通販 在庫なし';
+      var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
       var rate=x.rate!=null?'PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'）':'PSA10率 データなし';
       return '<li data-name="'+esc(String(x.name).toLowerCase())+'"><div class="name">'+esc(x.name)+'</div><div class="row">'+
         '<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span><span>'+online+'</span><span>PSA10 '+yen(x.psa10)+'</span></div>'+
         '<div class="row"><span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+
-        (x.low?'<div><span class="chip warn">⚠ PSA10になりにくい</span></div>':'')+'</li>';
-    }).join('');
-    return '<section class="store-sheet"><details><summary><b>店頭用の上限早見表</b>（'+s.rows.length+'枚・名前で探せます）</summary>'+
-      '<p class="reason">'+esc(s.note||'')+'</p>'+
+        '<div>'+need+(x.low?'<span class="chip warn">⚠ PSA10になりにくい</span>':'')+'</div></li>';
+    }
+    // Older digests have no reach flag: then every card is in the main list.
+    var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
+    return '<section class="store-sheet"><details><summary><b>店頭用の上限早見表</b>（'+near.length+'枚・名前で探せます）</summary>'+
+      '<p class="reason">'+esc(s.note||'')+'</p>'+(s.reachNote?'<p class="reason">'+esc(s.reachNote)+'</p>':'')+
       '<input id="storeSheetFilter" type="search" placeholder="カード名で探す" aria-label="カード名で探す">'+
-      '<ul id="storeSheetList">'+items+'</ul><p class="empty" id="storeSheetNone" hidden>見つかりません</p></details></section>';
+      '<ul id="storeSheetList">'+near.map(item).join('')+'</ul>'+
+      (far.length?'<details id="storeSheetFar"><summary>その他 '+far.length+'枚（通販から'+Math.round((s.reachPct||20)/(100+(s.reachPct||20))*100)+'%より大きな値引きが要る）</summary><ul id="storeSheetFarList">'+far.map(item).join('')+'</ul></details>':'')+
+      '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></details></section>';
   }
   function bindStoreSheet(){
     var input=document.getElementById('storeSheetFilter');if(!input)return;
     input.addEventListener('input',function(){
-      var q=input.value.trim().toLowerCase(),shown=0;
-      Array.prototype.forEach.call(document.querySelectorAll('#storeSheetList li'),function(li){
-        var hit=!q||li.getAttribute('data-name').indexOf(q)>=0;li.hidden=!hit;if(hit)shown++;});
+      var q=input.value.trim().toLowerCase(),shown=0,farHit=0;
+      Array.prototype.forEach.call(document.querySelectorAll('.store-sheet li[data-name]'),function(li){
+        var hit=!q||li.getAttribute('data-name').indexOf(q)>=0;li.hidden=!hit;
+        if(hit){shown++;if(li.parentNode.id==='storeSheetFarList')farHit++;}});
+      var far=document.getElementById('storeSheetFar');if(far&&q)far.open=farHit>0;
       document.getElementById('storeSheetNone').hidden=shown>0;
     });
   }
