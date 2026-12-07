@@ -183,7 +183,7 @@
               <h4>候補の残し方</h4>
               <label class="check-control"><input id="candidateBoundaryInput" type="checkbox" />境目・下がり中のカードを残す（おまかせ総合・指定条件）</label>
               <label class="check-control"><input id="purchaseBelowCurrentCapInput" type="checkbox" />現在買える状態A価格 ＜ 現相場の期待損益分岐上限</label>
-              <label class="check-control"><input id="storeNearCapInput" type="checkbox" />店頭向け：今の値段が運用上限の+20%以内（約17%引きで届く・在庫なしは参考相場で比較）</label>
+              <label class="check-control"><input id="storeNearCapInput" type="checkbox" />店頭向け：今の値段が運用上限の+20%以内（約17%引きで届く・在庫なしは参考相場で比較・値段だけで外れたカードは運用上限の値段で判定し直す）</label>
             </div>
             <div class="common-switch-group">
               <h4>参考の値も使う</h4>
@@ -1041,6 +1041,6 @@
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261207-store-near-cap2" integrity="sha384-gRTUwYgNDm1EqB9vNlcWriA5KoaKl8POoFgP2r5CDlfgpTKKxn2Yu5Chr/Um1SLB"></script>
+  <script src="./app.js?v=20261207-store-wide" integrity="sha384-81f8PYLwWgaAaO5h2ZePrv1YjJHLqxvJtvp+qJFOiv08rqB/1aF0y4mOH52BBxLp"></script>
 </body>
 </html>

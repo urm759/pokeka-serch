@@ -6295,8 +6295,54 @@ function cardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,e
   return renderValue(card, `exclusions:${mode}:${diagnostic}:${efficiency}`, () => {
     const reasons=computeCardSearchExclusions(card,{mode,diagnostic,efficiency});
     if(!(diagnostic&&normalize(state.q)&&state.diagnosticSearch))reasons.push(...verifiedListingExclusions(card));
-    return reasons;
+    return storeWideExclusions(card,reasons,mode);
   });
+}
+// 店頭向け (owner decision 2026-12-07): widen the search, not the purchase price. With the switch on, a card within
+// operational cap +20% whose only failures are price-dependent conditions is checked again as if bought at the
+// operational cap, with the same thresholds. It is listed when every such condition passes at that price. The
+// buy line stays the operational cap; caps, GO and the protected calculations are not changed.
+const STORE_WIDE_PRICE_REASONS = new Set(['利益条件','単体年換算資金効率条件','仕入れ余裕率条件','国内PSA9比率','現在買える状態A価格範囲','参考買値の価格範囲','購入価格比較・上限以上（同額含む）']);
+const storeWideRescued = new WeakSet();
+function storeWideAtCap(base, cut) {
+  // Lowering the buy price by `cut` adds it to profit and removes it from the money put in.
+  if (!Number.isFinite(base?.profit) || !Number.isFinite(base?.investment) || !(base.investment - cut > 0)) return null;
+  const profit = base.profit + cut, investment = base.investment - cut, roi = profit / investment * 100;
+  return {profit, investment, roi, annual: Number.isFinite(base.days) && base.days > 0 ? roi * 365 / base.days : null};
+}
+function storeWideExclusions(card, reasons, mode = state.purchaseMode, now = Date.now()) {
+  storeWideRescued.delete(card);
+  if (!state.storeNearCap || !reasons.length || mode === 'current-market' || mode === 'snkr-raw') return reasons;
+  if (!reasons.every(reason => STORE_WIDE_PRICE_REASONS.has(reason))) return reasons;
+  const near = storeNearCapView(card, now);
+  if (!near.near || !(near.cap > 0)) return reasons;
+  const cap = near.cap, profitView = searchProfitView(card, mode);
+  const buy = Number(profitView.purchasePrice), cut = Number.isFinite(buy) ? Math.max(0, buy - cap) : null;
+  if (cut == null) return reasons;
+  const e = cardEfficiency(card, now, mode);
+  const eBuy = Number(e.purchasePrice);
+  const atCap = Number.isFinite(eBuy) ? storeWideAtCap(e, Math.max(0, eBuy - cap)) : null;
+  const pe = profitView.economics;
+  const profitAtCap = storeWideAtCap({profit: pe?.expectedProfit, investment: Number.isFinite(pe?.investment) ? pe.investment : buy + state.fee}, cut);
+  const fails = [];
+  // Profit conditions: same thresholds at the cap price. Stress conditions are already measured at the limit.
+  const psa10Roi = Number.isFinite(profitView.psa10Profit) && profitAtCap ? (profitView.psa10Profit + cut) / profitAtCap.investment * 100 : null;
+  if (specifiedFilterEnabled(mode,'roiInput') && state.minRoi != null && !(psa10Roi >= state.minRoi)) fails.push('利益条件');
+  if (specifiedFilterEnabled(mode,'expectedRoiFilterInput') && state.minExpectedRoiFilter != null && !(profitAtCap?.roi >= state.minExpectedRoiFilter)) fails.push('利益条件');
+  if (specifiedFilterEnabled(mode,'expectedProfitFilterInput') && state.minExpectedProfitFilter != null && !(profitAtCap?.profit >= state.minExpectedProfitFilter)) fails.push('利益条件');
+  const stress = card.buyLimits?.clean?.supplyStressAtFinal;
+  if (specifiedFilterEnabled(mode,'stressExpectedRoiFilterInput') && state.minStressExpectedRoiFilter != null && !(stress?.expectedRoi >= state.minStressExpectedRoiFilter)) fails.push('利益条件');
+  if (specifiedFilterEnabled(mode,'stressExpectedProfitFilterInput') && state.minStressExpectedProfitFilter != null && !(stress?.expectedProfit >= state.minStressExpectedProfitFilter)) fails.push('利益条件');
+  if (state.efficiencyMin != null && efficiencySearchValue(e) != null && !(atCap?.annual >= state.efficiencyMin)) fails.push('単体年換算資金効率条件');
+  if (state.efficiencyMin != null && efficiencySearchValue(e) == null) fails.push('単体年換算資金効率条件');
+  if (!explorationMetrics.inRange(cap, state.actualPurchaseMin, state.actualPurchaseMax)) fails.push('現在買える状態A価格範囲');
+  const display = stockWatchFilterPrice(card, now);
+  if ((state.purchaseHeadroomMin != null || state.purchaseHeadroomMax != null) && !explorationMetrics.inRange(explorationMetrics.percent(display.cap, cap), state.purchaseHeadroomMin, state.purchaseHeadroomMax)) fails.push('仕入れ余裕率条件');
+  if (state.purchaseBelowCurrentCap && !(Number.isFinite(display.cap) && cap < display.cap)) fails.push('購入価格比較・上限以上（同額含む）');
+  if (purchaseRatioModel && !purchaseRatioModel.matches(purchasePsa9Ratio(card, cap, profitView.purchaseKind), state.psa9RatioMin, state.psa9RatioMax, psa9RatioOptions())) fails.push('国内PSA9比率');
+  if (fails.length) return reasons;
+  storeWideRescued.add(card);
+  return [];
 }
 const verifiedListingFields=['listingCurrentMin','listingCurrentMax','listingMeanMin','listingMeanMax','rawListingCurrentMin','rawListingCurrentMax','rawListingMeanMin','rawListingMeanMax','listingMean200Min','listingMean200Max','rawListingMean200Min','rawListingMean200Max','listingMean75Min','listingMean75Max','rawListingMean75Min','rawListingMean75Max'];
 let verifiedListingRequest=null,verifiedListingRevision=null;
@@ -6445,7 +6491,8 @@ function storeNearCapBadge(card) {
   const v = storeNearCapView(card);
   if (v.price == null) return '';
   return (v.needOff > 0 ? (v.reference ? '参考相場' : '通販') + 'から' + Math.round(v.needOff * 100) + '%引きで運用上限' : (v.reference ? '参考相場' : '通販') + 'でも運用上限以下')
-    + '（¥' + fmt.format(Math.round(v.cap)) + '以下なら仕入れ可）';
+    + '（¥' + fmt.format(Math.round(v.cap)) + '以下なら仕入れ可）'
+    + (storeWideRescued.has(card) ? '・今の値段では条件外、運用上限で買えば条件内' : '');
 }
 function stockWatchBadge(card) {
   const filtersActive = [state.actualPurchaseMin,state.actualPurchaseMax,state.purchaseHeadroomMin,state.purchaseHeadroomMax].some(n=>n != null);
