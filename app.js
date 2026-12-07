@@ -3681,7 +3681,8 @@ function restoreQuickFilters() {
     }
     if (!url.searchParams.has("profitBasis") && ["auto", "limit", "store", "current", "current-cap", "current-target"].includes(saved.profitSearchBasis)) document.getElementById("profitSearchBasisInput").value = saved.profitSearchBasis;
     if (!url.searchParams.has("buyBelowCap") && typeof saved.purchaseBelowCurrentCap === "boolean") document.getElementById("purchaseBelowCurrentCapInput").checked = saved.purchaseBelowCurrentCap;
-    if (!url.searchParams.has("nearCap") && typeof saved.storeNearCap === "boolean" && document.getElementById("storeNearCapInput")) document.getElementById("storeNearCapInput").checked = saved.storeNearCap;
+    // 店頭向け is not restored from saved settings: a bookmark without nearCap=1 must open with the switch off,
+    // even after a store bookmark was used on this device.
     if (!url.searchParams.has("psa9Cost5") && typeof saved.psa9CostWithin5 === "boolean") document.getElementById("psa9CostWithin5Input").checked = saved.psa9CostWithin5;
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;

@@ -11,6 +11,7 @@ assert.match(app, /storeNearCap: false,/);
 assert.match(app, /if \(state\.storeNearCap\) url\.searchParams\.set\("nearCap", "1"\); else url\.searchParams\.delete\("nearCap"\);/,
   'the URL gets nearCap only when on, so existing condition URLs and fingerprints stay the same');
 assert.match(app, /storeNearCapInput:'nearCap'/);
+assert.doesNotMatch(app, /saved\.storeNearCap/, 'not restored from saved settings: a bookmark without nearCap=1 opens with the switch off');
 
 // Run the comparison itself with stub price helpers.
 const start = app.indexOf('const STORE_NEAR_CAP_PCT'), end = app.indexOf('function storeNearCapBadge');
