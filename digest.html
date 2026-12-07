@@ -206,15 +206,16 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
   function loadFunds(){try{var v=Number(localStorage.getItem(FUNDS_KEY));return v>0?v:null;}catch(e){return null;}}
   function capacityRows(profiles,funds){
     return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.lockDays>0;}).map(function(p){
-      var pl=p.plan,fee=Number(pl.fee)||0,extra=Number(pl.extraCost)||0;
+      // The selling cost (extraCost) is paid out of the sale, so it does not tie up money during the return period.
+      var pl=p.plan,fee=Number(pl.fee)||0;
       var buys=(p.candidates||[]).map(function(c){return c.buy;}).filter(function(v){return Number.isFinite(v)&&v>0;});
       var windowMid=Number.isFinite(pl.purchaseMin)&&Number.isFinite(pl.purchaseMax)&&pl.purchaseMax>pl.purchaseMin?(pl.purchaseMin+pl.purchaseMax)/2:null;
       var avg=buys.length?buys.reduce(function(a,b){return a+b;},0)/buys.length:windowMid;
       var basis=buys.length?'仕入れ値は今日の候補'+buys.length+'枚の平均':windowMid!=null?'今日は候補なし。仕入れ値は価格帯（'+yen(pl.purchaseMin)+'〜'+yen(pl.purchaseMax)+'）の中央':null;
-      var per=avg==null?null:avg+fee+extra,weeks=pl.lockDays/7,budget=funds/weeks;
+      var per=avg==null?null:avg+fee,weeks=pl.lockDays/7,budget=funds/weeks;
       var n=per>0?Math.floor(budget/per):null,limited=p.id==='user-xp'&&n!=null&&n>XP_CONCURRENT;
-      var all=buys.reduce(function(a,b){return a+b+fee+extra;},0);
-      return {name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,weeks:weeks,avg:avg,basis:basis,fee:fee,extra:extra,per:per,budget:budget,
+      var all=buys.reduce(function(a,b){return a+b+fee;},0);
+      return {name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,weeks:weeks,avg:avg,basis:basis,fee:fee,per:per,budget:budget,
         n:limited?XP_CONCURRENT:n,limited:limited,count:buys.length,all:all,allWeeks:buys.length?all/budget:null};
     });
   }
@@ -227,13 +228,13 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     if(!rows.length)return '';
     var body=rows.map(function(r){
       return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで'+(r.limited?' <span class="chip warn">同時3枚まで（出し直し中を含む）</span>':'')+'</div>'+
-        '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定料 '+yen(r.fee)+'＋送料など '+yen(r.extra)+'）</span><span>寝かせる '+r.lockDays+'日（'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
+        '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定費 '+yen(r.fee)+'）</span><span>寝かせる '+r.lockDays+'日（'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
         '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
     }).join('');
     return '<section class="capacity" id="capacity"><h2><span>今週出せる枚数（参考）</span></h2>'+
       '<div class="row"><label>使える資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+funds+'"> 円</label>'+(saved?'':'<span class="chip muted">未入力のため450万円で計算</span>')+'</div>'+
       '<ul>'+body+'</ul>'+
-      '<p class="legend">1週間に出せる枚数 ＝ 使える資金 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。資金を全部そのプランに使う場合の枚数なので、プランを組み合わせるときは合計がこれを超えないようにしてください。資金はこの端末の中だけに保存し、どこにも送りません。候補・条件・計算は変わりません。</p></section>';
+      '<p class="legend">1週間に出せる枚数 ＝ 使える資金 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値（サイトの計算と同じ）。売るときの送料は売上から出るので入れていません。資金を全部そのプランに使う場合の枚数なので、プランを組み合わせるときは合計がこれを超えないようにしてください。資金はこの端末の中だけに保存し、どこにも送りません。候補・条件・計算は変わりません。</p></section>';
   }
   function bindFunds(d,profiles){
     var el=document.getElementById('funds');if(!el||!el.addEventListener)return;

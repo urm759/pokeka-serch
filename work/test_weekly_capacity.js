@@ -33,12 +33,14 @@ async function test() {
   assert.match(html, /今週出せる枚数（参考）/);
   assert.match(html, /未入力のため450万円で計算/);
   assert.match(html, /value="4500000"/);
-  // Priority: (30,000+50,000)/2 + 12,980 + 450 = 53,430 per card; 4,500,000 / 13 weeks = 346,154 a week -> 6 cards.
+  // Priority: (30,000+50,000)/2 + 12,980 = 52,980 per card (the selling cost is not tied up);
+  // 4,500,000 / 13 weeks = 346,154 a week -> 6 cards.
   assert.match(html, /プライオリティ：今週 <span class="key-num"><b>6枚<\/b><\/span> まで/);
-  assert.match(html, /1枚あたり <b>¥53,430<\/b>（仕入れ ¥40,000＋鑑定料 ¥12,980＋送料など ¥450）/);
+  assert.match(html, /1枚あたり <b>¥52,980<\/b>（仕入れ ¥40,000＋鑑定費 ¥12,980）/);
+  assert.doesNotMatch(html, /送料など ¥450/);
   assert.match(html, /寝かせる 91日（13週）/);
-  assert.match(html, /今日の候補を全部出すと ¥106,860（1週間に使える額の 0\.3週分）/);
-  // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 + 450 = 20,950; 4,500,000 / 21 weeks -> 10 cards.
+  assert.match(html, /今日の候補を全部出すと ¥105,960（1週間に使える額の 0\.3週分）/);
+  // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 = 20,500; 4,500,000 / 21 weeks -> 10 cards.
   assert.match(html, /バリュー：今週 <span class="key-num"><b>10枚<\/b><\/span> まで/);
   assert.match(html, /今日は候補なし。仕入れ値は価格帯（¥0〜¥30,000）の中央/);
   // XP: 91,430 per card -> 3 cards, not limited yet.

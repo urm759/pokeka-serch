@@ -192,7 +192,9 @@ function standardSettings(services) {
   const plan = services?.plans?.find((entry) => entry.id === "regular" && entry.available !== false)
     || services?.plans?.find((entry) => entry.available !== false)
     || { price: 11980, calendarDays: 84 };
-  const handlingFee = Number(services?.handlingFee ?? 1000);
+  // Same rule as app.js psaSubmissionShare: per-submission handling and insurance over the default 10 cards.
+  const fees = services?.submissionFees, perSubmission = Number(fees?.handlingFee) + Number(fees?.insurance);
+  const handlingFee = Number.isFinite(perSubmission) && perSubmission >= 0 ? Math.ceil(perSubmission / 10) : Number(services?.handlingFee ?? 1000);
   return {
     gradingFee: Math.max(0, Number(plan.price || 0) + handlingFee),
     lockDays: Math.max(1, Number(plan.calendarDays || 84) + 7),
