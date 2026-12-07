@@ -731,6 +731,17 @@ function psaPlanCosts(plan) {
   return { official, annual, perCard, total: official + perCard };
 }
 
+// PSA Japan charges the handling fee and insurance once per submission (owner 2026-12-07), so each card
+// carries its share for the planned cards per submission. Without that record the older per-card fee is kept.
+function psaSubmissionShare() {
+  const fees = state.psaServices?.submissionFees;
+  const total = Number(fees?.handlingFee) + Number(fees?.insurance);
+  if (!Number.isFinite(total) || total < 0) return { perCard: Number(state.psaServices?.handlingFee ?? 1000), label: "手数料" };
+  const cards = Math.max(1, Number(state.submissionCount) || 1);
+  return { perCard: Math.ceil(total / cards),
+    label: `申込ごとの事務手数料・保険 ¥${fmt.format(total)}÷${fmt.format(cards)}枚` };
+}
+
 function psaPlanLockDays(plan) {
   return Number(plan.calendarDays) > 0 ? Number(plan.calendarDays) + 7 : null;
 }
@@ -738,7 +749,8 @@ function psaPlanLockDays(plan) {
 function applyPsaPlan({ updateLockDays = false } = {}) {
   const plan = selectedPsaPlan();
   state.psaPlan = plan.id;
-  state.psaHandlingFee = Number(state.psaServices?.handlingFee ?? 1000);
+  const share = psaSubmissionShare();
+  state.psaHandlingFee = share.perCard;
   const costs = psaPlanCosts(plan);
   state.fee = state.psaFeeFromUrl ?? costs.total;
   const lockDays = psaPlanLockDays(plan);
@@ -753,7 +765,7 @@ function applyPsaPlan({ updateLockDays = false } = {}) {
       ?? (state.psaServices?.checkStatus === "failed" ? "（確認失敗・前回値）" : "");
     const checkedText = checkedAt ? ` / 料金確認 ${checkedAt}${checkStatus}` : "";
     const membershipCost = costs.annual ? `＋¥${fmt.format(costs.perCard)}（年会費 ¥${fmt.format(costs.annual)}÷${fmt.format(state.ccCards)}枚＝¥${fmt.format(costs.perCard)}/枚）` : "";
-    els.psaPlanSummary.textContent = `公式 ¥${fmt.format(plan.price)}＋手数料 ¥${fmt.format(state.psaHandlingFee)}${membershipCost}＝¥${fmt.format(costs.total)} / ${delivery}${lockEstimate} / 申告価格 ¥${fmt.format(plan.declaredValueMax)}以下${checkedText}`;
+    els.psaPlanSummary.textContent = `公式 ¥${fmt.format(plan.price)}＋${share.label} ¥${fmt.format(state.psaHandlingFee)}${membershipCost}＝¥${fmt.format(costs.total)} / ${delivery}${lockEstimate} / 申告価格 ¥${fmt.format(plan.declaredValueMax)}以下${checkedText}`;
     if (state.psaFeeFromUrl != null && state.psaFeeFromUrl !== costs.official) {
       els.psaPlanSummary.textContent += ` / URL の鑑定費 ¥${fmt.format(state.psaFeeFromUrl)} は現在の公式料金 ¥${fmt.format(costs.official)} と違います`;
     } else if (state.fee !== costs.total) {
