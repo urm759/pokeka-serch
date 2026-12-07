@@ -58,7 +58,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     // The specified-condition URLs share the report name; say which one it is.
     const name = (u.reportName || u.id) + (/-specified$/.test(u.id) ? '（指定条件）' : '');
     return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids: qualified.map(r => r.id),
-      candidates: qualified.map(card), byId };
+      candidates: qualified.map(card), byId, plan: u.plan };
   });
   // Changes are measured against the last state of the previous Japan calendar day.
   const current = { date: today, at: new Date(now).toISOString(), ids: Object.fromEntries(profiles.map(p => [p.id, p.ids])) };
@@ -88,6 +88,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
           return { id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
+        ...(p.plan && {plan: p.plan}),
         ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };

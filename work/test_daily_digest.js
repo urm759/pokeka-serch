@@ -137,7 +137,7 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
   // Daily report layout (owner request 2026-12-05, 4-J AF/AI): name, newspaper order, and colors that always carry a word or mark.
   assert.match(page, /<h1>ポケカ日報<\/h1><div class="sub">今日の相場と仕入れ<\/div>/);
-  assert.match(page, /headlineHtml\(d,profiles\)\+marketHtml\(d\.market\)\+focusHtml\+mine\.map\(section\)\.join\(''\)\+bottomWatchHtml\(d\.bottomWatch\)\+formalHtml\+noticesHtml\(d\)/);
+  assert.match(page, /headlineHtml\(d,profiles\)\+marketHtml\(d\.market\)\+focusHtml\+mine\.map\(section\)\.join\(''\)\+bottomWatchHtml\(d\.bottomWatch\)\+capacityHtml\(d,profiles\)\+formalHtml\+noticesHtml\(d\)/);
   assert.match(page, /chip warn stale">⚠ 価格が古い/);
   assert.match(page, /chip good">✓ 上限以下/);
   assert.match(page, /var LARGE_PSA9_LOSS_PCT=50;/);
