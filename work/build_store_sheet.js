@@ -6,6 +6,9 @@
 const fs = require('node:fs'), path = require('node:path');
 
 const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check why it is cheap" (reference only)
+// Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
+// under the cap (owner decision 2026-12-07). The rest are folded away, not removed.
+const REACH_PCT = 20;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 
 function build(root, digest) {
@@ -39,10 +42,15 @@ function build(root, digest) {
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.
-      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: Math.floor(r.cap * CAUTION_RATIO / 100) * 100 };
+      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
+      // Discount from the online price needed to reach the cap (0 when already at or under it).
+      needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
+      // Within reach: online price at most REACH_PCT over the cap, or no online price to compare with.
+      reach: r.buy == null || r.buy <= r.cap * (1 + REACH_PCT / 100) };
   }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
-  return { count: rows.length, cautionRatio: CAUTION_RATIO, rows,
-    note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。' };
+  return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows,
+    note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
+    reachNote: `通販の値段が上限の+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きで上限に届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, CAUTION_RATIO };
+module.exports = { build, CAUTION_RATIO, REACH_PCT };

@@ -28,6 +28,15 @@ assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an on
 assert.match(s.note, /状態Aで見た目に問題がない/);
 assert.match(s.note, /計算・上限・条件は変えません/);
 assert.equal(sheet.build(root, { profiles: [] }), null);
+// Reach: online price up to 20% over the cap stays in the main list; further ones are folded away, not removed.
+assert.equal(sheet.REACH_PCT, 20);
+assert.equal(s.rows.find(r => r.id === 'b').reach, true, 'already under the cap');
+assert.equal(s.rows.find(r => r.id === 'b').needOff, 0);
+assert.equal(a.needOff, 0.158); assert.equal(a.reach, true, '9,500 is within 20% of 8,000');
+assert.equal(c.reach, true, 'no online price to compare with: kept in the main list');
+const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name: 'V', candidates: [row('far', 8000, { buy: 9700 })] }] });
+assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
+assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /storeSheetHtml\(d\.storeSheet\)/);
