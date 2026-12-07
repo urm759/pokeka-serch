@@ -266,6 +266,7 @@ const state = {
   efficiencyBuy: 'reference-min', efficiencyScenario: 'current',
   efficiencyIncludeReference: false,
   purchaseBelowCurrentCap: false,
+  storeNearCap: false,
   stockWatchReference: false,
   candidateBoundary: false,
   dropGuard: "off",
@@ -3587,7 +3588,7 @@ function captureConditionOrigins(defaults, restored) {
   const bindings = new Map([['calcBuy','calculationBuyMode'],...efficiencyFields,...explorationFields].map(([param,field])=>[field+'Input',param]));
   for(const [id,param] of Object.entries({roiInput:'roi',expectedProfitFilterInput:'filterExpProfit',expectedRoiFilterInput:'filterExpRoi',
     psa9RatioMinInput:'psa9RatioMin',psa9RatioMaxInput:'psa9RatioMax',psa9RatioAggregateInput:'psa9Aggregate',psa9RatioEstimateInput:'psa9Estimate',psa9RatioMarketInput:'psa9Market',
-    efficiencyIncludeReferenceInput:'effRef',observationIncludeReferenceInput:'obsRef',efficiencyBuyInput:'effBuy',efficiencyScenarioInput:'effScenario',purchaseBelowCurrentCapInput:'buyBelowCap',psa9AboveGuideInput:'psa9AboveGuide',psa9CostWithin5Input:'psa9Cost5',buybackRatioReferenceInput:'bbRatioRef',marketplaceFallbackInput:'fleaFallback',stockWatchReferenceInput:'stockWatch',candidateBoundaryInput:'candidateBoundary',
+    efficiencyIncludeReferenceInput:'effRef',observationIncludeReferenceInput:'obsRef',efficiencyBuyInput:'effBuy',efficiencyScenarioInput:'effScenario',purchaseBelowCurrentCapInput:'buyBelowCap',storeNearCapInput:'nearCap',psa9AboveGuideInput:'psa9AboveGuide',psa9CostWithin5Input:'psa9Cost5',buybackRatioReferenceInput:'bbRatioRef',marketplaceFallbackInput:'fleaFallback',stockWatchReferenceInput:'stockWatch',candidateBoundaryInput:'candidateBoundary',
     priceMinInput:'priceMin',priceMaxInput:'priceMax',psaMinInput:'psaMin',psaMaxInput:'psaMax',year2020Input:'year2020',dropGuardInput:'dropGuard'})) bindings.set(id,param);
   for(const [id,param] of Object.entries({saleTxMinInput:'tx',saleTxMaxInput:'txMax',saleTx7MinInput:'tx7',saleTx7MaxInput:'tx7Max',psaTxMinInput:'psaTx',psaTxMaxInput:'psaTxMax',psaTx7MinInput:'psaTx7',psaTx7MaxInput:'psaTx7Max',buyback7MinInput:'bb7',buyback30MinInput:'bb30',buyback90MinInput:'bb90',buybackShopsMinInput:'bbShops',purchaseLimitRatioMinInput:'buyLimitRatio',stressExpectedProfitFilterInput:'filterStressProfit',stressExpectedRoiFilterInput:'filterStressRoi',currentMarketCapMinInput:'marketCapMin',includePeriodReferenceInput:'periodReference',profitSearchBasisInput:'profitBasis',sortInput:'sort'})) bindings.set(id,param);
   for (const [id,param] of Object.entries({includeUnknownYearInput:'includeUnknownYear',diagnosticSearchInput:'diagnostic',psaRateMinInput:'psaRate',overallFilterInput:'overall',minExitLiquidityInput:'exit',minEconomicsInput:'economics',minMarketStabilityInput:'stability',minSupplyRiskInput:'supply',minFuturePriceScoreInput:'futureScore',maxFuturePriceScoreInput:'futureScoreMax',minForecastPriceInput:'forecastMin',maxForecastPriceInput:'forecastMax',minForecastDownsideInput:'downsideMin',maxForecastDownsideInput:'downsideMax',minForecastGapInput:'gapMin',maxForecastGapInput:'gapMax',forecastPhaseInput:'forecastPhase',forecastConfidenceInput:'forecastConfidence',forecastSupplyPressureInput:'forecastSupply',minForecastAgeInput:'releaseAge',forecastMaturityInput:'forecastMaturity',maxForecastMonthlyIncreaseInput:'psaGrowthMax',stockDemandInput:'stockDemand',dataQualityFilterInput:'dataQuality',goConfidenceFilterInput:'goTrust',floorStateInput:'floorState',priceDirectionInput:'priceDirection',supplyStateInput:'supplyState',minFloorScoreInput:'floorScore',storeDemandInput:'storeDemand',showSkippedInput:'showSkipped',hideThinDemandInput:'hideThin',hideReviewInput:'hideReview',fundingOnlyInput:'fundingOnly',officialOnlyInput:'officialOnly',buyback7MaxInput:'bb7Max',buyback30MaxInput:'bb30Max',buyback90MaxInput:'bb90Max',buybackPriceMinInput:'bbPriceMin',buybackPriceMaxInput:'bbPriceMax',snkrRawTx7MinInput:'snkrTx7',snkrRawTx30MinInput:'snkrTx30',snkrRawProfitMinInput:'snkrProfit',snkrRawRoiMinInput:'snkrRoi',snkrRawPurchaseMaxInput:'snkrBuyMax',snkrRawReleaseMonthsInput:'snkrMonths'})) bindings.set(id,param);
@@ -3680,6 +3681,7 @@ function restoreQuickFilters() {
     }
     if (!url.searchParams.has("profitBasis") && ["auto", "limit", "store", "current", "current-cap", "current-target"].includes(saved.profitSearchBasis)) document.getElementById("profitSearchBasisInput").value = saved.profitSearchBasis;
     if (!url.searchParams.has("buyBelowCap") && typeof saved.purchaseBelowCurrentCap === "boolean") document.getElementById("purchaseBelowCurrentCapInput").checked = saved.purchaseBelowCurrentCap;
+    if (!url.searchParams.has("nearCap") && typeof saved.storeNearCap === "boolean" && document.getElementById("storeNearCapInput")) document.getElementById("storeNearCapInput").checked = saved.storeNearCap;
     if (!url.searchParams.has("psa9Cost5") && typeof saved.psa9CostWithin5 === "boolean") document.getElementById("psa9CostWithin5Input").checked = saved.psa9CostWithin5;
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;
@@ -3764,7 +3766,7 @@ function saveQuickFilters() {
       currentMarketSearchKind: state.currentMarketSearchKind,
       currentMarketCapMin: state.currentMarketCapMin, currentMarketManualPrice: state.currentMarketManualPrice,
       calculationBuyMode:state.calculationBuyMode,legacyBuyComparisonMode:state.legacyBuyComparisonMode,profitSearchBasis: state.profitSearchBasis, includePeriodReference: state.includePeriodReference,
-      purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,singleShopBuy:state.singleShopBuy,
+      purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, storeNearCap: state.storeNearCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,singleShopBuy:state.singleShopBuy,
       stockWatchReference: state.stockWatchReference,
       candidateBoundary: state.candidateBoundary,
       dropGuard: state.dropGuard,
@@ -4162,6 +4164,8 @@ function readUrl() {
   const profitBasisInput = document.getElementById("profitSearchBasisInput");
   const belowCapInput = document.getElementById("purchaseBelowCurrentCapInput");
   if (belowCapInput && filterUrl.searchParams.has("buyBelowCap")) belowCapInput.checked = filterUrl.searchParams.get("buyBelowCap") === "1";
+  const nearCapInput = document.getElementById("storeNearCapInput");
+  if (nearCapInput && filterUrl.searchParams.has("nearCap")) nearCapInput.checked = filterUrl.searchParams.get("nearCap") === "1";
   if(filterUrl.searchParams.has("psa9Cost5")) document.getElementById("psa9CostWithin5Input").checked=filterUrl.searchParams.get("psa9Cost5")==="1";
   if(filterUrl.searchParams.has("bbRatioRef")) document.getElementById("buybackRatioReferenceInput").checked=filterUrl.searchParams.get("bbRatioRef")==="1";
   if(document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked=filterUrl.searchParams.get("fleaFallback")==="1";
@@ -4456,6 +4460,8 @@ function buildShareUrl() {
     else url.searchParams.set(param,String(state[field]));
   }
   url.searchParams.set("buyBelowCap", state.purchaseBelowCurrentCap ? "1" : "0");
+  // Written only when on, so existing condition URLs and their fingerprints stay the same.
+  if (state.storeNearCap) url.searchParams.set("nearCap", "1"); else url.searchParams.delete("nearCap");
   url.searchParams.set("psa9AboveGuide",state.psa9AboveGuide?"1":"0");
   url.searchParams.set("psa9Cost5",state.psa9CostWithin5?"1":"0");
   url.searchParams.set("bbRatioRef",state.buybackRatioReference?"1":"0");
@@ -6418,6 +6424,29 @@ function stockWatchFilterPrice(card, now = Date.now()) {
   if (median.independent < 2 || !Number.isFinite(median.value) || median.value <= 0) return actual;
   return {...actual,price:median.value,headroom:explorationMetrics.percent(actual.cap,median.value),stockWatch:true};
 }
+// 店頭向け (owner decision 2026-12-07): keep cards whose current price is at most 20% over the operational cap,
+// the price a 10-20% shop sale can bring under the cap. Shop price when in stock, else the reference median
+// (marked). Display filter only: caps, GO and calculations are unchanged.
+const STORE_NEAR_CAP_PCT = 20;
+function storeNearCapView(card, now = Date.now()) {
+  const cap = Number(card.buyLimits?.clean?.finalMaxPrice);
+  if (!(cap > 0)) return {cap: null, price: null, reason: '店頭向け・運用上限なし'};
+  let price = explorationMetrics.offerPrice(card.currentStoreOffer, now), reference = false;
+  if (price == null) {
+    const median = explorationMetrics.referenceMedian(card, now);
+    if (median.independent >= 2 && Number.isFinite(median.value) && median.value > 0) { price = median.value; reference = true; }
+  }
+  if (price == null) return {cap, price: null, reason: '店頭向け・比べる値段なし'};
+  const near = price <= cap * (1 + STORE_NEAR_CAP_PCT / 100);
+  return {cap, price, reference, needOff: Math.max(0, 1 - cap / price), near, reason: near ? null : '店頭向け・運用上限+' + STORE_NEAR_CAP_PCT + '%超'};
+}
+function storeNearCapBadge(card) {
+  if (!state.storeNearCap) return '';
+  const v = storeNearCapView(card);
+  if (v.price == null) return '';
+  return (v.needOff > 0 ? (v.reference ? '参考相場' : '通販') + 'から' + Math.round(v.needOff * 100) + '%引きで運用上限' : (v.reference ? '参考相場' : '通販') + 'でも運用上限以下')
+    + '（¥' + fmt.format(Math.round(v.cap)) + '以下なら仕入れ可）';
+}
 function stockWatchBadge(card) {
   const filtersActive = [state.actualPurchaseMin,state.actualPurchaseMax,state.purchaseHeadroomMin,state.purchaseHeadroomMax].some(n=>n != null);
   return filtersActive && stockWatchFilterPrice(card).stockWatch ? "在庫なし・今は買えない" : '';
@@ -6451,6 +6480,12 @@ function computeCardSearchExclusions(card, {mode = state.purchaseMode,diagnostic
       const completion = card.catalogCompletion;
       if (!releaseYearFilter.matches(card, completion, state.year2020Only, state.includeUnknownYear)) reasons.push("発売年");
       if (normalizedQuery && !(haystack.includes(normalizedQuery) || compactHaystack.includes(compactQuery) || searchIndexModel?.matchesCard(card,state.q))) reasons.push("名称検索");
+      if (state.storeNearCap) {
+        // No price to compare is not a cap reason, so it also applies when the cap is ignored (diagnostic search).
+        const near = storeNearCapView(card);
+        if (near.cap != null && near.price == null) reasons.push(near.reason);
+        else if (!ignoreCap && near.reason) reasons.push(near.reason);
+      }
       if (state.purchaseBelowCurrentCap) {
         const reason = purchaseBelowCurrentCapReason(card);
         if (reason && !(ignoreCap && ['購入価格比較・上限算出不可', '購入価格比較・上限以上（同額含む）'].includes(reason))) reasons.push(reason);
@@ -8092,6 +8127,7 @@ function renderContent() {
             <div>
               <h3>${name}</h3>
               ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
+              ${storeNearCapBadge(card) ? `<span class="single-shop-badge">${escapeHtml(storeNearCapBadge(card))}</span>` : ""}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
               ${(()=>{const x=state.singleShopBuy?cardEfficiency(card)?.singleShop:null;return x?`<span class="single-shop-badge" title="${escapeHtml(singleShopLabel(x))}">${escapeHtml(singleShopLabel(x).replace(/（他店と未比較・/,'（'))}</span>`:'';})()}
               ${challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge)
@@ -8295,6 +8331,7 @@ function syncFromUI(event) {
   state.observationIncludeReference = document.getElementById('observationIncludeReferenceInput')?.checked !== false;
   renderObservationFilterStatus();
   state.purchaseBelowCurrentCap = document.getElementById("purchaseBelowCurrentCapInput")?.checked === true;
+  state.storeNearCap = document.getElementById("storeNearCapInput")?.checked === true;
   state.psa9AboveGuide = document.getElementById("psa9AboveGuideInput").checked;
   state.psa9CostWithin5 = document.getElementById("psa9CostWithin5Input").checked;
   state.buybackRatioReference = document.getElementById("buybackRatioReferenceInput").checked;
@@ -8813,6 +8850,7 @@ els.resetFiltersBtn.addEventListener("click", () => {
   document.getElementById("profitSearchBasisInput").value = "auto";
   document.getElementById('efficiencyMinInput').value = '';
   document.getElementById("purchaseBelowCurrentCapInput").checked = false;
+  if (document.getElementById("storeNearCapInput")) document.getElementById("storeNearCapInput").checked = false;
   document.getElementById("includePeriodReferenceInput").checked = true;
   els.stressExpectedRoiFilterInput.value = "0";
   els.stressExpectedProfitFilterInput.value = "0";
@@ -8927,6 +8965,7 @@ for (const field of ['efficiencyBuy','efficiencyScenario','efficiencyIncludeRefe
   }
 }
 document.getElementById("purchaseBelowCurrentCapInput")?.addEventListener("change", syncFromUI);
+document.getElementById("storeNearCapInput")?.addEventListener("change", syncFromUI);
 document.getElementById("psa9AboveGuideInput")?.addEventListener("change",syncFromUI);
 document.getElementById("psa9CostWithin5Input")?.addEventListener("change",syncFromUI);
 document.getElementById("buybackRatioReferenceInput")?.addEventListener("change",syncFromUI);
