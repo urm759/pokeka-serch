@@ -178,6 +178,8 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     if(stale)warns.push('価格が古い '+stale+'枚');if(stock)warns.push('在庫なし '+stock+'枚');if(loss)warns.push('PSA9の損が大きい '+loss+'枚');
     if(m&&m.stale)warns.push('相場の集計が更新遅れ');
     var capLine=capacityLine(own);if(capLine)lines.push(capLine);
+    var ai=d.aiPicks&&d.aiPicks.picks;
+    if(ai)lines.push('<li class="good"><b>AIおすすめ</b> '+(ai.length?ai.length+'枚：'+esc(ai.map(function(x){return x.name;}).join('、')):'今日はなし')+'</li>');
     var bw=d.bottomWatch&&d.bottomWatch.counts;
     if(bw)lines.push('<li class="key"><b>底値圏ウォッチ</b> '+(bw.listed||0)+'枚（印4つ以上 '+(bw.atLeast4||0)+'枚）</li>');
     lines.push(warns.length?'<li class="warn"><b>⚠ 注意</b> '+esc(warns.join('／'))+'</li>':'<li><b>注意</b> なし</li>');
@@ -186,6 +188,30 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
   }
   // Bottom watch (4-J AE): reference only. Cards whose price stopped falling with other measured signals,
   // mostly outside today's candidates, with the reason and how far today's price is from the cap. No price forecast.
+  // AIおすすめ (automatic pick, display only; no language model). Built daily by work/build_ai_picks.js.
+  function pctText(x){return x==null?'—':(x>0?'+':'')+Math.round(x*100)+'%';}
+  function aiPickHtml(x,wait){
+    var url=safeUrl(x.url),gap=x.buy-x.cap;
+    var buy=yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):'');
+    var trend=x.group==='down'?'<span class="chip good">✓ '+esc(x.groupLabel)+'（戻りやすい組）</span>':x.group==='up'?'<span class="chip warn">⚠ '+esc(x.groupLabel)+'（下がりやすい組）</span>':'<span class="chip muted">'+esc(x.groupLabel)+'</span>';
+    var capChip=wait?'<span class="chip warn">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
+    return '<li><div class="name">'+esc(x.name)+'</div><div class="row">'+
+      '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span><span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>'+capChip+'</div>'+
+      '<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
+      '<div class="row"><span class="key-num">見込み利益 <b>'+yen(x.outlookProfit)+'</b></span><span>下振れしても <b>'+yen(x.downsideProfit)+'</b></span><span>PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource)+'）</span></div>'+
+      '<div>'+trend+(x.rateLow?'<span class="chip warn">⚠ PSA10になりにくい種類</span>':'')+'</div><div class="reason">'+esc(x.profile)+'の候補から</div></li>';
+  }
+  function aiPicksHtml(a){
+    if(!a)return '';
+    var m=a.model||{},model=['down','flat','up'].filter(function(k){return m[k];}).map(function(k){
+      return {down:'大きく下げた後',flat:'動きが小さい',up:'大きく上げた後'}[k]+' '+m[k].horizon+'日後 中央値 '+pctText(m[k].median)+'（'+m[k].n+'件）';}).join('／');
+    var picks=(a.picks||[]).map(function(x){return aiPickHtml(x,false);}).join(''),waits=(a.waits||[]).map(function(x){return aiPickHtml(x,true);}).join('');
+    return '<section class="ai-picks"><h2><span>AIおすすめ（自動選定・参考）</span><span class="count">'+(a.picks||[]).length+'枚</span></h2>'+
+      '<p class="reason">あなたの設定は使わず、サイトの正式条件の候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みは、過去に同じ動きをしたカードのその後の実績です：'+esc(model)+'。</p>'+
+      (picks?'<ul>'+picks+'</ul>':'<p class="empty">今日は条件を満たすカードなし</p>')+
+      (waits?'<h3>あと少し下がれば</h3><ul>'+waits+'</ul>':'')+
+      '<p class="legend">'+esc(a.note||'')+'</p></section>';
+  }
   var BOTTOM_SIGNALS=['下げ止まり','出品減','取引が続く','PSA10の増え鈍化','素体も下げ止まり'];
   function bottomWatchHtml(b){
     if(!b)return '';
@@ -299,7 +325,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     var mine=profiles.filter(own),formal=profiles.filter(function(p){return !own(p);});
     var formalCount=formal.reduce(function(n,p){return n+(Number(p.count)||0);},0);
     var formalHtml=formal.length?'<details class="formal"><summary>正式4条件の候補（'+formal.length+'条件・のべ'+formalCount+'件）</summary>'+formal.map(section).join('')+'</details>':'';
-    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+capacityHtml(d,profiles)+formalHtml+noticesHtml(d);
+    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+aiPicksHtml(d.aiPicks)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+capacityHtml(d,profiles)+formalHtml+noticesHtml(d);
     bindFunds(d,profiles);
   }).catch(function(e){document.getElementById('meta').textContent='要約を読めませんでした（'+e.message+'）。定期処理の次の更新を待つか、サイト本体を開いてください。';});
 })();
