@@ -36,7 +36,7 @@ function evaluate(root, profile, at, before) {
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
   const priceRefresh = profile.priceRefresh !== false;
-  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {};
+  const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     if (c.magiStock) {
       const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
@@ -51,6 +51,14 @@ function evaluate(root, profile, at, before) {
     if (priceRefresh && !existingRefresh) {
       const target = nearMiss(c, api, reasons, listingReasons);
       if (target) nearMisses.push(target);
+    }
+    // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
+    // or more, with why they are out of the candidates and today's cap. Candidates are not changed.
+    if (Number(c.psa10) >= 10000 && !reasons.some(r => PRICE_WINDOW.test(r))) {
+      const why = [...reasons, ...listingReasons], offer = c.currentStoreOffer;
+      watch.push({id: c.id, name: c.name, candidate: why.length === 0, reasons: why.slice(0, 2).map(String),
+        cap: Number.isFinite(c.purchaseDecision?.operationalMaxPrice) ? c.purchaseDecision.operationalMaxPrice : null,
+        buy: offer && offer.available !== false && Number.isFinite(offer.value) ? offer.value : null});
     }
     const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
     const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons, listingCount});
@@ -77,7 +85,7 @@ function evaluate(root, profile, at, before) {
       psa10: basis.psa10, band: band.min, lowProfit: Math.round(low.profit), medianProfit: Math.round(median.profit),
       lowRoi: low.roi, medianRoi: median.roi, eye: Boolean(eye), required, basis};
   });
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
 

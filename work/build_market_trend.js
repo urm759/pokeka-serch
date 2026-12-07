@@ -334,4 +334,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates };
+module.exports = { build, candidateStates, listingDays };

@@ -113,6 +113,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::market trend not built: ' + error.message);
   }
+  // Bottom watch (4-J AE): reference only; a failure must not stop the candidate digest.
+  try {
+    const bottomWatch = require('./bottom_watch').build(root, now, personal);
+    if (bottomWatch) digest.bottomWatch = bottomWatch;
+  } catch (error) {
+    console.warn('::warning::bottom watch not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
