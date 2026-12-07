@@ -143,6 +143,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::AI picks not built: ' + error.message);
   }
+  // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
+  try {
+    const storeSheet = require('./build_store_sheet').build(root, digest);
+    if (storeSheet) digest.storeSheet = storeSheet;
+  } catch (error) {
+    console.warn('::warning::store sheet not built: ' + error.message);
+  }
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;

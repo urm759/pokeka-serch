@@ -40,6 +40,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
+.store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .notices li{font-size:13px}.legend{font-size:12px;color:var(--muted)}
 @media (max-width:480px){main{padding:8px 10px 32px}section{padding:10px}.row{font-size:12.5px}}
@@ -212,6 +213,31 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
       (waits?'<h3>あと少し下がれば</h3><ul>'+waits+'</ul>':'')+
       '<p class="legend">'+esc(a.note||'')+'</p></section>';
   }
+  // Store sheet (店頭用の上限早見表, display only): the cap per card, searchable by name, for shop sales.
+  function storeSheetHtml(s){
+    if(!s||!(s.rows||[]).length)return '';
+    var items=s.rows.map(function(x){
+      var online=x.buy!=null?'通販 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'通販 在庫なし';
+      var rate=x.rate!=null?'PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'）':'PSA10率 データなし';
+      return '<li data-name="'+esc(String(x.name).toLowerCase())+'"><div class="name">'+esc(x.name)+'</div><div class="row">'+
+        '<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span><span>'+online+'</span><span>PSA10 '+yen(x.psa10)+'</span></div>'+
+        '<div class="row"><span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+
+        (x.low?'<div><span class="chip warn">⚠ PSA10になりにくい</span></div>':'')+'</li>';
+    }).join('');
+    return '<section class="store-sheet"><details><summary><b>店頭用の上限早見表</b>（'+s.rows.length+'枚・名前で探せます）</summary>'+
+      '<p class="reason">'+esc(s.note||'')+'</p>'+
+      '<input id="storeSheetFilter" type="search" placeholder="カード名で探す" aria-label="カード名で探す">'+
+      '<ul id="storeSheetList">'+items+'</ul><p class="empty" id="storeSheetNone" hidden>見つかりません</p></details></section>';
+  }
+  function bindStoreSheet(){
+    var input=document.getElementById('storeSheetFilter');if(!input)return;
+    input.addEventListener('input',function(){
+      var q=input.value.trim().toLowerCase(),shown=0;
+      Array.prototype.forEach.call(document.querySelectorAll('#storeSheetList li'),function(li){
+        var hit=!q||li.getAttribute('data-name').indexOf(q)>=0;li.hidden=!hit;if(hit)shown++;});
+      document.getElementById('storeSheetNone').hidden=shown>0;
+    });
+  }
   var BOTTOM_SIGNALS=['下げ止まり','出品減','取引が続く','PSA10の増え鈍化','素体も下げ止まり'];
   function bottomWatchHtml(b){
     if(!b)return '';
@@ -325,8 +351,8 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     var mine=profiles.filter(own),formal=profiles.filter(function(p){return !own(p);});
     var formalCount=formal.reduce(function(n,p){return n+(Number(p.count)||0);},0);
     var formalHtml=formal.length?'<details class="formal"><summary>正式4条件の候補（'+formal.length+'条件・のべ'+formalCount+'件）</summary>'+formal.map(section).join('')+'</details>':'';
-    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+aiPicksHtml(d.aiPicks)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+capacityHtml(d,profiles)+formalHtml+noticesHtml(d);
-    bindFunds(d,profiles);
+    document.getElementById('list').innerHTML=headlineHtml(d,profiles)+aiPicksHtml(d.aiPicks)+storeSheetHtml(d.storeSheet)+marketHtml(d.market)+focusHtml+mine.map(section).join('')+bottomWatchHtml(d.bottomWatch)+capacityHtml(d,profiles)+formalHtml+noticesHtml(d);
+    bindFunds(d,profiles);bindStoreSheet();
   }).catch(function(e){document.getElementById('meta').textContent='要約を読めませんでした（'+e.message+'）。定期処理の次の更新を待つか、サイト本体を開いてください。';});
 })();
 </script>
