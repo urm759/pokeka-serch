@@ -25,11 +25,14 @@ const boundaryAdditions=['candidateBoundaryInput'];
 assert.deepEqual(controls(html).find(r=>r[0]===boundaryAdditions[0]),[boundaryAdditions[0],'',false],'candidate boundary starts off');
 const stockWatchAdditions=['stockWatchReferenceInput'];
 const dropGuardAdditions=['dropGuardInput'];
+// 2026-12-07 利用者承認。店頭向けの運用上限+20%以内は表示専用・初期値オフ。test_store_near_cap.js で検証。
+const storeNearCapAdditions=['storeNearCapInput'];
+assert.deepEqual(controls(html).find(r=>r[0]===storeNearCapAdditions[0]),[storeNearCapAdditions[0],'',false],'store near-cap starts off');
 assert.deepEqual(controls(html).find(r=>r[0]===stockWatchAdditions[0]),[stockWatchAdditions[0],'',false],'stock watch starts off');
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[0]),[buyAdditions[0],'<option value="median" selected>素体参考相場・中央値へ統一</option><option value="store">旧・実店舗買値を詳細で比較（主計算は中央値）</option><option value="legacy">旧URLの買値を詳細で比較（主計算は中央値）</option>',false]);
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[1]),[buyAdditions[1],'',false],'optional hypothetical percentage starts off');
 for(const id of ratioAdditions){const row=controls(html).find(r=>r[0]===id);assert(row,'authorized optional ratio control present: '+id);assert.equal(row[1],'');assert.equal(row[2],false,'new ratio controls remain disabled by default');}
-assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions,...dropGuardAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
+assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions,...dropGuardAdditions,...storeNearCapAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
 for(const days of [7,30,75,200])assert(html.includes(`value="obs${days}"`),'all declared average choices exist');
 for(const [id,value,type] of [['roiInput','20','number'],['expectedRoiFilterInput','0','number'],['floorStateInput','stable','select'],['purchaseBelowCurrentCapInput','', 'checkbox']]) {
   const el={id,value,type,checked:true,tagName:type==='select'?'SELECT':'INPUT',options:[{value:'all'},{value:'stable'}]};
@@ -139,6 +142,16 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
       }
 `,'')
   .replace('  if (state.dropGuard !== "off" || url.searchParams.has("dropGuard")) url.searchParams.set("dropGuard", state.dropGuard);\n','')
+  // 2026-12-07 利用者承認の店頭向け（運用上限+20%以内・初期値オフ）。test_store_near_cap.js で検証。
+  // この絞り込みと共有URLの1行を外すと承認済みの版に戻る。
+  .replace(`      if (state.storeNearCap) {
+        // No price to compare is not a cap reason, so it also applies when the cap is ignored (diagnostic search).
+        const near = storeNearCapView(card);
+        if (near.cap != null && near.price == null) reasons.push(near.reason);
+        else if (near.reason) reasons.push(near.reason);
+      }
+`,'')
+  .replace('  // Written only when on, so existing condition URLs and their fingerprints stay the same.\n  if (state.storeNearCap) url.searchParams.set("nearCap", "1"); else url.searchParams.delete("nearCap");\n','')
   // The approved magi input is exercised in test_magi_stock. Check the remaining
   // calculation against the same reviewed formulas and store inputs.
   .replace(/  const magiRow = state\.magiStock\[card\.id\];\n  const magiStock = .+[\s\S]*?fresh: true\}\) != null\);\n/,'')
