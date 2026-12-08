@@ -27,4 +27,13 @@ assert.match(css, /\.row\.card \{ grid-template-columns:96px minmax\(0,1fr\); \}
 assert.match(css, /\.row\.card \{ grid-template-columns:70px minmax\(0,1fr\); \}/);
 assert.match(css, /\.card-keys \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/);
 
+// Quick-analysis numbers stay visible (12-08 request): market, change, PSA growth, rate, profit, ROI,
+// PSA9 loss, drop tolerance, efficiency, 4-period efficiency and buyback ratios.
+assert.match(app, /\$\{compactStatsHtml\(card, chosenProfit, psa9Loss\)\}/);
+for (const label of ["PSA10現在相場", "価格変動（75日）", "PSA10の増え方", "PSA10取得率", "期待利益", "利益率", "PSA9になったら", "耐えられる下落", "資金効率（年換算）", "4期間の資金効率", "最高買取倍率", "平均買取倍率"]) {
+  assert.ok(app.includes(`\${cell("${label}"`), label);
+}
+assert.match(css, /\.card-stats \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/);
+assert.match(css, /\.card-stats \{ grid-template-columns:repeat\(2,minmax\(0,1fr\)\); \}/);
+
 console.log("compact card layout tests passed");

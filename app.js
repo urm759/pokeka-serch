@@ -1690,6 +1690,47 @@ function goLimitNoteHtml(card, view, guide) {
   </div>`;
 }
 
+// Quick-analysis numbers shown without opening "詳しく見る". Display only: every value comes from
+// the same functions the folded panels use (profit view, efficiency, buyback support, observations).
+function compactStatsHtml(card, view, psa9Loss) {
+  const now = Date.now();
+  const yen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(Math.round(value))}` : "—";
+  const pct = (value, digits = 1) => Number.isFinite(value) ? `${value > 0 ? "+" : ""}${value.toFixed(digits)}%` : "—";
+  const cell = (label, value, sub = "", cls = "") => `<div${cls ? ` class="${cls}"` : ""}><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  const obs = days => explorationMetrics.observation(state.psa10PeriodSummary, card.id, card.psa10, days, now);
+  const o30 = obs(30), o75 = obs(75);
+  const official = card.official;
+  const growth = official?.bundle ? null : official ? sourceAgeDays(official.f) <= 2 ? psaGrowthSummary(official) : { label: "再取得待ち", className: "pending" } : null;
+  const assumedRate = card.buyLimits?.clean?.hitRate;
+  const profit = signedExpectedMoney(view?.economics?.expectedProfit);
+  const roi = view?.economics?.expectedRoi;
+  const buy = view?.purchasePrice;
+  const lossText = String(psa9Loss?.line || "").replace(/^PSA9\s*なら\s*/, "");
+  const lossMain = lossText.split("（")[0];
+  const lossSub = lossText.includes("（") ? lossText.slice(lossText.indexOf("（") + 1).replace(/）$/, "") : "";
+  const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
+  const guardText = !guard || guard.tolerance == null ? "—" : guard.tolerance === 100 ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
+  const efficiency = cardEfficiency(card);
+  const periods = explorationMetrics.periodEfficiencyAverage(explorationMetrics.observationPeriods.map(days => cardEfficiency(card, now, state.purchaseMode, "obs" + days)));
+  const support = cardBuybackSupport(card, now);
+  const highest = support.highestQuote, w75 = support.meanWindows?.[75];
+  const tone = value => numericTone(value);
+  return `<div class="card-stats" aria-label="ぱっと見る数字">
+    ${cell("PSA10現在相場", yen(card.psa10), `30日平均比 ${pct(o30.delta)}`, "stat-market")}
+    ${cell("価格変動（75日）", o75.drawdown == null ? "—" : `最大下落 ${o75.drawdown === 0 ? "0" : o75.drawdown.toFixed(1)}%`, `75日平均比 ${pct(o75.delta)}${o75.reference ? "・参考" : ""}`)}
+    ${cell("PSA10の増え方", growth ? `<b class="psa-growth ${growth.className}">${escapeHtml(growth.label)}</b>` : "—", "PSA公式POP")}
+    ${cell("PSA10取得率", Number.isFinite(assumedRate) ? `${assumedRate.toFixed(1)}%` : "—", Number.isFinite(official?.rate) ? `計算に使う値／公式 ${Number(official.rate).toFixed(1)}%` : "計算に使う値")}
+    ${cell("期待利益", `<b class="${profit.className}">${profit.text}</b>`, buy > 0 ? `計算買値 ${yen(buy)}（${escapeHtml(calculationBuyBasis(view))}）` : "")}
+    ${cell("利益率", `<b class="${tone(roi)}">${Number.isFinite(roi) ? `${roi.toFixed(1)}%` : "—"}</b>`, "期待利益÷投下額")}
+    ${cell("PSA9になったら", lossMain ? escapeHtml(lossMain) : "—", escapeHtml(lossSub))}
+    ${cell("耐えられる下落", escapeHtml(guardText), guard?.threshold == null ? "" : `基準 ${guard.threshold.toFixed(1)}%・${escapeHtml(guard.label || "")}`)}
+    ${cell("資金効率（年換算）", `<b class="${tone(efficiency.annual)}">${Number.isFinite(efficiency.annual) ? `${efficiency.annual.toFixed(1)}%` : "—"}</b>`, `拘束 ${efficiency.days ?? "—"}日`)}
+    ${cell("4期間の資金効率", `<b class="${tone(periods.annual)}">${Number.isFinite(periods.annual) ? `${periods.annual.toFixed(1)}%` : "—"}</b>`, `平均・採用${periods.adopted}/4${periods.reference ? "・参考" : ""}`)}
+    ${cell("最高買取倍率", highest ? buybackRatioMarkup(highest.ratio) : "—", highest ? `${escapeHtml(highest.name)}・${highest.fulfilment === "store" ? "店頭" : "郵送"}` : escapeHtml(support.reason || "比較不足"))}
+    ${cell("平均買取倍率", Number.isFinite(support.mean) ? buybackRatioMarkup(support.mean) : "—", `75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店`)}
+  </div>`;
+}
+
 function recentReleaseWarning(card, today) {
   const { key, date } = releaseYearFilter.releaseAgeBand(card, today);
   if (key !== "under6" && key !== "under18") return null;
@@ -8190,11 +8231,8 @@ function renderContent() {
     const keyYen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(value)}` : "—";
     const keyOffer = card.currentStoreOffer?.value;
     const keyOfferTone = Number.isFinite(keyOffer) && keyOffer > 0 && keyLimits.online > 0 ? keyOffer > keyLimits.online ? " over" : " within" : "";
-    const keyProfit = signedExpectedMoney(chosenProfit.economics?.expectedProfit);
-    const keyRoi = chosenProfit.economics?.expectedRoi;
-    const keyRate = card.buyLimits?.clean?.hitRate;
     const verdictTone = readyToBuy ? "go" : ["見送り", "資金不足"].includes(displayVerdict) ? "stop" : "wait";
-    const compactVerdict = state.purchaseMode === "snkr-raw" ? "" : `<div class="card-verdict ${verdictTone}"><span>${currentExploration ? "現相場の探索" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>期待利益 <b class="${keyProfit.className}">${keyProfit.text}</b>${Number.isFinite(keyRoi) ? `（${keyRoi.toFixed(1)}%）` : ""}</small></div>`;
+    const compactVerdict = state.purchaseMode === "snkr-raw" ? "" : `<div class="card-verdict ${verdictTone}"><span>${currentExploration ? "現相場の探索" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>${escapeHtml(currentExploration ? currentTrial.purchaseSource || "購入価格未取得" : purchaseAvailability.label || "購入先未確認")}</small></div>`;
     const compactKeys = state.purchaseMode === "snkr-raw" ? "" : `
           <div class="card-keys" aria-label="大事な数字">
             <div><span>今の最安</span><strong class="key-offer${keyOfferTone}">${keyYen(keyOffer)}</strong></div>
@@ -8202,7 +8240,9 @@ function renderContent() {
             <div class="key-online"><span>通販基準の上限</span><strong>${keyYen(keyLimits.online)}</strong></div>
             <div class="key-stress"><span>ギリギリライン</span><strong>${keyYen(keyLimits.stress)}</strong></div>
           </div>
-          <p class="card-keys-sub"><span>PSA10相場 <b>${keyYen(card.psa10)}</b></span>${Number.isFinite(keyRate) ? `<span>PSA10率 <b>${keyRate.toFixed(1)}%</b></span>` : ""}${card.forecastPeriodMismatch ? `<span>上限は91日モデルの参考値</span>` : ""}</p>`;
+          ${card.forecastPeriodMismatch ? `<p class="card-keys-note">上限3つは91日モデルの参考値（返却期間不一致）</p>` : ""}
+          ${compactStatsHtml(card, chosenProfit, psa9Loss)}
+          ${criticalWarnings.length ? `<p class="card-alert"><b>注意</b>${escapeHtml(compactWarningText(criticalWarnings))}</p>` : ""}`;
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
