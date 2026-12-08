@@ -75,8 +75,14 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.match(html, /計算買値 ¥17,500（中央値・参考価格）／通販基準より ¥500 安い/);
   assert.match(html, /今の最安 ¥18,500／通販基準より ¥500 高い/);
   assert.match(html, /ギリギリライン<\/span><strong>¥25,000<\/strong><small>相場が下がった想定（PSA10 ¥95,000）/);
-  assert.match(html, /<details><summary>ふつうの上限<\/summary><strong>¥26,000<\/strong>.*短縮:出口未取得.*<\/details>/);
-  assert.match(goContext.note({...card, forecastPeriodMismatch: true}, null, guide), /91日モデルの参考値/);
+  assert.match(html, /<details><summary>ふつうの上限・通販基準の決め方<\/summary><strong>¥26,000<\/strong>.*短縮:出口未取得.*2割増やして.*<\/details>/);
+  // Readability (owner 2026-12-08): each line has its own colour, short one-line notes, price comparison as a coloured status row.
+  assert.match(html, /class="go-line go-line-store"><span>店舗基準の上限<\/span><strong>¥20,000<\/strong><small>店頭で状態を見て買うときの上限<\/small><\/div>/);
+  assert.match(html, /<p class="go-compare-status"><span class="go-compare-price within">計算買値 ¥17,500/);
+  assert.match(html, /<span class="go-compare-price over">今の最安 ¥18,500/);
+  assert.doesNotMatch(html, /91日モデルの参考値/);
+  const mismatch = goContext.note({...card, forecastPeriodMismatch: true}, null, guide);
+  assert.equal([...mismatch.matchAll(/91日モデルの参考値/g)].length, 1, 'the 91-day note appears once, not under every line');
   const missing = goContext.note({ lines: { store: 0, online: null, stress: 0 } }, null, null);
   assert.equal([...missing.matchAll(/<strong>算出不可<\/strong>/g)].length, 4);
   assert.match(missing, /計算買値 未確認/);
