@@ -3,7 +3,8 @@ const proof=require('./psa10_observation_evidence'),metrics=require('../explorat
 const ROOT=path.join(__dirname,'..'),DAY=86400000,VERSION='supply-demand-shadow-1';
 const HORIZONS=[7,30,91,119,147],LOOKBACK=30;
 const read=(root,file,fallback={})=>{try{return JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));}catch{return fallback;}};
-const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
+// Same digest as sha256(JSON.stringify(x)); streams when the rows outgrow the max string length (12-08).
+const hash=require('./json_stream_hash').sha256Json;
 function packedDay(value) {
   const bytes=Buffer.from(JSON.stringify(value));
   return {containerVersion:2,encoding:'gzip-base64',rawSha256:crypto.createHash('sha256').update(bytes).digest('hex'),rawBytes:bytes.length,
