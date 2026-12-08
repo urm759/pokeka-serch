@@ -53,7 +53,7 @@ let renderMemo = null;
 let searchMemoCache = null;
 let cardMarkupCache = null;
 function searchMemoFor(cards) {
-  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort'].includes(key));
+  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','openCardMore','visibleLimit','sort'].includes(key));
   const key = JSON.stringify([entries.filter(([,value]) => value == null || typeof value !== 'object'),
     [...state.favorites],state.gradeObservations,state.actualResults]);
   const refs = entries.filter(([,value]) => value != null && typeof value === 'object').map(([,value]) => value);
@@ -187,6 +187,7 @@ const state = {
   searchRankById: new Map(),
   searchRequestId: 0,
   openCardDetails: new Set(),
+  openCardMore: new Set(),
   catalogScope: "analysis",
   catalogLoadedChunks: new Set(),
   catalogLoadingChunks: new Set(),
@@ -7477,7 +7478,7 @@ function renderContent() {
     const onBoundary = boundary.has(card);
     const challenge = activeChallenge ? challengeRows.get(card) : challengeTierCandidate(card);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
-      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge]);
+      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge,state.openCardMore.has(String(card.id))]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -8183,10 +8184,29 @@ function renderContent() {
     const comparisonProfit = row => `${signedMoney(row?.expectedProfit).text}／${Number.isFinite(row?.expectedRoi) ? row.expectedRoi.toFixed(1) + "%" : "算出不可"}`;
     const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${FORECAST_HORIZON_DAYS}日モデル${card.forecastPeriodMismatch ? "（返却期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
     const periodProfitSummary = `<div class="period-profit-detail"><span>返却${state.lockDays}日・期待利益（参考）</span><strong class="${glanceProfit.className}">${glanceProfit.text}</strong><small>${card.currentStoreOffer ? "店舗価格" : "基準相場"}で購入 × 同期間の中央比較／期待利益率 ${Number.isFinite(selectedPeriodTrial.rows?.central?.expectedRoi) ? `${selectedPeriodTrial.rows.central.expectedRoi.toFixed(1)}%` : "算出不可"}／${escapeHtml(selectedPeriodTrial.status || '期間履歴不足')}</small></div>`;
+    const glanceVerdictText = currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict);
+    // Compact summary shown before the folded details. Display only: reuses the same three lines, offer and profit.
+    const keyLimits = threeLineLimits(card);
+    const keyYen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(value)}` : "—";
+    const keyOffer = card.currentStoreOffer?.value;
+    const keyOfferTone = Number.isFinite(keyOffer) && keyOffer > 0 && keyLimits.online > 0 ? keyOffer > keyLimits.online ? " over" : " within" : "";
+    const keyProfit = signedExpectedMoney(chosenProfit.economics?.expectedProfit);
+    const keyRoi = chosenProfit.economics?.expectedRoi;
+    const keyRate = card.buyLimits?.clean?.hitRate;
+    const verdictTone = readyToBuy ? "go" : ["見送り", "資金不足"].includes(displayVerdict) ? "stop" : "wait";
+    const compactVerdict = state.purchaseMode === "snkr-raw" ? "" : `<div class="card-verdict ${verdictTone}"><span>${currentExploration ? "現相場の探索" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>期待利益 <b class="${keyProfit.className}">${keyProfit.text}</b>${Number.isFinite(keyRoi) ? `（${keyRoi.toFixed(1)}%）` : ""}</small></div>`;
+    const compactKeys = state.purchaseMode === "snkr-raw" ? "" : `
+          <div class="card-keys" aria-label="大事な数字">
+            <div><span>今の最安</span><strong class="key-offer${keyOfferTone}">${keyYen(keyOffer)}</strong></div>
+            <div class="key-store"><span>店舗基準の上限</span><strong>${keyYen(keyLimits.store)}</strong></div>
+            <div class="key-online"><span>通販基準の上限</span><strong>${keyYen(keyLimits.online)}</strong></div>
+            <div class="key-stress"><span>ギリギリライン</span><strong>${keyYen(keyLimits.stress)}</strong></div>
+          </div>
+          <p class="card-keys-sub"><span>PSA10相場 <b>${keyYen(card.psa10)}</b></span>${Number.isFinite(keyRate) ? `<span>PSA10率 <b>${keyRate.toFixed(1)}%</b></span>` : ""}${card.forecastPeriodMismatch ? `<span>上限は91日モデルの参考値</span>` : ""}</p>`;
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
-        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
+        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
         ${marketWarningsHtml(marketWarnings)}${dropGuardNoteHtml(card, chosenProfit)}${priceCells}
         <div data-verified-listings="${escapeHtml(card.id)}" data-listing-compact="true">${verifiedListingPanel(card,true)}</div>
       </section>
@@ -8215,8 +8235,12 @@ function renderContent() {
               ${challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge)
                 : challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
+            <div class="headline-side">
+            ${compactVerdict}
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
+            </div>
           </div>
+          ${compactKeys}
           ${presetTagsHtml}
           ${state.purchaseMode === "snkr-raw" ? snkrRawPanel : ""}
           ${state.purchaseMode === "snkr-raw" ? `
@@ -8226,6 +8250,7 @@ function renderContent() {
             </div>
           ` : ""}
 
+          ${state.purchaseMode === "snkr-raw" ? "" : `<details class="card-more" data-card-more="${escapeHtml(card.id)}" ${state.openCardMore.has(String(card.id)) ? "open" : ""}><summary><span>詳しく見る</span><small>判定の理由・利益・PSA10率・買取・海外リンク</small></summary>`}
           <div class="psa-decision-content">
           ${candidateAction}
           ${activeChallenge && challenge ? challengeCardPanel(challenge) : ''}
@@ -8238,6 +8263,7 @@ function renderContent() {
               <div data-overseas-search-links="" aria-live="polite">海外リンクを確認中…</div>
             </section>
           ` : ''}
+          ${state.purchaseMode === "snkr-raw" ? "" : "</details>"}
 
           <div class="psa-decision-content">
           <details class="card-details" data-card-detail="${escapeHtml(card.id)}" ${state.openCardDetails.has(String(card.id)) ? 'open' : ''}>
@@ -8343,6 +8369,9 @@ function renderContent() {
   void ensurePsa10RateRef(visibleCards);
   void ensureVerifiedListingReferences(visibleCards);
   committed.changed.forEach(bindPsaHistoryDetails);
+  committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-more]')]).forEach(details => {
+    details.addEventListener('toggle', () => { details.open ? state.openCardMore.add(details.dataset.cardMore) : state.openCardMore.delete(details.dataset.cardMore); });
+  });
   committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail]')]).forEach(details => {
     details.addEventListener('toggle', async () => {
       const id = details.dataset.cardDetail;
