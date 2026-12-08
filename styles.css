@@ -1986,8 +1986,19 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .card-keys .key-stress strong { color:#fca5a5; }
 .card-keys .key-offer.within { color:var(--value-profit); }
 .card-keys .key-offer.over { color:var(--value-loss); }
-.card-keys-sub { display:flex; flex-wrap:wrap; gap:4px 14px; margin:0 0 8px; padding:6px 10px; border-radius:8px; background:rgba(148,163,184,.08); font-size:12px; color:var(--muted); }
-.card-keys-sub b { color:var(--text, #e5e7eb); }
+.card-keys-note { margin:0 0 6px; font-size:12px; color:var(--value-warning); }
+.card-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; margin:4px 0 8px; border-radius:10px; overflow:hidden; background:var(--control-line); border:1px solid var(--control-line); }
+.card-stats > div { display:grid; align-content:start; gap:2px; padding:8px 10px; background:var(--card2, #1f2937); min-width:0; }
+.card-stats span { font-size:12px; color:var(--muted); font-weight:700; }
+.card-stats strong { font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
+.card-stats strong .buyback-ratio { font-size:17px; }
+.card-stats strong .psa-growth { font-size:14px; }
+.card-stats small { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+.card-stats .stat-market strong { font-size:20px; }
+.card-stats b.positive { color:var(--value-profit); }
+.card-stats b.negative { color:var(--value-loss); }
+.card-alert { margin:0 0 8px; padding:6px 10px; border-radius:8px; border:1px solid rgba(251,191,36,.45); font-size:12px; color:var(--value-warning); }
+.card-alert b { margin-right:8px; }
 .card-more { margin-top:8px; }
 .card-more > summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:8px 10px; border:1px solid var(--control-line); border-radius:8px; font-weight:800; font-size:13px; }
 .card-more > summary small { font-weight:400; color:var(--muted); font-size:11px; }
@@ -2002,4 +2013,5 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
   .card-verdict { justify-items:start; text-align:left; }
   .headline-side .favorite-toggle { width:auto; }
   .card-keys { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .card-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
