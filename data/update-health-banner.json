@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08T00:54:09.696Z",
+  "generatedAt": "2026-12-08T03:11:33.610Z",
   "sourceLastSuccessAt": "2026-12-07T12:40:18.672Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-08T00:54:09.682Z",
-    "lastSuccessAt": "2026-12-08T00:54:09.682Z",
-    "runId": "47957382141",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47957382141"
+    "lastAttemptAt": "2026-12-08T03:11:33.600Z",
+    "lastSuccessAt": "2026-12-08T03:11:33.600Z",
+    "runId": "47976356277",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/47976356277"
   },
   "dailyOutcomes": [
     {
@@ -38,6 +38,12 @@
       "category": "確認が必要",
       "url": "https://github.com/urm759/pokeka-serch/actions/runs/47922956579",
       "reason": "Daily：原票退避あり・未公開"
+    },
+    {
+      "key": "daily:run-stale",
+      "category": "鮮度未達・進捗停滞",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47922956579",
+      "reason": "日次更新の成功が24時間以上なし"
     },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
@@ -89,13 +95,13 @@
     {
       "key": "priority-prices:workflow-failure",
       "category": "取得処理の故障",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47955481157",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47974385691",
       "reason": "購入価格高速更新：取得・検証・保存・公開のいずれかが未完了。実行ログで工程を確認"
     },
     {
       "key": "priority-prices:stalled",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47955481157",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47974385691",
       "reason": "購入価格高速更新が3回連続で進捗なし・期限超過あり"
     },
     {
@@ -217,6 +223,7 @@
   ],
   "reasons": [
     "Daily：原票退避あり・未公開",
+    "日次更新の成功が24時間以上なし",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
