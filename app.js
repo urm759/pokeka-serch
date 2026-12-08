@@ -53,7 +53,7 @@ let renderMemo = null;
 let searchMemoCache = null;
 let cardMarkupCache = null;
 function searchMemoFor(cards) {
-  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort'].includes(key));
+  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','openCardMore','visibleLimit','sort'].includes(key));
   const key = JSON.stringify([entries.filter(([,value]) => value == null || typeof value !== 'object'),
     [...state.favorites],state.gradeObservations,state.actualResults]);
   const refs = entries.filter(([,value]) => value != null && typeof value === 'object').map(([,value]) => value);
@@ -187,6 +187,7 @@ const state = {
   searchRankById: new Map(),
   searchRequestId: 0,
   openCardDetails: new Set(),
+  openCardMore: new Set(),
   catalogScope: "analysis",
   catalogLoadedChunks: new Set(),
   catalogLoadingChunks: new Set(),
@@ -1627,32 +1628,107 @@ function buyLimitText(limit) {
   return limit?.maxPrice > 0 ? `¥${fmt.format(limit.maxPrice)}以下` : "仕入れ見送り";
 }
 
-// Buy-price comparison beside the list verdict (owner requests 2026-12-01/02): the calculation buy price (median),
-// the cheapest buyable price now, the normal limit (current-market profit guide: the highest buy price that still meets
-// the owner's profit conditions when the card sells normally) shown largest, and the cautious GO limit (the same
-// finalMaxPrice the GO check uses) shown small. Display only. With a return period other than the 91-day forecast the
-// GO limit is a reference only (verdict never becomes GO).
+const ONLINE_MISS_FACTOR = 1.2;
+const threeLineLimitsCache = new WeakMap();
+
+function threeLineLimits(card) {
+  if (threeLineLimitsCache.has(card)) return threeLineLimitsCache.get(card);
+  const clean = card.buyLimits?.clean;
+  const store = clean?.finalMaxPrice;
+  const rate = clean?.hitRate;
+  let online = null;
+  if (store > 0 && Number.isFinite(store) && Number.isFinite(rate) && card.buyLimits.capital) {
+    const capAtRate = assumedRate => {
+      const scenario = buildBuyLimitScenario(card, "clean", assumedRate);
+      return decisionModel.purchaseCaps({
+        capital: card.buyLimits.capital,
+        economicMaxPrice: scenario.economicMaxPrice,
+        stressBreakEvenMaxPrice: scenario.stressBreakEvenMaxPrice,
+        ultraLowRiskMaxPrice: scenario.ultraLowRiskMaxPrice,
+        lowRiskMode: state.purchaseMode === "low-risk",
+        maxCapitalShare: state.maxCapitalShare,
+      }).finalMaxPrice;
+    };
+    const baselineCap = capAtRate(rate);
+    if (Number.isFinite(baselineCap) && baselineCap > 0) {
+      const onlineRate = Math.max(1, 100 - (100 - rate) * ONLINE_MISS_FACTOR);
+      const onlineCap = capAtRate(onlineRate);
+      if (Number.isFinite(onlineCap)) online = Math.min(store, floorToStep(store * onlineCap / baselineCap, 500));
+    }
+  }
+  const limits = { store, online, stress: clean?.stressBreakEvenMaxPrice, stressPrice: clean?.stressForecastPrice };
+  threeLineLimitsCache.set(card, limits);
+  return limits;
+}
+
 function goLimitNoteHtml(card, view, guide) {
-  const limit = Number(card.buyLimits?.clean?.finalMaxPrice);
+  const { store, online, stress, stressPrice } = threeLineLimits(card);
   const normal = guide?.capState === "available" ? Number(guide.cap) : NaN;
-  if (!Number.isFinite(limit) && !Number.isFinite(normal)) return "";
-  const yen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(Math.round(value))}` : "未確認";
-  const median = Number(view?.purchasePrice), offer = Number(card.currentStoreOffer?.value);
-  const price = Number.isFinite(offer) && offer > 0 ? offer : null;
-  const normalText = Number.isFinite(normal) && normal > 0 ? yen(normal) : guide?.capState === "loss-at-zero" ? "条件を満たす買値なし" : "算出不可";
-  const goText = Number.isFinite(limit) ? limit > 0 ? yen(limit) : "上限なし" : "算出不可";
-  const gap = price != null && Number.isFinite(normal) && normal > 0 ? normal - price : null;
-  const status = price == null ? "今買える値段は未確認" : gap == null ? "ふつうの上限は算出できません" : gap >= 0 ? `今の最安はふつうの上限内・あと ¥${fmt.format(gap)} まで余裕` : `今の最安はふつうの上限より ¥${fmt.format(-gap)} 高い`;
-  const safe = price != null && Number.isFinite(limit) && limit > 0 && price <= limit ? "（GOの上限内・特に安心）" : "";
-  const tone = gap == null ? "" : gap >= 0 ? " within" : " over";
-  const basis = view && Number.isFinite(median) && median > 0 ? `<small>${escapeHtml(calculationBuyBasis(view))}</small>` : "";
-  const reference = card.forecastPeriodMismatch ? "慎重な天井・91日モデルの参考値" : "慎重な天井";
-  // The glance no longer repeats the profit-guide cell (owner 2026-12-02: same number as the normal limit); its
-  // warnings move here. The full cell stays in the card details.
-  // Same short wording the removed glance cell used (compactWarningText), so routine notes stay one short line.
+  const yen = (value, missing = "算出不可") => Number.isFinite(value) && value > 0 ? `¥${fmt.format(value)}` : missing;
+  const comparison = (label, price, basis = "") => {
+    let difference = "", tone = "";
+    if (Number.isFinite(price) && price > 0 && online > 0) {
+      const gap = Math.round(price - online);
+      difference = gap === 0 ? "／通販基準と同額"
+        : `／通販基準より ¥${fmt.format(Math.abs(gap))} ${gap > 0 ? "高い" : "安い"}`;
+      tone = gap > 0 ? " over" : " within";
+    }
+    return `<span class="go-compare-price${tone}">${label} ${yen(price, "未確認")}${basis}${difference}</span>`;
+  };
+  const buy = view?.purchasePrice;
+  const buyBasis = buy > 0 ? `（${escapeHtml(calculationBuyBasis(view))}）` : "";
+  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">3つとも91日モデルの参考値</small>` : "";
   const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
-  const guideNote = notes.length ? `<small class="go-compare-note reference-warning">ふつうの上限の注意：${escapeHtml(notes.join("／"))}</small>` : "";
-  return `<div class="go-compare${tone}"><div><span>計算買値</span><strong>${yen(median)}</strong>${basis}</div><div><span>今の最安</span><strong>${yen(price)}</strong></div><div class="go-compare-normal"><span>ふつうの上限</span><strong>${normalText}</strong><small>ふつうに売れた場合</small></div><div class="go-compare-go"><span>GOの上限</span><strong>${goText}</strong><small>${reference}</small></div><p class="go-compare-status">${status}${safe}</p>${guideNote}</div>`;
+  const guideNote = notes.length ? `<small class="reference-warning">${escapeHtml(notes.join("／"))}</small>` : "";
+  return `<div class="go-compare">
+    <div class="go-line go-line-store"><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て買うときの上限</small></div>
+    <div class="go-line go-line-online"><span>通販基準の上限</span><strong>${yen(online)}</strong><small>状態が見えないぶん低め（仮の値）</small></div>
+    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small></div>
+    <p class="go-compare-status">${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</p>
+    ${reference}
+    <details><summary>ふつうの上限・通販基準の決め方</summary><strong>${yen(normal)}</strong><small>ふつうに売れた場合${guide?.capState === "loss-at-zero" ? "・条件を満たす買値なし" : ""}</small>${guideNote}<small>通販基準：センタリングや細かい傷を見られないので、PSA10 にならない確率を2割増やして計算した値。取りやすいカードほど差は小さい。購入記録がたまったら見直す</small></details>
+  </div>`;
+}
+
+// Quick-analysis numbers shown without opening "詳しく見る". Display only: every value comes from
+// the same functions the folded panels use (profit view, efficiency, buyback support, observations).
+function compactStatsHtml(card, view, psa9Loss) {
+  const now = Date.now();
+  const yen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(Math.round(value))}` : "—";
+  const pct = (value, digits = 1) => Number.isFinite(value) ? `${value > 0 ? "+" : ""}${value.toFixed(digits)}%` : "—";
+  const cell = (label, value, sub = "", cls = "") => `<div${cls ? ` class="${cls}"` : ""}><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  const obs = days => explorationMetrics.observation(state.psa10PeriodSummary, card.id, card.psa10, days, now);
+  const o30 = obs(30), o75 = obs(75);
+  const official = card.official;
+  const growth = official?.bundle ? null : official ? sourceAgeDays(official.f) <= 2 ? psaGrowthSummary(official) : { label: "再取得待ち", className: "pending" } : null;
+  const assumedRate = card.buyLimits?.clean?.hitRate;
+  const profit = signedExpectedMoney(view?.economics?.expectedProfit);
+  const roi = view?.economics?.expectedRoi;
+  const buy = view?.purchasePrice;
+  const lossText = String(psa9Loss?.line || "").replace(/^PSA9\s*なら\s*/, "");
+  const lossMain = lossText.split("（")[0];
+  const lossSub = lossText.includes("（") ? lossText.slice(lossText.indexOf("（") + 1).replace(/）$/, "") : "";
+  const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
+  const guardText = !guard || guard.tolerance == null ? "—" : guard.tolerance === 100 ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
+  const efficiency = cardEfficiency(card);
+  const periods = explorationMetrics.periodEfficiencyAverage(explorationMetrics.observationPeriods.map(days => cardEfficiency(card, now, state.purchaseMode, "obs" + days)));
+  const support = cardBuybackSupport(card, now);
+  const highest = support.highestQuote, w75 = support.meanWindows?.[75];
+  const tone = value => numericTone(value);
+  return `<div class="card-stats" aria-label="ぱっと見る数字">
+    ${cell("PSA10現在相場", yen(card.psa10), `30日平均比 ${pct(o30.delta)}`, "stat-market")}
+    ${cell("価格変動（75日）", o75.drawdown == null ? "—" : `最大下落 ${o75.drawdown === 0 ? "0" : o75.drawdown.toFixed(1)}%`, `75日平均比 ${pct(o75.delta)}${o75.reference ? "・参考" : ""}`)}
+    ${cell("PSA10の増え方", growth ? `<b class="psa-growth ${growth.className}">${escapeHtml(growth.label)}</b>` : "—", "PSA公式POP")}
+    ${cell("PSA10取得率", Number.isFinite(assumedRate) ? `${assumedRate.toFixed(1)}%` : "—", Number.isFinite(official?.rate) ? `計算に使う値／公式 ${Number(official.rate).toFixed(1)}%` : "計算に使う値")}
+    ${cell("期待利益", `<b class="${profit.className}">${profit.text}</b>`, buy > 0 ? `計算買値 ${yen(buy)}（${escapeHtml(calculationBuyBasis(view))}）` : "")}
+    ${cell("利益率", `<b class="${tone(roi)}">${Number.isFinite(roi) ? `${roi.toFixed(1)}%` : "—"}</b>`, "期待利益÷投下額")}
+    ${cell("PSA9になったら", lossMain ? escapeHtml(lossMain) : "—", escapeHtml(lossSub))}
+    ${cell("耐えられる下落", escapeHtml(guardText), guard?.threshold == null ? "" : `基準 ${guard.threshold.toFixed(1)}%・${escapeHtml(guard.label || "")}`)}
+    ${cell("資金効率（年換算）", `<b class="${tone(efficiency.annual)}">${Number.isFinite(efficiency.annual) ? `${efficiency.annual.toFixed(1)}%` : "—"}</b>`, `拘束 ${efficiency.days ?? "—"}日`)}
+    ${cell("4期間の資金効率", `<b class="${tone(periods.annual)}">${Number.isFinite(periods.annual) ? `${periods.annual.toFixed(1)}%` : "—"}</b>`, `平均・採用${periods.adopted}/4${periods.reference ? "・参考" : ""}`)}
+    ${cell("最高買取倍率", highest ? buybackRatioMarkup(highest.ratio) : "—", highest ? `${escapeHtml(highest.name)}・${highest.fulfilment === "store" ? "店頭" : "郵送"}` : escapeHtml(support.reason || "比較不足"))}
+    ${cell("平均買取倍率", Number.isFinite(support.mean) ? buybackRatioMarkup(support.mean) : "—", `75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店`)}
+  </div>`;
 }
 
 function recentReleaseWarning(card, today) {
@@ -6877,16 +6953,16 @@ function priceComparisonCells(card, limitDisplay, confirmedAt, now = Date.now(),
     : !Number.isFinite(checkedTime) ? "確認日時未取得" : "予測・買取価格ではありません";
   const guide = currentProfitGuide(card);
   const stableCell = `<div class="price-cell glance-stable" data-price-kind="current-target"><span>利益確保の仕入れ目安・現相場基準</span><strong class="${guide.capState === "available" ? "" : "value-unavailable"}">${escapeHtml(guide.capState === 'loss-at-zero' ? '利益条件を満たす買値なし' : money(guide.cap))}</strong><small>最低期待利益 ${money(guide.minProfit)}／最低期待利益率 ${guide.minRoi ?? '未設定'}%・出口 ${escapeHtml(guide.exitLabel || '未取得')}</small><small>${guide.noProfitMargin ? '利益条件はすべて0。利益余裕を確保した目安ではありません。' : '現相場維持の仮定。返却時の黒字保証・購入GOではありません。'}</small>${guide.belowPractical ? '<small class="reference-warning">採算上、実務価格帯では仕入れが難しい（参考相場70%未満）</small>' : ''}${guide.reasons.map(r=>`<small class="reference-warning">${escapeHtml(r)}</small>`).join('')}${guide.warnings.map(r=>`<small class="reference-warning">${escapeHtml(r)}</small>`).join('')}<details><summary>目安の根拠・安定重視上限</summary><small>相場70%：${money(guide.practicalPrice)}（上限を引き上げる根拠ではありません）。年換算効率・資金枠・予測・供給ストレス・平滑化はこの目安に適用しません。投下額は買値＋鑑定費＋諸費用。諸費用は期待手取りから控除済みで再控除しません。</small><b>安定重視の仕入れ上限 ${escapeHtml(limitDisplay.stableLabel || money(limitDisplay.stableCap))}</b><small>${escapeHtml(limitDisplay.reason || '')}</small></details></div>`;
-  const capText = limitDisplay.currentCapState === 'loss-at-zero' ? '0円仕入れでも赤字' : limitDisplay.currentCap == null ? 'データ不足で算出不可' : money(limitDisplay.currentCap);
+  const capText = limitDisplay.currentCap > 0 && limitDisplay.currentCapState !== 'loss-at-zero' ? money(limitDisplay.currentCap) : '算出不可';
   const exploration = purchaseExploration(card,now), headroom=exploration.headroom;
-  const breakCell = `<div class="price-cell glance-break-even" data-price-kind="break-even" data-cap-state="${limitDisplay.currentCapState || 'available'}"><span>現相場の期待損益分岐上限</span><strong class="${limitDisplay.currentCapState === "available" ? "" : "value-unavailable"}">${escapeHtml(capText)}</strong><small>${escapeHtml(limitDisplay.currentCapLabel || '仕入れ可能な上限あり')}${limitDisplay.currentCapNote ? `／${escapeHtml(limitDisplay.currentCapNote)}` : ''}</small><div class="purchase-headroom"><span>仕入れ余裕率（価格差率）</span><b>${Number.isFinite(headroom) ? `${headroom > 0 ? '+' : ''}${headroom.toFixed(2)}%` : `比較不可（${escapeHtml(exploration.reason)}）`}</b><small>利益率ではありません・プラスでも購入GOではありません</small>${(exploration.warnings || []).map(w=>`<small class="reference-warning">${escapeHtml(w)}</small>`).join('')}</div><small>現相場が続く場合の期待値基準。推奨仕入れ値ではありません</small></div>`;
+  const breakCell = `<details class="price-cell glance-break-even" data-price-kind="break-even" data-cap-state="${limitDisplay.currentCapState || 'available'}"><summary>現相場の期待損益分岐上限</summary><strong class="${limitDisplay.currentCapState === "available" ? "" : "value-unavailable"}">${escapeHtml(capText)}</strong><small>${escapeHtml(limitDisplay.currentCapLabel || '仕入れ可能な上限あり')}${limitDisplay.currentCapNote ? `／${escapeHtml(limitDisplay.currentCapNote)}` : ''}</small><div class="purchase-headroom"><span>仕入れ余裕率（価格差率）</span><b>${Number.isFinite(headroom) ? `${headroom > 0 ? '+' : ''}${headroom.toFixed(2)}%` : `比較不可（${escapeHtml(exploration.reason)}）`}</b><small>利益率ではありません・プラスでも購入GOではありません</small>${(exploration.warnings || []).map(w=>`<small class="reference-warning">${escapeHtml(w)}</small>`).join('')}</div><small>現相場が続く場合の期待値基準。推奨仕入れ値ではありません</small></details>`;
   const referenceFreshness = decisionModel.referenceFreshness(card.priceAggregation, now);
   const freshReference = explorationMetrics.referenceMedian(card, now);
   const purchaseCoverage=decisionModel.stockConfirmationCoverage(card.storePriceAudit||[]);
   const purchaseStatus = usableOffer ? null : purchaseCoverage.unavailableLabel || decisionModel.purchasePriceState(card.storePriceAudit || []).label;
   if(compact)return `<div class="price-cell" data-price-kind="store"><span>${!usableOffer&&trial?.purchaseKind==='manual'?'購入価格（手入力試算）':'現在買える状態A・最安価格'}</span><strong>${purchaseMarkup??escapeHtml(purchaseStatus)}</strong><small>${escapeHtml(usableOffer?offer.source:'購入先未確認・GO不可')}${usableOffer?'／'+escapeHtml(dateText(offer.updatedAt)):''}${usableOffer&&!purchaseUrl?'／購入先未確認（直URLなし）':''}</small>${storeOffersShell(card)}${inventoryText}${rawMedianLineHtml(card,freshReference,referenceFreshness,true,money)}</div>
     <div class="price-cell" data-price-kind="psa10"><span>PSA10現在相場</span><strong>${hasMarket?money(marketPrice):'未取得'}</strong><small>${escapeHtml(card.psa10Audit?.source||'取得元未取得')}／${escapeHtml(dateText(confirmedAt))}</small>${stale||!Number.isFinite(checkedTime)?`<small class="reference-warning">${escapeHtml(marketNotice)}</small>`:''}${psa9GuidePanel(card)}</div>
-    <div class="price-cell glance-break-even" data-price-kind="break-even" data-cap-state="${limitDisplay.currentCapState||'available'}"><span>現相場の期待損益分岐上限</span><strong>${escapeHtml(capText)}</strong><small>推奨買値ではありません</small><div class="purchase-headroom"><span>仕入れ余裕率（利益率とは別）</span><b>${Number.isFinite(headroom)?`${headroom>0?'+':''}${headroom.toFixed(2)}%`:'比較不可'}</b><small class="reference-warning">${escapeHtml(compactWarningText(exploration.warnings))}</small></div></div>${psa10PeriodCompact(card,true)}`;
+    <details class="price-cell glance-break-even" data-price-kind="break-even" data-cap-state="${limitDisplay.currentCapState||'available'}"><summary>現相場の期待損益分岐上限</summary><strong>${escapeHtml(capText)}</strong><small>推奨買値ではありません</small><div class="purchase-headroom"><span>仕入れ余裕率（利益率とは別）</span><b>${Number.isFinite(headroom)?`${headroom>0?'+':''}${headroom.toFixed(2)}%`:'比較不可'}</b><small class="reference-warning">${escapeHtml(compactWarningText(exploration.warnings))}</small></div></details>${psa10PeriodCompact(card,true)}`;
   return `
     <div class="price-cell" data-price-kind="store"><span>${!usableOffer && trial?.purchaseKind === "manual" ? "購入価格（手入力試算）" : "現在買える状態A・最安価格"}</span><strong class="${usableOffer || trial?.purchaseKind === "manual" ? "" : "value-unavailable"}">${purchaseMarkup??escapeHtml(purchaseStatus)}</strong><small>${escapeHtml(usableOffer ? offer.source : trial?.purchaseKind === "manual" ? "手入力試算・購入先未確認。相場参考買値ではありません" : "素体相場で代用しません・GO不可")}</small>${usableOffer&&!purchaseUrl?'<small class="reference-warning">購入先未確認（直URLなし）</small>':''}${usableOffer ? `<small>価格確認：${escapeHtml(dateText(offer.updatedAt))}<br>在庫確認：${escapeHtml(dateText(offer.inventoryAt))}</small>` : ""}${inventoryText}${rawMedianLineHtml(card,freshReference,referenceFreshness,false,money)}<small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="raw">${overseasPriceGlance(card,'raw',now)}</small></div>
     <div class="price-cell" data-price-kind="psa10"><span>PSA10現在相場</span><strong class="${!hasMarket || stale || !Number.isFinite(checkedTime) ? "value-unavailable" : ""}">${hasMarket ? money(marketPrice) : "未取得"}</strong><small>${escapeHtml(card.psa10Audit?.source || "取得元未取得")}</small><small>提供元の価格確認：${escapeHtml(dateText(confirmedAt))}</small><small class="price-note ${stale ? "price-stale" : ""}">${escapeHtml(marketNotice)}</small><small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="psa10">${overseasPriceGlance(card,'psa10',now)}</small>${psa9GuidePanel(card)}</div>
@@ -7443,7 +7519,7 @@ function renderContent() {
     const onBoundary = boundary.has(card);
     const challenge = activeChallenge ? challengeRows.get(card) : challengeTierCandidate(card);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
-      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge]);
+      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge,state.openCardMore.has(String(card.id))]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -8149,10 +8225,28 @@ function renderContent() {
     const comparisonProfit = row => `${signedMoney(row?.expectedProfit).text}／${Number.isFinite(row?.expectedRoi) ? row.expectedRoi.toFixed(1) + "%" : "算出不可"}`;
     const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${FORECAST_HORIZON_DAYS}日モデル${card.forecastPeriodMismatch ? "（返却期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
     const periodProfitSummary = `<div class="period-profit-detail"><span>返却${state.lockDays}日・期待利益（参考）</span><strong class="${glanceProfit.className}">${glanceProfit.text}</strong><small>${card.currentStoreOffer ? "店舗価格" : "基準相場"}で購入 × 同期間の中央比較／期待利益率 ${Number.isFinite(selectedPeriodTrial.rows?.central?.expectedRoi) ? `${selectedPeriodTrial.rows.central.expectedRoi.toFixed(1)}%` : "算出不可"}／${escapeHtml(selectedPeriodTrial.status || '期間履歴不足')}</small></div>`;
+    const glanceVerdictText = currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict);
+    // Compact summary shown before the folded details. Display only: reuses the same three lines, offer and profit.
+    const keyLimits = threeLineLimits(card);
+    const keyYen = value => Number.isFinite(value) && value > 0 ? `¥${fmt.format(value)}` : "—";
+    const keyOffer = card.currentStoreOffer?.value;
+    const keyOfferTone = Number.isFinite(keyOffer) && keyOffer > 0 && keyLimits.online > 0 ? keyOffer > keyLimits.online ? " over" : " within" : "";
+    const verdictTone = readyToBuy ? "go" : ["見送り", "資金不足"].includes(displayVerdict) ? "stop" : "wait";
+    const compactVerdict = state.purchaseMode === "snkr-raw" ? "" : `<div class="card-verdict ${verdictTone}"><span>${currentExploration ? "現相場の探索" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>${escapeHtml(currentExploration ? currentTrial.purchaseSource || "購入価格未取得" : purchaseAvailability.label || "購入先未確認")}</small></div>`;
+    const compactKeys = state.purchaseMode === "snkr-raw" ? "" : `
+          <div class="card-keys" aria-label="大事な数字">
+            <div><span>今の最安</span><strong class="key-offer${keyOfferTone}">${keyYen(keyOffer)}</strong></div>
+            <div class="key-store"><span>店舗基準の上限</span><strong>${keyYen(keyLimits.store)}</strong></div>
+            <div class="key-online"><span>通販基準の上限</span><strong>${keyYen(keyLimits.online)}</strong></div>
+            <div class="key-stress"><span>ギリギリライン</span><strong>${keyYen(keyLimits.stress)}</strong></div>
+          </div>
+          ${card.forecastPeriodMismatch ? `<p class="card-keys-note">上限3つは91日モデルの参考値（返却期間不一致）</p>` : ""}
+          ${compactStatsHtml(card, chosenProfit, psa9Loss)}
+          ${criticalWarnings.length ? `<p class="card-alert"><b>注意</b>${escapeHtml(compactWarningText(criticalWarnings))}</p>` : ""}`;
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
-        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict)}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${currentExploration ? "" : goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
+        <div class="glance-verdict"><span>${currentExploration ? "現相場の探索（購入判断とは別）" : "今回の判定"}</span><strong>${glanceVerdictText}</strong><small>${currentExploration ? escapeHtml(currentTrial.purchaseSource || "購入価格未取得") : escapeHtml(purchaseAvailability.label || "購入先未確認")}</small></div>${goLimitNoteHtml(card, chosenProfit, currentProfitGuide(card))}
         ${marketWarningsHtml(marketWarnings)}${dropGuardNoteHtml(card, chosenProfit)}${priceCells}
         <div data-verified-listings="${escapeHtml(card.id)}" data-listing-compact="true">${verifiedListingPanel(card,true)}</div>
       </section>
@@ -8181,8 +8275,12 @@ function renderContent() {
               ${challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge)
                 : challenge ? `<span class="challenge-badge${challenge.eye ? ' challenge-eye' : ''}">${challenge.eye ? '目利きしだい' : activeChallenge ? '挑戦枠' : '挑戦枠OK'}</span>` : ''}
             </div>
+            <div class="headline-side">
+            ${compactVerdict}
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}">${favoriteActive ? "★ お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "☆ お気に入りに追加" : "☆ 仕入れ候補に追加"}</button>
+            </div>
           </div>
+          ${compactKeys}
           ${presetTagsHtml}
           ${state.purchaseMode === "snkr-raw" ? snkrRawPanel : ""}
           ${state.purchaseMode === "snkr-raw" ? `
@@ -8192,6 +8290,7 @@ function renderContent() {
             </div>
           ` : ""}
 
+          ${state.purchaseMode === "snkr-raw" ? "" : `<details class="card-more" data-card-more="${escapeHtml(card.id)}" ${state.openCardMore.has(String(card.id)) ? "open" : ""}><summary><span>詳しく見る</span><small>判定の理由・利益・PSA10率・買取・海外リンク</small></summary>`}
           <div class="psa-decision-content">
           ${candidateAction}
           ${activeChallenge && challenge ? challengeCardPanel(challenge) : ''}
@@ -8204,6 +8303,7 @@ function renderContent() {
               <div data-overseas-search-links="" aria-live="polite">海外リンクを確認中…</div>
             </section>
           ` : ''}
+          ${state.purchaseMode === "snkr-raw" ? "" : "</details>"}
 
           <div class="psa-decision-content">
           <details class="card-details" data-card-detail="${escapeHtml(card.id)}" ${state.openCardDetails.has(String(card.id)) ? 'open' : ''}>
@@ -8309,6 +8409,9 @@ function renderContent() {
   void ensurePsa10RateRef(visibleCards);
   void ensureVerifiedListingReferences(visibleCards);
   committed.changed.forEach(bindPsaHistoryDetails);
+  committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-more]')]).forEach(details => {
+    details.addEventListener('toggle', () => { details.open ? state.openCardMore.add(details.dataset.cardMore) : state.openCardMore.delete(details.dataset.cardMore); });
+  });
   committed.changed.flatMap(el => [...el.querySelectorAll('[data-card-detail]')]).forEach(details => {
     details.addEventListener('toggle', async () => {
       const id = details.dataset.cardDetail;

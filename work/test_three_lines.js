@@ -1,0 +1,89 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+// Baseline from 1391b67b, the branch's origin/main starting point.
+const protectedHashes = {
+  computeCardSearchExclusions: '022c317dbbb117cf4a49aeca70d7730a369a502e8aeb1902723c5b0604713d75',
+  buildShareUrl: 'b0da043cee0d750363877469a00996b840864c35c6e01db0a8a376c983a11908',
+  calc: '82ae0e8cfce3bff92d0f5afea2fdaad1bd8607deb49b85e83e7357b21f9feddc',
+  computeSearchProfitView: 'ddbb0b6d4a221c165d6b22e98a722e13d28053fceecb3270cab9e5faea5d5bab',
+  prepareCalculatedCards: '42753a0a40dd7dab29cbcf19e283752e0d958471f35a3c15942fc7ad42b55572',
+  buildBuyLimits: '42afeb1305afed426731f0c1873aad766502cfec21d0fbe0f5e00f556dac84bb',
+  finalizeCardDecision: '9ca2a8ca14ae16ee53a45a84a3df6167a1c2a3d80d3f78b24e901de0c6c1fd33',
+};
+function sourceOf(name) {
+  const start = app.indexOf('function ' + name + '(');
+  const end = app.indexOf('\nfunction ', start + 1);
+  assert(start >= 0 && end > start, name);
+  return app.slice(start, end);
+}
+for (const [name, hash] of Object.entries(protectedHashes)) {
+  assert.equal(createHash('sha256').update(sourceOf(name)).digest('hex'), hash, name);
+}
+
+const capital = {};
+const rates = [];
+let caps = [];
+const context = vm.createContext({
+  state: { purchaseMode: 'low-risk', maxCapitalShare: 120000 },
+  buildBuyLimitScenario(card, condition, rate) {
+    assert.equal(card.buyLimits.capital, capital);
+    assert.equal(condition, 'clean');
+    rates.push(rate);
+    return { economicMaxPrice: 35000, stressBreakEvenMaxPrice: 45000, ultraLowRiskMaxPrice: 32000 };
+  },
+  decisionModel: {
+    purchaseCaps(input) {
+      assert.equal(input.capital, capital);
+      assert.equal(input.economicMaxPrice, 35000);
+      assert.equal(input.stressBreakEvenMaxPrice, 45000);
+      assert.equal(input.ultraLowRiskMaxPrice, 32000);
+      assert.equal(input.lowRiskMode, true);
+      assert.equal(input.maxCapitalShare, 120000);
+      return { finalMaxPrice: caps.shift() };
+    },
+  },
+});
+vm.runInContext(sourceOf('floorToStep') + '\n' + app.slice(app.indexOf('const ONLINE_MISS_FACTOR'), app.indexOf('function goLimitNoteHtml')) +
+  '\nglobalThis.evaluate = threeLineLimits; globalThis.factor = ONLINE_MISS_FACTOR;', context);
+assert.equal(context.factor, 1.2);
+assert.deepEqual(rates, [], 'loading the display helper performs no calculations');
+
+function card(hitRate, finalMaxPrice = 30000) {
+  return { buyLimits: { capital, clean: { hitRate, finalMaxPrice, stressBreakEvenMaxPrice: 42000, stressForecastPrice: 85000 } } };
+}
+const example = card(52.9);
+caps = [37000, 33600];
+const limits = context.evaluate(example);
+assert.equal(limits.store, 30000);
+assert.equal(limits.online, 27000, 'applies the cap ratio to the operational limit and floors to ¥500');
+assert.equal(limits.stress, 42000);
+assert.equal(limits.stressPrice, 85000);
+assert.equal(rates[0], 52.9);
+assert.ok(Math.abs(rates[1] - 43.48) < 1e-9);
+assert.strictEqual(context.evaluate(example), limits);
+assert.equal(rates.length, 2, 're-rendering the same card reuses its display calculation');
+
+const adjustedRate = rate => {
+  caps = [10000, 11000];
+  assert.equal(context.evaluate(card(rate)).online, 30000, 'online limit is capped at the store limit');
+  return rates.at(-1);
+};
+const easyRate = adjustedRate(86);
+const hardRate = adjustedRate(54);
+assert.ok(Math.abs(easyRate - 83.2) < 1e-9);
+assert.ok(Math.abs(hardRate - 44.8) < 1e-9);
+assert.ok(86 - easyRate < 54 - hardRate);
+assert.equal(adjustedRate(15), 1);
+caps = [0];
+assert.equal(context.evaluate(card(60)).online, null);
+assert.equal(context.evaluate(card(60, 0)).online, null);
+assert.equal(context.evaluate(card(null)).online, null);
+assert.equal(context.evaluate({}).online, null);
+
+console.log('PASS three lines: display cap sources, miss-rate adjustment, cap ratio, rounding, per-card cache, protected functions');

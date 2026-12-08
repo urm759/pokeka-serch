@@ -5,7 +5,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const start = app.indexOf('const overseasGlanceCache=');
-const context = vm.createContext({ Intl, Date, psa9GuidePanel:()=>'',priceDynamicsCards:new Map(),priceDynamicsMarkup:()=>'', currentProfitGuide:()=>({cap:40000,minProfit:0,minRoi:10,practicalPrice:null,reasons:[],warnings:[]}), explorationMetrics: require('../exploration-metrics.js'), purchaseExploration:c=>({headroom:c.comparisonBlocked ? null : 20,reason:'PSA9価格の確認日時不足'}), decisionModel: require('../decision-model.js'), fmt: new Intl.NumberFormat('ja-JP'), escapeHtml: s => String(s).replaceAll('<', '&lt;') });
+const context = vm.createContext({ Intl, Date, storeOffersShell:()=>'',compactWarningText:()=>'', psa9GuidePanel:()=>'',priceDynamicsCards:new Map(),priceDynamicsMarkup:()=>'', currentProfitGuide:()=>({cap:40000,minProfit:0,minRoi:10,practicalPrice:null,reasons:[],warnings:[]}), explorationMetrics: require('../exploration-metrics.js'), purchaseExploration:c=>({headroom:c.comparisonBlocked ? null : 20,reason:'PSA9価格の確認日時不足'}), decisionModel: require('../decision-model.js'), fmt: new Intl.NumberFormat('ja-JP'), escapeHtml: s => String(s).replaceAll('<', '&lt;') });
 vm.runInContext('const state={psa10PeriodSummary:null,hareruya2Stock:{},cardrushStock:{},torecacampStock:{},yuyuteiStock:{}};'+app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('\nfunction ',app.indexOf('function formatJstTimestamp(')+1))+app.slice(app.indexOf('function psa10PeriodCompact('),app.indexOf('function psa10PeriodPanel('))
   +app.slice(start, app.indexOf('\nfunction render()', start)) + '\nglobalThis.cells=priceComparisonCells;', context);
 const now = Date.parse('2026-10-06T12:00:00Z');
@@ -46,49 +46,52 @@ for (const missing of [null, NaN, Infinity, 0, -1]) {
   assert.doesNotMatch(output, /NaN|Infinity|999,999/);
 }
 assert.equal(JSON.stringify(card), snapshot, 'Display must not mutate financial inputs');
-for (const [state, cap, text] of [['loss-at-zero',null,'0円仕入れでも赤字'],['unavailable',null,'データ不足で算出不可'],['available',0,'¥0']]) {
-  const output=context.cells(card,{...limit,currentCapState:state,currentCap:cap},'2026-10-06T10:00:00Z',now);
-  assert.match(output,new RegExp(text));
-  if(state!=='available') assert.doesNotMatch(output, /<strong>¥0<\/strong>/);
+for (const compact of [false, true]) {
+  for (const [state, cap, text] of [['loss-at-zero',null,'算出不可'],['unavailable',null,'算出不可'],['available',0,'算出不可'],['available',61000,'¥61,000']]) {
+    const output=context.cells(card,{...limit,currentCapState:state,currentCap:cap},'2026-10-06T10:00:00Z',now,null,compact);
+    const capDetails=output.match(/<details class="price-cell glance-break-even"[^>]*><summary>現相場の期待損益分岐上限<\/summary>(.*?)<\/details>/);
+    assert.ok(capDetails, 'current-market break-even limit is inside a closed disclosure');
+    assert.match(capDetails[1],new RegExp('<strong[^>]*>'+text+'</strong>'));
+  }
 }
 assert.match(app, /card-details-body">\s*\$\{state\.openCardDetails\.has\(String\(card\.id\)\) \? `[\s\S]*?<div class="detail-limit-comparison">\$\{limitComparison\}/,'comparison remains lazy; other evidence may precede it');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 assert.match(css, /\.candidate-glance,\.price-comparison-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-grid \.price-cell strong/);
-// Buy-price comparison beside the list verdict (owner requests 2026-12-01/02): display only. Calculation buy price
-// (median), cheapest buyable now, the normal limit (current-market profit guide) largest, the cautious GO limit
-// (the same finalMaxPrice the GO check uses) small.
+// The three lines replace the old headline limits, with the ordinary limit in a collapsed disclosure.
 {
   const from = app.indexOf('function goLimitNoteHtml('), to = app.indexOf('\nfunction ', from + 1);
-  const goContext = vm.createContext({ Intl, escapeHtml: s => String(s), calculationBuyBasis: () => '中央値・参考価格', compactWarningText: v => v.length ? '短縮:' + v.join(',') : '' });
+  const goContext = vm.createContext({
+    Intl, escapeHtml: s => String(s), calculationBuyBasis: () => '中央値・参考価格',
+    compactWarningText: v => v.length ? '短縮:' + v.join(',') : '',
+    threeLineLimits: card => card.lines || {},
+  });
   vm.runInContext('const fmt=new Intl.NumberFormat("ja-JP");' + app.slice(from, to) + '\nglobalThis.note=goLimitNoteHtml;', goContext);
-  const note = (c, v, g) => goContext.note(c, v, g);
-  const normal = cap => ({ capState: 'available', cap });
-  const within = note({ buyLimits: { clean: { finalMaxPrice: 15000 } }, currentStoreOffer: { value: 18000 } }, { purchasePrice: 17500 }, normal(21000));
-  assert.match(within, /<div class="go-compare within"><div><span>計算買値<\/span><strong>¥17,500<\/strong><small>中央値・参考価格<\/small><\/div><div><span>今の最安<\/span><strong>¥18,000<\/strong><\/div><div class="go-compare-normal"><span>ふつうの上限<\/span><strong>¥21,000<\/strong><small>ふつうに売れた場合<\/small><\/div><div class="go-compare-go"><span>GOの上限<\/span><strong>¥15,000<\/strong><small>慎重な天井<\/small>/);
-  assert.match(within, /今の最安はふつうの上限内・あと ¥3,000 まで余裕<\/p>/);
-  assert.doesNotMatch(within, /特に安心|参考値/);
-  const safe = note({ buyLimits: { clean: { finalMaxPrice: 20000 } }, currentStoreOffer: { value: 19800 }, forecastPeriodMismatch: true }, null, normal(26000));
-  assert.match(safe, /計算買値<\/span><strong>未確認<\/strong><\/div>/);
-  assert.match(safe, /¥20,000<\/strong><small>慎重な天井・91日モデルの参考値<\/small>/);
-  assert.match(safe, /あと ¥6,200 まで余裕（GOの上限内・特に安心）/);
-  const over = note({ buyLimits: { clean: { finalMaxPrice: 9000 } }, currentStoreOffer: { value: 16000 } }, { purchasePrice: 15000 }, normal(14400));
-  assert.match(over, /class="go-compare over"/);
-  assert.match(over, /今の最安はふつうの上限より ¥1,600 高い/);
-  assert.match(note({ buyLimits: { clean: { finalMaxPrice: 9000 } } }, null, normal(12000)), /今買える値段は未確認/);
-  assert.match(note({ buyLimits: { clean: { finalMaxPrice: 0 } } }, null, { capState: 'loss-at-zero', cap: null }), /条件を満たす買値なし[\s\S]*上限なし/);
-  assert.equal(note({}, null, null), '');
-  assert.match(app, /<\/small><\/div>\$\{currentExploration \? "" : goLimitNoteHtml\(card, chosenProfit, currentProfitGuide\(card\)\)\}/);
-  assert.ok(app.indexOf('const chosenProfit = searchProfitView(card);') < app.indexOf('goLimitNoteHtml(card, chosenProfit'), 'the calculation buy price exists before the comparison is drawn');
-  assert.match(css, /\.candidate-glance \.go-compare\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
-  assert.match(css, /\.go-compare \.go-compare-normal strong\{font-size:1\.45rem/);
-  const warned = note({ buyLimits: { clean: { finalMaxPrice: 9000 } }, currentStoreOffer: { value: 8000 } }, null, { capState: 'available', cap: 12000, reasons: ['出口未取得'], warnings: [], belowPractical: true });
-  assert.match(warned, /<small class="go-compare-note reference-warning">ふつうの上限の注意：短縮:出口未取得／採算上、実務価格帯で仕入れ困難<\/small><\/div>$/);
-  assert.doesNotMatch(within, /go-compare-note/);
-  const compactCells = app.slice(app.indexOf('if(compact)return'), app.indexOf('  return `', app.indexOf('if(compact)return')));
-  assert.doesNotMatch(compactCells, /data-price-kind="current-target"/, 'the glance does not repeat the profit-guide cell (same number as the normal limit)');
-  assert.match(css, /\.candidate-glance \.go-compare-note\{grid-column:1\/-1\}/);
-  assert.match(css, /@media \(max-width:640px\)\{\.candidate-glance \.go-compare\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
+  const card = { lines: { store: 20000, online: 18000, stress: 25000, stressPrice: 95000 }, currentStoreOffer: { value: 18500 } };
+  const guide = { capState: 'available', cap: 26000, reasons: ['出口未取得'] };
+  const html = goContext.note(card, { purchasePrice: 17500 }, guide);
+  assert.match(html, /店舗基準の上限<\/span><strong>¥20,000<\/strong>/);
+  assert.match(html, /通販基準の上限<\/span><strong>¥18,000<\/strong>/);
+  assert.match(html, /計算買値 ¥17,500（中央値・参考価格）／通販基準より ¥500 安い/);
+  assert.match(html, /今の最安 ¥18,500／通販基準より ¥500 高い/);
+  assert.match(html, /ギリギリライン<\/span><strong>¥25,000<\/strong><small>相場が下がった想定（PSA10 ¥95,000）/);
+  assert.match(html, /<details><summary>ふつうの上限・通販基準の決め方<\/summary><strong>¥26,000<\/strong>.*短縮:出口未取得.*2割増やして.*<\/details>/);
+  // Readability (owner 2026-12-08): each line has its own colour, short one-line notes, price comparison as a coloured status row.
+  assert.match(html, /class="go-line go-line-store"><span>店舗基準の上限<\/span><strong>¥20,000<\/strong><small>店頭で状態を見て買うときの上限<\/small><\/div>/);
+  assert.match(html, /<p class="go-compare-status"><span class="go-compare-price within">計算買値 ¥17,500/);
+  assert.match(html, /<span class="go-compare-price over">今の最安 ¥18,500/);
+  assert.doesNotMatch(html, /91日モデルの参考値/);
+  const mismatch = goContext.note({...card, forecastPeriodMismatch: true}, null, guide);
+  assert.equal([...mismatch.matchAll(/91日モデルの参考値/g)].length, 1, 'the 91-day note appears once, not under every line');
+  const missing = goContext.note({ lines: { store: 0, online: null, stress: 0 } }, null, null);
+  assert.equal([...missing.matchAll(/<strong>算出不可<\/strong>/g)].length, 4);
+  assert.match(missing, /計算買値 未確認/);
+  assert.match(missing, /今の最安 未確認/);
+  assert.doesNotMatch(missing, /通販基準より|¥0/);
+  assert.match(app, /<\/small><\/div>\$\{goLimitNoteHtml\(card, chosenProfit, currentProfitGuide\(card\)\)\}/);
+  assert.ok(app.indexOf('const chosenProfit = searchProfitView(card);') < app.indexOf('goLimitNoteHtml(card, chosenProfit'));
+  assert.match(css, /\.candidate-glance \.go-compare\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css, /@media \(max-width:640px\)\{\.candidate-glance \.go-compare\{grid-template-columns:minmax\(0,1fr\)\}\}/);
 }
 // "目利きしだい" callout in the ordinary list (owner request 2026-12-01): display only, from the ChallengeTier row.
 {
