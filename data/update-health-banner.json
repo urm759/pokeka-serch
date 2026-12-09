@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T04:28:46.460Z",
+  "generatedAt": "2026-12-09T04:45:47.480Z",
   "sourceLastSuccessAt": "2026-12-08T16:25:16.155Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-09T04:28:46.440Z",
-    "lastSuccessAt": "2026-12-09T04:28:46.440Z",
-    "runId": "48228325310",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48228325310"
+    "lastAttemptAt": "2026-12-09T04:45:47.469Z",
+    "lastSuccessAt": "2026-12-09T04:45:47.469Z",
+    "runId": "48229701670",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48229701670"
   },
   "dailyOutcomes": [
+    {
+      "runId": "48226700122",
+      "attempt": 1,
+      "state": "saved-not-published",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "48149006718",
       "attempt": 1,
@@ -21,18 +27,18 @@
       "attempt": 1,
       "state": "published",
       "publicVerifiedAt": "2026-12-08T09:30:12.742Z"
-    },
-    {
-      "runId": "48002699386",
-      "attempt": 1,
-      "state": "saved-not-published",
-      "publicVerifiedAt": null
     }
   ],
   "dailyOutcomeLabels": {
     "saved-not-published": "原票退避あり・未公開"
   },
   "issues": [
+    {
+      "key": "daily:saved-not-published",
+      "category": "確認が必要",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48226700122",
+      "reason": "Daily：原票退避あり・未公開"
+    },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
@@ -210,6 +216,7 @@
     }
   ],
   "reasons": [
+    "Daily：原票退避あり・未公開",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
