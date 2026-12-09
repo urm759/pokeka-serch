@@ -1,32 +1,32 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08T14:12:52.073Z",
-  "sourceLastSuccessAt": "2026-12-08T09:08:55.257Z",
+  "generatedAt": "2026-12-09T14:02:05.726Z",
+  "sourceLastSuccessAt": "2026-12-09T11:24:59.753Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-08T14:12:52.059Z",
-    "lastSuccessAt": "2026-12-08T14:12:52.059Z",
-    "runId": "48078100037",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48078100037"
+    "lastAttemptAt": "2026-12-09T14:02:05.714Z",
+    "lastSuccessAt": "2026-12-09T14:02:05.714Z",
+    "runId": "48317550944",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48317550944"
   },
   "dailyOutcomes": [
+    {
+      "runId": "48226700122",
+      "attempt": 1,
+      "state": "saved-not-published",
+      "publicVerifiedAt": null
+    },
+    {
+      "runId": "48149006718",
+      "attempt": 1,
+      "state": "published",
+      "publicVerifiedAt": "2026-12-08T20:23:22.122Z"
+    },
     {
       "runId": "48026195895",
       "attempt": 1,
       "state": "published",
       "publicVerifiedAt": "2026-12-08T09:30:12.742Z"
-    },
-    {
-      "runId": "48002699386",
-      "attempt": 1,
-      "state": "saved-not-published",
-      "publicVerifiedAt": null
-    },
-    {
-      "runId": "47922956579",
-      "attempt": 1,
-      "state": "saved-not-published",
-      "publicVerifiedAt": null
     }
   ],
   "dailyOutcomeLabels": {
@@ -34,9 +34,15 @@
   },
   "issues": [
     {
+      "key": "daily:saved-not-published",
+      "category": "確認が必要",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48226700122",
+      "reason": "Daily：原票退避あり・未公開"
+    },
+    {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/47994885502",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48211521548",
       "reason": "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち"
     },
     {
@@ -66,7 +72,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48026195895",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48149006718",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -198,6 +204,7 @@
     }
   ],
   "reasons": [
+    "Daily：原票退避あり・未公開",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
