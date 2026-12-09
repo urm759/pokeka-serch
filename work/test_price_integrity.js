@@ -58,6 +58,13 @@ for (const [key, field] of [["cardrush", "cardrushStock"], ["hareruya2", "hareru
   state.sourceUpdates[key] = payload.updatedAt;
 }
 state.sourceUpdates.toreca = asOfDate;
+// Keep the two live shop quotes as fresh corroboration for this fixture. Live rows age past the 48-hour shop TTL
+// (e.g. an out-of-stock row that is not re-observed), which must not turn this regression into a clock test.
+const fixtureObservedAt = new Date(Date.now() - 3600000).toISOString();
+for (const field of ["hareruya2Stock", "torecacampStock"]) {
+  assert(state[field]["pk-22204"], `fixture shop row missing: ${field}/pk-22204`);
+  state[field]["pk-22204"] = { ...state[field]["pk-22204"], priceObservedAt: fixtureObservedAt, inventoryObservedAt: fixtureObservedAt };
+}
 // Owner-stopped SNKR raw rows: use the archived original as this regression fixture.
 state.snkrRawFlipSummary = require("./stopped_source_archive").rows(root, "data/snkr-raw-flip-summary.json", "snkrRaw");
 const sourceCard = JSON.parse(fs.readFileSync(path.join(root, "data", "pokemon-cards.json"), "utf8")).find((row) => row.id === "pk-22204");
