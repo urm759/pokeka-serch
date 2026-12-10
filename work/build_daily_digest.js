@@ -5,11 +5,12 @@ const { buildChallengeHistory } = require('./digest_challenge_history');
 const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
+const {history:entryHistory} = require('./candidate_entry');
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
 function digestPurchase(row) {
   const p = row.metrics?.purchase || {};
-  const shopPrice = row.stockWatch !== true && p.available !== false && Number.isFinite(p.price);
+  const shopPrice = row.stockWatch !== true && !row.baselineRetained && p.available !== false && Number.isFinite(p.price);
   return {shopPrice, buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null)};
 }
 function card(row) {
@@ -23,7 +24,9 @@ function card(row) {
     ...(stockWatch && {stockWatch}), ...(!shopPrice && {referenceBuy: true}),
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
-    verdict: row.go || m.decision?.verdict || null,
+    verdict: row.baselineRetained ? null : row.go || m.decision?.verdict || null,
+    ...(row.conditionMargin && {conditionMargin:row.conditionMargin}),
+    ...(row.soldOutBasis && {soldOutBasis:row.soldOutBasis}),
     ...(row.singleShop && {singleShop: row.singleShop}),
     ...(row.psa9Loss && {psa9Loss: row.psa9Loss}) };
 }
@@ -36,14 +39,14 @@ function writeUserRefreshTargets(root, personal, now, formalIds) {
   fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ...userRefresh.select(personal, formalIds)}));
 }
 
-function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
+function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build, limits = new Map()) {
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
   const file = path.join(root, 'data/daily-digest.json'), previous = readJson(file, null), today = jstDate(now);
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
   const personal = userProfiles(root, audit.at, baseline);
-  const formalIds = audit.profiles.flatMap(p => p.urlOnly?.ids || []);
+  const formalIds = audit.profiles.filter(p=>!p.entryOnly).flatMap(p => p.urlOnly?.ids || []);
   writeUserRefreshTargets(root, personal, now, formalIds);
   const challenge = buildChallengeHistory(root, personal, previous, today);
   for (const profile of personal) {
@@ -52,24 +55,38 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
       if (loss) candidate.psa9Loss = loss;
     }
   }
-  const profiles = [...audit.profiles.map(p => p.urlOnly).filter(Boolean), ...personal].map(u => {
+  const entryTargets = readJson(path.join(root, 'work/search-profile-targets.json'), {});
+  const transitionLog = Array.isArray(entryTargets.transitionLog) ? entryTargets.transitionLog : [];
+  const audited = audit.profiles.filter(p => !p.entryOnly).map(p => p.urlOnly).filter(Boolean);
+  const personalWithEntries = personal.map(p => {
+    const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly.id === p.id && row.urlOnly.originalUrl === p.originalUrl)?.urlOnly;
+    if (!tracked) return p;
+    const rows = new Map(p.rows.map(row => [row.id, row]));
+    for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, {...rows.get(row.id), ...row});
+    return {...p, ...tracked, reportName:p.reportName, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
+  });
+  const profiles = [...audited, ...personalWithEntries].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
     // The specified-condition URLs share the report name; say which one it is.
     const name = (u.reportName || u.id) + (/-specified$/.test(u.id) ? '（指定条件）' : '');
-    return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids: qualified.map(r => r.id),
-      candidates: qualified.map(card), byId, plan: u.plan };
+    const tracked = entryTargets.at === audit.at
+      ? entryTargets.profiles?.find(p => p.id === u.id && p.urlHash === u.urlHash && p.entryPending) : null;
+    const history = tracked ? entryHistory(transitionLog, u.id, audit.at, entryTargets.pendingDepartures || []) : {};
+    const ids = qualified.map(r => r.id), idSet = new Set(ids);
+    const boundary = new Set(history.boundaryIds || []);
+    const boundaryCard = row => ({...card(row), ...(boundary.has(row.id) && {boundary:true})});
+    const entry = tracked && {urlHash:u.urlHash, effectiveUrl:u.effectiveUrl, pendingCount:Object.keys(tracked.entryPending).length,
+      boundaryIds:history.boundaryIds, boundaryUntil:history.boundaryUntil, baselineRetained:u.baselineRetained || [],
+      recentDepartures:history.recentDepartures.filter(row => !idSet.has(row.id) && !Object.hasOwn(tracked.entryPending,row.id))};
+    return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids, entry,
+      candidates: qualified.map(boundaryCard), byId, plan: u.plan, pendingIds:Object.keys(tracked?.entryPending || {}) };
   });
   // Changes are measured against the last state of the previous Japan calendar day.
   const current = { date: today, at: new Date(now).toISOString(), ids: Object.fromEntries(profiles.map(p => [p.id, p.ids])) };
   const departures = new Map((audit.pendingDepartures || []).map(d => [`${d.profile}|${d.id}`, d]));
-  let transitionLog;
   function savedDepartureName(profile, id, at) {
     if (!at) return null;
-    if (!transitionLog) {
-      const entries = readJson(path.join(root, 'work/search-profile-targets.json'), null)?.transitionLog;
-      transitionLog = Array.isArray(entries) ? entries : [];
-    }
     return transitionLog.find(e => e?.profile === profile && e.id === id && e.e === 'out' && e.at === at && e.name)?.name;
   }
   const digest = { version: 1, generatedAt: new Date(now).toISOString(), auditAt: audit.at || null, date: today,
@@ -79,7 +96,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
       const before = baseline?.ids?.[p.id] || null, beforeSet = new Set(before || []), nowSet = new Set(p.ids);
       const gained = before ? p.ids.filter(id => !beforeSet.has(id)) : [], lost = before ? before.filter(id => !nowSet.has(id)) : [];
       return { id: p.id, name: p.name, url: p.url, count: p.count, previousCount: before ? before.length : null,
-        gained: gained.map(id => card(p.byId.get(id))),
+        gained: gained.map(id => p.candidates.find(row => row.id === id)),
+        ...(p.entry && {entry:p.entry}),
         lost: lost.map(id => {
           const r = p.byId.get(id), d = departures.get(`${p.id}|${id}`);
           const name = r?.name || d?.before?.name || savedDepartureName(p.id, id, d?.firstObservedAt) || id;
@@ -89,7 +107,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
         ...(p.plan && {plan: p.plan}),
-        ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
+        ...(challenge.has(p.id) && {challenge: {...challenge.get(p.id), candidates:challenge.get(p.id).candidates.filter(row => !p.pendingIds.includes(row.id))}}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
   const magiStatus = readJson(path.join(root, 'data/magi-collection-status.json'), null);
@@ -145,7 +163,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
-    const storeSheet = require('./build_store_sheet').build(root, digest);
+    const profileLimits = new Map([...limits, ...personal.map(p => [p.id, p.storeSheetLimits])]);
+    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);

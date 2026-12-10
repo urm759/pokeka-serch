@@ -140,7 +140,7 @@ function metadata(profile, codeHash, at) {
 }
 function codeHash(root) {
   const fs=require('node:fs'),path=require('node:path');
-  return hash(['app.js','decision-model.js','purchase-ratio-model.js','price-integrity.js','current-market-model.js','exploration-metrics.js','work/profile_discovery_gates.js',
+  return hash(['app.js','decision-model.js','purchase-ratio-model.js','price-integrity.js','current-market-model.js','exploration-metrics.js','work/profile_discovery_gates.js','work/candidate_entry.js',
     'work/build_buyback_observation_summary.js',
     'work/build_psa10_period_statistics.js','work/reconcile_shop_observations.js']
     .map(f=>[f,fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n')]));

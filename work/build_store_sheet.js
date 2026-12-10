@@ -11,18 +11,27 @@ const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check wh
 const REACH_PCT = 20;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 
-function build(root, digest) {
+function build(root, digest, profileLimits = new Map()) {
   if (!digest?.profiles?.length) return null;
   const history = read(root, 'work/market_stability_history.json', {})?.cards || {};
   const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
   const rateRef = read(root, 'data/psa10-rate-reference.json', null);
   const lookup = require('./psa10_rate_reference').lookup;
   const byId = new Map();
+  const lineSources = new Map();
+  const amount = value => Number.isFinite(value) && value > 0 ? value : null;
   for (const profile of digest.profiles) {
     const lists = [profile.candidates, profile.challenge?.candidates];
-    const from = /^user-/.test(profile.id || '') ? 'マイ条件' : '正式条件';
+    const own = /^user-/.test(profile.id || '');
+    const from = own ? 'マイ条件' : '正式条件';
     for (const list of lists) for (const c of list || []) {
       if (!c?.id || !(c.cap > 0)) continue;
+      const previous = lineSources.get(c.id);
+      if (!previous || (own === previous.own ? c.cap < previous.cap : own)) {
+        const limits = profileLimits.get(profile.id)?.[c.id];
+        lineSources.set(c.id, { own, cap: c.cap, store: amount(limits?.store),
+          online: amount(limits?.online), stress: amount(limits?.stress) });
+      }
       const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false && c.buy > 0 ? c.buy : null;
       const prev = byId.get(c.id);
       if (prev) {
@@ -38,7 +47,8 @@ function build(root, digest) {
   const rows = [...byId.values()].map(r => {
     const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
     const rate = own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null;
-    return { ...r, psa10: last?.[2] > 0 ? last[2] : null,
+    const { store, online, stress } = lineSources.get(r.id);
+    return { ...r, limits: { store, online, stress }, psa10: last?.[2] > 0 ? last[2] : null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.

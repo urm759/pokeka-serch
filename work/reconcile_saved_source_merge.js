@@ -49,7 +49,8 @@ function mergeProfileTargets(base,a,b) {
   for(const value of [a,b])if(!Array.isArray(value.profiles)||new Set(value.profiles.map(p=>p.id)).size!==value.profiles.length)throw Error('Duplicate or missing search profile identities');
   const profiles=selected.profiles.map(p=>{
     const prior=other.profiles.find(r=>r.id===p.id&&r.urlHash===p.urlHash);
-    return {...p,seenQualified:[...new Set([...(prior?.seenQualified||[]),...(prior?.urlsMatched||[]),...(p.seenQualified||[]),...(p.urlsMatched||[])])]};
+    return {...p,seenQualified:[...new Set([...(prior?.seenQualified||[]),...(prior?.urlsMatched||[]),...(p.seenQualified||[]),...(p.urlsMatched||[])])],
+      ...(p.entryPending && {entryCancelledCount:Math.max(p.entryCancelledCount||0,prior?.entryCancelledCount||0)})};
   });
   const qualified=new Map(profiles.map(p=>[p.id,new Set(p.urlsMatched||[])]));
   const pending=new Map();
@@ -57,6 +58,7 @@ function mergeProfileTargets(base,a,b) {
     if(!qualified.get(row.profile)?.has(row.id))pending.set(row.profile+'|'+row.id,row);
   }
   return {...selected,profiles,pendingDepartures:[...pending.values()],
+    ...(a.restockAudit||b.restockAudit?{restockAudit:require('./candidate_entry').mergeRestockAudit(a.restockAudit,b.restockAudit,selected.at)}:{}),
     ...(a.transitionLog||b.transitionLog?{transitionLog:require('./candidate_transition_log').merge(a,b,profiles,selected.at)}:{})};
 }
 function mergeFixedFreshness(base,a,b) {

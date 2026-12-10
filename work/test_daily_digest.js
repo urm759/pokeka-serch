@@ -93,7 +93,7 @@ fs.rmSync(root, { recursive: true, force: true });
 
 // Wiring and the phone page.
 const builder = fs.readFileSync(path.join(__dirname, 'build_priority_search_targets.js'), 'utf8');
-assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root\);\}catch\(error\)\{console\.warn/);
+assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.parse\(at\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
@@ -131,34 +131,78 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.deepEqual(guard.privateLeaks(row), []); assert.deepEqual(guard.priceLeaks(row), []);
   assert.equal(JSON.stringify(publicSingleShop(inApp)), JSON.stringify({source: '晴れる屋2', price: 60000, mintore: 43800, mintoreDiffPct: 37}));
   assert.match(page, /x.mintoreDiffPct/, 'the phone page reads the published name');
-  // "目利きしだい" stands out on the phone page with the card's rate and the required rate (owner request 2026-12-01).
+  // The short badge retains the rates and profit estimates in its title.
   assert.match(page, /\.badge\.eye\{background:#7c3aed/);
-  assert.match(page, /目利きしだい・PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
-  assert.match(page, /\(row\.eye\?badgeHtml\(row\):''\)/);
+  assert.match(page, /t\.eye\?'PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
   // Daily report layout (owner request 2026-12-05, 4-J AF/AI): name, newspaper order, and colors that always carry a word or mark.
   assert.match(page, /<h1>ポケカ日報<\/h1><div class="sub">今日の相場と仕入れ<\/div>/);
-  assert.match(page, /headlineHtml\(d,profiles\)\+aiPicksHtml\(d\.aiPicks\)\+storeSheetHtml\(d\.storeSheet\)\+marketHtml\(d\.market\)\+focusHtml\+mine\.map\(section\)\.join\(''\)\+bottomWatchHtml\(d\.bottomWatch\)\+capacityHtml\(d,profiles\)\+formalHtml\+noticesHtml\(d\)/);
   assert.match(page, /chip warn stale">⚠ 価格が古い/);
   assert.match(page, /chip good">✓ 上限以下/);
   assert.match(page, /var LARGE_PSA9_LOSS_PCT=50;/);
 }
-const elements = {meta: {}, list: {}};
-const profile = {...user, candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000}]};
+let selectStore;
+const drawer = {open:false};
+const elements = {meta: {}, list: {}, 'digest-toc': {addEventListener(type, listener) {
+  assert.equal(type,'click'); selectStore=listener;
+}}};
+const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan:{lockDays:147},
+  candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
+    {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）'}],
+  challenge:{count:1,candidates:[{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
 vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
   URL,
-  document:{getElementById:id=>elements[id]},
+  document:{getElementById:id=>elements[id],querySelector:selector=>selector==='#store-sheet > details'?drawer:null},
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
-    return {ok:true,json:async()=>({profiles:[profile]})};
+    return {ok:true,json:async()=>({
+      date:'2026-12-08',baseline:{date:'2026-12-07'},
+      profiles:[profile,{id:'user-priority',name:'マイ条件・プライオリティ',count:0,plan:{lockDays:91}},
+        {id:'user-xp',name:'マイ条件・XP（エクスプレス）',count:0,plan:{lockDays:91}}],
+      storeSheet:{rows:[{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}}]},
+      psa10RateRef:{cards:{warn:['SM・SR',0.63,20]}}
+    })};
   }
 });
 setImmediate(()=>{
   const rendered=elements.list.innerHTML;
-  assert.equal(rendered.match(/在庫なし・今は買えない/g).length,2,'ordinary and gained rows show the badge');
-  assert.equal(rendered.match(/参考買値 <b>¥15,500<\/b><\/span>/g).length,2);
+  assert.equal(rendered.match(/data-digest-card="pk-6"/g).length,1,'gained, challenge and ordinary lists share one card row');
+  assert.equal(rendered.match(/参考買値 <b>¥15,500<\/b><\/span>/g).length,1);
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
-  assert.equal(rendered.match(/PSA9 なら 約−5,920円（買値の22.4%・推定）/g).length,2);
+  assert.match(rendered,/⚠ PSA9の損が大きい/);
+  assert.match(rendered,/大きな損 SR 107\/095/);
+  assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
+  assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10になりにくい種類/);
+  assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
+  assert.match(rendered,/バリュー 5月上旬（上がりやすい時期）／プライオリティ 3月上旬／XP 3月上旬/);
+  const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
+  assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
+  assert.match(returns,/季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前/);
+  assert.doesNotMatch(returns,/[%¥％]|\d円/);
+  const toc = rendered.match(/<nav id="digest-toc"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  for(const [,id] of toc.matchAll(/href="#([^"]+)"/g))assert.ok(rendered.includes('id="'+id+'"'),id);
+  assert.doesNotMatch(toc,/ai-picks|bottom-watch|plan-user-xp|plan-user-priority|notices|formal/);
+  assert.equal(drawer.open,false);
+  selectStore({target:{closest:()=>({hash:'#store-sheet'})}});
+  assert.equal(drawer.open,true);
+  assert.doesNotMatch(rendered,/採点 0件/);
   assert.doesNotMatch(rendered,/古い/);
-  console.log('PASS daily digest: JST changes, stock-watch badge and reference prices, only the saved digest is fetched');
+  console.log('PASS 日報の基準日、目次、店舗シート、候補の重複、分析リンク、注意');
 });
+
+const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
+const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
+  'return {seasonal,jstDay,saleWindow};})()',{
+  Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
+});
+assert.equal(helpers.jstDay(),'2026-12-08');
+for(const date of ['2026-04-21','2026-11-30'])assert.equal(helpers.seasonal(date),true);
+for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date),false);
+assert.equal(helpers.saleWindow('2027-02-20'),'2月中旬〜下旬');
+const worker=fs.readFileSync(path.join(__dirname,'../digest-sw.js'),'utf8');
+assert.match(page,/\.register\('\.\/digest-sw\.js',\{scope:'\.\/digest\.html'\}\)/);
+assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),/digest-sw|serviceWorker/);
+assert.match(worker,/cachePrefix = 'pokeka-digest-'/);
+assert.match(worker,/cacheVersion = \d/);
+assert.match(worker,/caches\.delete\(name\)/);
+assert.match(page,/オフライン表示・.*Intl\.DateTimeFormat/);

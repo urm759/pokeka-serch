@@ -110,7 +110,8 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.match(html, /<div class="eye-callout"><strong>目利きしだい<\/strong>/);
   assert.match(html, /PSA10率 今 44% → 必要 49%（あと5ポイント）/);
   assert.match(html, /\+10ポイントまで/);
-  assert.match(app, /\$\{challenge\?\.eye && !activeChallenge \? eyeCalloutHtml\(challenge\)\s+: challenge \? `<span class="challenge-badge/, 'the callout replaces the small badge in the ordinary list');
+  assert.match(app, /const eyeDetails = challenge\?\.eye && !activeChallenge \? eyeCalloutHtml\(challenge\)/);
+  assert.match(app, /<details class="card-more"[\s\S]*?presetTagsHtml \+ shopTags \+ eyeDetails/, 'the explanation is available under the small badge');
   assert.match(css, /\.eye-callout \{/);
   assert.match(css, /\.challenge-badge\.challenge-eye \{\r?\n  color: #ffffff;\r?\n  background: #7c3aed;/);
 }

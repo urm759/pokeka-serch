@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261208-card-stats" integrity="sha384-bTs93Y93IVvCo1w2aRWC71I4G5pmFlTsNGZUpTpaLoGXQ3EE0H3Zt3TbxrRZVZsF" />
+  <link rel="stylesheet" href="./styles.css?v=20261210-candidate-entry" integrity="sha384-o3NSOr328oFNB/8pwmQxfKhR98CgZSsHBL7hGgZFnrNPAAIz/CYKxFDLV4LRdZ+M" />
 </head>
 <body>
   <main class="shell">
@@ -15,10 +15,15 @@
         <div class="control control-wide search-control">
           <label for="qInput"><span>検索</span></label>
           <input id="qInput" type="text" placeholder="カード名・型番で検索" />
-          <small>現在の絞り込み条件内を検索します。見つからない場合は診断表示で除外理由を確認できます。</small>
         </div>
-        <label class="inline-check diagnostic-control" for="diagnosticSearchInput"><input id="diagnosticSearchInput" type="checkbox" /> 診断表示（検索カードだけ条件外でも表示）</label>
       </div>
+      <nav id="usualConditions" class="usual-conditions" aria-label="いつもの条件" hidden></nav>
+      <p id="usualConditionsSummary" class="usual-conditions-summary" aria-live="polite">条件と件数を確認中…</p>
+      <details id="searchSettingsDisclosure" class="search-settings-disclosure">
+        <summary>条件を変える</summary>
+        <div class="search-settings-body">
+        <label class="inline-check diagnostic-control" for="diagnosticSearchInput"><input id="diagnosticSearchInput" type="checkbox" /> 診断表示（検索カードだけ条件外でも表示）</label>
+        <small>現在の絞り込み条件内を検索します。見つからない場合は診断表示で除外理由を確認できます。</small>
       <div class="release-year-filter">
         <label class="inline-check"><input id="year2020Input" type="checkbox" />2020年以降</label>
         <label class="inline-check"><input id="includeUnknownYearInput" type="checkbox" />年不明も含める</label>
@@ -813,6 +818,8 @@
         </div>
         </div>
       </details>
+        </div>
+      </details>
     </section>
 
     <section class="card site-introduction" aria-label="サイト紹介・更新情報">
@@ -992,11 +999,14 @@
       <p id="challengeRecordStatus" role="status"></p>
       <ul data-challenge-record-list></ul>
     </details>
+    <p id="individualCardNotice" class="card individual-card-notice" role="status" hidden></p>
     <section id="grid" class="grid"></section>
     <div class="load-more-wrap">
       <p id="resultProgress"></p>
       <button id="loadMoreBtn" type="button">さらに60枚表示</button>
     </div>
+
+    <aside id="candidateEntryNotes" class="candidate-entry-notes" hidden></aside>
 
     <section class="card footer">
       <div>
@@ -1036,14 +1046,14 @@
   <script src="./ui-data-codec.js?v=20261123-date-runs-v1"></script>
   <script src="./psa-plan-model.js?v=20261202-psa-bulk" integrity="sha384-rvN7A5237hIaSMwBgXRgs36Gq93H64k2ZxRPWn9MbbSmPzXfBof5mf38SY15dE//"></script>
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
-  <a class="return-to-filters" href="#searchConditions">検索条件へ</a>
+  <a class="return-to-filters" href="#searchSettingsDisclosure">検索条件へ</a>
   <script src="./psa10-listing-counts.js?v=20261121-verified-windows" integrity="sha384-nkvLMwYHU5vMst9JK9K/oiZI019Y1tXx7PMSOTvzG5cfQVeaqN7koZ3Z2REFa3/r"></script>
-  <script src="./exploration-metrics.js?v=20261204-magi" integrity="sha384-otKfx3AJF4bq/BQ/J4XcXLxylzzqA/9771cr7BlnPuBJaa/Xt1Kswa7i6DsLHSzj"></script>
+  <script src="./exploration-metrics.js?v=20261210-candidate-entry" integrity="sha384-9cWWI/J8KdsV0mj/Q8gp8XUja81tAq6ikqnQrciMJVZMeL/VyzAMbBL041+uZ7mJ"></script>
   <script src="./search-controls.js?v=20261203-drop-guard-recovery" integrity="sha384-TWCLHxULnEX8olArrzlxEP6AF/OOfhinjxIgkiDlPjBLkP0115hjvxJgI24peto1"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261210-floor-learning" integrity="sha384-8LawpM7zPFlvb/MId5y5v6Z5aEepE796wYFAbuSmlx44VrPHWOxFJ6pLPO1xKdRo"></script>
+  <script src="./app.js?v=20261211-floor-learning-candidate-entry" integrity="sha384-ik4fKnbaLpUfeyIbA8KZpJcMge3b5Jxy2L7jEfW82oJfRwReMPeVf65AQjMdul+m"></script>
 </body>
 </html>

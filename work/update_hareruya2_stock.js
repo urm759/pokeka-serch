@@ -433,6 +433,8 @@ async function main() {
   let catalog = safeReadJson(paths.catalog, []);
   const history = safeReadJson(paths.history, { dates: [], stocks: {} });
   const progress = safeReadJson(paths.progress, { completedHandles: [], attemptedCards: {} });
+  const entryPriorities = require('./candidate_entry').priorityIds(safeReadJson(path.join(__dirname, 'search-profile-targets.json'), {}));
+  const compareEntryPriority = (a, b) => Number(entryPriorities.has(b.id)) - Number(entryPriorities.has(a.id));
   if (!progress.attemptedCards || typeof progress.attemptedCards !== "object") progress.attemptedCards = {};
   if (!progress.searchAttemptedCards || typeof progress.searchAttemptedCards !== "object") progress.searchAttemptedCards = {};
   const catalogById = new Map(catalog.map((entry) => [entry.cardId, entry]));
@@ -519,6 +521,7 @@ async function main() {
     searchTargets = [...searchTargets.slice(cursor), ...searchTargets.slice(0, cursor)].slice(0, requestedSearchBatch);
     progress.searchCursor = (cursor + searchTargets.length) % searchCandidates.length;
   }
+  searchTargets.sort(compareEntryPriority);
   const searchResults = await mapLimit(searchTargets, Math.max(1, Number(process.env.HARERUYA2_SEARCH_CONCURRENCY || 3)), async (card) => {
     const signature = extractCardSignature(card);
     const signatureKey = [signature.setCode, signature.cardNo, signature.base, signature.finish].join("|");
@@ -588,6 +591,7 @@ async function main() {
     stockTargets = [...stockTargets.slice(cursor), ...stockTargets.slice(0, cursor)].slice(0, stockBatch);
     progress.stockCursor = (cursor + stockTargets.length) % Math.max(1, nextCards.filter((card) => card.hareruya2Url).length);
   }
+  stockTargets.sort(compareEntryPriority);
   const stockResults = await mapLimit(stockTargets, Math.max(1, Number(process.env.HARERUYA2_STOCK_CONCURRENCY || 10)), async (card) => {
     try {
       const handle = String(card.hareruya2Url || "");
