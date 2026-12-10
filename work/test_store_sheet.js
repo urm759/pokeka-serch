@@ -13,17 +13,23 @@ const digest = { profiles: [
   { id: 'V-median-main-20261111', name: '条件バリュー（中央値）', candidates: [row('b', 12000), row('a', 9000), row('nocap', null)] },
   { id: 'user-value', name: 'マイ条件・バリュー', candidates: [row('a', 8000, { buy: 9500 }), row('c', 5000, { stockWatch: true })] },
 ] };
-const s = sheet.build(root, digest);
+const s = sheet.build(root, digest, new Map([
+  ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
+  ['user-value', {a: {store: 7000, online: 6500, stress: 9000}, c: {store: 5000}}],
+]));
 fs.rmSync(root, { recursive: true, force: true });
 assert.deepEqual(s.rows.map(r => r.id), ['a', 'b', 'c'], 'sorted by name, cards without a cap are left out');
 const a = s.rows.find(r => r.id === 'a');
 assert.equal(a.cap, 8000, 'the stricter cap wins when two conditions disagree');
+assert.deepEqual(a.limits, {store: 7000, online: 6500, stress: 9000}, 'the three lines come from the same personal profile');
 assert.equal(a.buy, 9500, 'the cheapest online price is shown');
 assert.deepEqual(a.from, ['正式条件', 'マイ条件']);
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
 const c = s.rows.find(r => r.id === 'c');
+assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
+assert.deepEqual(s.rows.find(r => r.id === 'b').limits, {store: null, online: null, stress: null});
 assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
 assert.match(s.note, /状態Aで見た目に問題がない/);
 assert.match(s.note, /計算・上限・条件は変えません/);
@@ -39,7 +45,7 @@ assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
 assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
-assert.match(page, /storeSheetHtml\(d\.storeSheet\)/);
+assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');

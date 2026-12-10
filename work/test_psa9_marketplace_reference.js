@@ -14,7 +14,7 @@ assert.equal(model.atGuide({...input,exitPolicy:'buyback'}).roi,null,'explicit l
 assert.equal((html.match(/id="psa9AboveGuideInput"/g)||[]).length,1);assert.equal((html.match(/id="psa9GuideMinInput"/g)||[]).length,1);
 const atQuick=html.indexOf('class="quick-presets"'),atInputs=html.indexOf('id="psa9CostWithin5Input"'),atDetails=html.indexOf('<details',atQuick);
 assert(atInputs>atQuick&&atInputs<atDetails,'one common pair, visible before collapsed sections');
-assert.match(fs.readFileSync(path.join(__dirname,'../styles.css'),'utf8'),/\.hero\s*>\s*\.psa9-quick-comparison\s*\{\s*order:\s*1;/,'respect the existing flex order after quick presets');
+assert.match(fs.readFileSync(path.join(__dirname,'../styles.css'),'utf8'),/\.search-settings-body\s*>\s*\.psa9-quick-comparison\s*\{\s*order:\s*1;/,'respect the existing flex order after quick presets');
 assert(html.includes('PSA10取得率 下限（PSA公式・保存値）'));
 const context=vm.createContext({window:{PurchaseDecisionModel:require('../decision-model'),PurchaseRatioModel:model,ExplorationMetrics:require('../exploration-metrics')},document:{getElementById:()=>null,querySelectorAll:()=>[]},URL,URLSearchParams,console,setTimeout,clearTimeout});
 vm.runInContext(source.split('// Browser event bindings start here;')[0]+`;currentProfitGuide=()=>({cap:10000,eligible:true,capState:'available'});psaPlanProblem=()=>null;globalThis.api={state,psa9GuideView,psa9GuidePanel,psa9GuideProvenance,psa9GuideCsvFields,gradeRateSummary};`,context);

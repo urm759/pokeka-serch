@@ -112,7 +112,7 @@ async function verifyDropGuardRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const appVersion='20261208-card-stats';
+ const appVersion='20261209-return-season';
  const dropGuardVersion='20261203-drop-guard-recovery';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],appVersion);
