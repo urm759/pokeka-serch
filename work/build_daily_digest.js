@@ -36,7 +36,7 @@ function writeUserRefreshTargets(root, personal, now, formalIds) {
   fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ...userRefresh.select(personal, formalIds)}));
 }
 
-function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
+function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build, limits = new Map()) {
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
   const file = path.join(root, 'data/daily-digest.json'), previous = readJson(file, null), today = jstDate(now);
@@ -145,7 +145,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
-    const storeSheet = require('./build_store_sheet').build(root, digest);
+    const profileLimits = new Map([...limits, ...personal.map(p => [p.id, p.storeSheetLimits])]);
+    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);

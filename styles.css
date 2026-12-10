@@ -1499,8 +1499,16 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .shell>.footer{order:12}
 .hero{display:flex;flex-direction:column}
 .hero>.control-search-row{margin-top:0}
-.hero > .psa9-quick-comparison { order: 1; }
-.hero > .psa9-quick-comparison ~ * { order: 2; }
+.search-settings-body { display:flex; flex-direction:column; gap:8px; }
+.search-settings-body > .psa9-quick-comparison { order:1; }
+.search-settings-body > .psa9-quick-comparison ~ * { order:2; }
+.usual-conditions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; }
+.usual-conditions a { display:inline-flex; align-items:center; min-height:42px; padding:0 13px; border:1px solid var(--control-line); border-radius:8px; color:var(--text); text-decoration:none; font-weight:700; }
+.usual-conditions a[aria-current="true"] { border-color:var(--accent); background:var(--card2); color:var(--accent); }
+.usual-conditions-summary { margin:8px 0; color:var(--muted); font-size:13px; }
+.search-settings-disclosure > summary { width:fit-content; padding:8px 0; color:var(--accent); cursor:pointer; font-size:13px; font-weight:800; }
+.search-settings-disclosure[open] > summary { margin-bottom:8px; }
+.individual-card-notice { padding:12px 16px; }
 .common-search{min-width:0;margin:18px 0 6px}
 .common-search h2{margin:0 0 8px;font-size:20px}
 .common-search-active{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0 0 8px;list-style:none}
@@ -1968,32 +1976,33 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .row.card .headline { gap:12px; }
 .headline-side { display:grid; justify-items:end; gap:6px; flex:0 0 auto; }
 .headline-side .favorite-toggle { padding:5px 10px; font-size:11px; }
-.card-verdict { display:grid; justify-items:end; text-align:right; gap:1px; }
-.card-verdict span { font-size:11px; color:var(--muted); }
-.card-verdict strong { font-size:22px; line-height:1.15; }
-.card-verdict.go strong { color:var(--value-profit); }
-.card-verdict.wait strong { color:var(--value-warning); }
-.card-verdict.stop strong { color:var(--value-loss); }
-.card-verdict small { font-size:12px; color:var(--muted); }
-.card-verdict small b.positive { color:var(--value-profit); }
-.card-verdict small b.negative { color:var(--value-loss); }
-.card-keys { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:10px 0 6px; padding-top:10px; border-top:1px solid var(--control-line); }
-.card-keys > div { display:grid; gap:2px; min-width:0; }
-.card-keys span { font-size:11px; color:var(--muted); font-weight:700; }
-.card-keys strong { font-size:19px; line-height:1.2; }
-.card-keys .key-store strong { color:#fbbf24; }
-.card-keys .key-online strong { color:#7dd3fc; }
-.card-keys .key-stress strong { color:#fca5a5; }
-.card-keys .key-offer.within { color:var(--value-profit); }
-.card-keys .key-offer.over { color:var(--value-loss); }
-.card-keys-note { margin:0 0 6px; font-size:12px; color:var(--value-warning); }
+.card-verdict-badge,.card-fact { display:inline-block; border:1px solid var(--control-line); border-radius:6px; padding:2px 6px; color:var(--muted); font-size:11px; font-weight:700; white-space:nowrap; }
+.card-verdict-badge.go { color:var(--value-profit); }
+.card-verdict-badge.wait { color:var(--value-warning); }
+.card-verdict-badge.stop { color:var(--value-loss); }
+.card-set { color:var(--muted); font-size:12px; }
+.row.card:not(.snkr-raw-mode) .headline-side { grid-template-columns:auto auto; align-items:center; column-gap:10px; }
+.card-verdict-badge { grid-column:1; }
+.headline-profit { grid-column:1; display:grid; text-align:right; line-height:1.15; }
+.headline-profit strong { font-size:clamp(24px,4vw,34px); font-variant-numeric:tabular-nums; }
+.headline-profit small { font-size:12px; color:var(--muted); margin-top:4px; }
+.row.card:not(.snkr-raw-mode) .headline-side .favorite-toggle { grid-area:1 / 2 / 3; width:40px; min-height:40px; padding:0; font-size:22px; }
+.card-price-band,.card-extra-band { padding:7px 9px; border-radius:8px; background:var(--card2); margin:7px 0; font-size:12px; line-height:1.65; }
+.card-price-band strong { display:inline-block; }
+.card-extra-band { color:var(--muted); }
+.card-extra-band b { color:var(--text); }
+.card-individual-link { display:inline-block; color:var(--accent); margin:0 0 6px; font-size:13px; font-weight:700; }
+.card-number-notes { color:var(--muted); font-size:12px; padding-left:18px; }
+.headline-profit .positive,.card-price-band .positive { color:var(--value-profit); }
+.headline-profit .negative,.card-price-band .negative { color:var(--value-loss); }
 .card-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; margin:4px 0 8px; border-radius:10px; overflow:hidden; background:var(--control-line); border:1px solid var(--control-line); }
 .card-stats > div { display:grid; align-content:start; gap:2px; padding:8px 10px; background:var(--card2, #1f2937); min-width:0; }
 .card-stats span { font-size:12px; color:var(--muted); font-weight:700; }
 .card-stats strong { font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
 .card-stats strong .buyback-ratio { font-size:17px; }
-.card-stats strong .psa-growth { font-size:14px; }
-.card-stats small { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+.card-stats .key-store strong { color:#fbbf24; }
+.card-stats .key-online strong { color:#7dd3fc; }
+.card-stats .key-stress strong { color:#fca5a5; }
 .card-stats .stat-market strong { font-size:20px; }
 .card-stats b.positive { color:var(--value-profit); }
 .card-stats b.negative { color:var(--value-loss); }
@@ -2010,8 +2019,8 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
   .row.card > .thumb .series { max-width:58px; }
   .row.card .headline { flex-wrap:wrap; }
   .headline-side { justify-items:start; width:100%; grid-template-columns:1fr auto; align-items:end; }
-  .card-verdict { justify-items:start; text-align:left; }
   .headline-side .favorite-toggle { width:auto; }
-  .card-keys { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .row.card:not(.snkr-raw-mode) .headline-side { grid-template-columns:1fr auto; }
+  .headline-profit { text-align:left; }
   .card-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }

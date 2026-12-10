@@ -19,7 +19,7 @@ function efficiencySummaryKey(calculationKey,state) {
 function evaluatePair(input) {
   const cache=new Map();
   if(input.single)return {urlOnly:evaluate(input.profile,input.at,{},input.inspectIds,cache,input.options)};
-  return {urlOnly:evaluate(input.profile,input.at,{},input.inspectIds,cache),
+  return {urlOnly:evaluate(input.profile,input.at,{},input.inspectIds,cache,{storeSheet:input.storeSheet}),
     knownSavedConditions:evaluate(input.profile,input.at,input.overlay,[],cache)};
 }
 function isolatedPair(input,execute=require('node:child_process').spawnSync) {
@@ -42,7 +42,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
   if(!cards){cards=api.prepareCalculatedCards(api.state.cards);calculationCache?.set(calculationKey,cards);}
   const summaryKey=efficiencySummaryKey(calculationKey,api.state);
   const sharedAllCatalog=calculationCache?.get(summaryKey);
-  const rows=[],reasons={},routes={};
+  const rows=[],reasons={},routes={},storeSheetLimits={};
   const efficiencyAvailability={main:{calculated:0,reference:0,unavailable:0,reasons:{}},comparisons:{},scope:'現在適合または既知価格帯を満たす不足補完候補。主計算と期間比較は別。理由は重複あり'};
   efficiencyAvailability.allCatalog={main:{calculated:0,reference:0,unavailable:0,reasons:{}},comparisons:{},scope:'全掲載カードを同一条件で確認。既知条件不合格への反復取得はしない'};
   if(sharedAllCatalog)efficiencyAvailability.allCatalog=sharedAllCatalog;
@@ -93,6 +93,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
     const confirmedEfficiencyFail=missing.length===0&&Number.isFinite(e.annual)&&p.has('effMin')&&e.annual<Number(p.get('effMin'));
     const prospect=excluded.length>0&&!priceFail&&!hard&&!confirmedEfficiencyFail&&fields.length>0&&knownDisqualifying.length===0;
     const selected=!excluded.length;
+    if(selected&&options.storeSheet)storeSheetLimits[c.id]=api.threeLineLimits(c);
     if((selected||prospect)&&options.collectAvailability!==false) {
       countEfficiency(efficiencyAvailability.main,e);
       for(const days of require('../exploration-metrics').observationPeriods) {
@@ -120,6 +121,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
   const effectiveUrl=api.buildShareUrl();
   return {id:profile.id,reportName:require('./search_profile_variants').reportName(profile.id),urlHash:hash(profile.url),originalUrl:profile.url,requestedUrl:url.href,effectiveUrl:effectiveUrl.href,effectiveParameters:Object.fromEntries(effectiveUrl.searchParams),parameters:Object.fromEntries([...url.searchParams].filter(([k])=>!['cap','locked','reserve','maxShare','batch'].includes(k))),
     qualified:rows.filter(r=>r.qualified).length,ids:rows.filter(r=>r.qualified).map(r=>r.id),prospects:rows.filter(r=>r.unverifiedProspect).length,reasons,rows,routes,scope,allExclusions,inspectedRows,efficiencyAvailability,
+    ...(options.storeSheet&&{storeSheetLimits}),
     explanation:'既知価格範囲を通った不足カードは未判定の補完候補。適合/GOとは数えない。原因の重複数と候補減少は別'};
 }
 function build(root=ROOT,at=new Date().toISOString()) {
@@ -143,7 +145,12 @@ function build(root=ROOT,at=new Date().toISOString()) {
   const definitions=require('./search_profile_variants').searchModeProfiles(config);
   require('./search_profile_variants').saveMedianProfiles(root,config);
   const codeHash=departures.codeHash(root);
-  const profiles=definitions.map(p=>isolatedPair({profile:p,at,inspectIds:inspectFor(p),overlay:config.knownSavedOverlay}));
+  const profiles=definitions.map(p=>isolatedPair({profile:p,at,inspectIds:inspectFor(p),overlay:config.knownSavedOverlay,storeSheet:true}));
+  const storeSheetLimits=new Map(profiles.map(({urlOnly})=>{
+    const limits=urlOnly.storeSheetLimits;
+    delete urlOnly.storeSheetLimits;
+    return [urlOnly.id,limits];
+  }));
   const transitions=profiles.map(p=>{
     const old=previous.profiles.find(r=>r.id===p.urlOnly.id),same=old?.urlHash===p.urlOnly.urlHash;
     const seen=new Set([...(old?.seenQualified||[]),...(old?.urlsMatched||[])]);
@@ -226,7 +233,7 @@ function build(root=ROOT,at=new Date().toISOString()) {
   applyReferenceComparison(root,report,targets,previous,config);
   for(const [f,x]of [['work/search-profile-targets.json',targets],['data/priority-search-profile-audit.json',report]])require('./acquisition_retry').atomicWrite(path.join(root,f),x,0);
   // Small phone/notification summary of the same audit; it never blocks the formal audit itself.
-  try{require('./build_daily_digest').build(root);}catch(error){console.warn('::warning::daily digest not built: '+error.message);}
+  try{require('./build_daily_digest').build(root,Date.now(),undefined,storeSheetLimits);}catch(error){console.warn('::warning::daily digest not built: '+error.message);}
   require('./focus_pop_priority').build(root);
   require('./build_psa_priority_queue').build();
   console.log(JSON.stringify(profiles.map(p=>({id:p.urlOnly.id,urlOnly:p.urlOnly.qualified,withKnownSaved:p.knownSavedConditions.qualified,prospects:p.urlOnly.prospects}))));
