@@ -112,7 +112,7 @@ async function verifyDropGuardRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const appVersion='20261209-return-season';
+ const appVersion='20261210-candidate-entry';
  const dropGuardVersion='20261203-drop-guard-recovery';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],appVersion);
@@ -123,7 +123,7 @@ async function verifyDropGuardRequestOrdering() {
  for(const file of [...planAssets,...dropGuardAssets,'exploration-metrics.js','limit-display-model.js','current-market-model.js','purchase-ratio-model.js','psa10-listing-counts.js']){
   const tag=linked.find(m=>m[1]===file);assert(tag,file);assert(!/\b(?:async|defer)\b/.test(tag[3]));
   const integrity=tag[3].match(/integrity="([^"]+)"/)?.[1];assert.equal(integrity,'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('base64'),file+' exact asset version');
-  assert.equal(tag[2],file==='app.js'?appVersion:file==='exploration-metrics.js'?'20261204-magi':dropGuardAssets.includes(file)?dropGuardVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':'20261101-guide80-stock');
+  assert.equal(tag[2],file==='app.js'||file==='exploration-metrics.js'?appVersion:dropGuardAssets.includes(file)?dropGuardVersion:planAssets.includes(file)?'20261202-psa-bulk':file==='current-market-model.js'?'20261124-marketplace-fallback':file==='psa10-listing-counts.js'?'20261121-verified-windows':'20261101-guide80-stock');
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('drop-guard-recovery.js')<names.indexOf('app.js'));

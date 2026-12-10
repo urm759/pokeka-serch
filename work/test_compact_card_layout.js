@@ -23,7 +23,7 @@ const notes = stats.match(/notes: `<ul[\s\S]+?<\/ul>`/)[0];
 for (const label of ['30日平均比', '計算に使う値', '計算買値', '拘束', '基準', '75日平均', '4期間の資金効率', 'mismatch']) {
   assert.ok(notes.includes(label), label);
 }
-assert.match(app, /const variant = JSON\.stringify\(\[state\.openCardDetails\.has\(card\.id\),state\.favorites\.has\(card\.id\),\s*state\.snkrUrlCache\[card\.id\],state\.actualResults\[card\.id\],state\.gradeObservations\[card\.id\],onBoundary,activeChallenge,challenge,state\.openCardMore\.has\(String\(card\.id\)\)/);
+assert.match(app, /const variant = JSON\.stringify\(\[state\.openCardDetails\.has\(card\.id\),state\.favorites\.has\(card\.id\),\s*state\.snkrUrlCache\[card\.id\],state\.actualResults\[card\.id\],state\.gradeObservations\[card\.id\],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,state\.openCardMore\.has\(String\(card\.id\)\)/);
 assert.match(css, /\.card-stats \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/);
 assert.match(css, /\.card-stats \{ grid-template-columns:repeat\(2,minmax\(0,1fr\)\); \}/);
 

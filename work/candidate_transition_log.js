@@ -22,10 +22,11 @@ function events({ at, transitions = [], profiles = [], previousProfiles = [] }) 
     }
     const rows = new Map((p.rows || []).map(r => [r.id, r]));
     const first = new Set(t.firstQualified || []);
-    for (const id of t.gained || []) out.push({ at, profile: t.id, id, e: 'in', origin: 'natural', first: first.has(id), ...facts(rows.get(id)?.metrics) });
+    for (const id of t.gained || []) out.push({ at, profile: t.id, id, e: 'in', origin: 'natural', first: first.has(id), ...(t.firstPasses?.[id] && {firstPassAt:t.firstPasses[id]}), ...facts(rows.get(id)?.metrics) });
     for (const r of t.lostReasons || []) {
       const a = r.departureAudit || {};
       out.push({ at, profile: t.id, id: r.id, e: 'out', origin: 'natural', name: r.name ? String(r.name).replace(/\s*\(.*$/, '').slice(0, 60) : null,
+        ...(r.after?.exclusions?.length && {reasons:r.after.exclusions.slice(0, 3)}),
         roots: (a.roots || []).map(x => x.code).filter(Boolean).slice(0, 6),
         prices: (a.changedPrices || []).slice(0, MAX_PRICES).map(x => [x.field, num(x.before), num(x.after)]),
         temporalOnly: a.temporalOnly === true, settingsChanged: a.settingsChanged === true, codeChanged: a.codeChanged === true,

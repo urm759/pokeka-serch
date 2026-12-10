@@ -33,7 +33,7 @@ put('data/acquisition-progress-audit.json',{sources:{fixture:{newLinked:2,usable
 put('data/priority-price-monitor.json',{fixedCohortFreshness:{sources:{shop:{latest:{cohort:192,fresh6h:114}}}}});
 put('work/priority-search-profiles.json',{profiles:[]});
 for(const file of ['app.js','decision-model.js','purchase-ratio-model.js','price-integrity.js','current-market-model.js','exploration-metrics.js',
-  'work/profile_discovery_gates.js','work/build_buyback_observation_summary.js','work/build_psa10_period_statistics.js','work/reconcile_shop_observations.js']){
+  'work/profile_discovery_gates.js','work/candidate_entry.js','work/build_buyback_observation_summary.js','work/build_psa10_period_statistics.js','work/reconcile_shop_observations.js']){
   fs.copyFileSync(path.join(__dirname,'..',file),path.join(temp,file));
 }
 const {execFileSync}=require('node:child_process');
