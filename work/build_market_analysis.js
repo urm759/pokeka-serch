@@ -257,7 +257,8 @@ function main() {
     cards: summaries,
   }), "utf8");
   require('./build_return_reference.js').build();
-  console.log(JSON.stringify({ updatedAt, historyDates: history.dates.length, cards: Object.keys(summaries).length, incremental: Boolean(changedSet), processedCards: targetCards.length }));
+  console.log(JSON.stringify({ updatedAt, latestObservationDate: history.dates.at(-1) || null,
+    historyDates: history.dates.length, cards: Object.keys(summaries).length, incremental: Boolean(changedSet), processedCards: targetCards.length }));
 }
 
 if (require.main === module) main();

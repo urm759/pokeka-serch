@@ -27,12 +27,16 @@ function load(appSource, at, options = {}) {
     const source=appSource;`);
   prefix = prefix.replace('getElementById: () => null', "getElementById: id => {if(!inputElements.has(id)) inputElements.set(id,{value:'',checked:false,classList:{toggle(){}},dataset:{}});return inputElements.get(id);}");
   prefix = prefix.replace(/  console,\r?\n/, '  Date:FixedDate,\n  console,\n');
+  prefix = prefix.replace('state.fixedPriceReference =', `if (state.floorCalibration?.updatedAt > new Date(FixedDate.now()+9*3600000).toISOString().slice(0,10)
+      || options.legacyForecast) state.floorCalibration = null;
+    state.fixedPriceReference =`);
   const tail = `if(storage) { context.localStorage=storage; vm.runInContext("restoreQuickFilters()",context); }
     vm.runInContext("render=()=>{};updateUrl=()=>{};saveQuickFilters=()=>{};scheduleCatalogQueryLoad=()=>{};readUrl();syncFromUI();globalThis.searchApi={state,prepareCalculatedCards,searchProfitView,cardSearchExclusions,presetQualifications,searchProfitPanel:typeof searchProfitPanel==='function'?searchProfitPanel:null,purchaseExploration:typeof purchaseExploration==='function'?purchaseExploration:null,currentMarketView,cardEfficiency:typeof cardEfficiency==='function'?cardEfficiency:null,cardEfficiencyPanel:typeof cardEfficiencyPanel==='function'?cardEfficiencyPanel:null,profitOutcomeAudit:typeof profitOutcomeAudit==='function'?profitOutcomeAudit:null,profitOutcomeCsvFields:typeof profitOutcomeCsvFields==='function'?profitOutcomeCsvFields:null,saleReferenceShell:typeof saleReferenceShell==='function'?saleReferenceShell:null,computationKey,calculatedCardsForSearch,buildShareUrl,priceComparisonCells:typeof priceComparisonCells==='function'?priceComparisonCells:null,purchaseBelowCurrentCapReason:typeof purchaseBelowCurrentCapReason==='function'?purchaseBelowCurrentCapReason:null,sorters,buildSearchAudit};",context);
     vm.runInContext("Object.assign(searchApi,{psa9GuideView:typeof psa9GuideView==='function'?psa9GuideView:null,psa9GuideExclusion:typeof psa9GuideExclusion==='function'?psa9GuideExclusion:null,psa9GuideCsvFields:typeof psa9GuideCsvFields==='function'?psa9GuideCsvFields:null,cardEfficiencyCsvFields:typeof cardEfficiencyCsvFields==='function'?cardEfficiencyCsvFields:null,periodEfficiencyPanel,cardBuybackSupport,buybackSupportHtml,buybackSupportCsvFields,purchasePsa9Ratio,currentProfitGuide:typeof currentProfitGuide==='function'?currentProfitGuide:null,selectedLimitDisplay:typeof selectedLimitDisplay==='function'?selectedLimitDisplay:null,efficiencySummary:typeof efficiencySummary==='function'?efficiencySummary:null,efficiencySearchValue:typeof efficiencySearchValue==='function'?efficiencySearchValue:null});",context);
     vm.runInContext("Object.assign(searchApi,{candidateSearchResults:typeof candidateSearchResults==='function'?candidateSearchResults:null,candidateBoundaryBounds:typeof candidateBoundaryBounds==='function'?candidateBoundaryBounds:null,candidateBoundaryEvidence:typeof candidateBoundaryEvidence==='function'?candidateBoundaryEvidence:null,candidateBoundaryMatch:typeof candidateBoundaryMatch==='function'?candidateBoundaryMatch:null,persistExplicitSearchSettings,restoreQuickFilters});",context);
     vm.runInContext("Object.assign(searchApi,{challengeTierCandidate:typeof challengeTierCandidate==='function'?challengeTierCandidate:null,stockWatchBadge:typeof stockWatchBadge==='function'?stockWatchBadge:null,computeCardSearchExclusions,resultSorter,getPsaPlanSummary:()=>els.psaPlanSummary.textContent});",context);
     context.searchApi.psa9LossReference = vm.runInContext("typeof psa9LossReference==='function' ? psa9LossReference : null",context);
+    context.searchApi.threeLineLimits = vm.runInContext("typeof threeLineLimits==='function' ? threeLineLimits : null",context);
     return context.searchApi;`;
   prefix=prefix.replace('state.psaPopulation = sourceFiles.psa.cards || {};',`state.psaPopulation = sourceFiles.psa.cards || {};
     state.psaSpecificationHeld=sourceFiles.psa.specificationHeld || {};
@@ -77,7 +81,7 @@ function load(appSource, at, options = {}) {
     }
     return require(name);
   };
-  const api=new Function('require','__dirname','appSource','specifiedUrl','inputElements','FixedDate','process','storage', prefix + tail)(auditRequire,__dirname,appSource,options.url || specifiedUrl,inputElements,FixedDate,{env:{}},options.storage);
+  const api=new Function('require','__dirname','appSource','specifiedUrl','inputElements','FixedDate','process','storage','options', prefix + tail)(auditRequire,__dirname,appSource,options.url || specifiedUrl,inputElements,FixedDate,{env:{}},options.storage,options);
   api.missingHistoricalInputs=missing;
   return api;
 }
@@ -85,7 +89,7 @@ function build() {
   const at = new Date().toISOString();
   const beforeSource = execFileSync('git', ['show','7efb1da4:app.js'], {cwd:ROOT,encoding:'utf8',maxBuffer:10000000});
   const afterSource = fs.readFileSync(path.join(ROOT,'app.js'),'utf8');
-  const before=load(beforeSource,at),after=load(afterSource,at);
+  const before=load(beforeSource,at,{legacyForecast:true}),after=load(afterSource,at,{legacyForecast:true});
   for(const api of [before,after]) {
     assert.equal(api.state.fee,10980);assert.equal(api.state.saleFeeRate,8);assert.equal(api.state.buybackDeductionRate,5);
     assert.equal(api.state.exitPolicy,'both');assert.equal(api.state.lockDays,147);assert.equal(api.state.minRoi,20);

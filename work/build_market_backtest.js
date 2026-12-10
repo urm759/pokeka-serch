@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const marketModel = require("../market-analysis.js");
 const backtestModel = require("../backtest-model.js");
+const gemRateModel = require("../gemrate-pop-model.js");
+const { buildFloorCalibration } = require("./floor_calibration");
 
 const ROOT = path.join(__dirname, "..");
 const HISTORY_PATH = path.join(__dirname, "market_backtest_history.json");
@@ -11,9 +13,12 @@ const DAY_MS = 86400000;
 const MAX_DAILY_CARDS = 2500;
 const HISTORY_VERSION = 3;
 const LIMIT_FORECAST_COLUMNS = ["forecastPrice", "stressPrice"];
-const HISTORY_SCHEMA = [...backtestModel.SNAPSHOT_SCHEMA, ...LIMIT_FORECAST_COLUMNS];
+const FLOOR_FEATURE_COLUMNS = ["marketTemperature", "officialReprint", "gemRatePsa10Increase30PerTrade", "limitForecastHorizonDays"];
+const HISTORY_SCHEMA = [...backtestModel.SNAPSHOT_SCHEMA, ...LIMIT_FORECAST_COLUMNS, ...FLOOR_FEATURE_COLUMNS];
 const FORECAST_PRICE_INDEX = backtestModel.SNAPSHOT_SCHEMA.length;
 const STRESS_PRICE_INDEX = FORECAST_PRICE_INDEX + 1;
+const FLOOR_FEATURE_INDEX = STRESS_PRICE_INDEX + 1;
+const LIMIT_HORIZON_INDEX = FLOOR_FEATURE_INDEX + 3;
 
 function readJson(filePath, fallback) {
   try { return JSON.parse(fs.readFileSync(filePath, "utf8")); } catch { return fallback; }
@@ -75,13 +80,29 @@ function appendLimitForecasts(history, limitCards, date) {
   history.schema = HISTORY_SCHEMA;
   for (const [cardId, rows] of Object.entries(history.cards)) {
     const row = rows.at(-1);
-    if (row?.[0] !== date || row.length !== FORECAST_PRICE_INDEX) continue;
+    if (row?.[0] !== date || row.length < FORECAST_PRICE_INDEX || row[FORECAST_PRICE_INDEX] != null) continue;
     const clean = limitCards[cardId]?.clean;
     const signals = Array.isArray(clean) ? clean.find((entry) => entry.date === date)?.signals : null;
-    row.push(...LIMIT_FORECAST_COLUMNS.map((key) => signals?.[key] ?? null));
-    changed = true;
+    if (row.length === FORECAST_PRICE_INDEX || signals) {
+      for (const [offset, key] of LIMIT_FORECAST_COLUMNS.entries()) row[FORECAST_PRICE_INDEX + offset] = signals?.[key] ?? null;
+      if (signals?.forecastHorizonDays != null) row[LIMIT_HORIZON_INDEX] = signals.forecastHorizonDays;
+      changed = true;
+    }
   }
   return changed;
+}
+
+function recordFloorFeatures(row, card, temperature, gemRate, date) {
+  if (row.length > FLOOR_FEATURE_INDEX) return;
+  while (row.length < FLOOR_FEATURE_INDEX) row.push(null);
+  const reference = gemRate.cards?.[card.id];
+  const window = reference?.[0] === card.identityKey && card.identityKey
+    ? gemRateModel.compare(reference, gemRate.population?.cards?.[card.id], 30, gemRateModel.day(date)) : null;
+  const trades = positive(card.p10tv30);
+  const pressure = window?.available && !window.partial && !window.stale && !window.correction && trades
+    ? window.delta / trades : null;
+  const confirmed = card.officialReprint?.confirmed;
+  row.push(temperature, typeof confirmed === "boolean" ? confirmed : null, pressure, null);
 }
 
 function recordLimitForecast(period, snapshots, initial, signals, start, asOf) {
@@ -132,6 +153,7 @@ function buildLimitForecastCheck(limitCards, snapshotCards, updatedAt, forecastH
     for (const [date, row] of snapshots) {
       const start = Date.parse(`${date}T00:00:00Z`);
       if (!Number.isFinite(start) || start > asOf) continue;
+      if (row[LIMIT_HORIZON_INDEX] != null && row[LIMIT_HORIZON_INDEX] !== forecastHorizonDays) continue;
       recordLimitForecast(forecastPeriod, snapshots, row, {
         forecastPrice: row[FORECAST_PRICE_INDEX] ?? null,
         stressPrice: row[STRESS_PRICE_INDEX] ?? null,
@@ -287,9 +309,13 @@ function main({ deferLimitForecasts = false } = {}) {
   const officialData = readJson(path.join(ROOT, "data", "psa-population-summary.json"), {});
   const { disputedIds, isExcluded: isHistoryExcluded } = historyExclusions();
   const services = readJson(path.join(ROOT, "data", "psa-japan-services.json"), {});
+  const marketHistory = readJson(path.join(__dirname, "market_stability_history.json"), {});
   const settings = standardSettings(services);
-  const updatedAt = dateOnly(meta.updatedAt || meta.generatedAt || floorData.updatedAt);
+  const updatedAt = [dateOnly(meta.updatedAt || meta.generatedAt || floorData.updatedAt), dateOnly(marketHistory.dates?.at(-1))]
+    .filter(Boolean).sort().at(-1);
   if (!updatedAt) throw new Error("更新日を特定できません");
+  const { calibration, temperature } = buildFloorCalibration(cards, updatedAt, services, isHistoryExcluded, marketHistory);
+  const gemRate = readJson(path.join(ROOT, "data", "gemrate-reference-summary.json"), {});
 
   let history = readJson(HISTORY_PATH, {});
   if (history.version !== HISTORY_VERSION || !history.cards || typeof history.cards !== "object") history = { version: HISTORY_VERSION, schema: HISTORY_SCHEMA, cards: {} };
@@ -315,7 +341,12 @@ function main({ deferLimitForecasts = false } = {}) {
     const cardId = String(entry.card.id);
     const previous = Array.isArray(history.cards[cardId]) ? history.cards[cardId] : [];
     const retained = previous.filter((row) => Date.parse(`${backtestModel.decodeSnapshot(row).date}T00:00:00Z`) >= cutoff);
-    if (!retained.some((row) => backtestModel.decodeSnapshot(row).date === updatedAt)) retained.push(backtestModel.encodeSnapshot(entry.snapshot));
+    let current = retained.find((row) => backtestModel.decodeSnapshot(row).date === updatedAt);
+    if (!current) {
+      current = backtestModel.encodeSnapshot(entry.snapshot);
+      retained.push(current);
+    }
+    if (Array.isArray(current)) recordFloorFeatures(current, entry.card, temperature, gemRate, updatedAt);
     history.cards[cardId] = retained.sort((a, b) => String(backtestModel.decodeSnapshot(a).date).localeCompare(String(backtestModel.decodeSnapshot(b).date)));
   }
 
@@ -363,6 +394,11 @@ function main({ deferLimitForecasts = false } = {}) {
     cards: Object.keys(history.cards).length,
     snapshots: Object.values(history.cards).reduce((sum, rows) => sum + rows.length, 0),
     psa10Change91ByInitialRatio: ratioSummary(samples91),
+    floorCalibration: { temperature: calibration.temperature, targetBelowFloorPct: calibration.targetBelowFloorPct,
+      horizons: Object.fromEntries(Object.entries(calibration.horizons).map(([days, period]) => [days, {
+        ...period.dailyFloorCheck, k_f: period.all.k_f, pairs: period.all.pairs, provisional: period.all.provisional,
+        checkedPairs: period.dailyFloorCheck.pairs,
+      }])) },
     days7: aggregateByHorizon(outcomes, "days7"), days30: aggregateByHorizon(outcomes, "days30"), exit: aggregateByHorizon(outcomes, "exit"),
     exitReadiness: { nextEligibleDate: nextExitReadyAt, cardsTracked: exitPending.length, outcomeCount: outcomes.filter((row) => row.horizonType === "exit").length, disputedHistoryExcluded: [...disputedIds].filter((id) => history.cards[id]).length, note: "鑑定返却に近い資金ロック期間到達後だけ想定出口利益を評価。価格対立の過去記録は保持するが集計から除外。" },
     latestSnapshots, outcomes: outcomes.slice(0, 500),
@@ -375,4 +411,4 @@ if (require.main === module) {
   if (process.argv.includes("--record-limit-forecasts")) recordSavedLimitForecasts();
   else main({ deferLimitForecasts: process.argv.includes("--defer-limit-forecasts") });
 }
-module.exports = {forEachMarketChange,historyExclusions,record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts};
+module.exports = {forEachMarketChange,historyExclusions,record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts,recordFloorFeatures};
