@@ -90,7 +90,9 @@ function evaluate(root, profile, at, before) {
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan,
+  const storeSheetLimits = Object.fromEntries([...new Set([...selected, ...challenge.keys()])]
+    .map(c => [c.id, api.threeLineLimits(c)]));
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
 

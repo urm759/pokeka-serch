@@ -21,8 +21,8 @@ const available = {
 const availableComparison = {...actual, price: 13000, headroom: explorationMetrics.percent(actual.cap, 13000)};
 
 const helpers = app.slice(app.indexOf('function stockWatchFilterPrice('), app.indexOf('function computeCardSearchExclusions('));
-const nameAndBadge = app.match(/<h3>\$\{name\}<\/h3>\r?\n\s*(\$\{stockWatchBadge[^\r\n]+)\r?\n/);
-assert(nameAndBadge, 'stock watch badge renders directly below the card name');
+const nameAndBadge = app.match(/<h3>[^\r\n]+<\/h3>\r?\n\s*\$\{heading\?\.set[^\r\n]+\r?\n\s*(\$\{stockWatchBadge[^\r\n]+)\r?\n/);
+assert(nameAndBadge, 'stock watch badge remains next to the short title and set name');
 const {filterPrice, renderBadge} = vm.runInNewContext(
   helpers + '\n({filterPrice: stockWatchFilterPrice, renderBadge: card => `' + nameAndBadge[1] + '`})',
   {state, explorationMetrics, Date: {now: () => now}, purchaseExploration: row => row === available ? availableComparison : actual},

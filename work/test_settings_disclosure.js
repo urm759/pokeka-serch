@@ -17,5 +17,20 @@ assert(!/appendChild|prepend|\.open\s*=|fetch\(/.test(js));
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 assert(css.includes('.advanced-filters[open]>summary::after'));
 assert(!/\.advanced-filters\[open\][^{]*\{[^}]*order\s*:/.test(css));
-assert(fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('settings-disclosure.js'));
-console.log('Settings disclosure: anchor correction, boundaries, no reorder/no calculation PASS');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+assert(html.includes('settings-disclosure.js'));
+assert.match(html, /<details id="searchSettingsDisclosure" class="search-settings-disclosure">/);
+assert.match(html, /href="#searchSettingsDisclosure">検索条件へ/);
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const source = app.slice(app.indexOf('function usualConditionMatch('), app.indexOf('function renderUsualConditions('));
+const match = require('node:vm').runInNewContext(source + 'usualConditionMatch');
+const profiles = require('./digest-user-profiles.json').map(p => ({id:p.id,params:new URL(p.url).searchParams}));
+for (const plan of profiles) {
+  const urlParams = new URLSearchParams(plan.params);
+  urlParams.set('card','pk-2704');
+  assert.equal(match(urlParams,profiles).profile.id,plan.id);
+  assert.equal(match(urlParams,profiles).different.length,0);
+  urlParams.set('purchaseMin','999999');
+  assert.equal(match(urlParams,profiles).different.join(','),'purchaseMin');
+}
+console.log('PASS 条件の折りたたみ、スクロール位置、保存した3条件との照合');

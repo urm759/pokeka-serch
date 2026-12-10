@@ -56,9 +56,9 @@ assert(early === null || early.model.down === null || early.model.down.n < resul
 fs.rmSync(root, { recursive: true, force: true });
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
-assert.match(page, /aiPicksHtml\(d\.aiPicks\)/);
+assert.match(page, /aiPicksHtml\(d\.aiPicks,profiles\)/);
 assert.match(page, /AIおすすめ（自動選定・参考）/);
-assert.match(page, /あなたの設定は使わず/);
+assert.match(page, /正式条件の候補 .*枚から選んでいます/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /AI picks not built/, 'a failure must not stop the daily article');
 console.log('PASS AI picks: formal pool only, past-only outlook, trade/stock filters, wait list, history kept, display only');
