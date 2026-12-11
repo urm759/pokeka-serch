@@ -1,3 +1,4 @@
+const { readHistory, supports } = require('./history_partitions');
 // Post-publication regression invariants (4-J C). Read-only, offline: it recomputes
 // published numbers from the saved inputs in the checked-out main (what Pages serves)
 // with logic written separately from the builders, and records mismatches. It never
@@ -11,7 +12,7 @@ function reader(root) {
   return file => {
     if (!cache.has(file)) {
       const full = path.join(root, file);
-      cache.set(file, fs.existsSync(full) ? JSON.parse(fs.readFileSync(full, 'utf8').replace(/^﻿/, '')) : null);
+      cache.set(file, supports(file) ? readHistory(root, file, null) : fs.existsSync(full) ? JSON.parse(fs.readFileSync(full, 'utf8').replace(/^﻿/, '')) : null);
     }
     return cache.get(file);
   };

@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -391,7 +392,7 @@ const startedAt = Date.now();
   const payloadHash = contentHash(chunk);
   const rawSales = rawPriceGuard.indexSales(safeReadJson(path.join(__dirname, 'domestic-raw-sale-evidence.json'), null));
   const incidentHistory = previousMeta.updatedAt === rawPriceGuard.INCIDENT_DAY
-    ? safeReadJson(path.join(__dirname, 'market_stability_history.json'), {}).cards : null;
+    ? readHistory(path.join(__dirname, '..'), 'work/market_stability_history.json').cards : null;
 
   let moduleMap = null;
   const sandbox = {

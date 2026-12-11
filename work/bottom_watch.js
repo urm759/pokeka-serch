@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 // Bottom watch (AI-HANDOFF 4-J AE): a reference list for the daily report. It reads only saved
 // observations (no source requests, no AI) and never changes candidates, conditions or calculations.
 // It does not forecast a price. The PSA10/raw ratio is recorded for later checks but is not a signal.
@@ -99,7 +100,7 @@ const bits = values => values.map(v => v === true ? '1' : v === false ? '0' : '-
 
 // personal: the owner's evaluated profiles; each may carry `watch` rows (cards inside that URL's price window).
 function build(root, now, personal) {
-  const history = read(root, 'work/market_stability_history.json');
+  const history = readHistory(root, 'work/market_stability_history.json');
   if (!history?.cards) return null;
   const today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
   const asOf = (history.dates || []).filter(d => d <= today).sort().at(-1);

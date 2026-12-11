@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {resolve}=require('./resolve_generated_merge');
+const history=require('./history_partitions');
 const {REBUILD_STEPS,DERIVED}=require('./resolve_generated_merge');
 assert(REBUILD_STEPS.indexOf('audit_acquisition_progress.js')<REBUILD_STEPS.indexOf('finalize_update_status.js'),'embedded acquisition snapshots synchronize before finalization');
 assert(REBUILD_STEPS.indexOf('audit_acquisition_progress.js')<REBUILD_STEPS.indexOf('audit_link_coverage.js')&&REBUILD_STEPS.indexOf('audit_link_coverage.js')<REBUILD_STEPS.indexOf('finalize_update_status.js'));
@@ -26,7 +27,9 @@ function fixture(kind){
     const days={'2026-10-31':buybackQuote('2026-10-31',100)};
     if(at===older)days['2026-11-01']=buybackQuote('2026-11-01',110);
     if(at===newer)days['2026-11-03']=buybackQuote('2026-11-03',120);
-    put(buybackFile,{version:1,shops:{shop:{a:days}}});
+    const observations={version:1,shops:{shop:{a:days}}};
+    if(kind==='partitioned')history.writeHistory(dir,buybackFile,observations,{migrate:true});
+    else put(buybackFile,observations);
     for(const file of ['data/priority-price-monitor.json','data/operational-freshness-audit.json','data/ui/manifest.json'])put(file,{at});
     put('data/source-price.json',{price:12345,observedAt:initial});
   }
@@ -51,7 +54,7 @@ function fixture(kind){
       const merged=JSON.parse(fs.readFileSync(path.join(dir,'work/priority-freshness-history.json')));
       assert.deepEqual(merged.sources.shop.observations.map(r=>r.at),[older,newer]);
       assert.equal(merged.sources.shop.lastConfirmedRows[0].lastConfirmedAt,initial,'do not refresh price timestamps');
-      const observations=JSON.parse(fs.readFileSync(path.join(dir,buybackFile),'utf8'));
+      const observations=history.readHistory(dir,buybackFile);
       assert.deepEqual(observations.shops.shop.a,{
         '2026-10-31':buybackQuote('2026-10-31',100),
         '2026-11-01':buybackQuote('2026-11-01',110),
@@ -71,7 +74,11 @@ function fixture(kind){
       const incoming=git(['rev-parse','incoming']);
       for(const stage of [1,2,3])assert(fs.existsSync(path.join(dir,'work/generated-merge-stages',incoming,String(stage),'work/priority-price-checkpoint.json')));
       const archived=path.join(dir,'work/generated-merge-stages',incoming,'2',buybackFile);
-      assert(fs.statSync(archived).size>64*1024*1024);
+      if(kind==='normal')assert(fs.statSync(archived).size>64*1024*1024);
+      if(kind==='partitioned'){
+        assert(fs.existsSync(archived+'.assembled.json'));
+        assert.deepEqual(history.atRef(dir,'HEAD',buybackFile),history.readHistory(dir,buybackFile));
+      }
       assert.equal(git(['hash-object','--no-filters',archived]),localBuybackBlob,'the original large blob is archived byte for byte');
     }
   }finally{
@@ -79,5 +86,5 @@ function fixture(kind){
     fs.rmSync(dir,{recursive:true,force:true});
   }
 }
-for(const kind of ['normal','hold','denominator','source','validation'])fixture(kind);
+for(const kind of ['normal','partitioned','hold','denominator','source','validation'])fixture(kind);
 console.log('PASS concurrent price publication: actual checkpoint times, fixed history union, late buyback evidence, large blob archive, both-side holds, denominator/source conflicts and validation failures');

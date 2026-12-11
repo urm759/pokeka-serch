@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 const marketModel = require("../market-analysis.js");
@@ -309,7 +310,7 @@ function main({ deferLimitForecasts = false } = {}) {
   const officialData = readJson(path.join(ROOT, "data", "psa-population-summary.json"), {});
   const { disputedIds, isExcluded: isHistoryExcluded } = historyExclusions();
   const services = readJson(path.join(ROOT, "data", "psa-japan-services.json"), {});
-  const marketHistory = readJson(path.join(__dirname, "market_stability_history.json"), {});
+  const marketHistory = readHistory(ROOT, 'work/market_stability_history.json');
   const settings = standardSettings(services);
   const updatedAt = [dateOnly(meta.updatedAt || meta.generatedAt || floorData.updatedAt), dateOnly(marketHistory.dates?.at(-1))]
     .filter(Boolean).sort().at(-1);

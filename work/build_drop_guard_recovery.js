@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -87,7 +88,7 @@ function buildRecent(root) {
   const asOf = (fs.existsSync(path.join(root, summary)) ? read(root, summary).updatedAt : null) ?? fixed.asOf;
   const cards = {};
   if (!fs.existsSync(path.join(root, HISTORY_FILE))) return { version: 1, asOf, cards };
-  const history = read(root, HISTORY_FILE);
+  const history = readHistory(root, HISTORY_FILE);
   const start = recentStart(asOf);
   for (const [id, assessment] of Object.entries(fixed.cards)) {
     if (assessment.historicalFailure !== null || !validPrice(assessment.recoveryPrice)) continue;

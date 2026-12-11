@@ -57,6 +57,7 @@ function draft(root, store, set, state, save, signature) {
       exec('git',['add','--',...outputs],checkout);
       const changes = exec('git',['diff','--cached','--name-only'],checkout).split(/\r?\n/);
       if (changes.some(f => !outputs.includes(f)) || !FILES.every(f => changes.includes(f))) throw Error('提案の変更範囲が不一致');
+      exec(process.execPath,['work/publication_file_size.js','--staged'],checkout);
       exec('git',['commit','-m','Review GemRate reference scope for '+code],checkout);
       const {latest, inboxCount, legacyCount, targetReceipts} = result;
       proposal = {sha:exec('git',['rev-parse','HEAD'],checkout),
