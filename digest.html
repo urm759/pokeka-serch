@@ -353,8 +353,8 @@ summary{cursor:pointer}
         risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=plans.length>1?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+
-          '<span>店舗 <strong>'+yen(p.limits.store)+'</strong></span><span>通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
-          '<span>ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
+          '<span class="sheet-store">店舗 <strong>'+yen(p.limits.store)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
+          '<span class="sheet-stress">ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
       }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
         '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+planEconomics(plans[0],x)+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
