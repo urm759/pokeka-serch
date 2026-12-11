@@ -6,10 +6,15 @@ const idsByCategory = require('./magi-category-cards.json');
 const HOUR = 3600000;
 const DAILY_LIMIT = 12;
 const INTERVAL = 15000;
+const PSA10_CATEGORY = '344';
+const PSA10_PAGE_SIZE = 120;
+const PSA10_PAGE_LIMIT = 5;
 const DAILY = ['251', '171'];
 const ROTATING = '288 315 275 286 336 339 173 244 295 337 334 314 323 324 321 217 293 294 245'.split(' ');
 const FRESH_FOR = adoptionHours.shopStateA * HOUR;
 const pageUrl = category => ORIGIN + '/product-list/' + category + '?num=120&available=1&order=desc';
+const psa10PageUrl = page => pageUrl(PSA10_CATEGORY) + (page > 1 ? '&page=' + page : '');
+const psa10PageCount = total => Math.min(PSA10_PAGE_LIMIT, Math.max(1, Math.ceil(total / PSA10_PAGE_SIZE)));
 
 function fresh(at, now) {
   const age = now - Date.parse(at);
@@ -56,4 +61,5 @@ function plan(checkpoint, {now, deadlines, digest, refreshTargets, shops}) {
   return [...DAILY, ...ranked.map(page => page.category)].slice(0, DAILY_LIMIT);
 }
 
-module.exports = {DAILY_LIMIT, INTERVAL, ROTATING, pageUrl, fresh, plan};
+module.exports = {DAILY_LIMIT, INTERVAL, ROTATING, pageUrl, fresh, plan,
+  PSA10_CATEGORY, PSA10_PAGE_SIZE, psa10PageUrl, psa10PageCount};
