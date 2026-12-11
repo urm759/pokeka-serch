@@ -23,6 +23,7 @@ DERIVED.add('data/one-item-completion-audit.json');
 // Rebuilt only after the retry-bearing completion queue is reconciled atomically.
 for(const file of ['data/card-catalog-completion.json','data/card-catalog/index.json','data/card-catalog/manifest.json','data/card-catalog/search-index.json'])DERIVED.add(file);
 DERIVED.add('data/priority-search-profile-audit.json');
+DERIVED.add(require('./candidate_entry').FILE);
 DERIVED.add('work/pop-focus-targets.json');
 DERIVED.add('data/gemrate-collector-config.json');
 DERIVED.add('work/camp-deadline-plan.json');
@@ -101,6 +102,11 @@ function resolve(cwd,{rebuild}={}) {
   // A genuine checkpoint conflict (including a manual hold or changed fixed
   // denominator) must leave every conflicted input untouched for review.
   for(const [file,seed]of planned)fs.writeFileSync(path.join(cwd,file),JSON.stringify(seed));
+  const entry=require('./candidate_entry');
+  if(conflicts.includes(entry.FILE)) {
+    const targets=JSON.parse(fs.readFileSync(path.join(cwd,'work/search-profile-targets.json'),'utf8'));
+    entry.publish(cwd,targets);
+  }
   if (conflicts.includes('data/update-status.json')) {
     const [,a,b]=staged.get('data/update-status.json');
     const seed={...a};

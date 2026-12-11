@@ -14,13 +14,13 @@ assert.match(app, /storeNearCapInput:'nearCap'/);
 assert.doesNotMatch(app, /saved\.storeNearCap/, 'not restored from saved settings: a bookmark without nearCap=1 opens with the switch off');
 
 // Run the comparison itself with stub price helpers.
-const start = app.indexOf('const STORE_NEAR_CAP_PCT'), end = app.indexOf('function storeNearCapBadge');
+const start = app.indexOf('function candidateStockPolicy'), end = app.indexOf('function storeNearCapBadge');
 assert(start > 0 && end > start);
 const stub = {
   offerPrice: offer => offer?.ok ? offer.value : null,
   referenceMedian: card => card.median || { independent: 0, value: null },
 };
-const ctx = vm.createContext({ explorationMetrics: stub });
+const ctx = vm.createContext({ explorationMetrics: stub, state:{} });
 vm.runInContext(app.slice(start, end) + ';this.view=storeNearCapView;this.pct=STORE_NEAR_CAP_PCT;', ctx);
 const card = (cap, offer, median) => ({ buyLimits: { clean: { finalMaxPrice: cap } }, currentStoreOffer: offer, median });
 assert.equal(ctx.pct, 20);

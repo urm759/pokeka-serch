@@ -93,7 +93,7 @@ fs.rmSync(root, { recursive: true, force: true });
 
 // Wiring and the phone page.
 const builder = fs.readFileSync(path.join(__dirname, 'build_priority_search_targets.js'), 'utf8');
-assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.now\(\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
+assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.parse\(at\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');

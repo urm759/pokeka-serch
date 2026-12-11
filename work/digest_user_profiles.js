@@ -72,6 +72,7 @@ function evaluate(root, profile, at, before) {
     const row = {id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
       buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
       ...(api.stockWatchBadge(c) && {stockWatch: true}),
+      conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,efficiency),
       ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})};
     row.psa9Loss = api.psa9LossReference(c, digestPurchase(row).buy).line;
     rows.push(row);

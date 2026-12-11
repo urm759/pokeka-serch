@@ -34,6 +34,7 @@ function load(appSource, at, options = {}) {
     vm.runInContext("Object.assign(searchApi,{challengeTierCandidate:typeof challengeTierCandidate==='function'?challengeTierCandidate:null,stockWatchBadge:typeof stockWatchBadge==='function'?stockWatchBadge:null,computeCardSearchExclusions,resultSorter,getPsaPlanSummary:()=>els.psaPlanSummary.textContent});",context);
     context.searchApi.psa9LossReference = vm.runInContext("typeof psa9LossReference==='function' ? psa9LossReference : null",context);
     context.searchApi.threeLineLimits = vm.runInContext("typeof threeLineLimits==='function' ? threeLineLimits : null",context);
+    vm.runInContext("Object.assign(searchApi,{candidateSoldOutBasis:typeof candidateSoldOutBasis==='function'?candidateSoldOutBasis:null,candidateConditionMargin:typeof candidateConditionMargin==='function'?candidateConditionMargin:null,candidateEntryView:typeof candidateEntryView==='function'?candidateEntryView:null});",context);
     return context.searchApi;`;
   prefix=prefix.replace('state.psaPopulation = sourceFiles.psa.cards || {};',`state.psaPopulation = sourceFiles.psa.cards || {};
     state.psaSpecificationHeld=sourceFiles.psa.specificationHeld || {};
