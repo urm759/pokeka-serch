@@ -77,6 +77,15 @@ function fixture(initial = initialState()) {
   return {run, calls, completions, at: value => {now = value;}, state: () => saved};
 }
 
+function checkWorkflow() {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github/workflows/daily-fast-update.yml'), 'utf8');
+  const eligible = "github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')";
+  const magiDaily = workflow.split(/\r?\n/).find(line => line.trim().startsWith('MAGI_DAILY:'));
+  assert.equal(magiDaily?.trim(), "MAGI_DAILY: ${{ " + eligible + " && '1' || '0' }}");
+  const fallback = workflow.match(/- name: Publish magi PSA10 reference after a failed delta\r?\n\s+if: ([^\r\n]+)/)?.[1];
+  assert.equal(fallback, "failure() && steps.delta.outcome == 'failure' && " + eligible);
+}
+
 async function checkRotation() {
   assert.deepEqual(require('./magi-collection-checkpoint.json'), initialState());
   const first = fixture();
@@ -90,8 +99,11 @@ async function checkRotation() {
   state = await first.run();
   assert.equal(state.day.attempts.length, DAILY_LIMIT);
   assert.deepEqual(state.day.categories, ['251', '171', ...ROTATING.slice(0, 10)]);
-  await first.run();
-  assert.equal(first.calls.length, 13, 'rerun keeps the shared day budget');
+  assert.equal(state.day.complete, true);
+  for (let run = 2; run <= 3; run++) {
+    await first.run();
+    assert.equal(first.calls.length, 1 + DAILY_LIMIT, 'reruns keep the shared day budget');
+  }
   first.at(base + 2 * day);
   state = await first.run();
   assert.deepEqual(state.day.categories, ['251', '171', ...ROTATING.slice(10)]);
@@ -169,10 +181,16 @@ async function checkStops() {
   const midnight = Date.parse('2026-12-04T15:00:00Z');
   const boundary = fixture({...initialState(), ready:true});
   boundary.at(midnight - 100);
-  await boundary.run();
+  state = await boundary.run();
+  assert.equal(state.day.date, '2026-12-04');
+  assert.equal(state.day.attempts.length, 1);
+  assert.equal(state.day.complete, false);
   boundary.at(midnight + 900);
   state = await boundary.run();
   assert.equal(state.day.date, '2026-12-05');
+  assert.equal(state.day.attempts.length, DAILY_LIMIT);
+  assert.equal(state.day.complete, true);
+  assert.equal(boundary.calls.length, 1 + DAILY_LIMIT);
   assert(boundary.calls[1].at - boundary.completions[0] >= INTERVAL);
 }
 
@@ -274,6 +292,7 @@ function checkCalculation(stored) {
 
 async function main() {
   checkListing();
+  checkWorkflow();
   await checkRotation();
   await checkStops();
   const stored = await checkObservations();

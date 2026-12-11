@@ -50,7 +50,7 @@ jobs:
           SNKR_RAW_MAX_RUNTIME_MS: "360000"
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
-          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *') && '1' || '0' }}
+          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -327,7 +327,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish magi PSA10 reference after a failed delta
-        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *')
+        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}

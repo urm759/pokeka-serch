@@ -39,11 +39,16 @@ function listing(tiles, total = tiles.length, page = 1) {
 function fixture() {
   let saved = {...initialState(), ready: true}, now = base;
   const requests = [];
-  async function run(respond, options = {}) {
+  let runNumber = 0;
+  async function run(respond, {afterSave, ...options} = {}) {
     const state = structuredClone(saved);
     await collect(state, {
-      save: async value => {saved = structuredClone(value);}, cards, psa10: true,
-      planning: {deadlines: {}, digest: {}, refreshTargets: {}, shops: {}}, runId: 'fixture',
+      save: async value => {
+        saved = structuredClone(value);
+        afterSave?.(saved);
+      },
+      cards, psa10: true,
+      planning: {deadlines: {}, digest: {}, refreshTargets: {}, shops: {}}, runId: 'fixture-' + ++runNumber,
       clock: () => now, wait: async ms => {now += ms;},
       request: async value => {
         const url = new URL(value);
@@ -56,7 +61,7 @@ function fixture() {
     });
     return saved;
   }
-  return {requests, run, nextDay() {now += DAY;}};
+  return {requests, run, state: () => saved, nextDay() {now += DAY;}};
 }
 
 async function checkCollection() {
@@ -75,6 +80,52 @@ async function checkCollection() {
   assert.deepEqual(state.psa10Reference.comparison, {count: 1, median: 2001 / 4000, mintoreObservedAt: null});
   await many.run(() => {throw Error('the day is complete');});
   assert.equal(many.requests.length, DAILY_LIMIT + 5);
+
+  const interruptAt = count => ({afterSave: saved => {
+    const attempts = saved.day.attempts;
+    if (attempts.length === count && attempts.at(-1).outcome?.kind === 'success') {
+      throw Error('interrupted after saving a response');
+    }
+  }});
+  const resumed = fixture();
+  await assert.rejects(resumed.run(pageWithMany, interruptAt(2)), /interrupted after saving a response/);
+  const partial = resumed.state().day;
+  assert.equal(partial.date, '2026-12-11');
+  assert.equal(partial.attempts.length, 2);
+  assert.equal(partial.complete, false);
+  assert.equal(resumed.requests.length, 2);
+
+  const completed = (await resumed.run(pageWithMany)).day;
+  assert.equal(completed.date, partial.date);
+  assert.equal(completed.attempts.length, DAILY_LIMIT + 5);
+  assert(completed.attempts.slice(0, 2).every(attempt => attempt.runId === 'fixture-1'));
+  assert(completed.attempts.slice(2).every(attempt => attempt.runId === 'fixture-2'));
+  assert.equal(completed.psa10.pages, 5);
+  assert.equal(completed.complete, true);
+  assert.deepEqual(resumed.requests.map(({url}) => url.href), many.requests.map(({url}) => url.href));
+  assert(resumed.requests.slice(1).every(({now}, i) => now - resumed.requests[i].now === INTERVAL));
+  await resumed.run(pageWithMany);
+  assert.equal(resumed.requests.length, DAILY_LIMIT + 5);
+
+  const partialPsa10 = fixture();
+  await assert.rejects(partialPsa10.run(pageWithMany, interruptAt(DAILY_LIMIT + 2)), /interrupted after saving a response/);
+  assert.equal(partialPsa10.state().day.psa10.pages, 2);
+  assert.equal(partialPsa10.state().day.complete, false);
+  const resumedPsa10 = await partialPsa10.run(pageWithMany, {psa10Only: true});
+  assert.deepEqual(partialPsa10.requests.slice(DAILY_LIMIT + 2).map(({url}) => url.href), [3, 4, 5].map(psa10PageUrl));
+  assert.equal(resumedPsa10.day.complete, true);
+
+  const rollover = fixture();
+  await assert.rejects(rollover.run(pageWithMany, {...interruptAt(2), psa10Only: true}), /interrupted after saving a response/);
+  assert.equal(rollover.state().day.psa10.pages, 2);
+  assert.equal(rollover.requests.length, 2);
+  rollover.nextDay();
+  const next = await rollover.run(pageWithMany);
+  assert.equal(next.day.date, '2026-12-12');
+  assert.equal(next.day.attempts.length, DAILY_LIMIT + 5);
+  assert.equal(next.day.psa10.pages, 5);
+  assert.equal(next.day.complete, true);
+  assert.deepEqual(rollover.requests.slice(2 + DAILY_LIMIT).map(({url}) => url.href), [1, 2, 3, 4, 5].map(psa10PageUrl));
 
   const outage = fixture();
   const onePage = () => ({status: 200, html: listing([tile(123, psa + modern)])});
