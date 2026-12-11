@@ -107,6 +107,11 @@ const builder = fs.readFileSync(path.join(__dirname, 'build_priority_search_targ
 assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.parse\(at\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
+// Bookmark and home-screen icons: linked from the page and present as local PNG files.
+for (const [rel, file] of [['icon', 'digest-icon-32.png'], ['apple-touch-icon', 'digest-touch-icon.png']]) {
+  assert.match(page, new RegExp(`<link rel="${rel}" href="\\./assets/${file.replace('.', '\\.')}"`), `${rel} link`);
+  assert.deepEqual([...fs.readFileSync(path.join(__dirname, '../assets', file)).subarray(1, 4)], [0x50, 0x4e, 0x47], `${file} is a PNG`);
+}
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
 assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
 
