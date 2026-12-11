@@ -107,6 +107,9 @@ for (const cap of [9000, 5000]) {
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
+// Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
+assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
+for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');

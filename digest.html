@@ -58,6 +58,9 @@ summary{cursor:pointer}
 .store-sheet .sheet-plan-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .store-sheet .sheet-plan-lines{gap:3px 8px;margin:4px 0}
 .sheet-plan-lines span{white-space:nowrap}
+.chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#fde2ef;color:#a3215f}.chip.plan-express{background:#ebe5ff;color:#5b3cc4}
+@media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#f472b6;color:#3b0a22}.chip.plan-express{background:#a78bfa;color:#1c0f3d}}
+.sheet-plan-lines strong.chip{font-size:12px;margin:0}
 .sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-store{font-size:18px}
@@ -323,6 +326,8 @@ summary{cursor:pointer}
         }
       });
     });
+    // Each plan gets its own colour so the label stands out on the dark screen (owner 2026-12-11).
+    function planClass(p){return /^(value|priority|express)$/.test(p&&p.plan)?'plan-'+p.plan:'muted';}
     function planEconomics(p, x){
       if(!p || !Object.hasOwn(p,'buy')){
         return x.buy==null?'<span class="sheet-economics">今の値段なし</span>':'';
@@ -342,11 +347,11 @@ summary{cursor:pointer}
       var plans=x.plans||[];
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10になりにくい']:[]);
-      var chips=(plans.length||formalOnly||risks.length)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip muted">'+esc(p.label)+'</span>';}).join('')+
+      var chips=(plans.length||formalOnly||risks.length)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>';}).join('')+
         (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
         risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=plans.length>1?plans.map(function(p){
-        return '<div class="sheet-lines sheet-plan-lines"><strong>'+esc(p.label)+'</strong>'+
+        return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+
           '<span>店舗 <strong>'+yen(p.limits.store)+'</strong></span><span>通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
           '<span>ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
       }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
