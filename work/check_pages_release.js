@@ -18,7 +18,11 @@ async function fromPages(relative) {
   return Buffer.from(await response.arrayBuffer());
 }
 
-async function verify(root, read = fromPages, recalculate = invariants.run) {
+async function verify(root, read = fromPages, recalculate = invariants.run, releaseCommit) {
+  if (releaseCommit) {
+    const release = JSON.parse((await read('pages-release.json')).toString('utf8'));
+    if (release.commit !== releaseCommit) throw Error('公開中の Pages のコミットが一致しません');
+  }
   const saved = file => fs.readFileSync(path.join(root, file), 'utf8');
   const html = (await read('index.html')).toString('utf8');
   try { validatePublishedHtml(html, saved('index.html')); }
@@ -51,6 +55,13 @@ async function verify(root, read = fromPages, recalculate = invariants.run) {
   return {revision:manifest.revision, scripts:scripts.length, protectedScripts, checks:result.checks};
 }
 
-if (require.main === module) verify(path.resolve(__dirname,'..')).then(result => console.log(JSON.stringify(result)))
-  .catch(error => { console.error(error.message); process.exitCode = 1; });
+async function main() {
+  const commit = process.env.PAGES_DEPLOY_KIND === 'workflow' ? process.env.DEPLOYED_SHA : undefined;
+  if (process.env.PAGES_DEPLOY_KIND === 'workflow' && !/^[a-f0-9]{40}$/.test(commit || '')) {
+    throw Error('公開コミット SHA がありません');
+  }
+  console.log(JSON.stringify(await verify(path.resolve(__dirname, '..'), undefined, undefined, commit)));
+}
+
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
 module.exports = {verify};

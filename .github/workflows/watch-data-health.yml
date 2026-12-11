@@ -200,6 +200,14 @@ jobs:
           fi
           if git diff --cached --quiet; then exit 0; fi
           node work/publish_data_checkpoint.js "Report data update health"
+      - name: Queue Pages before the catchup receipt is checked
+        if: steps.publication.outcome == 'success' && steps.catchup_validation.outputs.receipt_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=publish-slim-pages; then
+            echo "::warning::Early Pages dispatch failed. The workflow completion trigger will retry."
+          fi
       - name: Report independent acquisition failures without hiding them
         run: node work/run_priority_price_refresh.js --report-failures
       - name: Keep source merge holds visible without blocking normal updates

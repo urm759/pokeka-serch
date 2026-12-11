@@ -3,9 +3,13 @@ const path = require("node:path");
 const { evaluate } = require("../update-health-model.js");
 const backfillModel = require("./backfill_health_model.js");
 const backfillRate = require("./backfill_rate.js");
+const { listPublishedRuns } = require('./pages_release_runs');
+const verifier = require('./verify_update_publication');
 
 const ROOT = path.join(__dirname, "..");
-const API = "https://api.github.com/repos/urm759/pokeka-serch";
+const REPO = "urm759/pokeka-serch";
+const API = "https://api.github.com/repos/" + REPO;
+const PUBLIC = "https://urm759.github.io/pokeka-serch/";
 const headers = { "User-Agent": "pokeka-update-watchdog", Accept: "application/vnd.github+json" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
@@ -14,10 +18,16 @@ async function api(url) {
   if(apiCache.has(url))return apiCache.get(url);
   const request=(async()=>{
   const response = await fetch(url, { headers: url.startsWith(API + '/') ? headers : {"User-Agent":"pokeka-update-watchdog"}, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`GitHub API ${response.status}: ${url}`);
+  if (!response.ok) throw new Error(`GitHub API HTTP ${response.status}: ${url}`);
   return response.json();
   })();apiCache.set(url,request);
   try{return await request;}catch(error){apiCache.delete(url);throw error;}
+}
+
+async function getText(url) {
+  const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw Error('Publication verification HTTP '+response.status);
+  return response.text();
 }
 
 async function main() {
@@ -56,8 +66,7 @@ async function main() {
   const cycleFile=path.join(ROOT,'data/scheduled-cycle-verification.json');
   let cycles=fs.existsSync(cycleFile)?JSON.parse(fs.readFileSync(cycleFile,'utf8')):{version:1,pipelines:{}};
   try {
-    const verifier=require('./verify_update_publication');
-    const checked=await verifier.inspect({getJson:api,getText:async url=>{const r=await fetch(url,{signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Publication verification HTTP '+r.status);return r.text();},onVerifiedReceipt:(key,proof,receipt)=>require('./effective_price_cadence').recordVerified(ROOT,key,proof,receipt)});
+    const checked=await verifier.inspect({getJson:api,getText,onVerifiedReceipt:(key,proof,receipt)=>require('./effective_price_cadence').recordVerified(ROOT,key,proof,receipt)});
     for(const[key,result]of Object.entries(checked.pipelines))verifier.preserve(cycles,key,result);
     cycles.checkedAt=new Date().toISOString();
     delete cycles.checkError;
@@ -76,11 +85,13 @@ async function main() {
     if(latest && execution.priceQueueModel==='deadline-v2' && String(execution.runId)===String(latest.id)
       && !(evidence.publicationEvidence?.runId===latest.id && evidence.publicationEvidence?.confirmed)) {
       try {
-        const [jobs,publicExecution,deployments]=await Promise.all([api(`${API}/actions/runs/${latest.id}/jobs`),
-          api('https://urm759.github.io/pokeka-serch/data/priority-price-execution.json'),api(`${API}/actions/runs?per_page=30`)]);
-        const pages=deployments.workflow_runs?.find(r=>r.name==='pages build and deployment'&&r.status==='completed'&&r.conclusion==='success');
+        const [jobs,[pages]]=await Promise.all([api(`${API}/actions/runs/${latest.id}/jobs`),
+          listPublishedRuns({getJson:api,api:API,repo:REPO})]);
+        const file='data/priority-price-execution.json';
+        const slim=pages?.pagesKind==='workflow'?await verifier.readSlimRelease(pages,getText):null;
+        const publicExecution=await api(slim?slim.url(file):PUBLIC+file);
         evidence.publicationEvidence=require('./price_publication_evidence.js').verify(latest,jobs,publicExecution,pages);
-        evidence.postChangeScheduledValidation=evidence.publicationEvidence.confirmed ? '期限順修正後の定期取得・保存push・公開JSON・Pages成功を確認' : '処理記録あり・保存/公開の照合未完了';
+        evidence.postChangeScheduledValidation=evidence.publicationEvidence.confirmed ? '期限順修正後の定期取得・保存push・公開時の記録JSON・Pages成功を確認' : '処理記録あり・保存/公開の照合未完了';
         fs.writeFileSync(evidenceFile,JSON.stringify(evidence));
       } catch(error) {
         evidence.publicationCheckError=error.message;

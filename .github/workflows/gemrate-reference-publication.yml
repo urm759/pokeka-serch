@@ -54,6 +54,14 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data work/gemrate-confirmed-reference-registry.json work/pop-focus-targets.json
           node work/publish_data_checkpoint.js "Publish received GemRate factual references"
+      - name: Queue Pages before checking the served reference data
+        if: steps.reference.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=publish-slim-pages; then
+            echo "::warning::Early Pages dispatch failed. The workflow completion trigger will retry."
+          fi
       - name: Preserve compact checkpoint if validation or publication failed
         if: failure()
         uses: actions/upload-artifact@v7
