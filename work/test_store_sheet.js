@@ -10,8 +10,8 @@ fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.str
 fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
 const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
 const digest = { profiles: [
-  { id: 'V-median-main-20261111', name: '条件バリュー（中央値）', candidates: [row('b', 12000), row('a', 9000), row('nocap', null)] },
-  { id: 'user-value', name: 'マイ条件・バリュー', candidates: [row('a', 8000, { buy: 9500 }), row('c', 5000, { stockWatch: true })] },
+  { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000), row('nocap', null)] },
+  { id: 'user-value', url: '/?psaPlan=value', candidates: [row('a', 8000, { buy: 9500 }), row('c', 5000, { stockWatch: true })] },
 ] };
 const s = sheet.build(root, digest, new Map([
   ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
@@ -24,11 +24,13 @@ assert.equal(a.cap, 8000, 'the stricter cap wins when two conditions disagree');
 assert.deepEqual(a.limits, {store: 7000, online: 6500, stress: 9000}, 'the three lines come from the same personal profile');
 assert.equal(a.buy, 9500, 'the cheapest online price is shown');
 assert.deepEqual(a.from, ['正式条件', 'マイ条件']);
+assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from, cap: 8000, limits: a.limits }]);
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
+assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits }]);
 assert.deepEqual(s.rows.find(r => r.id === 'b').limits, {store: null, online: null, stress: null});
 assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
 assert.match(s.note, /状態Aで見た目に問題がない/);
@@ -43,6 +45,29 @@ assert.equal(c.reach, true, 'no online price to compare with: kept in the main l
 const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name: 'V', candidates: [row('far', 8000, { buy: 9700 })] }] });
 assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
 assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
+assert.deepEqual(far.rows[0].plans, [{
+  plan: null, label: 'プラン不明', from: ['正式条件'], cap: 8000, limits: far.rows[0].limits,
+}]);
+
+const planLimits = new Map([
+  ['formal-value', { a: {store: 9000} }],
+  ['formal-priority', { a: {store: 9400} }],
+  ['user-priority', { a: {store: 10000} }],
+  ['user-priority-strict', { a: {store: 9700, online: 9500, stress: 11000} }],
+]);
+const multi = sheet.build(root, { profiles: [
+  { id: 'formal-value', url: '/?psaPlan=value', candidates: [row('a', 9000), row('b', 11000)] },
+  { id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a', 9400)] },
+  { id: 'user-priority', effectiveUrl: '/?psaPlan=priority', candidates: [row('a', 10000)] },
+  { id: 'user-priority-strict', url: '/?psaPlan=priority', challenge: { candidates: [row('a', 9700), row('b', 9700)] } },
+] }, planLimits);
+assert.equal(multi.rows[0].cap, 9000);
+assert.deepEqual(multi.rows[0].plans, [
+  { plan: 'priority', label: 'プライオリティ', from: ['正式条件', 'マイ条件'], cap: 9700, limits: {store: 9700, online: 9500, stress: 11000} },
+  { plan: 'value', label: 'バリュー', from: ['正式条件'], cap: 9000, limits: {store: 9000, online: null, stress: null} },
+]);
+assert.deepEqual(multi.rows[0].plans[0].limits, multi.rows[0].limits, 'a lower formal cap does not change the existing headline');
+assert.deepEqual(multi.rows[1].plans.map(p => p.cap), [9700, 11000]);
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
