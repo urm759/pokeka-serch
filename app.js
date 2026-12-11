@@ -1774,7 +1774,7 @@ function compactStatsHtml(card, view, psa9Loss) {
       ${guard?.threshold == null ? "" : `<li>下落ガードの基準 ${guard.threshold.toFixed(1)}%・${escapeHtml(guard.label || "")}</li>`}
       <li>拘束 ${efficiency.days ?? "—"}日 ・ 4期間の資金効率 ${percent(periods.annual)}（平均・採用${periods.adopted}/4${periods.reference ? "・参考" : ""}）</li>
       <li>最高買取 ${highest ? `${escapeHtml(highest.name)}・${highest.fulfilment === "store" ? "店頭" : "郵送"}` : escapeHtml(support.reason || "比較不足")} ・ 75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店</li>
-      ${card.forecastPeriodMismatch ? `<li>${mismatch}</li>` : ""}
+      ${periodWarning ? `<li>${escapeHtml(periodWarning)}</li>` : ""}
     </ul>`,
   };
 }
