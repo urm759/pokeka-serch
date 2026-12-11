@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-12-11T03:53:53.584Z",
-  "runId": "48709087368",
-  "event": "workflow_dispatch",
+  "startedAt": "2026-12-11T05:58:51.287Z",
+  "runId": "48724602823",
+  "event": "schedule",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8070231,
+  "ageMs": 7462457,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-11T04:12:12.125Z",
-  "durationMs": 1098541,
+  "endedAt": "2026-12-11T06:12:27.494Z",
+  "durationMs": 816207,
   "outcomes": {
-    "baselineAt": "2026-12-11T03:53:53.584Z",
-    "commonCards": 13341,
-    "addedCards": 2,
+    "baselineAt": "2026-12-11T05:58:51.287Z",
+    "commonCards": 13343,
+    "addedCards": 0,
     "removedCards": 0,
-    "newlyAnalyzable": 7,
-    "lostAnalyzable": 4,
-    "filledCards": 47,
-    "filledItems": 50,
+    "newlyAnalyzable": 5,
+    "lostAnalyzable": 0,
+    "filledCards": 17,
+    "filledItems": 21,
     "sources": {
       "cardrush": {
-        "newLinked": 1,
-        "validAdded": 1,
-        "validLost": 1,
+        "newLinked": 0,
+        "validAdded": 0,
+        "validLost": 0,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 66
+        "freshnessRecovered": 63
       },
       "yuyutei": {
         "newLinked": 0,
@@ -48,9 +48,9 @@
       "torecacamp": {
         "newLinked": 0,
         "validAdded": 0,
-        "validLost": 1,
-        "usableNet": -1,
-        "freshnessRecovered": 49
+        "validLost": 0,
+        "usableNet": 0,
+        "freshnessRecovered": 39
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -68,7 +68,7 @@
       }
     },
     "referenceEvidenceRecovered": {
-      "psa9Evidence": 10
+      "psa9Evidence": 3
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
