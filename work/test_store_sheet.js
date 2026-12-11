@@ -69,7 +69,20 @@ assert.deepEqual(multi.rows[0].plans, [
 assert.deepEqual(multi.rows[0].plans[0].limits, multi.rows[0].limits, 'a lower formal cap does not change the existing headline');
 assert.deepEqual(multi.rows[1].plans.map(p => p.cap), [9700, 11000]);
 
+// Risk facts stay visible on the sheet (owner 2026-12-11: folded details must not lead to a loss).
+const risky = sheet.build(root, { profiles: [
+  { id: 'formal-value', url: '/?psaPlan=value', candidates: [{ ...row('s', 9000), verdict: '見送り', boundary: true }, { ...row('t', 9000), verdict: '価格次第' }] },
+  { id: 'user-value', url: '/?psaPlan=value', challenge: { candidates: [{ ...row('u', 9000), verdict: '要確認' }] },
+    candidates: [{ ...row('t', 9000), verdict: '要確認', boundary: true }] },
+] });
+const riskOf = id => risky.rows.find(r => r.id === id).risks;
+assert.deepEqual(riskOf('s'), ['サイト判定は見送り', '条件から外れかけ（境目）']);
+assert.deepEqual(riskOf('t'), [], 'one steady, passing appearance clears the warnings');
+assert.deepEqual(riskOf('u'), ['挑戦枠のみ（ふつうの条件には届かない）']);
+
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
+assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
+assert.match(page, /正式条件のみ/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);

@@ -35,6 +35,7 @@ function build(root, digest, profileLimits = new Map()) {
   const byId = new Map();
   const lineSources = new Map();
   const plansById = new Map();
+  const flags = new Map();
   const amount = value => Number.isFinite(value) && value > 0 ? value : null;
   for (const profile of digest.profiles) {
     const lists = [profile.candidates, profile.challenge?.candidates];
@@ -43,6 +44,12 @@ function build(root, digest, profileLimits = new Map()) {
     const plan = submissionPlan(profile);
     for (const list of lists) for (const c of list || []) {
       if (!c?.id || !(c.cap > 0)) continue;
+      // Risk facts that the collapsed details would otherwise hide (owner 2026-12-11: a quick look must not lead to a loss).
+      const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false };
+      if (list === profile.candidates) flag.regular = true; else flag.challenge = true;
+      if (!c.boundary) flag.steady = true;
+      if (c.verdict && c.verdict !== '見送り') flag.pass = true;
+      flags.set(c.id, flag);
       const limits = profileLimits.get(profile.id)?.[c.id];
       const source = { plan, own, cap: c.cap, limits: {
         store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress),
@@ -78,7 +85,12 @@ function build(root, digest, profileLimits = new Map()) {
       plan: source.plan, label: planLabels.get(source.plan) || 'プラン不明', from: [...from],
       cap: source.cap, limits: source.limits,
     }));
-    return { ...r, limits: primary.limits, plans, psa10: last?.[2] > 0 ? last[2] : null,
+    const flag = flags.get(r.id);
+    const risks = [];
+    if (!flag.pass) risks.push('サイト判定は見送り');
+    if (!flag.steady) risks.push('条件から外れかけ（境目）');
+    if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
+    return { ...r, limits: primary.limits, plans, risks, psa10: last?.[2] > 0 ? last[2] : null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.

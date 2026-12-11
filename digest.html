@@ -326,8 +326,10 @@ summary{cursor:pointer}
       var profile=owners.get(x.id)?.profile;
       var plans=x.plans||[];
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
-      var chips=(plans.length||formalOnly)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip muted">'+esc(p.label)+'</span>';}).join('')+
-        (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+'</div>':'';
+      var risks=(x.risks||[]).concat(x.low?['PSA10になりにくい']:[]);
+      var chips=(plans.length||formalOnly||risks.length)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip muted">'+esc(p.label)+'</span>';}).join('')+
+        (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
+        risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=plans.length>1?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong>'+esc(p.label)+'</strong>'+
           '<span>店舗 <strong>'+yen(p.limits.store)+'</strong></span><span>通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
