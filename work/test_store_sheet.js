@@ -21,6 +21,27 @@ const s = sheet.build(root, digest, new Map([
   ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
   ['user-value', {a: {store: 7000, online: 6500, stress: 9000}, c: {store: 5000}}],
 ]));
+const gengar = 'x-128212';
+fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
+  {id:gengar,snkPsa9Price:148000}, {id:'lower',snkPsa9Price:96000}, {id:'exact',snkPsa9Price:130000},
+]));
+fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({cards:{
+  [gengar]:[['2026-12-10',10000,150000]], lower:[['2026-12-10',10000,150000]], exact:[['2026-12-10',10000,150000]],
+}}));
+const warningDigest = {profiles:[{id:'user-value',candidates:[row(gengar,8000,{buy:10000}),row('lower',12000),row('exact',12000)]}]};
+const previousSheet = {rows:[{id:gengar,psa9:96250,psa10:150000},{id:'exact',psa9:100000,psa10:150000}]};
+const warningSheet = sheet.build(root,warningDigest,new Map(),previousSheet);
+const warningRow = (data,id=gengar) => data.rows.find(r=>r.id===id);
+assert.equal(warningRow(warningSheet).psa9,148000);
+assert.equal(warningRow(warningSheet).psa9ToPsa10Pct,99);
+assert.equal(warningRow(warningSheet).previousPsa9,96250);
+assert.equal(warningRow(warningSheet,'lower').psa9ToPsa10Pct,undefined);
+assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined,'exactly 30% does not qualify');
+const noPrevious = sheet.build(root,warningDigest);
+assert.equal(warningRow(noPrevious).previousPsa9,undefined);
+const psa10Rose = sheet.build(root,warningDigest,new Map(),{rows:[{id:gengar,psa9:96250,psa10:130000}]});
+assert.equal(warningRow(psa10Rose).previousPsa9,undefined);
+assert.equal(s.rows[0].psa9,null);
 fs.rmSync(root, { recursive: true, force: true });
 assert.deepEqual(s.rows.map(r => r.id), ['a', 'b', 'c'], 'sorted by name, cards without a cap are left out');
 const a = s.rows.find(r => r.id === 'a');
@@ -123,6 +144,15 @@ for (const cap of [9000, 5000]) {
 }
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
+const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
+const storeSheetHtml = require('node:vm').runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
+  'return storeSheetHtml;})()');
+const html = storeSheetHtml(warningSheet,warningDigest.profiles);
+const farHtml = html.slice(html.indexOf('id="storeSheetFarList"'));
+assert.match(farHtml, /PSA10 の99%。.*?>⚠ PSA9≒PSA10<\/span>/);
+assert.match(farHtml, /title="前回 ¥96,250 → 今回 ¥148,000">⚠ PSA9 が急に上がった<\/span>/);
+assert.doesNotMatch(html.slice(html.indexOf('id="storeSheetList"'),html.indexOf('id="storeSheetFarList"')), /class="chip warn"[^>]*>⚠ PSA9/);
+assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');

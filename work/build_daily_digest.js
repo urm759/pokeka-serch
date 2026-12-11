@@ -185,7 +185,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
     const profileLimits = new Map([...limits, ...personal.map(p => [p.id, p.storeSheetLimits])]);
-    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits);
+    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits, previous?.storeSheet);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);

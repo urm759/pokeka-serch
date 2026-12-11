@@ -10,6 +10,9 @@ const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check wh
 // Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
 // under the cap (owner decision 2026-12-07). The rest are folded away, not removed.
 const REACH_PCT = 20;
+const PSA9_NEAR_PSA10_PCT = 90;
+const PSA9_JUMP_PCT = 30;
+const PSA10_JUMP_LIMIT_PCT = 10;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ'], ['express', 'XP']]);
 
@@ -36,7 +39,7 @@ function compareRows(a, b) {
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
-function build(root, digest, profileLimits = new Map()) {
+function build(root, digest, profileLimits = new Map(), previousSheet) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
   const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
@@ -93,10 +96,13 @@ function build(root, digest, profileLimits = new Map()) {
     }
   }
   // Card images from the site's own image bucket, so the sheet shows which card it is at a glance (owner 2026-12-11).
-  const images = new Map();
+  const images = new Map(), psa9Prices = new Map();
+  const previousRows = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
   const catalog = read(root, 'data/pokemon-cards.json', []);
   for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) {
-    if (byId.has(card?.id) && /^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
+    if (!byId.has(card?.id)) continue;
+    psa9Prices.set(card.id, amount(card.snkPsa9Price));
+    if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
   }
   const rows = [...byId.values()].map(r => {
     const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
@@ -119,7 +125,15 @@ function build(root, digest, profileLimits = new Map()) {
     if (!flag.pass && (r.cap != null || flag.skip)) risks.push('サイト判定は見送り');
     if (!flag.steady) risks.push('条件から外れかけ（境目）');
     if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
-    return { ...r, limits: primary.limits, plans, risks, psa10: last?.[2] > 0 ? last[2] : null,
+    const psa9 = psa9Prices.get(r.id) ?? null, psa10 = last?.[2] > 0 ? last[2] : null;
+    const previous = previousRows.get(r.id);
+    const oldPsa9 = amount(previous?.psa9), oldPsa10 = amount(previous?.psa10);
+    const nearPsa10 = psa9 != null && psa10 != null && psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT;
+    const psa9Jump = psa9 != null && psa10 != null && oldPsa9 != null && oldPsa10 != null &&
+      psa9 * 100 > oldPsa9 * (100 + PSA9_JUMP_PCT) && psa10 * 100 < oldPsa10 * (100 + PSA10_JUMP_LIMIT_PCT);
+    return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
+      ...(nearPsa10 && { psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100) }),
+      ...(psa9Jump && { previousPsa9: oldPsa9 }),
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
