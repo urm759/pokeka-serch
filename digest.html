@@ -61,6 +61,7 @@ summary{cursor:pointer}
 .chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#fde2ef;color:#a3215f}.chip.plan-express{background:#ebe5ff;color:#5b3cc4}
 @media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#f472b6;color:#3b0a22}.chip.plan-express{background:#a78bfa;color:#1c0f3d}}
 .sheet-plan-lines strong.chip{font-size:12px;margin:0}
+.store-sheet li{display:flow-root}.sheet-img{float:left;width:60px;height:84px;object-fit:cover;margin:2px 10px 4px 0;border-radius:4px;background:var(--line)}
 .sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-store{font-size:18px}
@@ -357,7 +358,9 @@ summary{cursor:pointer}
       }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
         '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+planEconomics(plans[0],x)+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
-      return '<li data-name="'+esc(search)+'"><div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
+      // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
+      var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
+      return '<li data-name="'+esc(search)+'">'+img+'<div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
         '<div class="row"><span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>'+
         '<span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span></div>'+
         explanation('<div class="row"><span>'+online+'</span><span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+

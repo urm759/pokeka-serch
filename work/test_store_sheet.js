@@ -10,6 +10,8 @@ fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.str
   a: [['2026-11-29', 5000, 55000], ['2026-11-30', 5000, 50000], ['2026-12-05', 5000, 45000], ['2026-12-07', 5000, 40000]],
   b: [['2026-12-07', 9000, 60000]] } }));
 fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
+fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
+  { id: 'a', img: 'https://pub-0123abc.r2.dev/img_snk/a.webp' }, { id: 'b', img: 'https://example.com/b.webp' }, { id: 'zz', img: 'https://pub-0123abc.r2.dev/img_snk/zz.webp' }]));
 const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
 const digest = { profiles: [
   { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000, {profit: 3000, roi: 30}), row('nocap', null)] },
@@ -34,6 +36,10 @@ assert.equal(s.rows.find(r => r.id === 'b').low, false);
 assert.equal(a.psa10, 40000); assert.equal(a.psa10At, '2026-12-07');
 assert.equal(a.psa10Change7, -0.2, '40,000 against 50,000 seven days earlier');
 assert.equal(s.rows.find(r => r.id === 'b').psa10Change7, null, 'no week-old point, no change');
+// Card image: only from the site's own image bucket.
+assert.equal(a.img, 'https://pub-0123abc.r2.dev/img_snk/a.webp');
+assert.equal(s.rows.find(r => r.id === 'b').img, null, 'an image from another host is not used');
+assert.equal(s.rows.find(r => r.id === 'c').img, null, 'no image, no field value');
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
 assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null }]);
@@ -107,6 +113,7 @@ for (const cap of [9000, 5000]) {
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
+assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
 assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
 for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
