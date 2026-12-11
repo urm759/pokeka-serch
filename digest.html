@@ -323,6 +323,8 @@ summary{cursor:pointer}
     var ruleLine=rules?'<p class="reason">挑戦枠：資金の'+esc(rules.share)+'%まで・1枚'+esc(rules.cardShare)+'%まで（'+esc(rules.plans.map(function(p){return planNames[p]||p;}).join('／'))+'）</p>':'';
     if(!s?.rows?.length)return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表</h2>'+backToToc()+ruleLine+
       '<p class="empty">'+(s?'カードなし':'早見表のデータがありません')+'</p></section>';
+    var note=(s.note||'').replace(/上限の[\d.]+割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。/,'');
+    var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
     var owners=new Map(),challengeOwners=new Map(),psa9Losses=new Set();
     profiles.forEach(function(p){
       var own=/^user-/.test(p.id||'');
@@ -365,10 +367,12 @@ summary{cursor:pointer}
       if(challenge?.eye)risks.push('目利きしだい');
       if(x.cap===null&&!plans.some(function(p){return p.limits.store>0;}))risks.push('店舗上限を算出できません');
       var isNew=gained?.has(x.id);
-      var chips=(plans.length||formalOnly||risks.length||challenge||isNew)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>';}).join('')+
+      var cheap=Number.isFinite(x.buy)&&Number.isFinite(x.caution)&&x.buy<x.caution;
+      var chips=(plans.length||formalOnly||risks.length||challenge||isNew||cheap)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>';}).join('')+
         (isNew?'<span class="chip good">✓ 新しく入った</span>':'')+
         (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip warn">挑戦枠</span>':'')+
         (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
+        (cheap?'<span class="chip warn" title="目安 '+yen(x.caution)+' 未満">⚠ 安すぎ・理由を確認</span>':'')+
         risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=plans.length>1?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+
@@ -381,7 +385,7 @@ summary{cursor:pointer}
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       return '<li data-name="'+esc(search)+'"'+(isNew?' data-gained':'')+'>'+img+'<div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
         '<div class="row"><span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>'+
-        '<span>'+rate+'</span>'+(x.caution!=null?'<span>'+yen(x.caution)+'未満は安い理由を確認</span>':'')+'</div>'+
+        '<span>'+rate+'</span></div>'+
         (x.cap===null?'':explanation('<div class="row"><span>'+online+'</span><span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+
         '<div>'+need+(x.low?'<span class="chip warn">⚠ PSA10になりにくい</span>':'')+'</div>','通販価格など'))+'</li>';
     }
@@ -390,7 +394,7 @@ summary{cursor:pointer}
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
       '<p class="reason">店舗上限までは仕入れ候補、その先は状態しだい。ギリギリを超えたら見送り。</p>'+
       '<p class="reason">並び：今の値段での利益率が高い順（見送り・境目は最後）</p>'+
-      explanation('<p>'+esc(s.note||'')+'</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
+      explanation('<p>'+esc(note)+'</p>'+cautionNote+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新しく入ったものだけ</button>'+
       '<ul id="storeSheetList">'+near.map(item).join('')+'</ul>'+

@@ -270,6 +270,15 @@ const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',pla
 assert.match(newSheet, /今の最安 ¥5,000 なら 利益 <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%/);
 assert.match(newSheet, /今の値段なし.*<details/);
 assert.match(newSheet, /単一プラン.*今の最安 ¥5,000 なら 利益 <b>¥200<\/b>・利益率 <b>2.0%/);
+const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
+  note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
+  rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},
+    {name:'超える',buy:6600,caution:6500},{name:'価格なし',buy:null,caution:6500},
+    {name:'目安なし',buy:1000,caution:null}]}, []);
+assert.match(cautions, /<details class="report-explanation"><summary>説明<\/summary>.*上限の6\.5割より安いものは、傷・偽物・別の版/);
+assert.doesNotMatch(cautions, /上限の7割|未満は安い理由を確認/);
+assert.match(cautions, /下回る<\/div><div class="sheet-plan-chips"><span class="chip warn" title="目安 ¥6,500 未満">⚠ 安すぎ・理由を確認/);
+assert.equal((cautions.match(/⚠ 安すぎ・理由を確認/g)||[]).length,1);
 assert.equal(helpers.jstDay(),'2026-12-08');
 for(const date of ['2026-04-21','2026-11-30'])assert.equal(helpers.seasonal(date),true);
 for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date),false);
