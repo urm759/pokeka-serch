@@ -1,10 +1,13 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const {catalogIndex, parseListing, adoptable} = require('./magi_listing');
-const {initialState, collect, summary, issues} = require('./update_magi_stock');
+const {initialState, collect, summary, publicStatus, issues} = require('./update_magi_stock');
 const {DAILY_LIMIT, INTERVAL, ROTATING, pageUrl} = require('./magi_daily_plan');
 const {openCheckpoint} = require('./magi_actions_checkpoint');
+const {publishMagiCheckpoint} = require('./publish_magi_checkpoint');
 
 const base = Date.parse('2026-12-04T08:00:00Z');
 const day = 86400000;
@@ -84,6 +87,8 @@ function checkWorkflow() {
   assert.equal(magiDaily?.trim(), "MAGI_DAILY: ${{ " + eligible + " && '1' || '0' }}");
   const fallback = workflow.match(/- name: Publish magi PSA10 reference after a failed delta\r?\n\s+if: ([^\r\n]+)/)?.[1];
   assert.equal(fallback, "failure() && steps.delta.outcome == 'failure' && " + eligible);
+  const immediate = workflow.match(/node work\/run_daily_sources\.js\r?\n\s+- name: Publish magi checkpoint immediately after acquisition\r?\n\s+if: ([^\r\n]+)[\s\S]*?run: node work\/publish_magi_checkpoint\.js/);
+  assert.equal(immediate?.[1], "always() && steps.independent_sources.outcome != 'skipped' && " + eligible);
 }
 
 async function checkRotation() {
@@ -247,6 +252,82 @@ async function checkCheckpoint() {
   assert.equal(resumed.state.day.stop.kind, 'missing-response');
 }
 
+async function checkEarlyPublication() {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'magi-publication-test-'));
+  const checkout = path.join(temp, 'checkout');
+  const remote = path.join(temp, 'remote.git');
+  const status = 'data/magi-collection-status.json';
+  const stockSummary = 'data/magi-stock-summary.json';
+  const stockCheckpoint = 'work/magi-stock-checkpoint.json';
+  const magiFiles = [status, 'data/magi-psa10-reference.json', 'work/magi-psa10-history.json'];
+  const git = (...args) => execFileSync('git', args, {cwd: checkout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim();
+  const write = (file, value) => fs.writeFileSync(path.join(checkout, file), JSON.stringify(value));
+  const publishedDay = () => JSON.parse(git('--git-dir=' + remote, 'show', 'main:' + status)).day;
+  try {
+    fs.mkdirSync(checkout);
+    git('init', '--initial-branch=main');
+    git('config', 'user.name', 'Magi test');
+    git('config', 'user.email', 'fixture@example.test');
+    git('init', '--bare', remote);
+    git('remote', 'add', 'origin', remote);
+    fs.mkdirSync(path.join(checkout, 'data'));
+    fs.mkdirSync(path.join(checkout, 'work'));
+    for (const file of [...magiFiles, stockSummary]) write(file, {day: null});
+    write('data/other-source.json', {saved: false});
+    git('add', 'data', 'work');
+    git('commit', '-m', 'Seed');
+    git('push', 'origin', 'main');
+    const seed = git('rev-parse', 'HEAD');
+
+    const collected = fixture({...initialState(), ready: true});
+    const day1 = await collected.run(() => ok, {publishedDay: publishedDay()});
+    write(status, publicStatus(day1));
+    const stock = summary(day1, base + day - 1);
+    write(stockSummary, stock);
+    write('data/magi-psa10-reference.json', {reference: 'fixture'});
+    write('work/magi-psa10-history.json', {history: 'fixture'});
+    write('data/other-source.json', {saved: true});
+    publishMagiCheckpoint(checkout, temp);
+    // A later Daily step abandons its unpublished output. Only the early
+    // magi commit is visible to the next runner.
+    assert.equal(git('--git-dir=' + remote, 'rev-parse', 'main'), git('rev-parse', 'HEAD'));
+    assert.deepEqual(git('diff', '--name-only', seed, 'HEAD').split(/\r?\n/).sort(), [...magiFiles, stockCheckpoint].sort());
+    assert.deepEqual(JSON.parse(git('show', 'HEAD:' + stockCheckpoint)), stock);
+    assert.deepEqual(git('diff', '--name-only').split(/\r?\n/), [stockSummary, 'data/other-source.json']);
+    publishMagiCheckpoint(checkout);
+    await collected.run(() => ok, {publishedDay: publishedDay()});
+    assert.equal(collected.calls.length, DAILY_LIMIT);
+    assert.equal(collected.state().day.complete, true);
+
+    const interrupted = fixture({...initialState(), ready: true});
+    const initialPublishedDay = publishedDay();
+    interrupted.at(base + day);
+    await assert.rejects(interrupted.run(() => ok, {publishedDay: initialPublishedDay,
+      wait: async () => {throw Error('runner interrupted after a saved response');},
+    }), /runner interrupted/);
+    assert.equal(interrupted.state().day.complete, false);
+    assert.equal(interrupted.calls.length, 1);
+    write(status, publicStatus(interrupted.state()));
+    const competing = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'Advance main independently');
+    git('push', 'origin', competing + ':main');
+    assert.throws(() => publishMagiCheckpoint(checkout, temp), /write-conflict-deferred/);
+    assert.deepEqual(publishedDay(), initialPublishedDay);
+    assert(fs.existsSync(path.join(checkout, 'work/publish-recovery.bundle')));
+    await interrupted.run(() => ok, {publishedDay: publishedDay()});
+    assert.equal(interrupted.calls.length, 1);
+    assert.equal(interrupted.state().day.publicationBlocked, true);
+    await interrupted.run(() => ok, {publishedDay: publicStatus(interrupted.state()).day});
+    assert.equal(interrupted.calls.length, 1, 'the block lasts until JST midnight even after publication is repaired');
+    interrupted.at(base + 2 * day);
+    await interrupted.run(() => ok, {publishedDay: publishedDay()});
+    assert.equal(interrupted.state().day.date, '2026-12-06');
+    assert.equal(interrupted.state().day.publicationBlocked, undefined);
+    assert.equal(interrupted.calls.length, 1 + DAILY_LIMIT);
+  } finally {
+    fs.rmSync(temp, {recursive: true, force: true});
+  }
+}
+
 function checkCalculation(stored) {
   const root = path.join(__dirname, '..');
   const code = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -297,6 +378,7 @@ async function main() {
   await checkStops();
   const stored = await checkObservations();
   await checkCheckpoint();
+  await checkEarlyPublication();
   checkCalculation(stored);
   console.log('magi listing, durable JST budget, stops, observations and existing price calculation passed');
 }
