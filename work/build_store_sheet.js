@@ -26,6 +26,15 @@ function submissionPlan(profile) {
 const prefers = (source, previous) =>
   !previous || (source.own === previous.own ? source.cap < previous.cap : source.own);
 
+function compareRows(a, b) {
+  const flagged = row => row.risks.some(risk => risk === 'サイト判定は見送り' || risk === '条件から外れかけ（境目）');
+  const roi = row => row.plans[0]?.roi ?? -Infinity;
+  const missingPrice = row => row.plans[0].buy == null;
+  return Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
+    Number(missingPrice(a)) - Number(missingPrice(b)) ||
+    String(a.name).localeCompare(String(b.name), 'ja');
+}
+
 function build(root, digest, profileLimits = new Map()) {
   if (!digest?.profiles?.length) return null;
   const history = read(root, 'work/market_stability_history.json', {})?.cards || {};
@@ -50,10 +59,14 @@ function build(root, digest, profileLimits = new Map()) {
       if (!c.boundary) flag.steady = true;
       if (c.verdict && c.verdict !== '見送り') flag.pass = true;
       flags.set(c.id, flag);
+      const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
+      const economics = c.onlineEconomics ?? (Object.hasOwn(c, 'profitBuy') ? null : c);
       const limits = profileLimits.get(profile.id)?.[c.id];
-      const source = { plan, own, cap: c.cap, limits: {
-        store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress),
-      } };
+      const source = { plan, own, cap: c.cap, buy: online,
+        profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
+        roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
+        limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
+      };
       if (prefers(source, lineSources.get(c.id))) lineSources.set(c.id, source);
       if (!plansById.has(c.id)) plansById.set(c.id, new Map());
       const plans = plansById.get(c.id);
@@ -61,7 +74,6 @@ function build(root, digest, profileLimits = new Map()) {
       const origins = previousPlan?.from || new Set();
       origins.add(from);
       plans.set(plan, { source: prefers(source, previousPlan?.source) ? source : previousPlan.source, from: origins });
-      const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false && c.buy > 0 ? c.buy : null;
       const prev = byId.get(c.id);
       if (prev) {
         // The same card under two conditions: keep the lower (stricter) cap.
@@ -83,7 +95,7 @@ function build(root, digest, profileLimits = new Map()) {
       .sort((a, b) => a.source.cap - b.source.cap);
     const plans = [planGroups.get(primary.plan), ...otherPlans].map(({ source, from }) => ({
       plan: source.plan, label: planLabels.get(source.plan) || 'プラン不明', from: [...from],
-      cap: source.cap, limits: source.limits,
+      cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
     }));
     const flag = flags.get(r.id);
     const risks = [];
@@ -99,7 +111,7 @@ function build(root, digest, profileLimits = new Map()) {
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the cap, or no online price to compare with.
       reach: r.buy == null || r.buy <= r.cap * (1 + REACH_PCT / 100) };
-  }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  }).sort(compareRows);
   return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows,
     note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
     reachNote: `通販の値段が上限の+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きで上限に届く）のカードと、通販に在庫がないカードです。` };

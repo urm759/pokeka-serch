@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {load}=require('./audit_search_profit_consistency'),ROOT=path.join(__dirname,'..');
 const departures=require('./profile_departure_audit');
 const entry=require('./candidate_entry');
+const {onlineEconomics}=require('./build_daily_digest');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function routeNeededFields(detail,fields) {
   const next={...detail,i:{...detail?.i},e:[...(detail?.e||[])]};
@@ -119,9 +120,9 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
     if(selected)scope.qualified++;else if(prospect)scope.completionProspects++;else scope.notSelected++;
     const completionPlan=prospect?require('./profile_completion_routes').prospectPlan({...c,medianEvidence:e.medianEvidence},fields,{shops,linkage,psaProgress,psaAccess,tradeReceipt,priceEvidence,priceAudit,now:Date.parse(at),storeMode:p.get('buybackStores') || 'mail',selected:(p.get('selectedStores') || '').split(',')}):null;
     if(selected||prospect)rows.push({id:c.id,name:c.name,qualified:selected,unverifiedProspect:prospect,missing:[...new Set(fields)],reasons:excluded,
-      buy:e.purchasePrice,profit:e.profit,annual:e.annual,go:c.purchaseDecision?.verdict||c.purchaseDecision?.status||null,priority:discoveryPriority.score,priorityReasons:discoveryPriority.reasons,priceGates,
+      buy:e.purchasePrice,profit:e.profit,roi:e.roi,annual:e.annual,go:c.purchaseDecision?.verdict||c.purchaseDecision?.status||null,priority:discoveryPriority.score,priorityReasons:discoveryPriority.reasons,priceGates,
       metrics:require('./profile_candidate_evidence').cardFacts(api,c),
-      ...(selected&&{conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,e)}),
+      ...(selected&&{onlineEconomics:(options.storeSheet || profile.entryOnly) ? onlineEconomics(api,c,e) : null,conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,e)}),
       completionPlan});
     if(prospect)for(const route of routeNeededFields(completion.cards?.[c.id],fields)) {
       const requirement=completionPlan.requirements.find(r=>r.field===route.key);

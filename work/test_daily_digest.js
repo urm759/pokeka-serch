@@ -7,7 +7,7 @@ const { build: buildDigest, jstDate } = require('./build_daily_digest');
 const build = (root, now) => buildDigest(root, now, () => []);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-'));
 fs.mkdirSync(path.join(root, 'data'));
-const row = (id, qualified, extra = {}) => ({ id, name: `カード${id} SAR [SV9 001/100](拡張パック「テスト」)`, qualified, reasons: qualified ? [] : ['利益条件'], buy: 20000, profit: 6000, annual: 41.25, go: '価格次第', priority: Number(id.replace(/\D/g, '')),
+const row = (id, qualified, extra = {}) => ({ id, name: `カード${id} SAR [SV9 001/100](拡張パック「テスト」)`, qualified, reasons: qualified ? [] : ['利益条件'], buy: 20000, profit: 6000, roi: 24, annual: 41.25, go: '価格次第', priority: Number(id.replace(/\D/g, '')),
   metrics: { purchase: { price: 20000, source: 'トレカキャンプ状態A', url: 'https://torecacamp-pokemon.com/products/x', fresh: true, priceObservedAt: '2026-11-24T01:00:00Z' }, decision: { operationalLimit: 18000, verdict: '価格次第' } }, ...extra });
 const audit = rows => ({ at: '2026-11-24T01:00:00Z', profiles: [{ urlOnly: { id: 'B', reportName: '条件プライオリティ', originalUrl: 'https://urm759.github.io/pokeka-serch/?x=1', rows } }],
   pendingDepartures: [{ id: 'pk-3', profile: 'B', reasons: ['在庫なし'] }] });
@@ -31,6 +31,17 @@ const c = d.profiles[0].candidates[0];
 assert.equal(c.id, 'pk-3', 'sorted by the audit priority');
 assert.equal(c.name, 'カードpk-3 SAR [SV9 001/100]', 'set description trimmed for the phone');
 assert.deepEqual([c.buy, c.store, c.cap, c.profit, c.annual, c.fresh], [20000, 'トレカキャンプ状態A', 18000, 6000, 41.3, true]);
+assert.equal(c.roi, 24);
+assert.equal(d.storeSheet.rows[0].plans[0].roi, 24);
+put([
+  row('pk-1', true, {buy: 21000, onlineEconomics: {buy: 20000, profit: 7000, roi: 28}}),
+  row('pk-2', true, {buy: 21000}),
+]);
+const priced = build(root, Date.parse('2026-11-23T16:00:00Z'));
+assert.equal(priced.profiles[0].candidates.find(r => r.id === 'pk-1').profit, 6000);
+assert.deepEqual(priced.storeSheet.rows.map(({plans: [p]}) => [p.buy, p.profit, p.roi]), [
+  [20000, 7000, 28], [20000, null, null],
+]);
 // Later the same day: still compared with nothing (the previous day), even if the list changed.
 put([row('pk-1', true), row('pk-2', true), row('pk-3', false), row('pk-4', true)]);
 d = build(root, Date.parse('2026-11-24T10:00:00Z'));
@@ -192,9 +203,20 @@ setImmediate(()=>{
 
 const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
 const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
-  'return {seasonal,jstDay,saleWindow};})()',{
+  'return {seasonal,jstDay,saleWindow,storeSheetHtml};})()',{
   Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
 });
+const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy:5000,limits:{store:6000}}]}, []);
+assert.match(oldSheet, /旧カード.*店舗基準の上限.*¥6,000/);
+assert.doesNotMatch(oldSheet, /NaN|undefined|今の値段なし/);
+const limits = {store:6000,online:5000,stress:6500};
+const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',plans:[
+  {label:'バリュー',limits,buy:5000,profit:-250,roi:-2.5},
+  {label:'XP',limits,buy:null,profit:null,roi:null},
+]}, {id:'single',name:'単一プラン',limits,plans:[{label:'バリュー',limits,buy:5000,profit:200,roi:2}]}]}, []);
+assert.match(newSheet, /今の最安 ¥5,000 なら 利益 <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%/);
+assert.match(newSheet, /今の値段なし.*<details/);
+assert.match(newSheet, /単一プラン.*今の最安 ¥5,000 なら 利益 <b>¥200<\/b>・利益率 <b>2.0%/);
 assert.equal(helpers.jstDay(),'2026-12-08');
 for(const date of ['2026-04-21','2026-11-30'])assert.equal(helpers.seasonal(date),true);
 for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date),false);

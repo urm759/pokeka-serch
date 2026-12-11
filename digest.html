@@ -56,6 +56,7 @@ summary{cursor:pointer}
 .store-sheet .sheet-plan-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .store-sheet .sheet-plan-lines{gap:3px 8px;margin:4px 0}
 .sheet-plan-lines span{white-space:nowrap}
+.sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-store{font-size:18px}
 .sheet-lines .sheet-stress{font-size:16px}
@@ -318,6 +319,16 @@ summary{cursor:pointer}
         }
       });
     });
+    function planEconomics(p, x){
+      if(!p || !Object.hasOwn(p,'buy')){
+        return x.buy==null?'<span class="sheet-economics">今の値段なし</span>':'';
+      }
+      if(p.buy==null)return '<span class="sheet-economics">今の値段なし</span>';
+      var profit=Number.isFinite(p.profit)?(p.profit<0?'−':'')+yen(Math.abs(p.profit)):'算出不可';
+      var roi=Number.isFinite(p.roi)?p.roi.toFixed(1)+'%':'算出不可';
+      return '<span class="sheet-economics">今の最安 '+yen(p.buy)+' なら 利益 <b'+(p.profit<0?' class="loss"':'')+'>'+profit+
+        '</b>・利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+roi+'</b></span>';
+    }
     function item(x){
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'今の最安 在庫なし';
       var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
@@ -333,9 +344,9 @@ summary{cursor:pointer}
       var lines=plans.length>1?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong>'+esc(p.label)+'</strong>'+
           '<span>店舗 <strong>'+yen(p.limits.store)+'</strong></span><span>通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
-          '<span>ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span></div>';
+          '<span>ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
       }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
-        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span></div>';
+        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+planEconomics(plans[0],x)+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       return '<li data-name="'+esc(search)+'"><div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
         '<div class="row"><span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span></div>'+
@@ -346,6 +357,7 @@ summary{cursor:pointer}
     var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
     return '<section id="store-sheet" class="store-sheet">'+backToToc()+'<details><summary><b>店頭用の上限早見表</b>（'+near.length+'枚）</summary>'+
       '<p class="reason">店舗上限までなら買ってよい・ギリギリを超えたら見送り・その間は実物の状態しだい（相場の良し悪しは線にもう入っています）。「正式条件のみ」はいつもの条件には入っていないカードです。線は提出プランごと。プランが複数あるカードは両方の線を出します。</p>'+
+      '<p class="reason">並び：今の値段での利益率が高い順（見送り・境目は最後）</p>'+
       explanation('<p>'+esc(s.note||'')+'</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<ul id="storeSheetList">'+near.map(item).join('')+'</ul>'+
