@@ -4072,6 +4072,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
+  const optionalMagiReference = !affectsCalculation && original === "data/magi-psa10-reference.json";
   const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
@@ -4111,10 +4112,10 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
     uiLoadMetrics.push({ file, bytes: raw.byteLength, networkMs, verifyMs, jsonParseMs, decodeMs: performance.now() - decodeStart,
       transferBytes: resource?.transferSize ?? null, compressedBodyBytes: resource?.encodedBodySize ?? null,
       expandedBodyBytes: resource?.decodedBodySize ?? null });
-    if (!optionalTradeAudit && !optionalSearchConfig && (affectsCalculation || !displayOnly)) loadedDataRevision++;
+    if (!optionalTradeAudit && !optionalSearchConfig && !optionalMagiReference && (affectsCalculation || !displayOnly)) loadedDataRevision++;
     return payload;
   } catch (error) {
-    if (!optionalTradeAudit && !optionalSearchConfig && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
+    if (!optionalTradeAudit && !optionalSearchConfig && !optionalMagiReference && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
       uiDataInvalid = true;
       uiDataError ||= error;
       failSearch(uiDataError);
@@ -7336,6 +7337,29 @@ function gemRatePopulationPanel(card) {
   const legacy=old?`<details><summary>旧PSA公式保存値・履歴</summary><small>PSA10 ${oldCount(old.ten)}／総数 ${oldCount(old.total)}枚・確認 ${escapeHtml(old.f||'日時不明')}。GemRateの増減比較には混ぜません。</small>${old.u?`<a href="${escapeHtml(old.u)}" target="_blank" rel="noreferrer">旧公式出典</a>`:''}${/^\d{2}$/.test(old.sh||'')?`<details data-psa-history="${escapeHtml(card.id)}" data-psa-shard="${escapeHtml(old.sh)}"><summary>旧公式だけの保存推移</summary><div data-psa-chart></div></details>`:''}</details>`:'<small>旧PSA公式保存値：未取得</small>';
   return `<details class="psa-official"><summary>PSA10 POP・GemRate集計／基準日 ${escapeHtml(v.date)}／${fmt.format(v.ten)}枚・総数${fmt.format(v.total)}枚</summary><div class="psa-official-body">${glance}${legacy}</div></details>`;
 }
+function magiPsa10ReferenceLine(card, offer, now = Date.now()) {
+  const observedAt = Date.parse(offer?.observedAt);
+  if (offer?.available !== true || !Number.isSafeInteger(offer.price) || offer.price <= 0
+    || !Number.isFinite(observedAt) || observedAt > now
+    || !/^https:\/\/www\.magicardshop\.jp\/product\/\d+$/.test(offer.url)) return '';
+  const marketAt = Date.parse(marketConfirmationAt(card));
+  const stopped = !(card.snkPsa10Price > 0) || !Number.isFinite(marketAt) || marketAt > now || now - marketAt > 30 * 3600000;
+  const price = `${fmt.format(offer.price)}円`;
+  const link = `<a href="${escapeHtml(offer.url)}" target="_blank" rel="noreferrer">${stopped ? 'magi ' : ''}${price}</a>`;
+  const checked = `・確認 ${escapeHtml(formatJstTimestamp(offer.observedAt))}`;
+  return stopped ? `<strong class="price-stale">みんトレ停止中・参考：${link}</strong>${checked}`
+    : `magi の PSA10 販売価格（参考）${link}${checked}`;
+}
+
+async function renderMagiPsa10Reference(details, card) {
+  const line = details.querySelector('[data-magi-psa10-reference]');
+  if (!card || !line) return;
+  const data = await fetchJsonMaybe('./data/magi-psa10-reference.json', {detail: true, affectsCalculation: false});
+  const html = data?.version === 1 ? magiPsa10ReferenceLine(card, data.cards?.[card.id]) : '';
+  window.KeyedCardRenderer.replaceContent(line, html);
+  line.hidden = !html;
+}
+
 const boundPsaHistoryDetails=new WeakSet();
 function bindPsaHistoryDetails(container) {
   for(const details of container.querySelectorAll('[data-psa-history]'))if(!boundPsaHistoryDetails.has(details)){
@@ -8743,6 +8767,7 @@ function renderContent() {
               ${marketWarningsHtml(marketWarnings, true)}
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
+              <p data-magi-psa10-reference hidden></p>
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>
               ${searchProfitPanel(chosenProfit)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${cardEfficiencyBody(card)}${tradeDemandReferenceHtml(card)}
               <div data-gemrate-pop-growth="${escapeHtml(card.id)}">${gemRateGrowthPanel(card)}</div>
@@ -8854,6 +8879,7 @@ function renderContent() {
       void renderPsaVerifiedSpec(details);
       void ensureVerifiedListingReferences(visibleCards);
       void loadPsa10Trade30Display(details);
+      void renderMagiPsa10Reference(details, state.cardById[id]);
       await loadPsa10PeriodDetail(id);
       if (await ensurePokedataForCardIds([id])) render();
     });
@@ -8865,6 +8891,11 @@ function renderContent() {
     void loadBuybackSupportDetail(details.dataset.cardDetail);
     void loadPsa10Trade30Display(details);
   });
+  if (state.openCardDetails.size) {
+    for (const details of document.querySelectorAll('[data-card-detail][open]')) {
+      void renderMagiPsa10Reference(details, state.cardById[details.dataset.cardDetail]);
+    }
+  }
   renderFavorites();
   const timing = document.getElementById("searchPerformance");
   lastSearchTiming = {calculationMs,domMs:performance.now()-renderStarted-calculationMs,cacheHit:calculationCacheHit,

@@ -121,6 +121,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     digest.magi = {firstShop: counts.filter(count => count === 1).length, secondShop: counts.filter(count => count === 2).length,
       expired, held: magiStatus.held, lastStop: magiStatus.lastStop};
   }
+  const magiPsa10 = require('./magi_psa10_reference').digestNotice(root, now);
+  if (magiPsa10) digest.magiPsa10 = magiPsa10;
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
   const marketCandidateHistory = marketTrend.candidateStates(previous, current);

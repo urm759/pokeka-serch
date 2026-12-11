@@ -24,8 +24,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    # Keep the existing 25-minute budget and allow up to six minutes for magi.
-    timeout-minutes: 31
+    # Keep the existing source budgets and allow the five extra magi PSA10 pages.
+    timeout-minutes: 34
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +39,7 @@ jobs:
           node work/build_purchase_limit_audit.js
           node work/audit_purchase_price_recovery.js --baseline
       - name: Run deterministic delta update
+        id: delta
         env:
           FAST_DEEP_SCAN: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 19 * * *') && '1' || '0' }}
           FAST_PARENT_FINALIZES: "daily"
@@ -97,6 +98,7 @@ jobs:
             node work/test_stock_history_statistics.js
             node work/test_daily_source_isolation.js
             node work/test_magi_stock.js
+            node work/test_magi_psa10_reference.js
             node work/test_market_trend.js
             node work/test_homura_public_feed.js
             node work/test_postpass_cadence.js
@@ -323,3 +325,20 @@ jobs:
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
+
+      - name: Publish magi PSA10 reference after a failed delta
+        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *')
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/magi-psa10" HEAD
+          cd "$RUNNER_TEMP/magi-psa10"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          node work/update_magi_stock.js --actions --psa10-only
+          git add data/magi-psa10-reference.json data/magi-collection-status.json data/daily-digest.json work/magi-psa10-history.json
+          if ! git diff --cached --quiet; then
+            node work/publish_data_checkpoint.js --defer-write-conflict "Publish magi PSA10 reference after delta failure"
+          fi
