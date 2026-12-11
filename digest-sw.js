@@ -1,7 +1,7 @@
 'use strict';
 
 const cachePrefix = 'pokeka-digest-';
-const cacheVersion = 1;
+const cacheVersion = 2;
 const cacheName = cachePrefix + 'v' + cacheVersion;
 const pageUrl = new URL('digest.html', self.registration.scope).href;
 const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
@@ -30,6 +30,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   url.search = '';
+  url.hash = '';
   const key = url.href;
   if (request.method !== 'GET' || (key !== pageUrl && key !== dataUrl)) return;
   if (key === pageUrl && request.mode !== 'navigate') return;
