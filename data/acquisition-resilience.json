@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-11T09:57:15.665Z",
+  "generatedAt": "2026-12-11T10:32:54.543Z",
   "llmCalls": 0,
   "codexCalls": 0,
   "retryPolicy": {
@@ -169,8 +169,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-11T08:57:47.833Z",
-        "to": "2026-12-11T09:57:10.106Z"
+        "from": "2026-12-11T09:57:10.106Z",
+        "to": "2026-12-11T10:32:49.596Z"
       },
       "sinceBaseline": {
         "newLinked": 4041,
@@ -187,21 +187,21 @@
       "remaining": 0,
       "queueDefinition": "未巡回商品数推計。全国内カードの不足項目数とは別",
       "checkpoint": {
-        "sitemap": 27,
-        "entry": 918,
+        "sitemap": 28,
+        "entry": 0,
         "total": 46
       },
       "sourceState": "partial",
-      "stopReason": "商品詳細の1回上限 35件に到達",
+      "stopReason": null,
       "retryUrls": [],
       "lastRun": {
-        "startedAt": "2026-12-11T08:37:10.435Z",
-        "durationMs": 43105,
+        "startedAt": "2026-12-11T10:31:01.566Z",
+        "durationMs": 41992,
         "paginationMode": "sitemap",
-        "currentCursor": 27,
-        "currentSitemapIndex": 27,
-        "currentEntryIndex": 918,
-        "currentSitemapUrl": "https://torecacamp-pokemon.com/sitemap_products_27.xml?from=8968849883310&to=8976752279726",
+        "currentCursor": 28,
+        "currentSitemapIndex": 28,
+        "currentEntryIndex": 0,
+        "currentSitemapUrl": "https://torecacamp-pokemon.com/sitemap_products_28.xml?from=8976752312494&to=8988986245294",
         "processedSitemapCount": 46,
         "processedSitemaps": [
           3,
@@ -258,125 +258,460 @@
         "crawlComplete": true,
         "firstPassComplete": true,
         "retryQueue": [],
-        "legacyRecords": [],
+        "legacyRecords": [
+          {
+            "id": "pk-24415",
+            "url": "https://torecacamp-pokemon.com/products/rc_itn6njp85c8s_vtya",
+            "startedAt": "2026-12-11T10:31:06.336Z",
+            "sourceSitemap": 20,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:07.171Z",
+            "price": 29800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-2020",
+            "url": "https://torecacamp-pokemon.com/products/rc_itmw67ffeylq_4fw5",
+            "startedAt": "2026-12-11T10:31:07.207Z",
+            "sourceSitemap": 27,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:08.259Z",
+            "price": 9980,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-2190",
+            "url": "https://torecacamp-pokemon.com/products/rc_itsjo96mbv31_uwan",
+            "startedAt": "2026-12-11T10:31:08.304Z",
+            "sourceSitemap": 27,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:09.371Z",
+            "price": 24800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-1446",
+            "url": "https://torecacamp-pokemon.com/products/rc_itfrsignb9zi_iusf",
+            "startedAt": "2026-12-11T10:31:09.406Z",
+            "sourceSitemap": 18,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:10.474Z",
+            "price": 29800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-2282",
+            "url": "https://torecacamp-pokemon.com/products/rc_ithkams9wd6p_4iff",
+            "startedAt": "2026-12-11T10:31:10.509Z",
+            "sourceSitemap": 27,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:11.560Z",
+            "price": 29800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-2426",
+            "url": "https://torecacamp-pokemon.com/products/rc_its4f96l5m6o_ngnw",
+            "startedAt": "2026-12-11T10:31:11.596Z",
+            "sourceSitemap": 27,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:12.652Z",
+            "price": 29800,
+            "available": true,
+            "adopted": true
+          },
+          {
+            "id": "pk-23001",
+            "url": "https://torecacamp-pokemon.com/products/rc_iter0okkl68n_txvy",
+            "startedAt": "2026-12-11T10:31:12.692Z",
+            "sourceSitemap": 17,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:13.760Z",
+            "price": 15800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-23008",
+            "url": "https://torecacamp-pokemon.com/products/rc_itqatnwuxf3q_qjcw",
+            "startedAt": "2026-12-11T10:31:13.797Z",
+            "sourceSitemap": 17,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:14.863Z",
+            "price": 7980,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-55727",
+            "url": "https://torecacamp-pokemon.com/products/rc_it0mxgqqrvng_8uzf",
+            "startedAt": "2026-12-11T10:31:14.901Z",
+            "sourceSitemap": 7,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:15.963Z",
+            "price": 12800,
+            "available": true,
+            "adopted": true
+          },
+          {
+            "id": "x-585230",
+            "url": "https://torecacamp-pokemon.com/products/rc_iti3afbsoxzf_t3be",
+            "startedAt": "2026-12-11T10:31:16.001Z",
+            "sourceSitemap": 14,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:17.059Z",
+            "price": 89800,
+            "available": true,
+            "adopted": true
+          },
+          {
+            "id": "pk-59575",
+            "url": "https://torecacamp-pokemon.com/products/rc_it2q6ielggio_obhz",
+            "startedAt": "2026-12-11T10:31:17.103Z",
+            "sourceSitemap": 8,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:18.158Z",
+            "price": 19800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-59579",
+            "url": "https://torecacamp-pokemon.com/products/rc_itoa4qnx2qp0_z0tf",
+            "startedAt": "2026-12-11T10:31:18.206Z",
+            "sourceSitemap": 8,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:19.259Z",
+            "price": 15800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-34760",
+            "url": "https://torecacamp-pokemon.com/products/rc_ityz8q24b6d4_zgqs",
+            "startedAt": "2026-12-11T10:31:19.297Z",
+            "sourceSitemap": 22,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:20.360Z",
+            "price": 7980,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-49132",
+            "url": "https://torecacamp-pokemon.com/products/rc_itgbltq413l8_j0fc",
+            "startedAt": "2026-12-11T10:31:20.399Z",
+            "sourceSitemap": 5,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:21.462Z",
+            "price": 22800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-407854",
+            "url": "https://torecacamp-pokemon.com/products/rc_itkaox3ksmfa_yewr",
+            "startedAt": "2026-12-11T10:31:21.499Z",
+            "sourceSitemap": 32,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:22.561Z",
+            "price": 11800,
+            "available": true,
+            "adopted": true
+          },
+          {
+            "id": "x-91128",
+            "url": "https://torecacamp-pokemon.com/products/rc_it273t6l5pco_jios",
+            "startedAt": "2026-12-11T10:31:22.599Z",
+            "sourceSitemap": 2,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:23.670Z",
+            "price": 19800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-5202",
+            "url": "https://torecacamp-pokemon.com/products/rc_it5d9lz13zxw_xpws",
+            "startedAt": "2026-12-11T10:31:23.707Z",
+            "sourceSitemap": 29,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-11T10:31:24.796Z",
+            "price": 24800,
+            "available": false,
+            "adopted": true
+          }
+        ],
         "collectionBatch": {
-          "requests": 3,
-          "products": 167,
-          "verified": 2,
+          "requests": 4,
+          "products": 659,
+          "verified": 151,
           "newLinks": 0,
           "failures": [],
           "pages": [
             {
-              "url": "https://torecacamp-pokemon.com/collections/cp3-%E3%83%9D%E3%82%B1%E3%82%AD%E3%83%A5%E3%83%B3%E3%82%B3%E3%83%AC%E3%82%AF%E3%82%B7%E3%83%A7%E3%83%B3/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/s4/products.json?limit=250&page=1",
               "page": 1,
               "lane": "priority",
-              "previousCheckedAt": "2026-12-07T02:30:58.856Z",
-              "observedAt": "2026-12-11T08:37:11.696Z",
+              "previousCheckedAt": "2026-12-11T04:03:22.476Z",
+              "observedAt": "2026-12-11T10:31:02.879Z",
               "coverageKnown": true,
-              "expectedIds": [],
+              "expectedIds": [
+                "pk-14597",
+                "pk-14602",
+                "pk-14592",
+                "pk-14599",
+                "pk-14606"
+              ],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": null,
-              "productCount": 32,
-              "verified": 0,
-              "fixedVerified": 0,
+              "maintenanceDeadlineAt": "2026-12-11T10:03:22.476Z",
+              "productCount": 121,
+              "verified": 27,
+              "fixedVerified": 2,
               "criticalVerified": 0,
               "newLinks": 0,
               "omitted": {
-                "identity": 32,
+                "identity": 94,
                 "condition": 0,
                 "hold": 0,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 105808,
-              "fetchMs": 147,
-              "payloadHash": "0be95ffa6f156d399170f5cb94c28b76306f2b2c312b13e5e0b2d8b19861cda9"
+              "bytes": 212033,
+              "fetchMs": 202,
+              "payloadHash": "38f2bdaa1dca50f6cbb067dc81575ccee58a9f5cc6680c7ef7be5f4c5aa40dfa"
             },
             {
-              "url": "https://torecacamp-pokemon.com/collections/cp5-%E5%B9%BB-%E4%BC%9D%E8%AA%AC%E3%83%89%E3%83%AA%E3%83%BC%E3%83%A0%E3%82%AD%E3%83%A9%E3%82%B3%E3%83%AC%E3%82%AF%E3%82%B7%E3%83%A7%E3%83%B3/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/%E3%82%BD%E3%83%BC%E3%83%89-%E3%82%B7%E3%83%BC%E3%83%AB%E3%83%89-promo/products.json?limit=250&page=2",
+              "page": 2,
+              "lane": "continuation",
+              "previousCheckedAt": "2026-12-11T08:26:52.478Z",
+              "observedAt": "2026-12-11T10:31:04.060Z",
+              "coverageKnown": true,
+              "expectedIds": [
+                "x-91119",
+                "x-299266"
+              ],
+              "advanceCursor": true,
+              "maintenanceDeadlineAt": "2026-12-11T12:07:30.588Z",
+              "productCount": 150,
+              "verified": 41,
+              "fixedVerified": 1,
+              "criticalVerified": 1,
+              "newLinks": 0,
+              "omitted": {
+                "identity": 96,
+                "condition": 0,
+                "hold": 1,
+                "binding": 0,
+                "price": 0,
+                "otherProduct": 6
+              },
+              "bytes": 333809,
+              "fetchMs": 283,
+              "payloadHash": "6e66f581b55306bd62ca4f07be7c8bee53b32739e3ae834878f0d33c80dcee1b"
+            },
+            {
+              "url": "https://torecacamp-pokemon.com/collections/s9a/products.json?limit=250&page=1",
               "page": 1,
               "lane": "rotation",
-              "previousCheckedAt": "2026-12-07T08:01:11.914Z",
-              "observedAt": "2026-12-11T08:37:12.788Z",
+              "previousCheckedAt": "2026-12-09T11:32:09.530Z",
+              "observedAt": "2026-12-11T10:31:05.049Z",
               "coverageKnown": true,
-              "expectedIds": [],
+              "expectedIds": [
+                "pk-33707",
+                "pk-33695"
+              ],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": null,
-              "productCount": 38,
-              "verified": 0,
-              "fixedVerified": 0,
-              "criticalVerified": 0,
+              "maintenanceDeadlineAt": "2026-12-11T14:16:10.841Z",
+              "productCount": 138,
+              "verified": 35,
+              "fixedVerified": 1,
+              "criticalVerified": 1,
               "newLinks": 0,
               "omitted": {
-                "identity": 38,
+                "identity": 90,
                 "condition": 0,
-                "hold": 0,
+                "hold": 13,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 122843,
-              "fetchMs": 139,
-              "payloadHash": "d7219dd73d531eb997a7f44519c4ec76428173d4654d47c0232c82e3c277c5c5"
+              "bytes": 238422,
+              "fetchMs": 172,
+              "payloadHash": "1841384d1eee83edb3032f2378bbcc49340fac3b860a9c115df31af45b466a48"
             },
             {
-              "url": "https://torecacamp-pokemon.com/collections/dp6-%E7%A0%B4%E7%A9%BA%E3%81%AE%E6%BF%80%E9%97%98/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/sv8a-%E3%83%86%E3%83%A9%E3%82%B9%E3%82%BF%E3%83%AB%E3%83%95%E3%82%A7%E3%82%B9ex/products.json?limit=250&page=1",
               "page": 1,
               "lane": "priority",
-              "previousCheckedAt": "2026-12-07T12:47:23.320Z",
-              "observedAt": "2026-12-11T08:37:13.950Z",
+              "previousCheckedAt": "2026-12-11T01:45:57.956Z",
+              "observedAt": "2026-12-11T10:31:06.270Z",
               "coverageKnown": true,
-              "expectedIds": [],
+              "expectedIds": [
+                "pk-62007",
+                "pk-62010",
+                "pk-62001",
+                "pk-62037",
+                "pk-62018"
+              ],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": null,
-              "productCount": 97,
-              "verified": 2,
-              "fixedVerified": 0,
+              "maintenanceDeadlineAt": "2026-12-11T10:03:51.025Z",
+              "productCount": 250,
+              "verified": 48,
+              "fixedVerified": 1,
               "criticalVerified": 0,
               "newLinks": 0,
               "omitted": {
-                "identity": 91,
+                "identity": 200,
                 "condition": 0,
                 "hold": 2,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 283460,
-              "fetchMs": 202,
-              "payloadHash": "3498ca770d1380063aa504708789273ca41c209507ea5100da2feb2403f25f3e"
+              "bytes": 538775,
+              "fetchMs": 292,
+              "payloadHash": "e6a218faeafe12d7698a8a365cf569dbf31e981322e4e9d238a51964de4cd058"
             }
           ],
-          "elapsedMs": 2943,
+          "elapsedMs": 4186,
           "queue": {
-            "asOf": "2026-12-11T08:37:53.540Z",
+            "asOf": "2026-12-11T10:31:43.558Z",
             "routes": 158,
             "unfinishedPages": 4,
             "unchecked": 0,
             "waitTimeUnknown": 0,
-            "longestKnownWaitMs": 162344010
+            "longestKnownWaitMs": 169171879
           }
         },
         "fixedEvidence": {
-          "planned": [],
-          "attempted": [],
-          "observations": []
+          "planned": [
+            "pk-14602",
+            "pk-14592",
+            "pk-33707",
+            "pk-62018",
+            "pk-24415",
+            "pk-2282",
+            "pk-2426",
+            "pk-55727",
+            "x-91128",
+            "pk-5202",
+            "pk-2334"
+          ],
+          "attempted": [
+            "pk-14602",
+            "pk-14592",
+            "pk-33707",
+            "pk-62018",
+            "pk-24415",
+            "pk-2282",
+            "pk-2426",
+            "pk-55727",
+            "x-91128",
+            "pk-5202",
+            "pk-2334"
+          ],
+          "observations": [
+            {
+              "id": "pk-14602",
+              "at": "2026-12-11T10:31:02.879Z",
+              "requestStartedAt": "2026-12-11T10:31:02.677Z"
+            },
+            {
+              "id": "pk-14592",
+              "at": "2026-12-11T10:31:02.879Z",
+              "requestStartedAt": "2026-12-11T10:31:02.677Z"
+            },
+            {
+              "id": "pk-38029",
+              "at": "2026-12-11T10:31:04.060Z",
+              "requestStartedAt": "2026-12-11T10:31:03.777Z"
+            },
+            {
+              "id": "pk-33707",
+              "at": "2026-12-11T10:31:05.049Z",
+              "requestStartedAt": "2026-12-11T10:31:04.877Z"
+            },
+            {
+              "id": "pk-62018",
+              "at": "2026-12-11T10:31:06.270Z",
+              "requestStartedAt": "2026-12-11T10:31:05.978Z"
+            },
+            {
+              "id": "pk-24415",
+              "at": "2026-12-11T10:31:07.171Z",
+              "requestStartedAt": "2026-12-11T10:31:07.077Z"
+            },
+            {
+              "id": "pk-2282",
+              "at": "2026-12-11T10:31:11.560Z",
+              "requestStartedAt": "2026-12-11T10:31:11.478Z"
+            },
+            {
+              "id": "pk-2426",
+              "at": "2026-12-11T10:31:12.652Z",
+              "requestStartedAt": "2026-12-11T10:31:12.578Z"
+            },
+            {
+              "id": "pk-55727",
+              "at": "2026-12-11T10:31:15.963Z",
+              "requestStartedAt": "2026-12-11T10:31:15.879Z"
+            },
+            {
+              "id": "x-91128",
+              "at": "2026-12-11T10:31:23.670Z",
+              "requestStartedAt": "2026-12-11T10:31:23.580Z"
+            },
+            {
+              "id": "pk-5202",
+              "at": "2026-12-11T10:31:24.796Z",
+              "requestStartedAt": "2026-12-11T10:31:24.680Z"
+            },
+            {
+              "id": "pk-2334",
+              "at": "2026-12-11T10:31:42.360Z",
+              "requestStartedAt": "2026-12-11T10:31:42.281Z"
+            }
+          ]
         },
         "maintenanceMode": true,
         "maintenance": {
-          "sitemapIndex": 26,
-          "entryIndex": 918,
+          "sitemapIndex": 27,
+          "entryIndex": 0,
           "cycles": 20,
-          "refreshed": 29870,
+          "refreshed": 29886,
           "newLinks": 208,
-          "checkedAt": "2026-12-11T08:37:53.528Z"
+          "checkedAt": "2026-12-11T10:31:43.547Z"
         },
         "firstPassCompletedAt": "2026-10-08T21:56:31.044Z",
-        "maintenancePendingCount": 692,
+        "maintenancePendingCount": 705,
         "priceMigration": {
           "version": 1,
-          "updatedAt": "2026-12-11T08:37:10.348Z",
+          "updatedAt": "2026-12-11T10:31:01.496Z",
           "correctedCount": 0,
           "cumulativeCorrectedCount": 0,
           "preCorrectionExtremeCount": 0,
@@ -384,34 +719,34 @@
           "examples": []
         },
         "quarantinedPriceCount": 29,
-        "sitemapsSucceeded": 0,
+        "sitemapsSucceeded": 1,
         "listedProducts": 1000,
-        "detailFetched": 35,
-        "acquiredCount": 36,
-        "parsed": 71,
-        "stateA": 35,
-        "referenceUpdated": 0,
+        "detailFetched": 33,
+        "acquiredCount": 178,
+        "parsed": 16,
+        "stateA": 33,
+        "referenceUpdated": 12,
         "newLinkCount": 0,
-        "updatedCount": 2,
+        "updatedCount": 16,
         "fetchFailureCount": 0,
-        "duplicateUrlCount": 865,
+        "duplicateUrlCount": 65,
         "duplicateProductIdCount": 0,
         "abruptDropDetected": false,
         "previousCatalogCount": 7179,
         "proposedCatalogCount": 7179,
         "progressHealth": {
-          "value": 77804,
-          "previousValue": 77769,
+          "value": 77820,
+          "previousValue": 77804,
           "stagnantRuns": 0,
           "status": "progressing",
-          "checkedAt": "2026-12-11T08:37:53.536Z"
+          "checkedAt": "2026-12-11T10:31:43.554Z"
         },
-        "lastSuccessfulPage": "サイトマップ 26",
+        "lastSuccessfulPage": "サイトマップ 27",
         "lastFailure": null,
         "failedSitemaps": [],
-        "stoppingReason": "商品詳細の1回上限 35件に到達",
+        "stoppingReason": null,
         "completionStatus": "partial",
-        "completedAt": "2026-12-11T08:37:53.543Z"
+        "completedAt": "2026-12-11T10:31:43.561Z"
       },
       "observedExecutionDays": 4,
       "processedPerExecutionDay": 25.8,
@@ -421,15 +756,15 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-11T08:57:47.833Z",
-        "to": "2026-12-11T09:57:10.106Z"
+        "from": "2026-12-11T09:57:10.106Z",
+        "to": "2026-12-11T10:32:49.596Z"
       },
       "sinceBaseline": {
         "newLinked": 948,
         "validAdded": 953,
         "validLost": 242,
         "usableNet": 711,
-        "freshnessRecovered": 5916
+        "freshnessRecovered": 5926
       },
       "freshness": null
     },
@@ -462,8 +797,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-11T08:57:47.833Z",
-        "to": "2026-12-11T09:57:10.106Z"
+        "from": "2026-12-11T09:57:10.106Z",
+        "to": "2026-12-11T10:32:49.596Z"
       },
       "sinceBaseline": {
         "newLinked": 0,
