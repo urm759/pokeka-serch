@@ -87,6 +87,10 @@ function build(root, digest, profileLimits = new Map()) {
   }
   const rows = [...byId.values()].map(r => {
     const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
+    // PSA10 change over about a week, from the same daily history (display only).
+    const weekAgo = last && last[2] > 0 ? [...history[r.id]].reverse().find(e => e[2] > 0 &&
+      Date.parse(last[0]) - Date.parse(e[0]) >= 7 * 86400e3) : null;
+    const psa10Change7 = weekAgo ? Math.round((last[2] / weekAgo[2] - 1) * 1000) / 1000 : null; // fraction, e.g. -0.031
     const rate = own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null;
     const primary = lineSources.get(r.id);
     const planGroups = plansById.get(r.id);
@@ -103,6 +107,7 @@ function build(root, digest, profileLimits = new Map()) {
     if (!flag.steady) risks.push('条件から外れかけ（境目）');
     if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
     return { ...r, limits: primary.limits, plans, risks, psa10: last?.[2] > 0 ? last[2] : null,
+      psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.

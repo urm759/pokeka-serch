@@ -6,7 +6,9 @@ const sheet = require('./build_store_sheet');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'store-sheet-'));
 fs.mkdirSync(path.join(root, 'data')); fs.mkdirSync(path.join(root, 'work'));
-fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({ cards: { a: [['2026-12-07', 5000, 40000]], b: [['2026-12-07', 9000, 60000]] } }));
+fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({ cards: {
+  a: [['2026-11-29', 5000, 55000], ['2026-11-30', 5000, 50000], ['2026-12-05', 5000, 45000], ['2026-12-07', 5000, 40000]],
+  b: [['2026-12-07', 9000, 60000]] } }));
 fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
 const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
 const digest = { profiles: [
@@ -28,6 +30,10 @@ assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from,
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
+// PSA10 now and its change over about a week (the newest point at least 7 days back), shown unfolded.
+assert.equal(a.psa10, 40000); assert.equal(a.psa10At, '2026-12-07');
+assert.equal(a.psa10Change7, -0.2, '40,000 against 50,000 seven days earlier');
+assert.equal(s.rows.find(r => r.id === 'b').psa10Change7, null, 'no week-old point, no change');
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
 assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null }]);
@@ -101,6 +107,10 @@ for (const cap of [9000, 5000]) {
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
+// PSA10 now sits in the always-visible row, before the folded part.
+const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
+assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');
+assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);

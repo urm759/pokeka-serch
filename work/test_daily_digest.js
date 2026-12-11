@@ -201,6 +201,10 @@ setImmediate(()=>{
   assert.equal(drawer.open,false);
   selectStore({target:{closest:()=>({hash:'#store-sheet'})}});
   assert.equal(drawer.open,true);
+  // 目次で飛んでもアドレスに #… を残さない（開き直したときにトップから始めるため）。
+  assert.match(page, /function dropHash\(\)\{\s*if\(typeof history!=='undefined'&&history\.replaceState&&location\.hash\)history\.replaceState\(null,'',location\.pathname\+location\.search\);/);
+  assert.match(page, /\(function\(\)\{\s*\/\/[^\n]*\n\s*dropHash\(\);/, 'drop the hash before rendering');
+  assert.doesNotMatch(page, /addEventListener\('hashchange'/);
   assert.doesNotMatch(rendered,/採点 0件/);
   assert.doesNotMatch(rendered,/古い/);
   console.log('PASS 日報の基準日、目次、店舗シート、候補の重複、分析リンク、注意');
