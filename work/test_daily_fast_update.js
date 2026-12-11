@@ -37,6 +37,34 @@ assert(!deepResolveWorkflow.includes('update_yuyutei_torecacamp.js'), "09:00に�
 assert(!fullWorkflow.includes('schedule:'), "巨大な全件更新は日次スケジュールから外す");
 assert(!/openai|anthropic|gemini|llm/i.test(fastWorkflow), "高速更新にLLMを含めない");
 
+function unchangedObservation(latestObservationDate, updatedAt, backtestStatus = 0) {
+  const vm = require("node:vm");
+  const commands = [];
+  const process = {
+    env: { FAST_PARENT_FINALIZES: "daily" }, execPath: "node",
+    stdout: { write() {} }, stderr: { write() {} }, exit: code => { throw Error("exit " + code); },
+  };
+  const localFs = {
+    existsSync: () => Boolean(updatedAt), writeFileSync() {},
+    readFileSync: file => JSON.stringify(file.endsWith("floor-calibration.json") ? { updatedAt } : [{ id: "saved" }]),
+  };
+  const spawnSync = (node, [file]) => {
+    const script = path.basename(file);
+    commands.push(script);
+    if (script === "update_pokemon_site.js") return { status: 0, stdout: 'FAST_UPDATE_RESULT {"changed":false,"processedCards":0}' };
+    if (script === "build_market_analysis.js") return { status: 0, stdout: JSON.stringify({ latestObservationDate }) };
+    return { status: backtestStatus };
+  };
+  const imports = { fs: localFs, path, child_process: { spawnSync }, "./source_observability.js": { appendRunHistory() {}, updateRun() {} } };
+  vm.runInNewContext(daily, { __dirname, process, console: { log() {}, error() {} }, require: name => imports[name] });
+  return commands;
+}
+const unchangedCommands = ["update_pokemon_site.js", "build_market_analysis.js"];
+assert.deepEqual(unchangedObservation("2026-12-10", "2026-12-09"), [...unchangedCommands, "build_market_backtest.js"]);
+assert.deepEqual(unchangedObservation("2026-12-10", "2026-12-10"), unchangedCommands);
+assert.deepEqual(unchangedObservation(null, null), unchangedCommands);
+assert.throws(() => unchangedObservation("2026-12-10", "2026-12-09", 1), /exit 1/);
+
 const os=require('node:os'),fixture=fs.mkdtempSync(path.join(os.tmpdir(),'price-gate-success-'));
 try {
   fs.mkdirSync(path.join(fixture,'work'));

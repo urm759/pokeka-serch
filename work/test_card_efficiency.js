@@ -63,7 +63,9 @@ api.saveQuickFilters();context.window.location.href='https://example.test/';inpu
 const loader = require('./audit_search_profit_consistency').load;
 // Daily runners can use a shallow checkout: do not depend on old Git objects.
 // The release audit separately compares against the previous published source.
-const before=loader(source,date,{fixedModelClock:true,url:'https://example.test/?effBuy=auto'}),after=loader(source,date,{fixedModelClock:true,url:'https://example.test/?effBuy=auto'});
+// Replay the pre-floor calculation so the original efficiency-only settings guarantee stays covered.
+const replay={fixedModelClock:true,legacyForecast:true,url:'https://example.test/?effBuy=auto'};
+const before=loader(source,date,replay),after=loader(source,date,replay);
 Object.assign(after.state,{efficiencyBuy:'manual',efficiencyManualPrice:17000,efficiencySaleDays:21,efficiencyPayoutDays:5});
 const oldCards=before.prepareCalculatedCards(before.state.cards);
 let newCards;

@@ -65,8 +65,11 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
     Intl, escapeHtml: s => String(s), calculationBuyBasis: () => '中央値・参考価格',
     compactWarningText: v => v.length ? '短縮:' + v.join(',') : '',
     threeLineLimits: card => card.lines || {},
+    FORECAST_HORIZON_DAYS: 91, state: { lockDays: 147 },
+    floorLearningModel: require('../floor-learning-model'),
   });
-  vm.runInContext('const fmt=new Intl.NumberFormat("ja-JP");' + app.slice(from, to) + '\nglobalThis.note=goLimitNoteHtml;', goContext);
+  const floorDescription = app.slice(app.indexOf('function floorDescription('), app.indexOf('function buildFuturePriceForecast('));
+  vm.runInContext('const fmt=new Intl.NumberFormat("ja-JP");' + floorDescription + app.slice(from, to) + '\nglobalThis.note=goLimitNoteHtml;', goContext);
   const card = { lines: { store: 20000, online: 18000, stress: 25000, stressPrice: 95000 }, currentStoreOffer: { value: 18500 } };
   const guide = { capState: 'available', cap: 26000, reasons: ['出口未取得'] };
   const html = goContext.note(card, { purchasePrice: 17500 }, guide);
@@ -83,6 +86,11 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.doesNotMatch(html, /91日モデルの参考値/);
   const mismatch = goContext.note({...card, forecastPeriodMismatch: true}, null, guide);
   assert.equal([...mismatch.matchAll(/91日モデルの参考値/g)].length, 1, 'the 91-day note appears once, not under every line');
+  const forecast = { horizonDays: 91, floorLearning: { average: { observations: 200, price: 100000 }, k_f: 0.23,
+    k_now: 0.2, pairs: 0, nowPairs: 500, floorBasis: 'current', requestedDays: 154, periodShortage: true, temperatureLearning: true } };
+  const learned = goContext.note({ ...card, futurePriceForecast: forecast, forecastPeriodMismatch: true }, null, guide);
+  assert.match(learned, /200日平均 ¥100,000 から学習した下げ幅 23%（仮・期間不足・0組）／底は今の値段から（下げ幅 20%・500組）／温度別は学習中/);
+  assert.match(learned, /期間不一致.*154日.*91日予測.*購入GOは保留/);
   const missing = goContext.note({ lines: { store: 0, online: null, stress: 0 } }, null, null);
   assert.equal([...missing.matchAll(/<strong>算出不可<\/strong>/g)].length, 4);
   assert.match(missing, /計算買値 未確認/);

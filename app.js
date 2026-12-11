@@ -15,6 +15,7 @@ const priceIntegrityModel = window.PriceIntegrity;
 const FORECAST_HORIZON_DAYS = 91;
 const DEFAULT_CC_CARDS = 180;
 const returnHorizonModel = window.ReturnHorizonModel;
+const floorLearningModel = window.FloorLearningModel;
 const priceReferenceModel = window.PriceReferenceModel;
 const purchaseRatioModel = window.PurchaseRatioModel;
 const currentMarketModel = window.CurrentMarketModel;
@@ -96,10 +97,10 @@ let uiDataInvalid = false;
 let uiDataError = null;
 const uiFetchCache = new Map();
 const uiLoadMetrics = [];
-const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
-const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
+const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","efficiencySaleDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
+const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
 function computationKey() {
-  return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>state[key]),
+  return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>key === "efficiencySaleDays" && !state.floorCalibration ? null : state[key]),
     psaPlanProblem(),psaPlanSubmissionProblem(),
     state.purchaseMode === 'specified' ? 'combined' : state.purchaseMode === "current-market" ? "normal" : state.purchaseMode,state.sourceUpdates,state.gradeObservations]);
 }
@@ -339,6 +340,7 @@ const state = {
   favoritePlans: Object.create(null),
   favoriteBreakEvenAnchors: Object.create(null),
   returnCalibration: null,
+  floorCalibration: null,
   fixedPriceReference: null,
   referenceChunks: new Map(),
   favoriteQuery: "",
@@ -1566,7 +1568,7 @@ function buildReturnPeriodTrial(card, days = state.lockDays, fee = state.fee, pu
   const oldFee=state.fee, oldDays=state.lockDays;
   try {
     state.fee=fee; state.lockDays=Number(days);
-    const referenceCard={...card,futurePriceForecast:{...card.futurePriceForecast,...projection,predictedPrice:projection.centralPrice}};
+    const referenceCard={...card,futurePriceForecast:{...card.futurePriceForecast,...projection,floorLearning:null,predictedPrice:projection.centralPrice}};
     referenceCard.supplyStress=buildSupplyStress(referenceCard);
     const limit=buildBuyLimitScenario(referenceCard,'clean');
     const trial=purchaseMemoModel.trial({limit,purchasePrice,currentPrice:card.psa10,fee,lockDays:Number(days),forecastHorizonDays:Number(days),forecastReferenceOnly:projection.referenceOnly},decisionModel);
@@ -1582,7 +1584,7 @@ function renderReturnReference(card) {
   const market=state.fixedPriceReference;
   const last=market?.indices?.at(-1);
   return `<details class="return-reference-panel"><summary>返却${state.lockDays}日・固定基準日の価格推移（参考）</summary>
-    <p>${escapeHtml(selected.status || '期間履歴を蓄積中')}。91日モデルの参考上限を${state.lockDays}日返却の推奨値にはしません。現在の仕入れ基準へ未適用。</p><p>以下は基準仕入値 ${money(card.price)}／鑑定費等 ${money(state.fee)}・現在設定の出口と費用を固定し、期間だけを比較した参考試算。プラン別の費用と入力買値はお気に入りのプラン選択で確認してください。</p>
+    <p>${escapeHtml(selected.status || '期間履歴を蓄積中')}。以下は基準仕入値 ${money(card.price)}／鑑定費等 ${money(state.fee)}・現在設定の出口と費用を固定し、期間だけを比較した参考試算。プラン別の費用と入力買値はお気に入りのプラン選択で確認してください。</p>
     <div class="table-scroll"><table><thead><tr><th>期間</th><th>中央 / ストレス</th><th>入力価格での期待利益</th><th>独立開始日 / 状態</th></tr></thead><tbody>${[42,91,119,147].map(days=>{const p=buildReturnPeriodTrial(card,days);return `<tr><th>${days}日</th><td>${money(p.centralPrice)} / ${money(p.stressPrice)}</td><td>中央 ${money(p.centralProfit)}<br>ストレス ${money(p.stressProfit)}</td><td>${p.evidence?.originDates??0}日 / ${escapeHtml(p.status||'算出不可')}</td></tr>`}).join('')}</tbody></table></div>
     <small>同期間の国内集計値で価格帯別に比較。1カード1票。開始日が1日だけの好結果では本判定へ適用しません。供給補正は参考試算のストレス経路で1回だけ適用。海外価格・季節性は不使用。</small>
     <p>固定基準日 ${escapeHtml(market?.baselineDate||'蓄積中')}＝100 / 固定${fmt.format(market?.cohortCount||0)}カード群。国内素体指数 ${index(last?.rawIndex)} / 国内PSA10指数 ${index(last?.psa10Index)}。観測：素体${fmt.format(last?.rawObserved||0)}／PSA10 ${fmt.format(last?.psa10Observed||0)}。欠損時は蓄積中で確定指数を出しません。</p>
@@ -1677,13 +1679,13 @@ function goLimitNoteHtml(card, view, guide) {
   };
   const buy = view?.purchasePrice;
   const buyBasis = buy > 0 ? `（${escapeHtml(calculationBuyBasis(view))}）` : "";
-  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">3つとも91日モデルの参考値</small>` : "";
+  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">${escapeHtml(forecastPeriodWarning(card.futurePriceForecast))}</small>` : "";
   const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
   const guideNote = notes.length ? `<small class="reference-warning">${escapeHtml(notes.join("／"))}</small>` : "";
   return `<div class="go-compare">
     <div class="go-line go-line-store"><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て買うときの上限</small></div>
     <div class="go-line go-line-online"><span>通販基準の上限</span><strong>${yen(online)}</strong><small>状態が見えないぶん低め（仮の値）</small></div>
-    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small></div>
+    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small>${card.futurePriceForecast?.floorLearning ? `<small>${escapeHtml(floorDescription(card.futurePriceForecast))}</small>` : ""}</div>
     <p class="go-compare-status">${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</p>
     ${reference}
     <details><summary>ふつうの上限・通販基準の決め方</summary><strong>${yen(normal)}</strong><small>ふつうに売れた場合${guide?.capState === "loss-at-zero" ? "・条件を満たす買値なし" : ""}</small>${guideNote}<small>通販基準：センタリングや細かい傷を見られないので、PSA10 にならない確率を2割増やして計算した値。取りやすいカードほど差は小さい。購入記録がたまったら見直す</small></details>
@@ -1744,12 +1746,13 @@ function compactStatsHtml(card, view, psa9Loss) {
     : `<strong class="positive">あと ${gap > 0 ? '+' : ''}¥${fmt.format(gap)} / ${pct(gap / offer * 100)}</strong>`;
   const rate = Number.isFinite(assumedRate) ? `${assumedRate.toFixed(1)}%` : "—";
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : "—";
-  const mismatch = "上限3つは91日モデルの参考値（返却期間不一致）";
+  const forecast = card.futurePriceForecast;
+  const periodWarning = card.forecastPeriodMismatch ? forecastPeriodWarning(forecast) : "";
   const highestRatio = highest ? buybackRatioMarkup(highest.ratio) : "—";
   return {
     rate,
     profit: `<div class="headline-profit"><strong class="${profit.className}" aria-label="期待利益 ${profit.text}">${profit.text}</strong><small class="${numericTone(roi)}">利益率 ${percent(roi)}</small></div>`,
-    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → 店舗基準の上限 <b>${yen(keyLimits.store)}</b> ${difference}${card.forecastPeriodMismatch ? ` <span class="card-fact" title="${mismatch}">参考値</span>` : ""}</div>
+    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → 店舗基準の上限 <b>${yen(keyLimits.store)}</b> ${difference}${periodWarning ? ` <span class="card-fact" title="${escapeHtml(periodWarning)}">参考値</span>` : ""}</div>
       <div class="card-stats" aria-label="仕入れの数字">
         ${cell("今の最安", yen(offer))}
         ${cell("店舗基準の上限", yen(keyLimits.store), "key-store")}
@@ -1760,7 +1763,9 @@ function compactStatsHtml(card, view, psa9Loss) {
         ${cell("資金効率（年換算）", `<b class="${numericTone(efficiency.annual)}">${percent(efficiency.annual)}</b>`)}
         ${cell("平均買取倍率", Number.isFinite(support.mean) ? buybackRatioMarkup(support.mean) : "—")}
       </div>
-      <div class="card-extra-band">PSA9なら <b>${escapeHtml(lossMain || "—")}</b> ・ 耐えられる下落 <b>${escapeHtml(guardText)}</b> ・ 最高買取 ${highestRatio} ・ PSA10の増え方 <b data-compact-pop="${escapeHtml(card.id)}">${escapeHtml(compactPsaGrowth(card,now))}</b></div>`,
+      <div class="card-extra-band">PSA9なら <b>${escapeHtml(lossMain || "—")}</b> ・ 耐えられる下落 <b>${escapeHtml(guardText)}</b> ・ 最高買取 ${highestRatio} ・ PSA10の増え方 <b data-compact-pop="${escapeHtml(card.id)}">${escapeHtml(compactPsaGrowth(card,now))}</b></div>
+      ${forecast?.floorLearning ? `<p class="helper">${escapeHtml(floorDescription(forecast))}</p>` : ""}
+      ${periodWarning ? `<p class="helper">${escapeHtml(periodWarning)}</p>` : ""}`,
     notes: `<ul class="card-number-notes">
       <li>PSA10現在相場の30日平均比 ${pct(o30.delta)} ・ 75日平均比 ${pct(o75.delta)}${o75.reference ? "・参考" : ""}</li>
       <li>PSA10取得率（計算に使う値） ${rate} ・ 公式 ${percent(official?.rate)}</li>
@@ -2454,22 +2459,8 @@ function clamp(value, min = 0, max = 100) {
   return Math.max(min, Math.min(max, value));
 }
 
-function buildFuturePriceForecast(card, official, stock) {
-  const currentPrice = Number(card.psa10);
-  const rawPrice = Number(card.price);
-  if (!(currentPrice > 0) || !(rawPrice > 0)) return null;
-
-  const rawTrend30 = card.chg30 == null || card.chg30 === "" || !Number.isFinite(Number(card.chg30)) ? null : Number(card.chg30);
-  const rawTrend7 = card.chg7 == null || card.chg7 === "" || !Number.isFinite(Number(card.chg7)) ? null : Number(card.chg7);
-  const gapRatio = currentPrice / rawPrice;
-  const rawActivityScore = clamp(Number(card.saleTx30d || 0) / 40 * 100);
-  const psaActivityScore = clamp(Number(card.psaTx30d || 0) / 20 * 100);
-  const turnoverScore = Math.round(rawActivityScore * 0.45 + psaActivityScore * 0.55);
-  const buybackRatio = card.buybackPrice > 0 ? card.buybackPrice / currentPrice : 0;
-  const buybackPriceScore = buybackRatio >= 0.85 ? 100 : buybackRatio >= 0.75 ? 85 : buybackRatio >= 0.6 ? 65 : buybackRatio > 0 ? 35 : 15;
-  const shopCoverageScore = clamp(Number(card.buybackShops || 0) / 3 * 100);
-  const convertibilityScore = Math.round(buybackPriceScore * 0.65 + shopCoverageScore * 0.35);
-
+function legacyFuturePrices(card, stock, { currentPrice, rawPrice, rawTrend30, buybackRatio,
+  supplyAbsorbed, psa10Rate, supplyPressure, releaseMaturity, downtrendRegime }) {
   // The raw-card anchor follows the A-condition market instead of treating 1.5x as a fixed floor.
   const projectedRawChange = rawTrend30 == null ? 0 : clamp(rawTrend30, -35, 25) * 0.35;
   const projectedRawPrice = rawPrice * (1 + projectedRawChange / 100);
@@ -2480,21 +2471,6 @@ function buildFuturePriceForecast(card, official, stock) {
     else if (rawTrend30 >= 15) convergenceMultiple += 0.12;
     else if (rawTrend30 >= 5) convergenceMultiple += 0.06;
   }
-  const officialFresh = sourceAgeDays(official?.f) <= 2;
-  const growthEntry = officialFresh
-    ? [[30, official?.w30], [7, official?.w7], [90, official?.w90]].find(([, value]) => value)
-    : null;
-  const growthWindow = growthEntry?.[1] || null;
-  const growthDays = Math.max(1, Number(growthWindow?.days || growthEntry?.[0] || 0));
-  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthWindow.d10 || 0)) / growthDays * 30 : null;
-  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && Number(official?.ten) > 0
-    ? monthlyPsa10Increase / Number(official.ten) * 100
-    : null;
-  const supplyDemandRatio = Number.isFinite(monthlyPsa10Increase)
-    ? monthlyPsa10Increase / Math.max(1, Number(card.psaTx30d || 0))
-    : null;
-  const supplyAbsorbed = Number.isFinite(supplyDemandRatio) && supplyDemandRatio < 1
-    && !card.marketStability?.supportBroken && !String(card.marketStability?.direction || "").includes("下降");
   if (card.psaTx30d < 2) convergenceMultiple -= 0.08;
   else if (supplyAbsorbed && card.psaTx30d >= 20) convergenceMultiple += 0.1;
   else if (supplyAbsorbed && card.psaTx30d >= 5) convergenceMultiple += 0.05;
@@ -2502,22 +2478,13 @@ function buildFuturePriceForecast(card, official, stock) {
   else if (supplyAbsorbed && buybackRatio >= 0.8) convergenceMultiple += 0.1;
   else if (supplyAbsorbed && buybackRatio >= 0.65) convergenceMultiple += 0.05;
   if (supplyAbsorbed && card.buybackShops >= 2) convergenceMultiple += 0.04;
-  const psa10Rate = Number.isFinite(official?.rate) ? Number(official.rate) : null;
-  if (Number.isFinite(official?.rate)) {
-    if (official.rate < 35) convergenceMultiple += 0.18;
-    else if (official.rate < 55) convergenceMultiple += 0.1;
-    else if (official.rate > 90) convergenceMultiple -= 0.05;
+  if (psa10Rate != null) {
+    if (psa10Rate < 35) convergenceMultiple += 0.18;
+    else if (psa10Rate < 55) convergenceMultiple += 0.1;
+    else if (psa10Rate > 90) convergenceMultiple -= 0.05;
   }
   if (stock?.demand === "買う人が多い") convergenceMultiple -= 0.08;
   else if (stock?.demand === "少ない") convergenceMultiple += 0.04;
-  const supplyPressure = !Number.isFinite(monthlyPsa10Increase)
-    ? "未判定"
-    : monthlyGrowthRate >= 8 || (monthlyPsa10Increase >= 100 && supplyDemandRatio >= 2)
-      ? "高い"
-      : monthlyGrowthRate >= 3 || supplyDemandRatio >= 1
-        ? "普通"
-        : "低い";
-  const releaseMaturity = releaseMaturityFromOfficial(official, card);
   const maturityWeight = supplyPressure === "高い" ? 0.15 : supplyPressure === "普通" ? 0.55 : supplyPressure === "低い" ? 1 : 0.75;
   if (supplyPressure === "高い") convergenceMultiple -= 0.14;
   else if (supplyPressure === "普通") convergenceMultiple -= 0.05;
@@ -2546,6 +2513,92 @@ function buildFuturePriceForecast(card, official, stock) {
   predictedPrice = roundToStep(clamp(predictedPrice, rawPrice, currentPrice * 1.15), 1000);
   const lifecyclePenaltyPct = Number(card.supplyLifecycle?.forecastPenaltyPct || 0);
   if (lifecyclePenaltyPct > 0) predictedPrice = roundToStep(predictedPrice * (1 - lifecyclePenaltyPct / 100), 1000);
+  if (Number.isFinite(downtrendRegime.maxCentralPrice)) {
+    predictedPrice = roundToStep(Math.min(predictedPrice, downtrendRegime.maxCentralPrice), 1000);
+  }
+  return { centralPrice: predictedPrice, convergenceMultiple, projectedRawPrice: roundToStep(projectedRawPrice, 100) };
+}
+
+function floorCalibrationForPlan(ratio) {
+  if (!floorLearningModel || state.floorCalibration?.version !== floorLearningModel.VERSION) return null;
+  const days = Math.round(Number(state.lockDays) + Number(state.efficiencySaleDays ?? 0));
+  return floorLearningModel.resolve(state.floorCalibration, days, ratio);
+}
+
+function floorDescription(forecast) {
+  const floor = forecast?.floorLearning;
+  if (!floor?.average) return "平均なし";
+  const { price, observations } = floor.average;
+  const averageLabel = observations >= floorLearningModel.AVERAGE_DAYS ? "200日平均" : `${observations}観測日平均（直近200日内）`;
+  const pct = value => `${Number((100 * value).toFixed(1))}%`;
+  const stateLabel = [floor.periodShortage ? "仮・期間不足" : floor.provisional ? "仮" : "", `${fmt.format(floor.pairs)}組`].filter(Boolean).join("・");
+  const basis = floor.floorBasis === "current" ? `今の値段から（下げ幅 ${pct(floor.k_now)}・${floor.nowProvisional ? "仮・" : ""}${fmt.format(floor.nowPairs)}組）`
+    : floor.floorBasis === "central" ? "今の値段から（中央の上限）" : "長い平均から";
+  return `${averageLabel} ¥${fmt.format(Math.round(price))} から学習した下げ幅 ${pct(floor.k_f)}（${stateLabel}）／底は${basis}${floor.temperatureLearning ? "／温度別は学習中" : ""}`;
+}
+
+function forecastPeriodMismatch(forecast) {
+  const floor = forecast?.floorLearning;
+  return floor ? floor.periodShortage || forecast.horizonDays !== floor.requestedDays
+    : Number(state.lockDays) !== FORECAST_HORIZON_DAYS;
+}
+
+function forecastPeriodWarning(forecast) {
+  const floor = forecast?.floorLearning;
+  if (!floor) return `期間不一致・返却時試算不可（予測${FORECAST_HORIZON_DAYS}日／返却${state.lockDays}日）。上限は91日モデルの参考値`;
+  const requested = floor?.requestedDays ?? state.lockDays;
+  const used = forecast?.horizonDays ?? FORECAST_HORIZON_DAYS;
+  const reason = floor?.periodShortage ? "仮・期間不足" : floor && !floor.average ? "平均なし" : "参考";
+  return `期間不一致（返却・売却まで${requested}日／${used}日予測・${reason}）。購入GOは保留`;
+}
+
+function forecastDownsideScore(pct) {
+  return pct <= 5 ? 100 : pct <= 10 ? 88 : pct <= 20 ? 68 : pct <= 30 ? 43 : pct <= 40 ? 23 : 8;
+}
+
+function buildFuturePriceForecast(card, official, stock) {
+  const currentPrice = Number(card.psa10);
+  const rawPrice = Number(card.price);
+  if (!(currentPrice > 0) || !(rawPrice > 0)) return null;
+
+  const rawTrend30 = card.chg30 == null || card.chg30 === "" || !Number.isFinite(Number(card.chg30)) ? null : Number(card.chg30);
+  const rawTrend7 = card.chg7 == null || card.chg7 === "" || !Number.isFinite(Number(card.chg7)) ? null : Number(card.chg7);
+  const gapRatio = currentPrice / rawPrice;
+  const calibration = floorCalibrationForPlan(currentPrice / (card.torecaPrice > 0 ? card.torecaPrice : rawPrice));
+  const average = calibration && floorLearningModel.observationAverage(state.floorCalibration, card.id);
+  const learned = average && floorLearningModel.predict(currentPrice, average.price, calibration);
+  const rawActivityScore = clamp(Number(card.saleTx30d || 0) / 40 * 100);
+  const psaActivityScore = clamp(Number(card.psaTx30d || 0) / 20 * 100);
+  const turnoverScore = Math.round(rawActivityScore * 0.45 + psaActivityScore * 0.55);
+  const buybackRatio = card.buybackPrice > 0 ? card.buybackPrice / currentPrice : 0;
+  const buybackPriceScore = buybackRatio >= 0.85 ? 100 : buybackRatio >= 0.75 ? 85 : buybackRatio >= 0.6 ? 65 : buybackRatio > 0 ? 35 : 15;
+  const shopCoverageScore = clamp(Number(card.buybackShops || 0) / 3 * 100);
+  const convertibilityScore = Math.round(buybackPriceScore * 0.65 + shopCoverageScore * 0.35);
+
+  const officialFresh = sourceAgeDays(official?.f) <= 2;
+  const growthEntry = officialFresh
+    ? [[30, official?.w30], [7, official?.w7], [90, official?.w90]].find(([, value]) => value)
+    : null;
+  const growthWindow = growthEntry?.[1] || null;
+  const growthDays = Math.max(1, Number(growthWindow?.days || growthEntry?.[0] || 0));
+  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthWindow.d10 || 0)) / growthDays * 30 : null;
+  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && Number(official?.ten) > 0
+    ? monthlyPsa10Increase / Number(official.ten) * 100
+    : null;
+  const supplyDemandRatio = Number.isFinite(monthlyPsa10Increase)
+    ? monthlyPsa10Increase / Math.max(1, Number(card.psaTx30d || 0))
+    : null;
+  const supplyAbsorbed = Number.isFinite(supplyDemandRatio) && supplyDemandRatio < 1
+    && !card.marketStability?.supportBroken && !String(card.marketStability?.direction || "").includes("下降");
+  const psa10Rate = Number.isFinite(official?.rate) ? Number(official.rate) : null;
+  const supplyPressure = !Number.isFinite(monthlyPsa10Increase)
+    ? "未判定"
+    : monthlyGrowthRate >= 8 || (monthlyPsa10Increase >= 100 && supplyDemandRatio >= 2)
+      ? "高い"
+      : monthlyGrowthRate >= 3 || supplyDemandRatio >= 1
+        ? "普通"
+        : "低い";
+  const releaseMaturity = releaseMaturityFromOfficial(official, card);
   const downtrendRegime = marketModel.evaluateDowntrendRegime({
     currentPrice,
     rawTrend7,
@@ -2561,16 +2614,18 @@ function buildFuturePriceForecast(card, official, stock) {
     pressureRatio: supplyDemandRatio,
     storeDemandLabel: card.buybackAnalysis?.label,
   });
-  if (Number.isFinite(downtrendRegime.maxCentralPrice)) {
-    predictedPrice = roundToStep(Math.min(predictedPrice, downtrendRegime.maxCentralPrice), 1000);
-  }
+  const legacyInputs = { currentPrice, rawPrice, rawTrend30, buybackRatio, supplyAbsorbed,
+    psa10Rate, supplyPressure, releaseMaturity, downtrendRegime };
+  const prices = learned || legacyFuturePrices(card, stock, legacyInputs);
+  const predictedPrice = prices.centralPrice;
   const signedChangePct = (predictedPrice - currentPrice) / currentPrice * 100;
   const downsidePct = Math.max(0, -signedChangePct);
-  const downsideScore = downsidePct <= 5 ? 100 : downsidePct <= 10 ? 88 : downsidePct <= 20 ? 68 : downsidePct <= 30 ? 43 : downsidePct <= 40 ? 23 : 8;
+  const downsideScore = forecastDownsideScore(downsidePct);
   const rawStabilityScore = rawTrend30 == null ? 45 : rawTrend30 < -20 ? 12 : rawTrend30 < -8 ? 38 : rawTrend30 > 30 ? 38 : rawTrend30 >= -5 && rawTrend30 <= 10 ? 92 : 65;
   const scarcityScore = psa10Rate == null ? 45 : psa10Rate < 35 ? 95 : psa10Rate < 55 ? 80 : psa10Rate < 75 ? 62 : psa10Rate < 90 ? 45 : 25;
   const supplySafetyScore = supplyPressure === "低い" ? 92 : supplyPressure === "普通" ? 58 : supplyPressure === "高い" ? 18 : releaseMaturity.ageYears >= 3 ? 65 : 45;
-  const score = Math.round(downsideScore * 0.3 + rawStabilityScore * 0.15 + turnoverScore * 0.15 + convertibilityScore * 0.15 + scarcityScore * 0.1 + supplySafetyScore * 0.1 + releaseMaturity.score * 0.05);
+  const scoreWithDownside = downside => Math.round(downside * 0.3 + rawStabilityScore * 0.15 + turnoverScore * 0.15 + convertibilityScore * 0.15 + scarcityScore * 0.1 + supplySafetyScore * 0.1 + releaseMaturity.score * 0.05);
+  const score = scoreWithDownside(downsideScore);
 
   const evidenceCount = Number(card.saleTx30d >= 10) + Number(card.psaTx30d >= 5) + Number(card.buybackShops > 0) + Number(officialFresh && Number.isFinite(official?.rate)) + Number(Boolean(growthWindow)) + Number(Boolean(card.cardrushUrl || card.hareruya2Url || card.yuyuteiUrl || card.torecacampUrl));
   const dataCompleteness = evidenceCount >= 5 ? "高" : evidenceCount >= 3 ? "中" : "低";
@@ -2578,8 +2633,8 @@ function buildFuturePriceForecast(card, official, stock) {
   // In an active breakdown, the raw-card market is not a valid downside floor.
   // A bearish scenario must never sit above the central scenario.
   const bearishFloor = downtrendRegime.active ? 0 : Math.min(rawPrice, predictedPrice);
-  const bearishPrice = roundToStep(Math.min(predictedPrice, Math.max(bearishFloor, predictedPrice * (1 - uncertaintyPct))), 1000);
-  const bullishPrice = roundToStep(Math.min(currentPrice * 1.2, predictedPrice * (1 + uncertaintyPct * 0.75)), 1000);
+  const bearishPrice = learned?.bearishPrice ?? roundToStep(Math.min(predictedPrice, Math.max(bearishFloor, predictedPrice * (1 - uncertaintyPct))), 1000);
+  const bullishPrice = learned ? currentPrice : roundToStep(Math.min(currentPrice * 1.2, predictedPrice * (1 + uncertaintyPct * 0.75)), 1000);
   const phase = downtrendRegime.phaseOverride
     || (downsidePct >= 30 ? "下落余地大" : downsidePct >= 18 ? "調整警戒" : downsidePct <= 7 && gapRatio <= 1.7 && downtrendRegime.bottomCandidateAllowed ? "底値圏候補" : downsidePct <= 10 ? "横ばい・安定候補" : "小幅調整候補");
   const reasons = [];
@@ -2597,14 +2652,15 @@ function buildFuturePriceForecast(card, official, stock) {
   if (psa10Rate != null && psa10Rate < 55) reasons.push(`PSA10取得率${psa10Rate.toFixed(1)}%で10の供給が限定的`);
   if (Number.isFinite(monthlyPsa10Increase)) reasons.push(`PSA10は30日換算+${fmt.format(Math.round(monthlyPsa10Increase))}枚・供給圧力${supplyPressure}`);
   if (downtrendRegime.active) reasons.unshift(...downtrendRegime.reasons);
+  if (calibration) reasons.unshift(average ? "PSA10観測平均と学習した下げ幅" : "平均なし");
 
-  return {
+  const forecast = {
     predictedPrice,
     downsidePct,
     signedChangePct,
     gapRatio,
-    convergenceMultiple,
-    projectedRawPrice: roundToStep(projectedRawPrice, 100),
+    convergenceMultiple: prices.convergenceMultiple ?? null,
+    projectedRawPrice: prices.projectedRawPrice ?? null,
     score,
     downsideScore,
     turnoverScore,
@@ -2625,7 +2681,8 @@ function buildFuturePriceForecast(card, official, stock) {
     legacyPromo: releaseMaturity.legacyPromo,
     growthDays: growthWindow ? growthDays : null,
     growthPartial: Boolean(growthWindow?.partial),
-    horizonDays: FORECAST_HORIZON_DAYS,
+    horizonDays: learned ? calibration.horizonDays : FORECAST_HORIZON_DAYS,
+    ...(calibration && { floorLearning: { ...calibration, average, floorBasis: learned?.floorBasis } }),
     bearishPrice,
     centralPrice: predictedPrice,
     bullishPrice,
@@ -2641,6 +2698,17 @@ function buildFuturePriceForecast(card, official, stock) {
     rawTrend30,
     rawTrend7,
   };
+  if (learned) {
+    // Keep the current-price search's original quality gate independent of the forecast used by the three lines.
+    forecast.currentMarketQualityScore = () => {
+      const legacyCentral = legacyFuturePrices(card, stock, legacyInputs).centralPrice;
+      const downsidePct = Math.max(0, -(legacyCentral - currentPrice) / currentPrice * 100);
+      const downsideScore = forecastDownsideScore(downsidePct);
+      const legacyScore = { ...forecast, downsidePct, downsideScore, score: scoreWithDownside(downsideScore) };
+      return buildOverallAssessment({ ...card, futurePriceForecast: legacyScore }, official, stock).score;
+    };
+  }
+  return forecast;
 }
 
 function buildSupplyLifecycle(card, official, shopDrop30, marketStability) {
@@ -2906,6 +2974,11 @@ function buildSupplyPipeline(card) {
 }
 
 function buildSupplyStress(card) {
+  const forecast = card.futurePriceForecast;
+  if (forecast?.floorLearning?.average) {
+    return { price: forecast.bearishPrice, bearishPrice: forecast.bearishPrice,
+      provisional: forecast.floorLearning.provisional, reasons: [floorDescription(forecast)] };
+  }
   return marketModel.supplyStressPrice({
     centralPrice: card.futurePriceForecast?.centralPrice,
     bearishPrice: card.futurePriceForecast?.bearishPrice,
@@ -3263,11 +3336,11 @@ function finalizeCardDecision(card) {
       : `${storeEconomics ? "現在購入できる実店舗価格" : "現在の基準相場"} × 中央予測`,
   } : null;
   card.purchaseDecision = finalDecision;
-  if (Number(state.lockDays) !== FORECAST_HORIZON_DAYS) {
-    const reason = `期間不一致・返却時試算不可（予測${FORECAST_HORIZON_DAYS}日／返却${state.lockDays}日）。上限は91日モデルの参考値`;
+  if (forecastPeriodMismatch(card.futurePriceForecast)) {
+    const reason = forecastPeriodWarning(card.futurePriceForecast);
     card.purchaseDecision = { ...finalDecision, verdict: finalDecision?.verdict === "GO" ? "要確認" : finalDecision?.verdict, reasons: [reason, ...(finalDecision?.reasons || [])] };
     card.forecastPeriodMismatch = true;
-    if (card.psaDecision) { card.psaDecision.recommended = false; card.psaDecision.reasons = card.purchaseDecision.reasons; card.psaDecision.calculationBasis = "91日モデルの参考計算・返却時は試算不可"; }
+    if (card.psaDecision) { card.psaDecision.recommended = false; card.psaDecision.reasons = card.purchaseDecision.reasons; card.psaDecision.calculationBasis = card.futurePriceForecast?.floorLearning ? reason : "91日モデルの参考計算・返却時は試算不可"; }
     card.purchaseAvailability = { ...card.purchaseAvailability, verifiedNow: false, label: "期間不一致・返却時試算不可", reason };
     card.aggressivePurchase = { ...card.aggressivePurchase, eligible: false };
   }
@@ -3928,6 +4001,8 @@ function operationalSettings() {
     buybackDeductionRate: state.buybackDeductionRate, minExpectedProfit: state.minExpectedProfit,
     minExpectedRoi: state.minExpectedRoi, minAnnualEfficiency: state.minAnnualEfficiency,
     lockDays: state.lockDays, capital: state.psaCapital, lockedCapital: state.lockedCapital,
+    ...(state.floorCalibration && { floorModelVersion: state.floorCalibration.version, sellDays: state.efficiencySaleDays,
+      floorHorizonDays: floorCalibrationForPlan()?.horizonDays }),
     gradingReserve: state.gradingReserve, submissionCount: state.submissionCount,
     maxCapitalShare: state.maxCapitalShare, exitPolicy: state.exitPolicy,
     buybackStoreMode: state.buybackStoreMode, selectedBuybackStores: [...state.selectedBuybackStores].sort().join(","), storeTravelCost: state.storeTravelCost,
@@ -3959,6 +4034,7 @@ function limitSignals(card, scenario) {
     hitRate: Number(scenario.hitRate || 0),
     forecastPrice: Math.round(Number(scenario.modelInput?.forecastPrice || 0)),
     stressPrice: Math.round(Number(scenario.stressForecastPrice || 0)),
+    ...(card.futurePriceForecast?.floorLearning && { forecastHorizonDays: card.futurePriceForecast.horizonDays }),
     capitalMax: Math.round(Number(scenario.capitalMaxPrice || 0)),
   };
 }
@@ -4837,7 +4913,8 @@ function currentMarketView(card, reference = false) {
   const checkedAt = Object.hasOwn(card, 'psa10ObservedAt') ? card.psa10ObservedAt : source?.date === String(state.sourceUpdates.toreca || "").slice(0,10)
     ? source.lastSuccessAt || state.sourceUpdates.toreca : state.sourceUpdates.toreca;
   const evaluator = reference ? currentMarketModel.evaluateReference : currentMarketModel.evaluate;
-  const result = evaluator({card,assumptions:input.assumptions,
+  const qualityScore = card.futurePriceForecast?.currentMarketQualityScore?.();
+  const result = evaluator({card,qualityScore,assumptions:input.assumptions,
     marketUpdatedAt:checkedAt,manualPrice:state.currentMarketManualPrice,fee:state.fee,
     feeRate:state.saleFeeRate,extraCost:state.saleExtraCost,lockDays:state.lockDays,
     exitPolicy:state.exitPolicy,buybackExit,marketplaceFallback:marketplaceFallbackState(card,buybackExit).active}, decisionModel);
@@ -4846,7 +4923,12 @@ function currentMarketView(card, reference = false) {
 }
 
 function searchProfitView(card, mode = state.purchaseMode, explicitBasis = null) {
-  return renderValue(card, `profit:${mode}:${explicitBasis}`, () => computeSearchProfitView(card,mode,explicitBasis));
+  return renderValue(card, `profit:${mode}:${explicitBasis}`, () => {
+    const view = computeSearchProfitView(card, mode, explicitBasis);
+    const forecast = card.futurePriceForecast;
+    if (!view?.horizonDays || !forecast?.floorLearning || !view.label?.includes("91日中央予測")) return view;
+    return { ...view, horizonDays: forecast.horizonDays, label: view.label.replace("91日中央予測", `${forecast.horizonDays}日中央予測`) };
+  });
 }
 
 function psa9LossReference(card, buy) {
@@ -5241,7 +5323,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     : explorationMetrics.offerPrice(card.currentStoreOffer,now);
   const scenario = observationDays ? selectedScenario : capBasis || targetBasis || mode === 'current-market' ? 'current' : selectedScenario;
   const reason = buy == null ? referenceBasis ? referenceEvidence.reasons.join('／') : medianBasis ? medianEvidence.reasons.join('／') : capBasis ? '損益分岐上限算出不可' : manualBasis ? '手入力買値未設定' : card.purchasePriceStatus?.label || '新鮮な購入価格未取得'
-    : !source.eligible ? source.reasons.join('／') : !observationDays && scenario !== 'current' && state.lockDays !== FORECAST_HORIZON_DAYS ? `期間不一致・${FORECAST_HORIZON_DAYS}日予測／返却${state.lockDays}日` : null;
+    : !source.eligible ? source.reasons.join('／') : !observationDays && scenario !== 'current' && forecastPeriodMismatch(card.futurePriceForecast) ? forecastPeriodWarning(card.futurePriceForecast) : null;
   let economics = null, exitLabel = source.exitLabel, travel = 0;
   const average = observationDays ? explorationMetrics.meanEfficiencyEconomics(state.psa10PeriodSummary,state.buybackObservationSummary,card,source,observationDays,state.exitPolicy,
     {feeRate:state.saleFeeRate,extra:state.saleExtraCost,deduction:state.buybackDeductionRate,travel:state.storeTravelCost,mode:state.buybackStoreMode,selected:state.selectedBuybackStores||[]},now) : null;
@@ -5269,7 +5351,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
   }
   const result = {...explorationMetrics.efficiency(economics,buy,state.fee,state.saleExtraCost+travel,state.lockDays,state.efficiencySaleDays,state.efficiencyPayoutDays),
     purchasePrice:buy,singleShop:medianEvidence?.singleShop||null,basis:referenceBasis ? '参考買値・'+referenceEvidence.label+'（購入保証なし）' : medianBasis ? selectedBuy==='median-percent' ? '中央値の'+state.medianBuyPct+'%・仮定（購入保証なし）' : medianEvidence?.singleShop ? singleShopLabel(medianEvidence.singleShop) : '素体参考相場・中央値（購入保証なし）' : targetBasis ? '利益確保の仕入れ目安・仮定' : capBasis ? '現相場損益分岐上限・仮定' : manualBasis ? '手入力買値・仮定' : '実店舗状態A価格',
-    scenario:average ? `${observationDays}暦日内PSA10観測平均 × 現在PSA9・混合仮定` : scenario === 'current' ? '現在出口相場が続く仮定' : `${FORECAST_HORIZON_DAYS}日${scenario === 'central' ? '中央予測' : '供給ストレス'}`,
+    scenario:average ? `${observationDays}暦日内PSA10観測平均 × 現在PSA9・混合仮定` : scenario === 'current' ? '現在出口相場が続く仮定' : `${card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS}日${scenario === 'central' ? '中央予測' : card.futurePriceForecast?.floorLearning?.average ? '相場下落想定' : '供給ストレス'}`,
     exitLabel,reason:reason || (average?.reasons.length ? average.reasons.join('／') : !economics ? '選択した出口・シナリオのデータ不足' : null),warnings:[...(source.warnings || []),...(average?.warnings || []),...(medianEvidence?.warnings || [])],capBasis,referenceOnly:true,medianEvidence,referenceEvidence,
     calculationState:referenceBasis || medianBasis || average?.observed.reference ? 'reference' : source.calculationState || 'calculated',blockingReasons:[...(source.reasons || []),...(average?.reasons || []),...(medianEvidence?.reasons || [])],referenceReasons:[...(source.referenceReasons || []),...(medianBasis ? ['中央値で購入する参考比較・実購入とは別'] : []),...(average?.observed.reference ? ['観測平均の欠測・取得根拠不足'] : [])],observation:average?.observed || null};
   if(selectedBuy==='median-percent' && buy==null && !result.reason)result.reason='中央値または購入割合が無効';
@@ -6269,12 +6351,14 @@ function renderMarketBacktest() {
     </div>`;
   const groupTable = (title, groups) => `<details class="backtest-group"><summary>${title}</summary><div class="backtest-table-wrap"><table class="backtest-table compact"><thead><tr><th>区分</th><th>件数</th><th>予測誤差</th><th>方向一致</th><th>レンジ内</th><th>GO利益+</th></tr></thead><tbody>${Object.entries(groups || {}).map(([label, stats]) => `<tr><th>${escapeHtml(label)}</th><td>${fmt.format(stats.evaluated || 0)}</td><td>${Number.isFinite(stats.predictionErrorMedian) ? `${stats.predictionErrorMedian.toFixed(1)}%` : "蓄積中"}</td><td>${rate(stats.directionMatches, stats.directionEvaluated)}</td><td>${rate(stats.rangeHits, stats.rangeEvaluated)}</td><td>${rate(stats.goProfitable, stats.goEvaluated)}</td></tr>`).join("")}</tbody></table></div></details>`;
   const rows = (data.outcomes || []).slice(0, 40);
+  const floorRows = Object.entries(data.floorCalibration?.horizons || {});
   els.marketBacktestSummary.innerHTML = `
     <div class="backtest-overview">
       ${summaryCard("7日後", data.days7 || {}, "再評価期待利益")}${summaryCard("30日後", data.days30 || {}, "再評価期待利益")}${summaryCard("資金ロック後", data.exit || {}, "想定出口利益")}
       <div class="backtest-summary-card"><span>変更不可の日次記録</span><strong>${fmt.format(data.cards || 0)}枚 / ${fmt.format(data.snapshots || 0)}記録</strong><small>同日2回目以降も最初の判定値を保持 / 最大${fmt.format(data.retentionDays || 0)}日</small><small>返却時期に近い検証：${fmt.format(data.exitReadiness?.outcomeCount || 0)}件 / 最短到達 ${escapeHtml(data.exitReadiness?.nextEligibleDate || "蓄積中")}</small><b>${escapeHtml(data.updatedAt || "蓄積中")}</b></div>
     </div>
     <div class="backtest-groups">${groupTable("価格帯別", data.days30?.byPriceBand)}${groupTable("店舗需要点別", data.days30?.byDemandBand)}${groupTable("下値安定点別", data.days30?.byFloorBand)}</div>
+    ${floorRows.length ? `<details class="backtest-group"><summary>底を実際に割った割合（目標25%）</summary><div class="backtest-table-wrap"><table class="backtest-table compact"><thead><tr><th>期間</th><th>長い平均からの下げ幅</th><th>底割れ</th><th>検証組数</th></tr></thead><tbody>${floorRows.map(([days, row]) => `<tr><th>${Number(days)}日</th><td>${(row.k_f * 100).toFixed(1)}%${row.provisional ? "・仮" : ""}（${fmt.format(row.pairs)}組）</td><td>${row.belowFloorPct == null ? "蓄積中" : row.belowFloorPct.toFixed(1) + "%"}</td><td>${fmt.format(row.checkedPairs)}</td></tr>`).join("")}</tbody></table></div><small>前回までの学習値で、新たに満期を迎えた組を検証。</small></details>` : ""}
     ${rows.length ? `<div class="backtest-table-wrap"><table class="backtest-table"><thead><tr><th>カード</th><th>期間</th><th>判定日→検証日</th><th>予測→実価格</th><th>支持帯</th><th>買取率</th><th>検証利益</th><th>実現利益</th><th>判定時点</th></tr></thead><tbody>${rows.map((row) => {
       const actual = state.actualResults[`${row.cardId}:${row.baseDate}`];
       const realized = actual ? backtestModel.actualProfit(actual, row.snapshot) : null;
@@ -7700,8 +7784,15 @@ function renderContent() {
   const excludedUnknown = state.year2020Only && !state.includeUnknownYear ? yearRows.filter((c) => releaseYearFilter.year(c, state.catalogCompletion?.cards?.[c.id]) == null).length : 0;
   document.getElementById("releaseYearFilterSummary").textContent = `固定発売年条件（2020年含む）。除外：2019年以前${fmt.format(excludedOld)}枚／年不明${fmt.format(excludedUnknown)}枚。最近発売365日とは別`;
   const periodWarning = document.getElementById("forecastPeriodWarning");
-  periodWarning.hidden = Number(state.lockDays) === FORECAST_HORIZON_DAYS;
-    periodWarning.textContent = `返却目安${state.lockDays}日の本予測は未検証。42日比較は開始日が1日だけの参考試算、119/147日は履歴不足です。上限は91日モデルの参考値で、期間不一致のGO・今すぐ仕入れは保留。カード詳細で同期間の実測根拠を確認できます。`;
+  const floorPeriod = floorCalibrationForPlan();
+  periodWarning.hidden = floorPeriod ? !floorPeriod.periodShortage : Number(state.lockDays) === FORECAST_HORIZON_DAYS;
+  periodWarning.textContent = forecastPeriodWarning(floorPeriod && { horizonDays: floorPeriod.horizonDays, floorLearning: floorPeriod });
+  const marketTemperature = document.getElementById("marketTemperature");
+  if (marketTemperature) {
+    const temperature = state.floorCalibration?.temperature;
+    marketTemperature.textContent = temperature ? `今の相場：${floorLearningModel.TEMPERATURE_LABELS[temperature.key]}（30日 ${temperature.medianPct > 0 ? "+" : ""}${temperature.medianPct.toFixed(1)}%・上げたカード ${temperature.risingPct.toFixed(1)}%）`
+      + (floorPeriod?.temperatureLearning ? "／温度別は学習中" : "") : "今の相場：温度を集計中";
+  }
   if (els.catalogCoverageSummary && state.catalogCompletion?.summary) {
     const summary = state.catalogCompletion.summary;
     els.catalogCoverageSummary.textContent = `みんトレ掲載 ${fmt.format(summary.sourceMatched ?? Math.max(0, summary.sourceTotal - summary.unlisted))} / ${fmt.format(summary.sourceTotal)}枚（${Number(summary.listingRatePct || 0).toFixed(1)}%）・サイト保持総数 ${fmt.format(summary.siteTotal)}枚・分析可能 ${fmt.format(summary.analyzable)}枚・補完優先キュー ${fmt.format(summary.priorityQueueRemaining)}枚`;
@@ -8403,7 +8494,8 @@ function renderContent() {
     const stressPriceText = Number(card.supplyStress?.price) > 0 ? `¥${fmt.format(card.supplyStress.price)}` : "蓄積中";
     const lifecycle = card.supplyLifecycle || {};
     const supplyEvidence = [...(supply.evidence || []), ...(supply.cautions || [])].join(" / ") || "PSA公式推移と取引履歴を蓄積中";
-    const riskReflectionText = card.buyLimits?.clean?.supplyRiskReflected
+    const learnedStress = Boolean(card.futurePriceForecast?.floorLearning?.average);
+    const riskReflectionText = learnedStress ? floorDescription(card.futurePriceForecast) : card.buyLimits?.clean?.supplyRiskReflected
       ? "供給ストレスは価格側へ反映済み。通常上限がさらに低いため追加控除なし"
       : "供給リスクを供給ストレス価格へ一度だけ反映済み";
     const supplyPipelinePanel = `
@@ -8417,8 +8509,9 @@ function renderContent() {
           <div><span>価格吸収力</span><strong>${escapeHtml(supply.absorptionLabel || "蓄積中")}</strong><small>${escapeHtml(supply.priceConclusion || "供給履歴を蓄積中")}</small></div>
           <div><span>採用期間</span><strong>${supply.sourceWindowDays ? `${fmt.format(supply.sourceWindowDays)}日${supply.status === "暫定" ? "・暫定" : ""}` : "蓄積中"}</strong></div>
           <div><span>将来供給の予備軍</span><strong>${supply.reservePipeline ? "多い" : supply.status === "蓄積中" ? "蓄積中" : "通常"}</strong></div>
+          ${learnedStress ? `<div><span>弱気予測価格</span><strong>${stressPriceText}</strong></div>` : `
           <div><span>通常の弱気予測価格</span><strong>¥${fmt.format(card.futurePriceForecast?.bearishPrice || 0)}</strong><small>供給過多の追加反映前</small></div>
-          <div><span>供給ストレス価格</span><strong>${stressPriceText}</strong><small>下落補正 ${Number.isFinite(card.supplyStress?.haircutPct) ? `${card.supplyStress.haircutPct}%` : "蓄積中"}</small></div>
+          <div><span>供給ストレス価格</span><strong>${stressPriceText}</strong><small>下落補正 ${Number.isFinite(card.supplyStress?.haircutPct) ? `${card.supplyStress.haircutPct}%` : "蓄積中"}</small></div>`}
           <div><span>レギュレーション</span><strong>${escapeHtml(lifecycle.regulationMark || (lifecycle.estimatedRegulationMark ? `推定${lifecycle.estimatedRegulationMark}・未確認` : "未確認"))}</strong><small>スタンダード ${lifecycle.standardLegal == null ? "未確認" : lifecycle.standardLegal ? "使用可" : "使用不可"}</small></div>
           <div><span>販売・再販状況</span><strong>${lifecycle.onSale == null ? "販売継続 未確認" : lifecycle.onSale ? "販売継続中" : "販売終了"} / 再販${escapeHtml(lifecycle.reprintRisk || "未確認")}</strong><small>公式再販 ${lifecycle.officialReprint ? "確認済み" : "未確認"}・再入荷 ${Number.isFinite(lifecycle.restockCount) ? `${fmt.format(lifecycle.restockCount)}回` : "未集計"}</small></div>
           <div><span>需要タイプ</span><strong>${escapeHtml(lifecycle.demandType || "未判定")}</strong><small>${escapeHtml(lifecycle.reason || "供給履歴を蓄積中")}</small></div>
@@ -8552,7 +8645,9 @@ function renderContent() {
     const comparisonLimit = detailsOpen ? searchProfitView(card, "normal", "limit") : null;
     const comparisonMatrix = detailsOpen ? {storeOffer:{centralForecast:comparisonStore.economics,supplyStress:comparisonStore.stress},operationalLimit:{centralForecast:comparisonLimit.economics,supplyStress:comparisonLimit.stress}} : null;
     const comparisonProfit = row => `${signedMoney(row?.expectedProfit).text}／${Number.isFinite(row?.expectedRoi) ? row.expectedRoi.toFixed(1) + "%" : "算出不可"}`;
-    const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${FORECAST_HORIZON_DAYS}日モデル${card.forecastPeriodMismatch ? "（返却期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
+    const forecastDays = card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS;
+    const stressLabel = card.futurePriceForecast?.floorLearning?.average ? "相場下落想定" : "供給ストレス";
+    const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${forecastDays}日モデル${card.forecastPeriodMismatch ? "（期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × ${stressLabel}<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × ${stressLabel}<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
     const periodProfitSummary = `<div class="period-profit-detail"><span>返却${state.lockDays}日・期待利益（参考）</span><strong class="${glanceProfit.className}">${glanceProfit.text}</strong><small>${card.currentStoreOffer ? "店舗価格" : "基準相場"}で購入 × 同期間の中央比較／期待利益率 ${Number.isFinite(selectedPeriodTrial.rows?.central?.expectedRoi) ? `${selectedPeriodTrial.rows.central.expectedRoi.toFixed(1)}%` : "算出不可"}／${escapeHtml(selectedPeriodTrial.status || '期間履歴不足')}</small></div>`;
     const glanceVerdictText = currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict);
     // Compact summary shown before the folded details. Display only: reuses the same three lines, offer and profit.
@@ -8965,6 +9060,7 @@ function assertCalculationDependencies() {
     'CurrentMarketModel.assertDependencies':currentMarketModel?.assertDependencies,
     'PurchaseRatioModel.marketplaceAtGuide':purchaseRatioModel?.marketplaceAtGuide,
     'PurchaseRatioModel.guideSearchReasons':purchaseRatioModel?.guideSearchReasons,
+    'FloorLearningModel.resolve':floorLearningModel?.resolve,
     'Psa10ListingCounts.summarize':explorationMetrics?.listingCounts?.summarize,
     'Psa10ListingCounts.reasons':explorationMetrics?.listingCounts?.reasons,
     'Psa10ListingCounts.text':explorationMetrics?.listingCounts?.text,
@@ -9005,7 +9101,7 @@ async function init() {
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
       "cardrush-stock-summary", "hareruya2-stock-summary", "yuyutei-stock-summary", "torecacamp-stock-summary",
       ...(hasMagi ? ["magi-stock-summary"] : []),
-      "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "fixed-price-reference-index",
+      "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "floor-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
@@ -9082,6 +9178,7 @@ async function init() {
     state.marketStability = marketStabilityData?.cards || Object.create(null);
     state.marketStabilityMeta = marketStabilityData || null;
     state.returnCalibration = await fetchJsonMaybe('./data/return-horizon-calibration.json');
+    state.floorCalibration = await fetchJsonMaybe('./data/floor-calibration.json');
     state.fixedPriceReference = await fetchJsonMaybe('./data/fixed-price-reference-index.json');
     const snkrListingData = await fetchJsonMaybe("./data/snkr-listing-summary.json");
     state.snkrListingSummary = snkrListingData?.cards || Object.create(null);

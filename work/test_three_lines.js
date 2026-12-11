@@ -14,7 +14,8 @@ const protectedHashes = {
   computeSearchProfitView: 'ddbb0b6d4a221c165d6b22e98a722e13d28053fceecb3270cab9e5faea5d5bab',
   prepareCalculatedCards: '42753a0a40dd7dab29cbcf19e283752e0d958471f35a3c15942fc7ad42b55572',
   buildBuyLimits: '42afeb1305afed426731f0c1873aad766502cfec21d0fbe0f5e00f556dac84bb',
-  finalizeCardDecision: '9ca2a8ca14ae16ee53a45a84a3df6167a1c2a3d80d3f78b24e901de0c6c1fd33',
+  // The floor model gates GO on observed evidence for lock + sellDays instead of fixed 91-day equality.
+  finalizeCardDecision: '5e37ae8bb6914c1cbf74ff009aee0317e54343aacac75d8103323264918e23f0',
 };
 function sourceOf(name) {
   const start = app.indexOf('function ' + name + '(');

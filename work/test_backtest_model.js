@@ -91,7 +91,8 @@ const {record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitF
       scratch: [{ date: base, signals: { forecastPrice: 70, stressPrice: 50 } }] },
   };
   assert.strictEqual(appendLimitForecasts(history, limitCards, base), true);
-  assert.deepStrictEqual(history.schema, [...model.SNAPSHOT_SCHEMA, "forecastPrice", "stressPrice"]);
+  assert.deepStrictEqual(history.schema, [...model.SNAPSHOT_SCHEMA, "forecastPrice", "stressPrice",
+    "marketTemperature", "officialReprint", "gemRatePsa10Increase30PerTrade", "limitForecastHorizonDays"]);
   assert.deepStrictEqual(history.cards.saved[0], oldRow);
   assert.deepStrictEqual(savedRow, [...baseRow, 90, 75]);
   assert.deepStrictEqual(missingRow, [...baseRow, null, null]);

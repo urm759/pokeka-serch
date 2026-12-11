@@ -199,6 +199,7 @@
             </div>
           </div>
         </section>
+        <p id="marketTemperature" class="filter-explanation">今の相場：温度を集計中</p>
         <p id="forecastPeriodWarning" class="filter-explanation" hidden></p>
       </section>
 
@@ -338,7 +339,7 @@
         <label class="control"><span>買取掲載取得カバー率 下限 %</span><input id="postingCoverageMinInput" type="number" min="0" max="100" step="0.1" placeholder="条件なし" /></label>
         <p class="filter-explanation">選択した郵送／店頭／指定店舗の正常な全掲載確認店舗日が分母。部分取得・失敗は未掲載とみなしません。取得カバー率＝確認店舗日÷対象店舗数÷30日。掲載数は実買取件数ではありません。</p>
         <label class="check-control"><input id="includePeriodReferenceInput" type="checkbox" checked />価格待ち探索に期間不一致の参考値を含める（GO不可）</label>
-        <p class="filter-explanation">今すぐ仕入れは検索基準によらず実店舗在庫価格で再判定します。期間不一致は返却時利益ではなく91日モデルの参考探索です。価格待ちでも出口・安全条件と上限×供給ストレスの赤字回避が必要です。</p>
+        <p class="filter-explanation">今すぐ仕入れは検索基準によらず実店舗在庫価格で再判定します。期間不足の参考予測では購入GOを保留します。価格待ちでも出口・安全条件と相場下落時の赤字回避が必要です。</p>
         <label class="control safety-profit-control">
           <span>安全側利益率 下限</span>
           <small>仕入れ上限 × 供給ストレス予測</small>
@@ -521,7 +522,7 @@
         </summary>
         <div class="controls controls-advanced">
           <label class="control">
-            <span>91日後の推計・中央価格</span>
+            <span>返却と売却までの中央予測価格</span>
             <div class="range-pair">
               <input id="minForecastPriceInput" type="number" min="0" step="1000" placeholder="下限" />
               <input id="maxForecastPriceInput" type="number" min="0" step="1000" placeholder="上限" />
@@ -1035,12 +1036,13 @@
   <script src="./catalog-index-adapter.js?v=20260927-v1"></script>
   <script src="./limit-display-model.js?v=20261101-guide80-stock" integrity="sha384-8Dj6kDpEE3qaB2GDuQxLasEtKnLuSX6XyReYUMyFlxwX5pxAKUg2ywbaygvn2vJ6"></script>
   <script src="./return-horizon-model.js?v=20261004-reference-v1"></script>
+  <script src="./floor-learning-model.js?v=1" integrity="sha384-64ZAKvUNJYori768nTy37ld5DOO71AVQk1s2vtNqJ/lie7xzbMLPJBFP210ymhkg"></script>
   <script src="./price-reference-model.js?v=20261004-reference-v1"></script>
   <script src="./purchase-memo-model.js?v=20261004-reference-v1"></script>
   <script src="./release-year-filter.js?v=20261203-drop-guard-recovery" integrity="sha384-PDlsKY6U/K4k54KvFb1Xw2E2dVpbL4cDmiKRjOqSXoG8GHeBFJ1dEzkjHYwu/6vH"></script>
   <script src="./update-health-model.js?v=20261121-daily-stages"></script>
   <script src="./update-health-banner.js?v=20261121-daily-stages"></script>
-  <script src="./current-market-model.js?v=20261124-marketplace-fallback" integrity="sha384-g2zYCYvQyqWb+kamP8ahvbznQYDt76ahgAeDMw4EdSjyE/+pcyhgGut2Y4FbnJnx"></script>
+  <script src="./current-market-model.js?v=20261210-floor-learning" integrity="sha384-O8iZiCU2lwgCNmmK4e4wRItlnSXAedZPks1TnXNKXynAvEd/wUXjrKIMxgJxKj3F"></script>
   <script src="./ui-data-codec.js?v=20261123-date-runs-v1"></script>
   <script src="./psa-plan-model.js?v=20261202-psa-bulk" integrity="sha384-rvN7A5237hIaSMwBgXRgs36Gq93H64k2ZxRPWn9MbbSmPzXfBof5mf38SY15dE//"></script>
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
@@ -1052,6 +1054,6 @@
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261210-candidate-entry" integrity="sha384-KeR+UmKV1XupJHq0AJTnBya8GI+iO4vIKfsHM97c4ZciDibkoTWO63s0Sf395Tmv"></script>
+  <script src="./app.js?v=20261211-floor-learning-candidate-entry" integrity="sha384-ik4fKnbaLpUfeyIbA8KZpJcMge3b5Jxy2L7jEfW82oJfRwReMPeVf65AQjMdul+m"></script>
 </body>
 </html>
