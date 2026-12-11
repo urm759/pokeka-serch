@@ -33,6 +33,9 @@ assert.equal(c.name, 'カードpk-3 SAR [SV9 001/100]', 'set description trimmed
 assert.deepEqual([c.buy, c.store, c.cap, c.profit, c.annual, c.fresh], [20000, 'トレカキャンプ状態A', 18000, 6000, 41.3, true]);
 assert.equal(c.roi, 24);
 assert.equal(d.storeSheet.rows[0].plans[0].roi, 24);
+const challengeConfig = require('../data/challenge-tier-config.json');
+assert.deepEqual(d.challengeRules, {share: challengeConfig.challengeShare,
+  cardShare: challengeConfig.challengeCardPct, plans: Object.keys(challengeConfig.returnDays)});
 put([
   row('pk-1', true, {buy: 21000, onlineEconomics: {buy: 20000, profit: 7000, roi: 28}}),
   row('pk-2', true, {buy: 21000}),
@@ -151,30 +154,31 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(page, /\.badge\.eye\{background:#7c3aed/);
   assert.match(page, /t\.eye\?'PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
   // Daily report layout (owner request 2026-12-05, 4-J AF/AI): name, newspaper order, and colors that always carry a word or mark.
-  assert.match(page, /<h1>ポケカ日報<\/h1><div class="sub">今日の相場と仕入れ<\/div>/);
+  assert.match(page, /<h1>ポケカ日報<\/h1><div class="meta" id="meta">/);
   assert.match(page, /chip warn stale">⚠ 価格が古い/);
   assert.match(page, /chip good">✓ 上限以下/);
   assert.match(page, /var LARGE_PSA9_LOSS_PCT=50;/);
 }
-let selectStore;
-const drawer = {open:false};
-const elements = {meta: {}, list: {}, 'digest-toc': {addEventListener(type, listener) {
-  assert.equal(type,'click'); selectStore=listener;
-}}};
+const elements = {meta: {}, list: {}};
+const location = {hash:'#store-sheet',pathname:'/digest.html',search:'?test=1'};
+let replacedUrl;
 const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan:{lockDays:147},
   candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
     {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）'}],
-  challenge:{count:1,candidates:[{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
+  challenge:{count:2,url:'https://example.com/?psaPlan=value&challenge=1',candidates:[{id:'trial',eye:true,required:0.8},{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
 vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
   URL,
-  document:{getElementById:id=>elements[id],querySelector:selector=>selector==='#store-sheet > details'?drawer:null},
+  location, history:{replaceState(_state,_title,url){replacedUrl=url;}},
+  document:{getElementById:id=>elements[id]},
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
     return {ok:true,json:async()=>({
       date:'2026-12-08',baseline:{date:'2026-12-07'},
       profiles:[profile,{id:'user-priority',name:'マイ条件・プライオリティ',count:0,plan:{lockDays:91}},
         {id:'user-xp',name:'マイ条件・XP（エクスプレス）',count:0,plan:{lockDays:91}}],
-      storeSheet:{rows:[{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}}]},
+      challengeRules:{share:11,cardShare:4,plans:['value','priority']},
+      magi:{held:true},
+      storeSheet:{rows:[{id:'trial',name:'挑戦カード',cap:null,risks:['挑戦枠のみ'],limits:{store:9600},plans:[{plan:'value',label:'バリュー',limits:{store:9600}}]},{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}}]},
       psa10RateRef:{cards:{warn:['SM・SR',0.63,20]}}
     })};
   }
@@ -195,19 +199,20 @@ setImmediate(()=>{
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
   assert.match(returns,/季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前/);
   assert.doesNotMatch(returns,/[%¥％]|\d円/);
-  const toc = rendered.match(/<nav id="digest-toc"[^>]*>([\s\S]*?)<\/nav>/)[1];
-  for(const [,id] of toc.matchAll(/href="#([^"]+)"/g))assert.ok(rendered.includes('id="'+id+'"'),id);
-  assert.doesNotMatch(toc,/ai-picks|bottom-watch|plan-user-xp|plan-user-priority|notices|formal/);
-  assert.equal(drawer.open,false);
-  selectStore({target:{closest:()=>({hash:'#store-sheet'})}});
-  assert.equal(drawer.open,true);
-  // 目次で飛んでもアドレスに #… を残さない（開き直したときにトップから始めるため）。
-  assert.match(page, /function dropHash\(\)\{\s*if\(typeof history!=='undefined'&&history\.replaceState&&location\.hash\)history\.replaceState\(null,'',location\.pathname\+location\.search\);/);
-  assert.match(page, /\(function\(\)\{\s*\/\/[^\n]*\n\s*dropHash\(\);/, 'drop the hash before rendering');
-  assert.doesNotMatch(page, /addEventListener\('hashchange'/);
+  const foreground=rendered.slice(0,rendered.indexOf('<details class="digest-background">'));
+  assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
+  assert.match(foreground, /id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表/);
+  assert.match(foreground, /資金の11%まで・1枚4%まで（バリュー／プライオリティ）/);
+  assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥9,600/);
+  assert.match(foreground, /PSA9の損が大きい.*店舗基準の上限/);
+  assert.match(rendered, /<details class="digest-background"><summary>背景（毎日見なくてよい）/);
+  assert.match(rendered, /id="headline".*id="return-season".*id="plan-user-value".*id="capacity"/);
+  assert.doesNotMatch(rendered, /<nav|↑目次/);
+  assert.equal(rendered.match(/↑ 上に戻る/g).length,1);
+  assert.equal(replacedUrl,'/digest.html?test=1');
   assert.doesNotMatch(rendered,/採点 0件/);
   assert.doesNotMatch(rendered,/古い/);
-  console.log('PASS 日報の基準日、目次、店舗シート、候補の重複、分析リンク、注意');
+  console.log('PASS 日報の基準日、背景、店舗シート、候補の重複、分析リンク、注意');
 });
 
 const script=page.match(/<script>([\s\S]*)<\/script>/)[1];

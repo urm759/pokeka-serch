@@ -1,6 +1,7 @@
 // Daily buying digest: a few KB summary of the formal search URLs for a phone page and later
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
+const challengeConfig = require('../data/challenge-tier-config.json');
 const { buildChallengeHistory } = require('./digest_challenge_history');
 const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
@@ -189,6 +190,11 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
   }
+  digest.challengeRules = {
+    share: challengeConfig.challengeShare,
+    cardShare: challengeConfig.challengeCardPct,
+    plans: Object.keys(challengeConfig.returnDays),
+  };
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;

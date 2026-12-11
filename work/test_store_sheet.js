@@ -92,6 +92,18 @@ assert.deepEqual(riskOf('s'), ['サイト判定は見送り', '条件から外�
 assert.deepEqual(riskOf('t'), [], 'one steady, passing appearance clears the warnings');
 assert.deepEqual(riskOf('u'), ['挑戦枠のみ（ふつうの条件には届かない）']);
 
+const trialSheet = sheet.build(root, {profiles: [{id:'user-value', url:'/?psaPlan=value',
+  candidates:[row('regular', 9000)], challenge:{candidates:[{id:'trial', name:'挑戦カード', buy:10000},
+    {id:'regular', name:'通常カード', buy:4000}]}}]}, new Map([['user-value', {
+      trial:{store:8000,online:7000,stress:9000}, regular:{store:9000},
+    }]]));
+assert.equal(trialSheet.count, 2, 'a challenge appearance does not replace or duplicate an existing regular row');
+assert.deepEqual(trialSheet.rows.find(r=>r.id==='regular').limits, {store:9000,online:null,stress:null});
+const trial = trialSheet.rows.find(r=>r.id==='trial');
+assert.deepEqual(trial.limits, {store:8000,online:7000,stress:9000});
+assert.deepEqual([trial.cap, trial.caution, trial.buy, trial.reach], [null,null,null,true]);
+assert.deepEqual(trial.risks, ['挑戦枠のみ（ふつうの条件には届かない）']);
+
 // The first plan wins even if the next plan has a higher ROI.
 const primary = [
   row('a-low', 9000, {profit: -200, roi: -2}),
@@ -130,7 +142,7 @@ for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegE
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');
 assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
-assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
+assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');

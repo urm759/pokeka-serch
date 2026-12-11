@@ -47,23 +47,29 @@ function build(root, digest, profileLimits = new Map()) {
   const plansById = new Map();
   const flags = new Map();
   const amount = value => Number.isFinite(value) && value > 0 ? value : null;
+  // A cap-less challenge appearance fills a missing card row without replacing a regular row.
+  const cappedIds = new Set(digest.profiles.flatMap(p =>
+    (p.candidates || []).concat(p.challenge?.candidates || []).filter(c => c?.cap > 0).map(c => c.id)));
   for (const profile of digest.profiles) {
     const lists = [profile.candidates, profile.challenge?.candidates];
     const own = /^user-/.test(profile.id || '');
     const from = own ? 'マイ条件' : '正式条件';
     const plan = submissionPlan(profile);
     for (const list of lists) for (const c of list || []) {
-      if (!c?.id || !(c.cap > 0)) continue;
+      const challenge = list === profile.challenge?.candidates;
+      if (!c?.id || (!(c.cap > 0) && (!challenge || cappedIds.has(c.id)))) continue;
+      const cap = amount(c.cap);
       // Risk facts that the collapsed details would otherwise hide (owner 2026-12-11: a quick look must not lead to a loss).
-      const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false };
-      if (list === profile.candidates) flag.regular = true; else flag.challenge = true;
+      const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false, skip: false };
+      if (!challenge) flag.regular = true;
+      flag.skip ||= c.verdict === '見送り';
       if (!c.boundary) flag.steady = true;
       if (c.verdict && c.verdict !== '見送り') flag.pass = true;
       flags.set(c.id, flag);
-      const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
+      const online = cap != null && !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
       const economics = c.onlineEconomics ?? (Object.hasOwn(c, 'profitBuy') ? null : c);
       const limits = profileLimits.get(profile.id)?.[c.id];
-      const source = { plan, own, cap: c.cap, buy: online,
+      const source = { plan, own, cap, buy: online,
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
@@ -78,12 +84,12 @@ function build(root, digest, profileLimits = new Map()) {
       const prev = byId.get(c.id);
       if (prev) {
         // The same card under two conditions: keep the lower (stricter) cap.
-        if (c.cap < prev.cap) prev.cap = c.cap;
+        if (cap != null && cap < prev.cap) prev.cap = cap;
         if (online != null && (prev.buy == null || online < prev.buy)) { prev.buy = online; prev.store = c.store || null; }
         if (!prev.from.includes(from)) prev.from.push(from);
         continue;
       }
-      byId.set(c.id, { id: c.id, name: c.name, cap: c.cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
+      byId.set(c.id, { id: c.id, name: c.name, cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
     }
   }
   // Card images from the site's own image bucket, so the sheet shows which card it is at a glance (owner 2026-12-11).
@@ -110,7 +116,7 @@ function build(root, digest, profileLimits = new Map()) {
     }));
     const flag = flags.get(r.id);
     const risks = [];
-    if (!flag.pass) risks.push('サイト判定は見送り');
+    if (!flag.pass && (r.cap != null || flag.skip)) risks.push('サイト判定は見送り');
     if (!flag.steady) risks.push('条件から外れかけ（境目）');
     if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
     return { ...r, limits: primary.limits, plans, risks, psa10: last?.[2] > 0 ? last[2] : null,
@@ -118,7 +124,7 @@ function build(root, digest, profileLimits = new Map()) {
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.
-      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
+      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: r.cap == null ? null : Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
       // Discount from the online price needed to reach the cap (0 when already at or under it).
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the cap, or no online price to compare with.
