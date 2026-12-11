@@ -114,6 +114,9 @@ const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
+// The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
+assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚（通販の最安が上限より'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
+assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
 assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
 for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
