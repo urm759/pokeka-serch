@@ -9,7 +9,7 @@ const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
-const { digestPurchase } = require('./build_daily_digest');
+const { digestPurchase, onlineEconomics } = require('./build_daily_digest');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
@@ -70,7 +70,7 @@ function evaluate(root, profile, at, before) {
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
     const row = {id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
-      buy: efficiency.purchasePrice, profit: efficiency.profit, annual: efficiency.annual, go: c.purchaseDecision?.verdict,
+      buy: efficiency.purchasePrice, profit: efficiency.profit, roi: efficiency.roi, onlineEconomics: onlineEconomics(api, c, efficiency), annual: efficiency.annual, go: c.purchaseDecision?.verdict,
       ...(api.stockWatchBadge(c) && {stockWatch: true}),
       conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,efficiency),
       ...(efficiency.singleShop && {singleShop: publicSingleShop(efficiency.singleShop)})};

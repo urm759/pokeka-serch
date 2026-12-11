@@ -13,16 +13,28 @@ function digestPurchase(row) {
   const shopPrice = row.stockWatch !== true && !row.baselineRetained && p.available !== false && Number.isFinite(p.price);
   return {shopPrice, buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null)};
 }
+// Use the site's existing efficiency model for the actual offer when the profile
+// uses a reference price. Keep the candidate's configured economics as-is.
+function onlineEconomics(api, card, efficiency) {
+  const offer = card.currentStoreOffer;
+  if (!offer?.fresh || !offer.available || !(offer.value > 0) || offer.value === efficiency.purchasePrice) return null;
+  const { purchasePrice, profit, roi } = api.cardEfficiency(card, undefined, undefined, undefined, 'store');
+  return { buy: purchasePrice, profit, roi };
+}
 function card(row) {
   const m = row.metrics || {}, p = m.purchase || {};
   const stockWatch = row.stockWatch === true;
   const {shopPrice, buy} = digestPurchase(row);
+  const roi = row.roi ?? m.efficiency?.roi;
   return { id: row.id, name: String(row.name || '').replace(/\s*\(.*$/, '').slice(0, 60),
     buy,
     store: shopPrice ? p.source || null : null, url: shopPrice ? p.url || null : null,
     fresh: shopPrice && p.fresh === true, priceAt: shopPrice ? p.priceObservedAt || null : null,
     ...(stockWatch && {stockWatch}), ...(!shopPrice && {referenceBuy: true}),
     cap: Number.isFinite(m.decision?.operationalLimit) ? m.decision.operationalLimit : null,
+    roi: Number.isFinite(roi) ? roi : null,
+    ...(row.onlineEconomics?.buy === buy && buy != null ? {onlineEconomics: row.onlineEconomics} : {}),
+    ...(row.buy !== buy && {profitBuy: row.buy ?? null}),
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
     verdict: row.baselineRetained ? null : row.go || m.decision?.verdict || null,
     ...(row.conditionMargin && {conditionMargin:row.conditionMargin}),
@@ -179,4 +191,4 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   return digest;
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
-module.exports = { build, jstDate, digestPurchase };
+module.exports = { build, jstDate, digestPurchase, onlineEconomics };

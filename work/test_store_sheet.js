@@ -10,8 +10,8 @@ fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.str
 fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
 const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
 const digest = { profiles: [
-  { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000), row('nocap', null)] },
-  { id: 'user-value', url: '/?psaPlan=value', candidates: [row('a', 8000, { buy: 9500 }), row('c', 5000, { stockWatch: true })] },
+  { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000, {profit: 3000, roi: 30}), row('nocap', null)] },
+  { id: 'user-value', url: '/?psaPlan=value', candidates: [row('a', 8000, { buy: 9500, profit: 1234, roi: 10 }), row('c', 5000, { stockWatch: true, profit: 9000, roi: 90 })] },
 ] };
 const s = sheet.build(root, digest, new Map([
   ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
@@ -24,13 +24,13 @@ assert.equal(a.cap, 8000, 'the stricter cap wins when two conditions disagree');
 assert.deepEqual(a.limits, {store: 7000, online: 6500, stress: 9000}, 'the three lines come from the same personal profile');
 assert.equal(a.buy, 9500, 'the cheapest online price is shown');
 assert.deepEqual(a.from, ['正式条件', 'マイ条件']);
-assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from, cap: 8000, limits: a.limits }]);
+assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from, cap: 8000, limits: a.limits, buy: 9500, profit: 1234, roi: 10 }]);
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
-assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits }]);
+assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null }]);
 assert.deepEqual(s.rows.find(r => r.id === 'b').limits, {store: null, online: null, stress: null});
 assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
 assert.match(s.note, /状態Aで見た目に問題がない/);
@@ -46,7 +46,7 @@ const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name:
 assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
 assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
 assert.deepEqual(far.rows[0].plans, [{
-  plan: null, label: 'プラン不明', from: ['正式条件'], cap: 8000, limits: far.rows[0].limits,
+  plan: null, label: 'プラン不明', from: ['正式条件'], cap: 8000, limits: far.rows[0].limits, buy: 9700, profit: null, roi: null,
 }]);
 
 const planLimits = new Map([
@@ -59,12 +59,12 @@ const multi = sheet.build(root, { profiles: [
   { id: 'formal-value', url: '/?psaPlan=value', candidates: [row('a', 9000), row('b', 11000)] },
   { id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a', 9400)] },
   { id: 'user-priority', effectiveUrl: '/?psaPlan=priority', candidates: [row('a', 10000)] },
-  { id: 'user-priority-strict', url: '/?psaPlan=priority', challenge: { candidates: [row('a', 9700), row('b', 9700)] } },
+  { id: 'user-priority-strict', url: '/?psaPlan=priority', challenge: { candidates: [row('a', 9700, {profit: 500, roi: 2}), row('b', 9700)] } },
 ] }, planLimits);
 assert.equal(multi.rows[0].cap, 9000);
 assert.deepEqual(multi.rows[0].plans, [
-  { plan: 'priority', label: 'プライオリティ', from: ['正式条件', 'マイ条件'], cap: 9700, limits: {store: 9700, online: 9500, stress: 11000} },
-  { plan: 'value', label: 'バリュー', from: ['正式条件'], cap: 9000, limits: {store: 9000, online: null, stress: null} },
+  { plan: 'priority', label: 'プライオリティ', from: ['正式条件', 'マイ条件'], cap: 9700, limits: {store: 9700, online: 9500, stress: 11000}, buy: 10000, profit: 500, roi: 2 },
+  { plan: 'value', label: 'バリュー', from: ['正式条件'], cap: 9000, limits: {store: 9000, online: null, stress: null}, buy: 10000, profit: null, roi: null },
 ]);
 assert.deepEqual(multi.rows[0].plans[0].limits, multi.rows[0].limits, 'a lower formal cap does not change the existing headline');
 assert.deepEqual(multi.rows[1].plans.map(p => p.cap), [9700, 11000]);
@@ -79,6 +79,24 @@ const riskOf = id => risky.rows.find(r => r.id === id).risks;
 assert.deepEqual(riskOf('s'), ['サイト判定は見送り', '条件から外れかけ（境目）']);
 assert.deepEqual(riskOf('t'), [], 'one steady, passing appearance clears the warnings');
 assert.deepEqual(riskOf('u'), ['挑戦枠のみ（ふつうの条件には届かない）']);
+
+// The first plan wins even if the next plan has a higher ROI.
+const primary = [
+  row('a-low', 9000, {profit: -200, roi: -2}),
+  row('z-high', 9000, {profit: 1500, roi: 12}),
+  row('z-no-price', 9000, {buy: null}),
+  row('a-no-price', 9000, {stockWatch: true, roi: 50}),
+  row('a-pass', 9000, {verdict: '見送り', roi: 100}),
+  row('b-boundary', 9000, {boundary: true, roi: 200}),
+].map(c => ({verdict: '価格次第', ...c}));
+for (const cap of [9000, 5000]) {
+  const ordered = sheet.build(root, {profiles: [
+    {id: 'user-value', url: '/?psaPlan=value', candidates: primary.map(c => ({...c, cap}))},
+    {id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a-low', cap, {roi: 60})]},
+  ]});
+  assert.deepEqual(ordered.rows.map(r => r.id), ['z-high', 'a-low', 'a-no-price', 'z-no-price', 'b-boundary', 'a-pass']);
+  assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, cap === 9000);
+}
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
