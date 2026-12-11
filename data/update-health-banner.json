@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-11T10:03:30.077Z",
+  "generatedAt": "2026-12-11T10:16:28.118Z",
   "sourceLastSuccessAt": "2026-12-11T09:49:34.302Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-11T09:09:13.320Z",
-    "lastSuccessAt": "2026-12-11T09:09:13.320Z",
-    "runId": "48749375290",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48749375290"
+    "lastAttemptAt": "2026-12-11T10:16:28.105Z",
+    "lastSuccessAt": "2026-12-11T10:16:28.105Z",
+    "runId": "48760768255",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/48760768255"
   },
   "dailyOutcomes": [
+    {
+      "runId": "48757479347",
+      "attempt": 1,
+      "state": "pages-unverified",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "48687754172",
       "attempt": 1,
@@ -21,23 +27,18 @@
       "attempt": 1,
       "state": "success-no-receipt",
       "publicVerifiedAt": null
-    },
-    {
-      "runId": "48427213123",
-      "attempt": 1,
-      "state": "published",
-      "publicVerifiedAt": "2026-12-10T04:33:33.114Z"
     }
   ],
   "dailyOutcomeLabels": {
+    "pages-unverified": "保存・push済み・Pages公開照合待ち",
     "source-warning": "一部取得元警告・正常分は公開照合済み"
   },
   "issues": [
     {
-      "key": "daily:source-failure",
+      "key": "daily:pages-unverified",
       "category": "確認が必要",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48687754172",
-      "reason": "Dailyの一部取得元が失敗・正常データは必須検証/保存/公開照合済み"
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48757479347",
+      "reason": "Daily：保存・push済み・Pages公開照合待ち"
     },
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
@@ -72,7 +73,7 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48687754172",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/48757479347",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
     },
     {
@@ -216,7 +217,7 @@
     }
   ],
   "reasons": [
-    "Dailyの一部取得元が失敗・正常データは必須検証/保存/公開照合済み",
+    "Daily：保存・push済み・Pages公開照合待ち",
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
