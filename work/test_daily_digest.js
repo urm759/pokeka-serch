@@ -175,7 +175,7 @@ const background = {open:false};
 let scrolled;
 const target = (id, parent) => ({closest:()=>parent, scrollIntoView(){scrolled={id,open:parent?.open};}});
 const listen = id => ({addEventListener(type, handler){listeners[id+type]=handler;}});
-const elements = {meta:{}, list:listen('list'), capacity:target('capacity',background), 'digest-toc':target('digest-toc',null),
+const elements = {meta:{}, list:listen('list'), 'plan-user-value':target('plan-user-value',background), 'digest-toc':target('digest-toc',null),
   storeSheetFilter:{...listen('search'),value:''}, storeSheetNew:{...listen('new'),setAttribute(k,v){this[k]=v;}},
   storeSheetFar:{open:false}, storeSheetNone:{hidden:true}};
 const rows = [['通常',false,'storeSheetList'],['新着・遠い',true,'storeSheetFarList']].map(([name,newlyAdded,id])=>({
@@ -233,23 +233,28 @@ setImmediate(()=>{
   assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥9,600/);
   assert.match(foreground, /PSA9の損が大きい.*店舗基準の上限/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
-  assert.match(toc, /#headline.*#return-season.*#ai-picks.*#market.*#store-sheet.*#plan-user-value.*#capacity/);
+  assert.match(toc, /#headline.*#return-season.*#capacity.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.match(foreground, /<b>✓ 新しく入った<\/b> 2枚/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
   assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
-  assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下.*<h3>あと少し下がれば<\/h3><ul><li title="正式条件の上限 ¥9,000"><div class="name">注目カード.*上限まで あと 1,400円/);
-  assert.match(foreground, /店舗 <strong>¥12,000<\/strong>.*ギリギリライン <strong>¥13,000<\/strong>.*href="#sheet-trial">早見表で見る<\/a><span class="chip plan-priority">プライオリティ/);
+  assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下/);
+  assert.doesNotMatch(foreground, /href="#sheet-trial">早見表で見る<\/a>/, 'an AI card above the sheet cap is not listed');
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
   assert.equal((foreground.match(/相場の集計が更新遅れ/g)||[]).length,1);
   assert.equal((foreground.match(/PSA9の損が大きい 1枚/g)||[]).length,1);
-  assert.match(rendered.slice(foreground.length), /<summary>背景（毎日見なくてよい）<\/summary>.*id="plan-user-value".*挑戦枠の記録.*id="capacity"/);
+  assert.match(rendered.slice(foreground.length), /<summary>背景（毎日見なくてよい）<\/summary>.*id="plan-user-value".*挑戦枠の記録/);
   assert.match(rendered, /href="#digest-toc">↑目次<\/a>/);
+  // Owner 12-12: every link out of the digest opens in a new tab; in-page jumps stay in place.
+  const outLinks = rendered.match(/<a [^>]*href="https?:[^>]*>/g) || [];
+  assert.ok(outLinks.length > 3, 'digest renders outbound links');
+  for (const a of outLinks) assert.match(a, /target="_blank" rel="noopener"/, a);
+  assert.doesNotMatch(rendered, /<a [^>]*href="#[^>]*target="_blank"/);
   const jump = hash => {let prevented=false; listeners.listclick({target:{closest:()=>({hash})},preventDefault(){prevented=true;}}); assert.ok(prevented);};
-  jump('#capacity');
-  assert.deepEqual(scrolled,{id:'capacity',open:true},'background opens before the jump');
+  jump('#plan-user-value');
+  assert.deepEqual(scrolled,{id:'plan-user-value',open:true},'background opens before the jump');
   assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
   assert.match(foreground, /<h2>プランごとの返却予定<\/h2>/);
   jump('#digest-toc');
