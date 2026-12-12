@@ -45,18 +45,28 @@ jobs:
           FAST_PARENT_FINALIZES: "daily"
         run: node work/daily_fast_update.js
       - name: Refresh independent sources and preserve individual failures
+        id: independent_sources
         env:
           SNKR_RAW_LIMIT: "100"
           SNKR_RAW_MAX_RUNTIME_MS: "360000"
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
-          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *') && '1' || '0' }}
+          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           node work/audit_acquisition_progress.js --baseline
           node work/run_daily_sources.js
-          node work/test_daily_source_isolation.js
+      - name: Publish magi checkpoint immediately after acquisition
+        if: always() && steps.independent_sources.outcome != 'skipped' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
+        run: node work/publish_magi_checkpoint.js
+      - name: Verify independent source isolation
+        run: node work/test_daily_source_isolation.js
       - name: Retain the first magi cloud GET result
         if: always() && hashFiles('work/magi-cloud-probe.json') != ''
         uses: actions/upload-artifact@v7
@@ -327,7 +337,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish magi PSA10 reference after a failed delta
-        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *')
+        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
