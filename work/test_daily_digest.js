@@ -297,9 +297,9 @@ const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy
   {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
   {label:'XP',limits,buy:null,stressProfit:null,stressRoi:null},
 ]}, {id:'single',name:'単一プラン',limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
-assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても 利益 <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%<\/b>（下げの見通しなら ±0）/);
-assert.match(newSheet, /単一プラン.*利益 <b>¥200<\/b>・利益率 <b>2.0%<\/b>（下げの見通しなら ±0）.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
-assert.equal((newSheet.match(/で買っても 利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
+assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても <span title="鑑定料[^"]*（税金は引く前）">純利益<\/span> <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%<\/b>（下げの見通しなら ±0）/);
+assert.match(newSheet, /単一プラン.*純利益<\/span> <b>¥200<\/b>・利益率 <b>2.0%<\/b>（下げの見通しなら ±0）.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
+assert.equal((newSheet.match(/で買っても <span title="[^"]*">純利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
 assert.match(newSheet, /<summary>通販価格など<\/summary>.*今の最安 ¥5,000/);
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,

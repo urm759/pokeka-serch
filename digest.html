@@ -170,6 +170,8 @@ summary{cursor:pointer}
   // A period leans down when the moved-card median is -0.5% or lower and falls outnumber rises by 5 points or more
   // (mirror image for up). 7 and 30 days agreeing, or one leaning while the other is flat, gives that direction;
   // opposite leans, or no lean, give 横ばい.
+  // Owner 12-13: the profit shown is after the PSA fee, selling fees and shipping/other costs (income tax not deducted).
+  var NET_PROFIT_NOTE='鑑定料・売るときの手数料・送料などを引いたあと（税金は引く前）';
   function marketLean(g){
     if(!g||!g.compared||!Number.isFinite(g.updatedMedianPct)||g.downPct==null||g.upPct==null)return null;
     if(g.updatedMedianPct<=-0.5&&g.downPct-g.upPct>=5)return 'down';
@@ -298,7 +300,7 @@ summary{cursor:pointer}
     return '<li class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+(warn||loss||singleShopHtml(c.singleShop))+condition+'</div><div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip warn">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
-      '<span class="key-num">利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
+      '<span class="key-num" title="'+NET_PROFIT_NOTE+'">純利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
       (warn&&loss?loss:'')+(c.singleShop&&(warn||loss)?singleShopHtml(c.singleShop):'')+'</div>'+soldHtml+'</li>';
   }
   function gainedCards(own){
@@ -439,7 +441,7 @@ summary{cursor:pointer}
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
       var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
       var roi=p.stressRoi.toFixed(1)+'%';
-      return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても 利益 <b'+
+      return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても <span title="'+NET_PROFIT_NOTE+'">純利益</span> <b'+
         (p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>・利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>（下げの見通しなら ±0）</span>';
     }
     function item(x){

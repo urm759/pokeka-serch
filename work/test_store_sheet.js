@@ -201,7 +201,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const li=two.match(/<li id="sheet-two"[\s\S]*?<\/li>/)[0];
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
   assert.doesNotMatch(li,/今の値段なし/);
-  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong> で買っても 利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong> で買っても 利益 <b>¥300<\/b>/);
+  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong> で買っても <span title="[^"]*">純利益<\/span> <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong> で買っても <span title="[^"]*">純利益<\/span> <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
   assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
