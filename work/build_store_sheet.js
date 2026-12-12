@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 'use strict';
 // Store sheet (店頭用の上限早見表): for buying at a real shop, one line per card with the price to stay under.
 // Cards: today's candidates of the formal and owner's conditions already in the digest, including ones the
@@ -37,7 +38,7 @@ function compareRows(a, b) {
 
 function build(root, digest, profileLimits = new Map()) {
   if (!digest?.profiles?.length) return null;
-  const history = read(root, 'work/market_stability_history.json', {})?.cards || {};
+  const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
   const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
   const rateRef = read(root, 'data/psa10-rate-reference.json', null);
   const lookup = require('./psa10_rate_reference').lookup;

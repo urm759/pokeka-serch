@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const market = require('../market-analysis'), evidence = require('./psa10_observation_evidence');
 const ROOT = path.join(__dirname, '..');
@@ -122,8 +123,8 @@ function build(root = ROOT, { marketHistory } = {}) {
   const source = read('data/shop-buyback-summary.json'), cards = read('data/pokemon-cards.json');
   const permissions = read('work/buyback-source-permissions.json');
   for (const [shop, permission] of Object.entries(permissions.sources || {})) if (source.shops?.[shop]) source.shops[shop].acquisitionPermission = permission.status;
-  const now=Date.now(), observations=read('work/buyback-price-observations.json');
-  const history = marketHistory ?? read('work/market_stability_history.json');
+  const now=Date.now(), observations=readHistory(root, 'work/buyback-price-observations.json');
+  const history = marketHistory ?? readHistory(root, 'work/market_stability_history.json');
   const long=joined(observations,history,cards,source,now,200);
   // Preserve every existing per-card 7/30/75-day calculation and audit.
   const cutoff=Date.parse(evidence.calendarDay(new Date(now).toISOString()))-74*DAY;

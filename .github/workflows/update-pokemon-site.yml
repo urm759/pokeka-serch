@@ -69,10 +69,12 @@ jobs:
           git add work/challenge-tier-history.jsonl
           git add work/torecacamp_catalog.json
           git add data work/card-lifecycle.json work/market_stability_history.json work/market_backtest_history.json work/snkr_link_progress.json work/cardrush_catalog.json work/cardrush_invalid_urls.json work/cardrush_recheck_ids.json work/cardrush_crawl_progress.json work/cardrush_target_progress.json work/card-completion-queue.json work/candidate-daily-history.json
+          if [ -d work/market_stability_history-parts ]; then git add -- work/market_stability_history-parts; fi
           if git diff --cached --quiet; then
             echo "No data changes."
             exit 0
           fi
+          node work/publication_file_size.js --staged
           git commit -m "Refresh Pokemon card data"
           node work/enforce_overseas_publication.js --verify --staged
           git push

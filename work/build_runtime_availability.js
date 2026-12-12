@@ -1,9 +1,10 @@
+const { readHistory, writeHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path'),{atomicWrite}=require('./acquisition_retry'),{summarize}=require('./calendar_progress');
 const ROOT=path.join(__dirname,'..'),read=(f,v={})=>{try{return JSON.parse(fs.readFileSync(path.join(ROOT,f),'utf8').replace(/^\uFEFF/,''));}catch{return v;}};
 function build(root=ROOT,now=Date.now()) {
   const get=(f,v={})=>{try{return JSON.parse(fs.readFileSync(path.join(root,f),'utf8').replace(/^\uFEFF/,''));}catch{return v;}};
   const verification=get('data/scheduled-cycle-verification.json').pipelines||{},receipts=get('data/scheduled-cycle-receipts.json').pipelines||{};
-  const history=get('work/calendar-progress-history.json',{samples:[]}).samples;
+  const history=readHistory(root, 'work/calendar-progress-history.json',{samples:[]}).samples;
   for(const [route,proof] of Object.entries(verification)) {
     const receipt=receipts[route];
     if(!proof.confirmed||String(proof.runId)!==String(receipt?.runId)||history.some(s=>s.runId===String(proof.runId)))continue;
@@ -39,7 +40,7 @@ function build(root=ROOT,now=Date.now()) {
     powerPolicy:'電源・スリープ・認証情報のクラウド移行・有料環境は変更しない'},
     catchup:get('data/price-catchup-status.json'),cadence:get('data/refresh-cadence-audit.json'),
     constraints:'GitHubにも定期開始の保証はない。既存の毎時47分補完は共通排他・2.5時間クールダウン・アクセス予算を維持。未実行回数をまとめて再取得しない。PC停止は正規ログ・観測がある場合だけ分類。鮮度6時間と購入価格有効期限は別。',llmCalls:0,codexCalls:0};
-  atomicWrite(path.join(root,'work/calendar-progress-history.json'),{version:1,samples:history.filter(s=>now-Date.parse(s.at)<=365*86400000)},0);
+  writeHistory(root,'work/calendar-progress-history.json',{version:1,samples:history.filter(s=>now-Date.parse(s.at)<=365*86400000)});
   atomicWrite(path.join(root,'data/runtime-availability-audit.json'),out,0);return out;
 }
 module.exports={build};

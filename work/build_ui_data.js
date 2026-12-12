@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -111,7 +112,7 @@ function build(root = ROOT) {
     const historyFile = path.join(root, 'work/market_stability_history.json');
     const rises = name === 'psa10-period-summary' && fs.existsSync(historyFile)
       ? weeklyPsa10Rises(input.asOf, JSON.parse(fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8')),
-        JSON.parse(fs.readFileSync(historyFile, 'utf8'))) : null;
+        readHistory(root, 'work/market_stability_history.json')) : null;
     const packed = JSON.stringify(codec.encode(project(name, input, rises),{version:2,repeats:REPEATED_ROWS.has(name),dateRuns:DATE_RUNS.has(name)}));
     write(file, packed); aliases[original] = file;
     bytes[original] = { original: Buffer.byteLength(text), summary: Buffer.byteLength(packed) };

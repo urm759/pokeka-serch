@@ -123,6 +123,7 @@ function dailyPublicationFixture() {
     const publisher = path.join(conflict,'work/publish_data_checkpoint.js');
     const outputs = path.join(conflict,'outputs.txt');
     fs.copyFileSync(path.join(__dirname,'publish_data_checkpoint.js'),publisher);
+    fs.copyFileSync(path.join(__dirname,'publication_file_size.js'),path.join(conflict,'work/publication_file_size.js'));
     const cli = spawnSync(process.execPath,[publisher,'--defer-write-conflict','Daily fixture'],{
       cwd:conflict,encoding:'utf8',env:{...process.env,GITHUB_OUTPUT:outputs}
     });
@@ -196,6 +197,7 @@ function runtimePolicyFixture(invalid=false) {
   try {
     git(['init','--bare','--initial-branch=main',origin]);git(['clone',origin,left]);config(left);
     write(left,'work/publish_data_checkpoint.js',fs.readFileSync(path.join(__dirname,'publish_data_checkpoint.js')));
+    write(left,'work/publication_file_size.js',fs.readFileSync(path.join(__dirname,'publication_file_size.js')));
     write(left,'ui-data-codec.js','// fixture');
     write(left,'work/enforce_overseas_publication.js',"exports.enforce=()=>{};exports.verify=root=>{const v=JSON.parse(require('fs').readFileSync(require('path').join(root,'data/gemrate-reference-summary.json'))).version;if(v!==require('./runtime-policy').required)throw Error('Public policy uses wrong runtime');};");
     write(left,'work/runtime-policy.js','exports.required=1;');

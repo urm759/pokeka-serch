@@ -25,6 +25,7 @@ function push(root=ROOT,store=path.resolve(root,'../private-research/gemrate')){
  const index=path.join(outbox,'temporary-index-'+process.pid),env={...process.env,GIT_INDEX_FILE:index,GIT_AUTHOR_NAME:'GemRate reference importer',GIT_AUTHOR_EMAIL:'reference-import@users.noreply.github.com',GIT_COMMITTER_NAME:'GemRate reference importer',GIT_COMMITTER_EMAIL:'reference-import@users.noreply.github.com'};
  git(root,['read-tree',base],{env});
  for(const f of FILES){const blob=git(root,['hash-object','-w','--stdin'],{input:fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n'),env});git(root,['update-index','--add','--cacheinfo','100644,'+blob+','+f],{env});}
+ require('./publication_file_size').checkStaged(root,{env,base});
  const tree=git(root,['write-tree'],{env}),parents=[...new Set([prior,base].filter(Boolean))].flatMap(p=>['-p',p]);
  const commit=git(root,['commit-tree',tree,...parents,'-m','Queue validated GemRate factual references'],{env});
  const changed=git(root,['diff','--name-only',base,commit]).split('\n').filter(Boolean);
