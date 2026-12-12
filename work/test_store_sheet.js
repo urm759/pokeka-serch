@@ -51,7 +51,7 @@ assert.equal(a.cap, 8000, 'the stricter cap wins when two conditions disagree');
 assert.deepEqual(a.limits, {store: 7000, online: 6500, stress: 9000}, 'the three lines come from the same personal profile');
 assert.equal(a.buy, 9500, 'the cheapest online price is shown');
 assert.deepEqual(a.from, ['正式条件', 'マイ条件']);
-assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from, cap: 8000, limits: a.limits, buy: 9500, profit: 1234, roi: 10 }]);
+assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from, cap: 8000, limits: a.limits, buy: 9500, profit: 1234, roi: 10, stressProfit: null, stressRoi: null }]);
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
@@ -65,7 +65,7 @@ assert.equal(s.rows.find(r => r.id === 'b').img, null, 'an image from another ho
 assert.equal(s.rows.find(r => r.id === 'c').img, null, 'no image, no field value');
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
-assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null }]);
+assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null, stressProfit: null, stressRoi: null }]);
 assert.deepEqual(s.rows.find(r => r.id === 'b').limits, {store: null, online: null, stress: null});
 assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
 assert.match(s.note, /状態Aで見た目に問題がない/);
@@ -81,7 +81,7 @@ const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name:
 assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
 assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
 assert.deepEqual(far.rows[0].plans, [{
-  plan: null, label: 'プラン不明', from: ['正式条件'], cap: 8000, limits: far.rows[0].limits, buy: 9700, profit: null, roi: null,
+  plan: null, label: 'プラン不明', from: ['正式条件'], cap: 8000, limits: far.rows[0].limits, buy: 9700, profit: null, roi: null, stressProfit: null, stressRoi: null,
 }]);
 
 const planLimits = new Map([
@@ -98,8 +98,8 @@ const multi = sheet.build(root, { profiles: [
 ] }, planLimits);
 assert.equal(multi.rows[0].cap, 9000);
 assert.deepEqual(multi.rows[0].plans, [
-  { plan: 'priority', label: 'プライオリティ', from: ['正式条件', 'マイ条件'], cap: 9700, limits: {store: 9700, online: 9500, stress: 11000}, buy: 10000, profit: 500, roi: 2 },
-  { plan: 'value', label: 'バリュー', from: ['正式条件'], cap: 9000, limits: {store: 9000, online: null, stress: null}, buy: 10000, profit: null, roi: null },
+  { plan: 'priority', label: 'プライオリティ', from: ['正式条件', 'マイ条件'], cap: 9700, limits: {store: 9700, online: 9500, stress: 11000}, buy: 10000, profit: 500, roi: 2, stressProfit: null, stressRoi: null },
+  { plan: 'value', label: 'バリュー', from: ['正式条件'], cap: 9000, limits: {store: 9000, online: null, stress: null}, buy: 10000, profit: null, roi: null, stressProfit: null, stressRoi: null },
 ]);
 assert.deepEqual(multi.rows[0].plans[0].limits, multi.rows[0].limits, 'a lower formal cap does not change the existing headline');
 assert.deepEqual(multi.rows[1].plans.map(p => p.cap), [9700, 11000]);
@@ -127,7 +127,7 @@ assert.deepEqual(trial.limits, {store:8000,online:7000,stress:9000});
 assert.deepEqual([trial.cap, trial.caution, trial.buy, trial.reach], [null,null,null,true]);
 assert.deepEqual(trial.risks, ['挑戦枠のみ（ふつうの条件には届かない）']);
 
-// The first plan wins even if the next plan has a higher ROI.
+// Sort on the first plan’s stress ROI, including cards with no online price.
 const primary = [
   row('a-low', 9000, {profit: -200, roi: -2}),
   row('z-high', 9000, {profit: 1500, roi: 12}),
@@ -140,8 +140,14 @@ for (const cap of [9000, 5000]) {
   const ordered = sheet.build(root, {profiles: [
     {id: 'user-value', url: '/?psaPlan=value', candidates: primary.map(c => ({...c, cap}))},
     {id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a-low', cap, {roi: 60})]},
-  ]});
-  assert.deepEqual(ordered.rows.map(r => r.id), ['z-high', 'a-low', 'a-no-price', 'z-no-price', 'b-boundary', 'a-pass']);
+  ]}, new Map([
+    ['user-value', Object.fromEntries([['a-low', 12], ['z-high', -2], ['z-no-price', 30],
+      ['a-pass', 100], ['b-boundary', 200]].map(([id, stressRoi]) => [id, {stress: 11000, stressProfit: stressRoi * 100, stressRoi}]))],
+    ['formal-priority', {'a-low': {stress: 12000, stressProfit: 6000, stressRoi: 60}}],
+  ]));
+  assert.deepEqual(ordered.rows.map(r => r.id), ['z-no-price', 'a-low', 'z-high', 'a-no-price', 'b-boundary', 'a-pass']);
+  assert.equal(ordered.rows[0].buy, null);
+  assert.equal(ordered.rows[0].plans[0].stressProfit, 3000);
   assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, cap === 9000);
 }
 
@@ -167,7 +173,7 @@ assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--m
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
 assert.match(page, /<span class="sheet-store">店舗 <strong>'\+yen\(p\.limits\.store\)/);
 assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
-assert.match(page, /<span class="sheet-stress">ギリギリ <strong>'\+yen\(p\.limits\.stress\)/);
+assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(p\.limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
 assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚（通販の最安が上限より'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
@@ -184,17 +190,18 @@ assert.match(page, /bindStoreSheet\(\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /store sheet not built/, 'a failure must not stop the daily article');
 // Owner 12-12 (ピカチュウ プロモ 200): cards with two plans label each plan line once, keep the lines beside the image,
-// show "今の値段なし" once, and mark a Value plan whose PSA10 is above the declared-value limit.
+// show the economics for both plans out of stock, and mark a Value plan whose PSA10 is above the declared-value limit.
 {
   const twoPlans={rows:[{id:'two',name:'ピカチュウ: プロモ [SM-P 200]',cap:32500,buy:null,store:null,from:['マイ条件'],
     limits:{store:32500,online:28000,stress:39000},psa10:100000,rate:0.778,rateSource:'SM・ポケモンの中央値',low:false,reach:true,
     img:'https://pub-x.r2.dev/img_snk/two.webp',
-    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,profit:null,roi:null},
-      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,profit:null,roi:null}]}]};
+    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,stressProfit:200,stressRoi:0.5},
+      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,stressProfit:300,stressRoi:0.6}]}]};
   const two=storeSheetHtml(twoPlans,[]);
   const li=two.match(/<li id="sheet-two"[\s\S]*?<\/li>/)[0];
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
-  assert.equal((li.match(/今の値段なし/g)||[]).length,1,'no-price note shown once');
+  assert.doesNotMatch(li,/今の値段なし/);
+  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong> で買っても 利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong> で買っても 利益 <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
   assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');

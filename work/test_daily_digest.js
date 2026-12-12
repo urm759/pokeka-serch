@@ -241,7 +241,7 @@ setImmediate(()=>{
   assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
   assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下.*<h3>あと少し下がれば<\/h3><ul><li title="正式条件の上限 ¥9,000"><div class="name">注目カード.*上限まで あと 1,400円/);
-  assert.match(foreground, /店舗 <strong>¥12,000<\/strong>.*ギリギリ <strong>¥13,000<\/strong>.*href="#sheet-trial">早見表で見る<\/a><span class="chip plan-priority">プライオリティ/);
+  assert.match(foreground, /店舗 <strong>¥12,000<\/strong>.*ギリギリライン <strong>¥13,000<\/strong>.*href="#sheet-trial">早見表で見る<\/a><span class="chip plan-priority">プライオリティ/);
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
   assert.equal((foreground.match(/相場の集計が更新遅れ/g)||[]).length,1);
   assert.equal((foreground.match(/PSA9の損が大きい 1枚/g)||[]).length,1);
@@ -284,13 +284,15 @@ const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy
 assert.match(oldSheet, /旧カード.*店舗基準の上限.*¥6,000/);
 assert.doesNotMatch(oldSheet, /NaN|undefined|今の値段なし/);
 const limits = {store:6000,online:5000,stress:6500};
-const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',plans:[
-  {label:'バリュー',limits,buy:5000,profit:-250,roi:-2.5},
-  {label:'XP',limits,buy:null,profit:null,roi:null},
-]}, {id:'single',name:'単一プラン',limits,plans:[{label:'バリュー',limits,buy:5000,profit:200,roi:2}]}]}, []);
-assert.match(newSheet, /今の最安 ¥5,000 なら 利益 <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%/);
-assert.match(newSheet, /今の値段なし.*<details/);
-assert.match(newSheet, /単一プラン.*今の最安 ¥5,000 なら 利益 <b>¥200<\/b>・利益率 <b>2.0%/);
+const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy:5000,plans:[
+  {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
+  {label:'XP',limits,buy:null,stressProfit:null,stressRoi:null},
+]}, {id:'single',name:'単一プラン',limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
+assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても 利益 <b class="loss">−¥250<\/b>・利益率 <b class="loss">-2.5%<\/b>（下げの見通しなら ±0）/);
+assert.match(newSheet, /単一プラン.*利益 <b>¥200<\/b>・利益率 <b>2.0%<\/b>（下げの見通しなら ±0）.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
+assert.equal((newSheet.match(/で買っても 利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
+assert.match(newSheet, /<summary>通販価格など<\/summary>.*今の最安 ¥5,000/);
+assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},

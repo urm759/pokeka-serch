@@ -83,7 +83,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     if (!tracked) return p;
     const rows = new Map(p.rows.map(row => [row.id, row]));
     for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, {...rows.get(row.id), ...row});
-    return {...p, ...tracked, reportName:p.reportName, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
+    return {...p, ...tracked, reportName:p.reportName, storeSheetLimits:{...limits.get(p.id), ...p.storeSheetLimits}, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
   });
   const profiles = [...audited, ...personalWithEntries].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
@@ -195,7 +195,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
-    const profileLimits = new Map([...limits, ...personal.map(p => [p.id, p.storeSheetLimits])]);
+    const profileLimits = new Map([...limits, ...personalWithEntries.map(p => [p.id, p.storeSheetLimits])]);
     const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits, previous?.storeSheet);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
@@ -214,4 +214,18 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   return digest;
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
-module.exports = { build, jstDate, digestPurchase, onlineEconomics };
+function storeSheetPlanLimits(api, card) {
+  const limits = api.threeLineLimits(card);
+  if (!(limits.stress > 0)) return limits;
+  // Use the same scenario and efficiency model as the online offer, with a manual buy price.
+  const previous = api.state.efficiencyManualPrice;
+  try {
+    api.state.efficiencyManualPrice = limits.stress;
+    const { profit, roi } = api.cardEfficiency(card, undefined, undefined, undefined, 'manual');
+    return { ...limits, stressProfit: profit, stressRoi: roi };
+  } finally {
+    api.state.efficiencyManualPrice = previous;
+  }
+}
+
+module.exports = { build, jstDate, digestPurchase, onlineEconomics, storeSheetPlanLimits };
