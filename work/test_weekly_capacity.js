@@ -30,7 +30,7 @@ const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
 
 async function test() {
   const html = await render(digest);
-  assert.match(html, /今週出せる枚数（参考）/);
+  assert.match(html, /提出の配分（今の資金・参考）/);
   assert.match(html, /未入力のため450万円で計算/);
   assert.match(html, /value="4500000"/);
   // Priority: (30,000+50,000)/2 + 12,980 = 52,980 per card (the selling cost is not tied up);
@@ -46,7 +46,15 @@ async function test() {
   // XP: 91,430 per card -> 3 cards, not limited yet.
   assert.match(html, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで<\/div>/);
   assert.doesNotMatch(html, /正式：今週/, 'formal URLs are not part of the owner capacity');
-  assert.match(html, /<b>今週出せる枚数<\/b> プライオリティ 6枚／バリュー 10枚／XP（エクスプレス） 3枚/);
+  // Owner 12-12 split: each weekly card ties up cost x lock weeks. Priority 52,980 x 13 = 688,740; value 20,500 x 21 = 430,500.
+  // Value only: 4,500,000 / 430,500 -> 10. Two priority cards leave 3,122,520 -> 7 value cards.
+  assert.match(html, /<b>提出の配分<\/b> 1週間に バリューだけ <b>10枚<\/b>／プライオリティ 2＋バリュー 7（合計 9枚）/);
+  assert.match(html, /<strong>バリューだけ：最大 10枚<\/strong> \/ 週/);
+  assert.match(html, /<strong>混ぜるなら：プライオリティ 2枚＋バリュー 7枚<\/strong>（合計 9枚 \/ 週）/);
+  const combos = [...html.matchAll(/<li(?: class="key")?>プライオリティ (\d+)枚＋バリュー (\d+)枚/g)].map(m => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(combos, [[0, 10], [1, 8], [2, 7], [3, 5], [4, 4], [5, 2], [6, 0]]);
+  assert.match(html, /<li class="key">プライオリティ 2枚＋バリュー 7枚/);
+  assert.match(html, /<summary>組み合わせ・くわしく<\/summary>/);
   assert.match(html, /どこにも送りません/);
   // Saved funds are used, and XP stops at three cards out at once.
   const rich = await render(digest, '10000000');
@@ -56,7 +64,7 @@ async function test() {
   assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip warn">同時3枚まで（出し直し中を含む）<\/span>/);
   // Without plan data (an older digest) the section is left out.
   const old = await render({ ...digest, profiles: digest.profiles.map(({ plan, ...p }) => p) });
-  assert.doesNotMatch(old, /今週出せる枚数/);
+  assert.doesNotMatch(old, /提出の配分/);
   console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, XP limit, local-only funds');
 }
 
