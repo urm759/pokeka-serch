@@ -247,6 +247,11 @@ setImmediate(()=>{
   assert.equal((foreground.match(/PSA9の損が大きい 1枚/g)||[]).length,1);
   assert.match(rendered.slice(foreground.length), /<summary>背景（毎日見なくてよい）<\/summary>.*id="plan-user-value".*挑戦枠の記録.*id="capacity"/);
   assert.match(rendered, /href="#digest-toc">↑目次<\/a>/);
+  // Owner 12-12: every link out of the digest opens in a new tab; in-page jumps stay in place.
+  const outLinks = rendered.match(/<a [^>]*href="https?:[^>]*>/g) || [];
+  assert.ok(outLinks.length > 3, 'digest renders outbound links');
+  for (const a of outLinks) assert.match(a, /target="_blank" rel="noopener"/, a);
+  assert.doesNotMatch(rendered, /<a [^>]*href="#[^>]*target="_blank"/);
   const jump = hash => {let prevented=false; listeners.listclick({target:{closest:()=>({hash})},preventDefault(){prevented=true;}}); assert.ok(prevented);};
   jump('#capacity');
   assert.deepEqual(scrolled,{id:'capacity',open:true},'background opens before the jump');
