@@ -600,18 +600,27 @@ const els = {
 
 const searchRuntime = { phase: 'loading', booted: false, pending: 0, queryPending: false, queryError: null, catalogError: null, bootError: null, error: null, count: null, evaluatedAt: null };
 const initialSearchUrl = window.location?.href || '';
+const siteSearchLimit = 50;
+function isSiteLookupUrl(value) {
+  return Boolean(value) && [...new URL(value).searchParams.keys()].every(key => key === 'q');
+}
+let siteLookupMode = isSiteLookupUrl(initialSearchUrl);
 function urlOnlySearch() { return new URL(window.location.href).searchParams.get('savedFilters') === 'ignore'; }
 function searchResultStatus(phase, error = null) {
   searchRuntime.phase = phase;
   searchRuntime.error = error ? String(error.message || error) : null;
   const target = document.getElementById('searchResultState');
   if (els.countStat && phase !== 'ready') els.countStat.textContent = '—';
-  if (els.resultProgress && phase !== 'ready') els.resultProgress.textContent = phase === 'error' ? '検索結果は未確定（エラー）' : '検索結果を読込・計算中';
+  if (els.resultProgress && phase !== 'ready') {
+    els.resultProgress.textContent = phase === 'error' ? '検索結果は未確定（エラー）'
+      : phase === 'idle' || siteLookupMode && !state.q ? '' : '検索結果を読込・計算中';
+  }
   if (!target) return;
   target.dataset.phase = phase;
   target.setAttribute('role', phase === 'error' ? 'alert' : 'status');
   const message = phase === 'error' ? '検索を完了できません：' + searchRuntime.error
     : phase === 'loading' ? '読込・計算中です。条件一致0件とは別です。'
+    : phase === 'idle' ? 'カード名・型番で検索'
     : '検索完了：' + fmt.format(searchRuntime.count) + '件（' + (urlOnlySearch() ? 'URLのみ・端末保存条件は不適用／保存保持' : 'URL＋この端末の保存追加条件') + '）';
   const url = new URL(initialSearchUrl || window.location.href); url.searchParams.set('savedFilters','ignore');
   const saved = [...searchConditionOrigins].filter(([id,row]) => row.origin === '保存追加' && document.getElementById(id) && window.SearchControls?.active(document.getElementById(id)) && window.SearchControls.applicable(id,state));
@@ -4233,7 +4242,7 @@ async function loadCatalogChunk(chunkNumber) {
   try{return await request;}finally{catalogChunkRequests.delete(requestKey);}
 }
 
-function catalogIndexMatches(scope, query = "") {
+function catalogIndexMatches(scope, query = "", lookup = false) {
   const statusMatches = (entry) => {
     const statusMatch = scope === "all"
       || scope === "new" && (entry.siteNew || entry.isNew)
@@ -4245,13 +4254,18 @@ function catalogIndexMatches(scope, query = "") {
     return statusMatch;
   };
   if (!query) return state.catalogIndex.filter(statusMatches);
+  if (lookup && !compactSearch(query)) {
+    state.searchRankById = new Map();
+    return [];
+  }
   // Search must load matching cards even when the current catalog scope omits incomplete ones.
   if (searchIndexModel && state.searchIndex.length) {
     const catalogById = new Map(state.catalogIndex.map((entry) => [String(entry.id), entry]));
-    const matches = searchIndexModel.search(state.searchIndex, query, { limit: 250 })
+    const matches = searchIndexModel.search(state.searchIndex, query, { limit: lookup ? Infinity : 250 })
       .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c });
     state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
-    return matches;
+    // Count all matches without increasing the existing shard requests.
+    return lookup ? matches.slice(0, 250) : matches;
   }
   const queryKey = compactSearch(query);
   const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey));
@@ -4291,7 +4305,7 @@ function scheduleCatalogQueryLoad() {
   if (!searchRuntime.booted) return;
   const query = state.q;
   const scope = state.catalogScope;
-  if (!query || !state.catalogIndex.length) {
+  if (!query || !state.catalogIndex.length && !siteLookupMode) {
     state.searchRankById = new Map();
     render();
     return;
@@ -4300,7 +4314,7 @@ function scheduleCatalogQueryLoad() {
   searchResultStatus('loading');
   catalogQueryTimer = setTimeout(async () => {
     try {
-      await loadCatalogEntries(catalogIndexMatches(scope, query), { query: true });
+      await loadCatalogEntries(catalogIndexMatches(scope, query, siteLookupMode), { query: true });
     } catch (error) {
       if (requestId === state.searchRequestId) searchRuntime.queryError = error;
     } finally {
@@ -7759,7 +7773,7 @@ function initializeLook() {
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.lookView === view));
   };
   const individual = new URL(window.location.href).searchParams.has("card");
-  applyView(!individual && lookPreference("view") === "gallery" ? "gallery" : "list");
+  applyView(!siteLookupMode && !individual && lookPreference("view") === "gallery" ? "gallery" : "list");
   for (const button of buttons) button.addEventListener("click", () => {
     applyView(button.dataset.lookView);
     lookPreference("view", button.dataset.lookView);
@@ -7862,8 +7876,8 @@ function renderBuyingOverview(cards, context) {
   }));
   const goCount = ranked.filter(row => row.go).length;
   const retainedCount = ranked.filter(row => row.held).length;
-  const picks = ranked.sort((a, b) => Number(b.go) - Number(a.go) || compareSearchNumbers(a.profit, b.profit)).slice(0, 3);
-  if (picks.length < 3 && pendingSet.size) {
+  const picks = individual ? [] : ranked.sort((a, b) => Number(b.go) - Number(a.go) || compareSearchNumbers(a.profit, b.profit)).slice(0, 3);
+  if (!individual && picks.length < 3 && pendingSet.size) {
     const waiting = calculated.filter(card => pendingSet.has(card.id)).map(card => ({
       card, held: true, go: false, profit: searchProfitView(card).economics?.expectedProfit, pendingOnly: true,
     }));
@@ -8019,6 +8033,20 @@ function lookBreakdown(card, view, verdict, profit) {
 }
 
 let openedIndividualCard = false;
+function siteLookupMatches(cards) {
+  const query = compactSearch(state.q);
+  if (!query) return [];
+  if (state.catalogIndex.length) return cards.filter(card => state.searchRankById.has(String(card.id)));
+  return cards.filter(card => compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
+}
+
+function visibleSearchCards(enriched, calculated, individualId) {
+  const individualCard = individualId ? calculated.find(card => card.id === individualId) : null;
+  const limit = siteLookupMode ? siteSearchLimit : state.visibleLimit;
+  const visibleCards = individualId === null ? enriched.slice(0, limit) : individualCard ? [individualCard] : [];
+  return {individualCard, visibleCards};
+}
+
 function render() {
   if (uiDataInvalid) { failSearch(uiDataError || new Error('公開データの版不一致。再読込してください。')); return; }
   if (searchRuntime.bootError) { failSearch(searchRuntime.bootError); return; }
@@ -8031,6 +8059,15 @@ function render() {
   if (!searchRuntime.booted || searchRuntime.pending || searchRuntime.queryPending) { searchResultStatus('loading'); return; }
   const loadError = searchRuntime.catalogError || searchRuntime.queryError;
   if (loadError) { failSearch(loadError); return; }
+  if (siteLookupMode && !state.q) {
+    commitCardRows?.(els.grid, []);
+    state.cardById = Object.create(null);
+    searchRuntime.count = null;
+    lastSearchTiming = null;
+    clearTimeout(freshnessRenderTimer);
+    searchResultStatus('idle');
+    return;
+  }
   // Scope search reuse to this synchronous render, including failure cleanup.
   const previous = renderMemo;
   const previousEfficiency=efficiencyRenderPass;
@@ -8040,6 +8077,39 @@ function render() {
   catch(error) { failSearch(error); throw error; }
   finally { renderMemo = previous; efficiencyRenderPass=previousEfficiency; }
 }
+function candidateListView(calculated, entryView, normalizedQuery) {
+  const compareResults = resultSorter();
+  const activeChallenge = challengeMode();
+  const challengeRows = new Map();
+  if (activeChallenge) {
+    for (const card of calculated) {
+      const row = challengeTierCandidate(card);
+      if (row) challengeRows.set(card, row);
+    }
+  }
+  const {strict, boundary} = activeChallenge ? {strict: [...challengeRows.keys()], boundary: new Set()}
+    : entryView?.confirmed ? {strict:confirmedCandidateRows(calculated, entryView), boundary:new Set()}
+    : candidateSearchResults(calculated);
+  const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
+      if (normalizedQuery) {
+        const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
+        const rightRank = state.searchRankById.get(String(right.id)) ?? Number.MAX_SAFE_INTEGER;
+        if (leftRank !== rightRank) return leftRank - rightRank;
+      }
+      return compareResults(left, right);
+    });
+
+  renderChallengeHeader(activeChallenge, strict.length, [...challengeRows.values()].filter(row => row.eye).length);
+  return {strict, boundary, enriched, activeChallenge, challengeRows};
+}
+
+function siteLookupView(calculated) {
+  const strict = siteLookupMatches(calculated);
+  const ranks = state.searchRankById;
+  if (ranks.size) strict.sort((left, right) => ranks.get(String(left.id)) - ranks.get(String(right.id)));
+  return {strict, enriched: strict, boundary: new Set(), activeChallenge: false, challengeRows: null};
+}
+
 function renderContent() {
   commitCardRows ||= window.KeyedCardRenderer.create();
   const renderStarted = performance.now();
@@ -8064,39 +8134,22 @@ function renderContent() {
   }
   if (auditIsOpen(els.shopRateSummary)) renderShopRateSummary(calculated);
   if (auditIsOpen(els.marketBacktestSummary)) renderMarketBacktest();
-  renderPresetAudit(calculated);
-  renderPsa9RatioCoverage(calculated);
-  const compareResults = resultSorter();
-  const activeChallenge = challengeMode();
-  const challengeRows = new Map();
-  if (activeChallenge) {
-    for (const card of calculated) {
-      const row = challengeTierCandidate(card);
-      if (row) challengeRows.set(card, row);
-    }
+  if (!siteLookupMode) {
+    renderPresetAudit(calculated);
+    renderPsa9RatioCoverage(calculated);
   }
-  const {strict, boundary} = activeChallenge ? {strict: [...challengeRows.keys()], boundary: new Set()}
-    : entryView?.confirmed ? {strict:confirmedCandidateRows(calculated, entryView), boundary:new Set()}
-    : candidateSearchResults(calculated);
-  const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
-      if (normalizedQuery) {
-        const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
-        const rightRank = state.searchRankById.get(String(right.id)) ?? Number.MAX_SAFE_INTEGER;
-        if (leftRank !== rightRank) return leftRank - rightRank;
-      }
-      return compareResults(left, right);
-    });
-
-  renderChallengeHeader(activeChallenge, strict.length, [...challengeRows.values()].filter(row => row.eye).length);
+  const {strict, boundary, enriched, activeChallenge, challengeRows} = siteLookupMode
+    ? siteLookupView(calculated) : candidateListView(calculated, entryView, normalizedQuery);
   renderChallengeRecords(calculated);
   efficiencyAuditCards = calculated;
   efficiencyAuditFiltered = strict;
-  searchRuntime.count = enriched.length;
+  const lookupTotal = Math.max(enriched.length, state.searchRankById.size);
+  searchRuntime.count = siteLookupMode ? lookupTotal : enriched.length;
   searchRuntime.evaluatedAt = new Date().toISOString();
   renderEfficiencySummary(document.getElementById('efficiencySummary'));
 
 
-  if (els.searchDiagnostic) {
+  if (!siteLookupMode && els.searchDiagnostic) {
     const matchingCatalog = normalizedQuery ? calculated.filter((card) => {
       const haystack = normalize(`${card.name} ${card.model} ${card.id}`);
       const compactHaystack = compactSearch(`${card.name} ${card.model} ${card.id}`);
@@ -8240,13 +8293,12 @@ function renderContent() {
   const shareUrl = buildShareUrl();
   const currentUrl = new URL(window.location.href);
   const individualId = currentUrl.searchParams.get('card');
-  const individualCard = individualId ? calculated.find(card => card.id === individualId) : null;
+  const {individualCard, visibleCards} = visibleSearchCards(enriched, calculated, individualId);
   if (individualCard && !openedIndividualCard) {
     state.openCardDetails.add(individualCard.id);
     state.openCardMore.add(individualCard.id);
     openedIndividualCard = true;
   }
-  const visibleCards = individualId === null ? enriched.slice(0, state.visibleLimit) : individualCard ? [individualCard] : [];
   const individualNotice = document.getElementById('individualCardNotice');
   if (individualNotice) {
     individualNotice.hidden = individualId === null;
@@ -8258,7 +8310,7 @@ function renderContent() {
   renderUsualConditions(enriched.length, shareUrl);
   renderCandidateEntryNotes(entryView, calculated, shareUrl, individualId !== null);
   const publishedSheet = new Map((candidateEntryPublished?.digest?.storeSheet?.rows || []).map(row => [row.id, row]));
-  if (document.getElementById("lookConditions")) {
+  if (!siteLookupMode && document.getElementById("lookConditions")) {
     lookConditions();
     renderBuyingOverview(enriched, {calculated, entryView, shareUrl, individual: individualId !== null,
       published: publishedSheet, activeChallenge, boundary});
@@ -8267,10 +8319,16 @@ function renderContent() {
   if (els.resultProgress) {
     const loadedNote = state.catalogManifest ? ` / 読込済み ${fmt.format(state.cards.length)}枚` : "";
     const total = individualId === null ? enriched.length : visibleCards.length;
-    els.resultProgress.textContent = `${fmt.format(total)}枚中 ${fmt.format(visibleCards.length)}枚を表示${loadedNote}`;
+    if (siteLookupMode) {
+      const remaining = Math.max(0, lookupTotal - visibleCards.length);
+      els.resultProgress.textContent = remaining ? `${fmt.format(visibleCards.length)}枚を表示・ほか ${fmt.format(remaining)}枚・もっと絞ってください`
+        : visibleCards.length ? `${fmt.format(visibleCards.length)}枚` : "一致するカードはありません";
+    } else {
+      els.resultProgress.textContent = `${fmt.format(total)}枚中 ${fmt.format(visibleCards.length)}枚を表示${loadedNote}`;
+    }
   }
   if (els.loadMoreBtn) {
-    els.loadMoreBtn.hidden = individualId !== null || visibleCards.length >= enriched.length;
+    els.loadMoreBtn.hidden = siteLookupMode || individualId !== null || visibleCards.length >= enriched.length;
   }
 
   state.cardById = Object.create(null);
@@ -8278,7 +8336,8 @@ function renderContent() {
   const markupStarted = performance.now();
   let reusedMarkup = 0;
   const cardRows = visibleCards.map((card) => {
-    if (state.diagnosticSearch || individualCard) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
+    const showDiagnostic = siteLookupMode || state.diagnosticSearch || Boolean(individualCard);
+    if (showDiagnostic) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
     state.cardById[card.id] = card;
     const onBoundary = boundary.has(card);
     const entryHeld = Boolean(entryView?.retained?.has(card.id) || entryView?.confirmed && !entryView.confirmed.has(card.id));
@@ -8290,7 +8349,7 @@ function renderContent() {
     const challengeOnly = Boolean(activeChallenge && challenge && cardSearchExclusions(card, {diagnostic: false}).length);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
       state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,state.openCardMore.has(String(card.id)),
-      lookLowRate(card, published), published?.from, challengeOnly]);
+      lookLowRate(card, published), published?.from, challengeOnly, siteLookupMode]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -9017,7 +9076,7 @@ function renderContent() {
     const eyeDetails = challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge) : '';
     const lossPct = Number(psa9Loss?.line?.match(/買値の([\d.]+)%/)?.[1]);
     const quickWarnings = lossPct >= 50 ? ['PSA9の損が大きい', ...criticalWarnings] : criticalWarnings;
-    const diagnostic = Boolean((state.diagnosticSearch && state.q || individualCard) && card.searchDiagnosticReasons?.length);
+    const diagnostic = Boolean(showDiagnostic && card.searchDiagnosticReasons?.some(reason => !siteLookupMode || reason !== "名称検索"));
     const viewVerdict = lookVerdict(card, {go: readyToBuy && !rawMode && !currentExploration && !activeChallenge,
       held: entryHeld, diagnostic, outside: onBoundary, challengeOnly});
     const metric = lookSortMetric(card, chosenProfit);
@@ -9051,7 +9110,7 @@ function renderContent() {
     const row = { id: card.id, html: `
       <article class="row card ${state.purchaseMode === "snkr-raw" ? "snkr-raw-mode" : ""}" data-card-id="${card.id}">
         <a class="thumb" href="${buildTorecaCardUrl(card)}" target="_blank" rel="noreferrer" aria-label="${String(card.sourceId || '').startsWith('official-') ? '公式収録情報' : 'みんトレ'}で${name}を開く">
-          ${card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
+          ${!siteLookupMode && card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
           ${compact ? "" : `<div class="series">${card.rarity ? card.rarity : card.model}</div>`}
         </a>
         <div class="content">
@@ -9205,7 +9264,7 @@ function renderContent() {
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-sale-reference]')]).forEach(panel=>{const update=()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.saleReference);if(card)panel.querySelector('div').innerHTML=saleReferenceMarkup(card);}};panel.addEventListener('toggle',update);update();});
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-legacy-buy-comparison]')]).forEach(panel=>{const update=()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.legacyBuyComparison);if(card)panel.querySelector('div').innerHTML=legacyBuyComparisonMarkup(card);}};panel.addEventListener('toggle',update);update();});
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-psa9-detail]')]).forEach(panel=>panel.addEventListener('toggle',()=>{if(panel.open)void loadRecentPsa9(panel.dataset.psa9Detail);}));
-  const observer = ensureSnkrObserver();
+  const observer = siteLookupMode ? null : ensureSnkrObserver();
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-efficiency-comparison]')]).forEach(panel=>{
     panel.addEventListener('toggle',()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.efficiencyComparison);if(card)renderEfficiencyComparison(panel,card);}});
   });
@@ -9219,7 +9278,7 @@ function renderContent() {
     });
     if(panel.open)void renderRawConditionReference(panel);
   });
-  committed.changed.forEach((el) => observer.observe(el));
+  if (observer) committed.changed.forEach((el) => observer.observe(el));
   void ensureOverseasGlance(visibleCards);
   void ensureGemRateReference(visibleCards).then(()=>ensurePsaPopGlance(visibleCards));
   void ensurePsa10RateRef(visibleCards);
@@ -9435,7 +9494,7 @@ function syncFromUI(event) {
     els.gradingReserveStatus.textContent = `同時${fmt.format(state.submissionCount)}枚の返却時必要額 ¥${fmt.format(required)} / ${enough ? "予備資金内" : `あと¥${fmt.format(required - state.gradingReserve)}不足`}（個別判定は1枚分で確認）`;
   }
   render();
-  updateUrl();
+  if (!siteLookupMode) updateUrl();
   saveQuickFilters();
 }
 
@@ -9460,6 +9519,7 @@ function assertCalculationDependencies() {
   currentMarketModel.assertDependencies();
 }
 async function init() {
+  if (document.body) document.body.dataset.siteSearch = siteLookupMode ? "lookup" : "candidates";
   initializeLook();
   searchResultStatus('loading');
   assertCalculationDependencies();
@@ -9796,13 +9856,36 @@ bindReferenceHistory();
   el.addEventListener("input", syncFromUI)
 );
 
-els.qInput.addEventListener("input", () => {
+document.getElementById("showAllCardsBtn")?.addEventListener("click", () => {
+  siteLookupMode = false;
+  document.body.dataset.siteSearch = "candidates";
+  els.qInput.value = "";
+  if (lookPreference("view") === "gallery") document.querySelector('[data-look-view="gallery"]')?.click();
+  syncFromUI();
+});
+
+let composingCardQuery = false;
+els.qInput.addEventListener("compositionstart", () => { composingCardQuery = true; });
+els.qInput.addEventListener("compositionend", () => {
+  composingCardQuery = false;
+  applyCardQuery();
+});
+els.qInput.addEventListener("input", applyCardQuery);
+
+function applyCardQuery() {
+  if (composingCardQuery) return;
   state.visibleLimit = 60;
   state.q = els.qInput.value.trim();
   state.diagnosticSearch = Boolean(els.diagnosticSearchInput?.checked && state.q);
   scheduleCatalogQueryLoad();
+  if (siteLookupMode) {
+    const url = new URL(window.location.href);
+    if (state.q) url.searchParams.set('q', state.q); else url.searchParams.delete('q');
+    window.history.replaceState({}, "", url);
+    return;
+  }
   updateUrl();
-});
+}
 
 for (const input of [els.year2020Input, els.includeUnknownYearInput]) input.addEventListener("change", () => { readInputs(); render(); });
 

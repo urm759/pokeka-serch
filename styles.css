@@ -2277,3 +2277,17 @@ body[data-look-theme] .return-to-filters { background:var(--card); color:var(--a
   .look-conclusion { font-size:11px; gap:3px 8px; }
   body[data-look-theme] #grid[data-look-view="gallery"] .row > .thumb { padding:10px 10px 0; }
 }
+
+#showAllCardsBtn { display:none; }
+body[data-site-search="lookup"] #showAllCardsBtn {
+  display:inline-flex; align-items:center; align-self:flex-start; min-height:44px; margin-top:12px; padding:0 12px;
+  border:1px solid var(--control-line); border-radius:8px; background:var(--card2); color:var(--text); font-weight:700;
+}
+body[data-site-search="lookup"] .hero { margin-top:16px; }
+body[data-site-search="lookup"] .shell > :not(.look-header, .hero, #grid, .load-more-wrap),
+body[data-site-search="lookup"] :is(#usualConditions, #searchSettingsDisclosure, #loadMoreBtn, .return-to-filters) { display:none; }
+body[data-site-search="lookup"] .load-more-wrap { order:3; padding:0; text-align:left; }
+body[data-site-search="lookup"] #resultProgress:empty { display:none; }
+body[data-site-search="lookup"] #grid[data-look-view="list"] > .row { grid-template-columns:minmax(0, 1fr); }
+body[data-site-search="lookup"] #grid > .row > .thumb { display:none; }
+body[data-site-search="lookup"] #grid[data-look-view="list"] .headline { padding-inline-start:0; }

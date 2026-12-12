@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261211-look-revision" integrity="sha384-h0YxRaYeQ3SgnwuAs03AalUyhqpUdgcfUhGY5lnZeeFw0+Pz6W5lc9J1Dh2hfeqW" />
+  <link rel="stylesheet" href="./styles.css?v=20261212-site-search-mode" integrity="sha384-0q+DmTh2V9VawCc1hayMLrPgyVa9M68e+4Sp1Gy1UgWuwGc6jJniS0RTybq69P4t" />
 </head>
-<body data-look-theme="dark">
+<body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
     <header class="look-header">
       <a href="./" class="look-brand"><img src="./assets/site-mark.svg" width="28" height="28" alt="" />ポケカ仕入れ判断</a>
@@ -35,10 +35,11 @@
     <section class="hero card search-settings" aria-label="検索・かんたん絞り込み・設定">
       <div class="control-search-row" id="searchConditions">
         <div class="control control-wide search-control">
-          <label for="qInput"><span>検索</span></label>
-          <input id="qInput" type="text" placeholder="カード名・型番で検索" />
+          <label for="qInput"><span>カード名・型番で検索</span></label>
+          <input id="qInput" type="search" placeholder="カード名・型番・セット名" autocomplete="off" />
         </div>
       </div>
+      <button id="showAllCardsBtn" type="button">全部のカードを出す</button>
       <nav id="usualConditions" class="usual-conditions" aria-label="いつもの条件" hidden></nav>
       <details id="searchSettingsDisclosure" class="search-settings-disclosure">
         <summary>条件を変える</summary>
@@ -848,8 +849,8 @@
     <p id="individualCardNotice" class="card individual-card-notice" role="status" hidden></p>
     <section id="grid" class="grid"></section>
     <div class="load-more-wrap">
-      <p id="resultProgress"></p>
-      <button id="loadMoreBtn" type="button">さらに60枚表示</button>
+      <p id="resultProgress" role="status"></p>
+      <button id="loadMoreBtn" type="button" hidden>さらに60枚表示</button>
     </div>
 
     <aside id="candidateEntryNotes" class="candidate-entry-notes" hidden></aside>
@@ -1083,6 +1084,6 @@
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261212-psa10-wording" integrity="sha384-02Tou3QBUuvCcUMav7rDRCtQJETpW7aGo7lNx8h0yf06akVSsnzUwW4gLGCq6A6a"></script>
+  <script src="./app.js?v=20261212-site-search-mode" integrity="sha384-SNbvrmAO76KgzeIuSPJ5gZ89kTzsGJwPVGu9Vf9ktLfUNjF4p9I/5hxhBVf22rIX"></script>
 </body>
 </html>
