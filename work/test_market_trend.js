@@ -119,9 +119,11 @@ async function test() {
   // Owner 12-12: quick lines and the headline use the median of cards that moved, with the fall/rise shares.
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 動いたカード ' + (moved > 0 ? '\\+' : '') + moved + '%</strong> ・ 下げ ' + all.downPct + '%／上げ ' + all.upPct + '%'));
-  assert.match(html, new RegExp('<b>相場</b> [^<]*・7日で動いたカード ' + (moved > 0 ? '\\+' : '') + moved + '%'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 動いたカード <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong> ・ <span class="down">下げ ' + all.downPct + '%</span>／<span class="up">上げ ' + all.upPct + '%</span>'));
+  assert.match(html, new RegExp('<b>相場</b> [^<]*・7日で動いたカード <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>'));
   assert.doesNotMatch(html, /7日の中央値/);
+  // Owner 12-12: links to the main site open in a new tab.
+  for (const a of html.match(/<a [^>]*href="https?:[^>]*>/g) || []) assert.match(a, /target="_blank" rel="noopener"/, a);
   // More matched listings veto the provisional signal, even with the same prices.
   listings.c2.days[start][4] = 6;
   writeListings();

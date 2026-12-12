@@ -127,11 +127,11 @@ summary{cursor:pointer}
   }
   function nameHtml(c,p){
     var url=analysisUrl(c,p),name=esc(shortName(c.name||c.id));
-    return url?'<a href="'+esc(url)+'" title="分析を見る" aria-label="'+name+'の分析を見る">'+name+'</a>':name;
+    return url?'<a href="'+esc(url)+'" target="_blank" rel="noopener" title="分析を見る" aria-label="'+name+'の分析を見る">'+name+'</a>':name;
   }
   function analysisLink(c,p){
     var url=analysisUrl(c,p);
-    return url?' <a class="analysis-link" href="'+esc(url)+'">分析を見る</a>':'';
+    return url?' <a class="analysis-link" href="'+esc(url)+'" target="_blank" rel="noopener">分析を見る</a>':'';
   }
   var DAY=86400000;
   function jstDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
@@ -184,8 +184,10 @@ summary{cursor:pointer}
       var g=p.groups&&p.groups.all;
       var head=p.days+'日（'+compared(p)+'）';
       if(!g||!g.compared)return '<strong>'+head+'</strong>';
-      var moved=Number.isFinite(g.updatedMedianPct)?'動いたカード '+signed(g.updatedMedianPct,'%'):'動いたカードなし';
-      return '<strong>'+head+' '+moved+'</strong> ・ 下げ '+percent(g.downPct)+'／上げ '+percent(g.upPct);
+      // Owner 12-12: falls in red, rises in green (words stay, so colour is never the only signal).
+      var tone=function(n){return n<0?'down':n>0?'up':'';};
+      var moved=Number.isFinite(g.updatedMedianPct)?'動いたカード <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'動いたカードなし';
+      return '<strong>'+head+' '+moved+'</strong> ・ <span class="down">下げ '+percent(g.downPct)+'</span>／<span class="up">上げ '+percent(g.upPct)+'</span>';
     });
     var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
@@ -285,7 +287,7 @@ summary{cursor:pointer}
     if(m&&m.periods&&m.periods[0]){
       // Same as the market quick lines: the median of cards that moved, not the all-card median that sits at 0%.
       var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.updatedMedianPct)?Math.round(g.updatedMedianPct*10)/10:null;
-      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日で動いたカード '+(pct>0?'+':'')+pct+'%')+'</li>');
+      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日で動いたカード <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>')+'</li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;
@@ -580,7 +582,7 @@ summary{cursor:pointer}
     var history=changes+answer(c.answer,'挑戦枠')+answer(c.eyeAnswer,'目利きしだい（平均の率で採点）');
     if(!history&&!c.candidates?.length)return '';
     return explanation('<p>挑戦枠 '+c.count+'件'+(diff===null?'（前日の記録なし）':'（前日比 '+(diff>0?'+':'')+diff+'）')+
-      (url?' ・ <a href="'+esc(url)+'">挑戦枠を開く</a>':'')+'</p>'+history,'挑戦枠の記録');
+      (url?' ・ <a href="'+esc(url)+'" target="_blank" rel="noopener">挑戦枠を開く</a>':'')+'</p>'+history,'挑戦枠の記録');
   }
   // Headline: at most two plain reasons; the full technical list stays in the title (owner 12-12: long reasons were hard to read).
   var HEADLINE_REASONS=[[/在庫/,'在庫切れ'],[/利益/,'利益が足りない'],[/PSA9/,'PSA9の比率'],[/購入価格/,'値段が条件外'],
