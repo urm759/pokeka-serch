@@ -159,7 +159,7 @@ for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/12821
   assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
 }
 assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
-assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
+assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10取得率が低い'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
 // Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
@@ -183,4 +183,22 @@ assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /store sheet not built/, 'a failure must not stop the daily article');
+// Owner 12-12 (ピカチュウ プロモ 200): cards with two plans label each plan line once, keep the lines beside the image,
+// show "今の値段なし" once, and mark a Value plan whose PSA10 is above the declared-value limit.
+{
+  const twoPlans={rows:[{id:'two',name:'ピカチュウ: プロモ [SM-P 200]',cap:32500,buy:null,store:null,from:['マイ条件'],
+    limits:{store:32500,online:28000,stress:39000},psa10:100000,rate:0.778,rateSource:'SM・ポケモンの中央値',low:false,reach:true,
+    img:'https://pub-x.r2.dev/img_snk/two.webp',
+    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,profit:null,roi:null},
+      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,profit:null,roi:null}]}]};
+  const two=storeSheetHtml(twoPlans,[]);
+  const li=two.match(/<li id="sheet-two"[\s\S]*?<\/li>/)[0];
+  assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
+  assert.equal((li.match(/今の値段なし/g)||[]).length,1,'no-price note shown once');
+  assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
+  assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
+  assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
+}
+assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
+assert.match(page,/classList\.contains\('sheet-img'\)/);
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');

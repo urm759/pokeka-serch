@@ -219,7 +219,7 @@ setImmediate(()=>{
   assert.match(rendered,/⚠ PSA9の損が大きい/);
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
-  assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10になりにくい種類/);
+  assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
   assert.match(rendered,/バリュー 5月上旬（上がりやすい時期）／プライオリティ 3月上旬／XP 3月上旬/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
@@ -238,7 +238,7 @@ setImmediate(()=>{
   assert.match(foreground, /<b>✓ 新しく入った<\/b> 2枚/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
-  assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a>（PSA9の比率）<\/li>/);
+  assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
   assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下.*<h3>あと少し下がれば<\/h3><ul><li title="正式条件の上限 ¥9,000"><div class="name">注目カード.*上限まで あと 1,400円/);
   assert.match(foreground, /店舗 <strong>¥12,000<\/strong>.*ギリギリ <strong>¥13,000<\/strong>.*href="#sheet-trial">早見表で見る<\/a><span class="chip plan-priority">プライオリティ/);
