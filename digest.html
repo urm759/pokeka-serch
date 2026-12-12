@@ -161,7 +161,7 @@ summary{cursor:pointer}
   }
   function returnHtml(rows){
     if(!rows.length)return '';
-    return '<section id="return-season"><h2>今日出したら</h2>'+backToToc()+'<ul>'+rows.map(function(r){
+    return '<section id="return-season"><h2>プランごとの返却予定</h2>'+backToToc()+'<ul>'+rows.map(function(r){
       return '<li><div class="name">'+esc(r.name)+'</div><div class="row"><span>返却 <b>'+r.returned+'</b></span><span>売り出し <b>'+r.window+
         '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span></div></li>';
     }).join('')+'</ul><p class="legend">PSAは返却が遅れる場合があります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期です。季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前。</p></section>';
@@ -307,7 +307,7 @@ summary{cursor:pointer}
     var challenges=own.flatMap(function(p){return p.challenge?.candidates||[];});
     var eye=challenges.filter(function(c){return c.eye;}).length;
     if(challenges.length)lines.push('<li class="key"><b>挑戦枠</b> '+(challenges.length-eye)+'件 ・ <b>目利きしだい</b> '+eye+'件</li>');
-    if(returns.length)lines.push('<li class="key"><b>今日出したら</b> '+returns.map(function(r){
+    if(returns.length)lines.push('<li class="key"><b>返却予定</b> '+returns.map(function(r){
       return esc(r.name)+' '+r.start+(r.good?'（上がりやすい時期）':'');
     }).join('／')+' に売り出し</li>');
     var warns=headlineWarnings(own);
@@ -637,12 +637,13 @@ summary{cursor:pointer}
     var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
     var front=[
       ['headline','見出し',headlineHtml(d,own,returns,gained,sheetRows,aiGroups)],
-      ['return-season','今日出したら',returnHtml(returns)],
+      ['return-season','返却予定',returnHtml(returns)],
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
+      // Owner 12-12: the market overview sits right above the store sheet, not in the background.
+      ['market','全体相場',marketHtml(d.market)],
       ['store-sheet','店舗シート',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[
-      ['market','全体相場',marketHtml(d.market)],
       ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p)];}),
       ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles)],
       ['capacity','今週の枚数',capacityHtml(d,profiles)],

@@ -175,7 +175,7 @@ const background = {open:false};
 let scrolled;
 const target = (id, parent) => ({closest:()=>parent, scrollIntoView(){scrolled={id,open:parent?.open};}});
 const listen = id => ({addEventListener(type, handler){listeners[id+type]=handler;}});
-const elements = {meta:{}, list:listen('list'), market:target('market',background), 'digest-toc':target('digest-toc',null),
+const elements = {meta:{}, list:listen('list'), capacity:target('capacity',background), 'digest-toc':target('digest-toc',null),
   storeSheetFilter:{...listen('search'),value:''}, storeSheetNew:{...listen('new'),setAttribute(k,v){this[k]=v;}},
   storeSheetFar:{open:false}, storeSheetNone:{hidden:true}};
 const rows = [['通常',false,'storeSheetList'],['新着・遠い',true,'storeSheetFarList']].map(([name,newlyAdded,id])=>({
@@ -233,7 +233,7 @@ setImmediate(()=>{
   assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥9,600/);
   assert.match(foreground, /PSA9の損が大きい.*店舗基準の上限/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
-  assert.match(toc, /#headline.*#return-season.*#ai-picks.*#store-sheet.*#market.*#plan-user-value.*#capacity/);
+  assert.match(toc, /#headline.*#return-season.*#ai-picks.*#market.*#store-sheet.*#plan-user-value.*#capacity/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.match(foreground, /<b>✓ 新しく入った<\/b> 2枚/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
@@ -245,11 +245,13 @@ setImmediate(()=>{
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
   assert.equal((foreground.match(/相場の集計が更新遅れ/g)||[]).length,1);
   assert.equal((foreground.match(/PSA9の損が大きい 1枚/g)||[]).length,1);
-  assert.match(rendered.slice(foreground.length), /<summary>背景（毎日見なくてよい）<\/summary>.*id="market".*id="plan-user-value".*挑戦枠の記録.*id="capacity"/);
+  assert.match(rendered.slice(foreground.length), /<summary>背景（毎日見なくてよい）<\/summary>.*id="plan-user-value".*挑戦枠の記録.*id="capacity"/);
   assert.match(rendered, /href="#digest-toc">↑目次<\/a>/);
   const jump = hash => {let prevented=false; listeners.listclick({target:{closest:()=>({hash})},preventDefault(){prevented=true;}}); assert.ok(prevented);};
-  jump('#market');
-  assert.deepEqual(scrolled,{id:'market',open:true},'background opens before the jump');
+  jump('#capacity');
+  assert.deepEqual(scrolled,{id:'capacity',open:true},'background opens before the jump');
+  assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
+  assert.match(foreground, /<h2>プランごとの返却予定<\/h2>/);
   jump('#digest-toc');
   assert.equal(scrolled.id,'digest-toc');
   listeners.newclick();
