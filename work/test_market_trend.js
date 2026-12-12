@@ -116,6 +116,12 @@ async function test() {
   assert.match(html, /プライオリティ 追加1件・外れ1件/);
   assert.match(html, /次の新弾 12\/5・あと5日/);
   assert.match(html, /段2/);
+  // Owner 12-12: quick lines and the headline use the median of cards that moved, with the fall/rise shares.
+  const all = m.periods[0].groups.all;
+  const moved = Math.round(all.updatedMedianPct * 10) / 10;
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 動いたカード ' + (moved > 0 ? '\\+' : '') + moved + '%</strong> ・ 下げ ' + all.downPct + '%／上げ ' + all.upPct + '%'));
+  assert.match(html, new RegExp('<b>相場</b> [^<]*・7日で動いたカード ' + (moved > 0 ? '\\+' : '') + moved + '%'));
+  assert.doesNotMatch(html, /7日の中央値/);
   // More matched listings veto the provisional signal, even with the same prices.
   listings.c2.days[start][4] = 6;
   writeListings();

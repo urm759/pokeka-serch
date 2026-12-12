@@ -178,9 +178,14 @@ summary{cursor:pointer}
     var compared=function(p){return p.compareDate?day(p.compareDate)+'比':day(p.targetDate)+'の比較データなし';};
     var delayed=function(asOf){return asOf!==m.date?'（'+day(asOf)+' のデータ・更新遅れ）':'';};
     var phaseTitle=function(p){return p.label+'（'+day(p.since)+'〜）';};
+    // Owner 12-12: the all-card median is 0% whenever most prices did not change, which reads as "not calculated".
+    // The quick lines show the median of the cards that actually moved, plus the share that fell/rose by 2% or more.
     var figures=m.periods.map(function(p){
       var g=p.groups&&p.groups.all;
-      return p.days+'日（'+compared(p)+'）'+(g?signed(g.medianPct,'%'):'');
+      var head=p.days+'日（'+compared(p)+'）';
+      if(!g||!g.compared)return '<strong>'+head+'</strong>';
+      var moved=Number.isFinite(g.updatedMedianPct)?'動いたカード '+signed(g.updatedMedianPct,'%'):'動いたカードなし';
+      return '<strong>'+head+' '+moved+'</strong> ・ 下げ '+percent(g.downPct)+'／上げ '+percent(g.upPct);
     });
     var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
@@ -220,7 +225,7 @@ summary{cursor:pointer}
       return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
     }).join('');
     var quick=figures.map(function(value,i){
-      return '<p class="market-quick"><strong>'+value+'</strong>'+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
+      return '<p class="market-quick">'+value+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
     }).join('');
     return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+' 集計・日本時間）</h2>'+backToToc()+quick+
       explanation(breadth+phase+words+extras+weekly+'<div class="market-scroll"><table>'+
@@ -278,8 +283,9 @@ summary{cursor:pointer}
   function headlineHtml(d,own,returns,gained,sheetRows,aiGroups){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     if(m&&m.periods&&m.periods[0]){
-      var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.medianPct)?Math.round(g.medianPct*10)/10:null;
-      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日の中央値 '+(pct>0?'+':'')+pct+'%')+'</li>');
+      // Same as the market quick lines: the median of cards that moved, not the all-card median that sits at 0%.
+      var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.updatedMedianPct)?Math.round(g.updatedMedianPct*10)/10:null;
+      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日で動いたカード '+(pct>0?'+':'')+pct+'%')+'</li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;
@@ -449,7 +455,7 @@ summary{cursor:pointer}
     var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
       '<p class="reason">店舗上限までは仕入れ候補、その先は状態しだい。ギリギリラインを超えたら見送り。</p>'+
-      '<p class="reason">並び：今の値段での利益率が高い順（見送り・境目は最後）</p>'+
+      '<p class="reason">並び：ギリギリラインで買ったときの利益率が高い順（見送り・境目は最後）</p>'+
       explanation('<p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
