@@ -236,6 +236,10 @@ setImmediate(()=>{
   assert.match(toc, /#headline.*#return-season.*#capacity.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.match(foreground, /<b>✓ 新しく入った<\/b> 2枚/);
+  // Owner 12-13: a headline card that is on the store sheet jumps there (same page, no new tab); others open the analysis.
+  const gainedLine=foreground.match(/<b>✓ 新しく入った<\/b>.*?<\/li>/)[0];
+  assert.match(gainedLine, new RegExp('<a class="sheet-jump" href="#sheet-'+stockWatch.id+'">'));
+  assert.doesNotMatch(gainedLine, /class="sheet-jump"[^>]*target=/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
   assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);

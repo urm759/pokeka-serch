@@ -119,8 +119,26 @@ async function test() {
   // Owner 12-12: quick lines and the headline use the median of cards that moved, with the fall/rise shares.
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 動いたカード <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong> ・ <span class="down">下げ ' + all.downPct + '%</span>／<span class="up">上げ ' + all.upPct + '%</span>'));
-  assert.match(html, new RegExp('<b>相場</b> [^<]*・7日で動いたカード <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>'));
+  // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong> ・ <span class="down">下がった ' + all.downPct + '%</span>／<span class="up">上がった ' + all.upPct + '%</span>'));
+  assert.match(html, /<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。/);
+  assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
+  assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
+  assert.match(html, new RegExp('<b>相場</b> <span class="flat">横ばい傾向</span>・7日の値動き <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>・'));
+  // Owner 12-13: overall word. Here 7 days rose and 30 days fell, so the leans disagree: 横ばい.
+  assert.match(html, /<p class="market-verdict"><strong>総合 <span class="flat">横ばい傾向<\/span><\/strong>（7日 上昇・30日 下落）<\/p>/);
+  const verdictFor = async (week, month) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    Object.assign(copy.market.periods.find(p => p.days === 7).groups.all, week);
+    Object.assign(copy.market.periods.find(p => p.days === 30).groups.all, month);
+    return (await render(copy)).match(/<p class="market-verdict">(.*?)<\/p>/)[1].replace(/<[^>]+>/g, '');
+  };
+  const fall = {updatedMedianPct: -0.85, downPct: 18.9, upPct: 12.6}, rise = {updatedMedianPct: 1.2, downPct: 10, upPct: 20};
+  const still = {updatedMedianPct: -0.3, downPct: 15, upPct: 12}, narrow = {updatedMedianPct: -2, downPct: 14, upPct: 12};
+  assert.equal(await verdictFor(fall, {updatedMedianPct: -2.45, downPct: 36, upPct: 21.6}), '総合 下落傾向（7日 下落・30日 下落）');
+  assert.equal(await verdictFor(still, fall), '総合 下落傾向（7日 横ばい・30日 下落）');
+  assert.equal(await verdictFor(rise, still), '総合 上昇傾向（7日 上昇・30日 横ばい）');
+  assert.equal(await verdictFor(narrow, still), '総合 横ばい傾向（7日 横ばい・30日 横ばい）');
   assert.doesNotMatch(html, /7日の中央値/);
   // Owner 12-12: links to the main site open in a new tab.
   for (const a of html.match(/<a [^>]*href="https?:[^>]*>/g) || []) assert.match(a, /target="_blank" rel="noopener"/, a);

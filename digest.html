@@ -54,7 +54,7 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 .back-toc{position:absolute;right:10px;top:9px;font-size:12px;padding:2px 0}
 .report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
 summary{cursor:pointer}
-.market .market-quick{margin:2px 0}
+.market .market-quick{margin:2px 0}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
 .store-sheet button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
 .store-sheet button[aria-pressed="true"]{background:var(--good-bg);color:var(--up);border-color:currentColor}
 .store-sheet .sheet-lines{display:flex;flex-wrap:wrap;gap:3px 12px;margin:2px 0}
@@ -166,6 +166,29 @@ summary{cursor:pointer}
         '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span></div></li>';
     }).join('')+'</ul><p class="legend">PSAは返却が遅れる場合があります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期です。季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前。</p></section>';
   }
+  // Owner 12-13: one overall word for the market (display only, from the existing 7-day and 30-day figures).
+  // A period leans down when the moved-card median is -0.5% or lower and falls outnumber rises by 5 points or more
+  // (mirror image for up). 7 and 30 days agreeing, or one leaning while the other is flat, gives that direction;
+  // opposite leans, or no lean, give 横ばい.
+  function marketLean(g){
+    if(!g||!g.compared||!Number.isFinite(g.updatedMedianPct)||g.downPct==null||g.upPct==null)return null;
+    if(g.updatedMedianPct<=-0.5&&g.downPct-g.upPct>=5)return 'down';
+    if(g.updatedMedianPct>=0.5&&g.upPct-g.downPct>=5)return 'up';
+    return 'flat';
+  }
+  function marketVerdict(m){
+    if(!m||!m.periods)return null;
+    var word={down:'下落',up:'上昇',flat:'横ばい'};
+    var leans=[7,30].map(function(days){
+      var p=m.periods.find(function(x){return x.days===days;});
+      return {days:days,lean:marketLean(p&&p.groups&&p.groups.all)};
+    }).filter(function(x){return x.lean;});
+    if(!leans.length)return null;
+    var set=new Set(leans.map(function(x){return x.lean;}));
+    var dir=set.has('down')&&set.has('up')?'flat':set.has('down')?'down':set.has('up')?'up':'flat';
+    return {dir:dir,label:word[dir]+'傾向',tone:dir,
+      reason:leans.map(function(x){return x.days+'日 '+word[x.lean];}).join('・')};
+  }
   function marketHtml(m){
     if(!m)return '';
     var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
@@ -186,9 +209,13 @@ summary{cursor:pointer}
       if(!g||!g.compared)return '<strong>'+head+'</strong>';
       // Owner 12-12: falls in red, rises in green (words stay, so colour is never the only signal).
       var tone=function(n){return n<0?'down':n>0?'up':'';};
-      var moved=Number.isFinite(g.updatedMedianPct)?'動いたカード <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'動いたカードなし';
-      return '<strong>'+head+' '+moved+'</strong> ・ <span class="down">下げ '+percent(g.downPct)+'</span>／<span class="up">上げ '+percent(g.upPct)+'</span>';
+      // Owner 12-13: shorter, plainer words; the note under the lines says what each number is.
+      var moved=Number.isFinite(g.updatedMedianPct)?'値動き <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'値動きなし';
+      return '<strong>'+head+' '+moved+'</strong> ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
     });
+    var verdict=marketVerdict(m);
+    var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
+    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。</small></p>';
     var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
@@ -229,7 +256,7 @@ summary{cursor:pointer}
     var quick=figures.map(function(value,i){
       return '<p class="market-quick">'+value+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
     }).join('');
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+' 集計・日本時間）</h2>'+backToToc()+quick+
+    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+
       explanation(breadth+phase+words+extras+weekly+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
@@ -284,17 +311,22 @@ summary{cursor:pointer}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
   function headlineHtml(d,own,returns,gained,sheetRows,aiGroups){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
+    var headName=function(c,p){return sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p);};
     if(m&&m.periods&&m.periods[0]){
       // Same as the market quick lines: the median of cards that moved, not the all-card median that sits at 0%.
       var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.updatedMedianPct)?Math.round(g.updatedMedianPct*10)/10:null;
-      lines.push('<li class="key"><b>相場</b> '+esc(m.phase?m.phase.label:'局面の記録なし')+(pct==null?'':'・7日で動いたカード <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>')+'</li>');
+      var verdict=marketVerdict(m);
+      lines.push('<li class="key"><b>相場</b> '+(verdict?'<span class="'+verdict.tone+'">'+verdict.label+'</span>・':'')+
+        (pct==null?'':'7日の値動き <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>・')+
+        esc(m.phase?m.phase.label:'局面の記録なし')+'</li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;
       return esc(planName(p))+' '+p.count+'件'+(diff?'（'+sign(diff)+'）':'');
     }).join('／')+'</li>');
     if(gained.size){
-      var names=Array.from(gained.values()).slice(0,3).map(function(entry){return nameHtml(entry.card,entry.profile);});
+      // Owner 12-13: a card that is on the store sheet jumps there; any other card still opens its analysis.
+      var names=Array.from(gained.values()).slice(0,3).map(function(entry){return headName(entry.card,entry.profile);});
       lines.push('<li class="good"><b>✓ 新しく入った</b> '+gained.size+'枚 ・ '+names.join('、')+(gained.size>3?' ほか':'')+'</li>');
     }
     var lost=new Map();
@@ -308,7 +340,7 @@ summary{cursor:pointer}
     if(lost.size){
       var departed=Array.from(lost.values()).slice(0,5).map(function(entry){
         var short=headlineReasons(entry.reasons);
-        return nameHtml(entry.card,entry.profile)+(short?'<span title="'+esc(entry.reasons.join('／'))+'">（'+esc(short)+'）</span>':'');
+        return headName(entry.card,entry.profile)+(short?'<span title="'+esc(entry.reasons.join('／'))+'">（'+esc(short)+'）</span>':'');
       });
       lines.push('<li><b>✗ 外れた</b> '+lost.size+'枚 ・ '+departed.join('、')+(lost.size>5?' ほか '+(lost.size-5)+'枚':'')+'</li>');
     }
