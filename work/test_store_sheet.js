@@ -6,8 +6,12 @@ const sheet = require('./build_store_sheet');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'store-sheet-'));
 fs.mkdirSync(path.join(root, 'data')); fs.mkdirSync(path.join(root, 'work'));
-fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({ cards: { a: [['2026-12-07', 5000, 40000]], b: [['2026-12-07', 9000, 60000]] } }));
+fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({ cards: {
+  a: [['2026-11-29', 5000, 55000], ['2026-11-30', 5000, 50000], ['2026-12-05', 5000, 45000], ['2026-12-07', 5000, 40000]],
+  b: [['2026-12-07', 9000, 60000]] } }));
 fs.writeFileSync(path.join(root, 'data/gemrate-reference-summary.json'), JSON.stringify({ cards: { a: ['k', 60, 100, '2026-12-01', ''], b: ['k', 90, 100, '2026-12-01', ''] } }));
+fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
+  { id: 'a', img: 'https://pub-0123abc.r2.dev/img_snk/a.webp' }, { id: 'b', img: 'https://example.com/b.webp' }, { id: 'zz', img: 'https://pub-0123abc.r2.dev/img_snk/zz.webp' }]));
 const row = (id, cap, extra = {}) => ({ id, name: id + ' SR', buy: 10000, cap, store: '晴れる屋2状態A', url: 'https://example.com/' + id, fresh: true, ...extra });
 const digest = { profiles: [
   { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000, {profit: 3000, roi: 30}), row('nocap', null)] },
@@ -28,6 +32,14 @@ assert.deepEqual(a.plans, [{ plan: 'value', label: 'バリュー', from: a.from,
 assert.equal(a.rate, 0.6); assert.equal(a.low, true, 'a low own PSA10 rate gets the caution');
 assert.equal(a.caution, 5600, '70% of the cap, rounded down to 100 yen');
 assert.equal(s.rows.find(r => r.id === 'b').low, false);
+// PSA10 now and its change over about a week (the newest point at least 7 days back), shown unfolded.
+assert.equal(a.psa10, 40000); assert.equal(a.psa10At, '2026-12-07');
+assert.equal(a.psa10Change7, -0.2, '40,000 against 50,000 seven days earlier');
+assert.equal(s.rows.find(r => r.id === 'b').psa10Change7, null, 'no week-old point, no change');
+// Card image: only from the site's own image bucket.
+assert.equal(a.img, 'https://pub-0123abc.r2.dev/img_snk/a.webp');
+assert.equal(s.rows.find(r => r.id === 'b').img, null, 'an image from another host is not used');
+assert.equal(s.rows.find(r => r.id === 'c').img, null, 'no image, no field value');
 const c = s.rows.find(r => r.id === 'c');
 assert.deepEqual(c.limits, {store: 5000, online: null, stress: null});
 assert.deepEqual(c.plans, [{ plan: 'value', label: 'バリュー', from: ['マイ条件'], cap: 5000, limits: c.limits, buy: null, profit: null, roi: null }]);
@@ -101,6 +113,23 @@ for (const cap of [9000, 5000]) {
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
+assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
+// Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
+assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
+// Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
+assert.match(page, /<span class="sheet-store">店舗 <strong>'\+yen\(p\.limits\.store\)/);
+assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
+assert.match(page, /<span class="sheet-stress">ギリギリ <strong>'\+yen\(p\.limits\.stress\)/);
+// The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
+assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚（通販の最安が上限より'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
+assert.doesNotMatch(page, /<summary>その他 /);
+// Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
+assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
+for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
+// PSA10 now sits in the always-visible row, before the folded part.
+const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
+assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');
+assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);
