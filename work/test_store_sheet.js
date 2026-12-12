@@ -114,6 +114,8 @@ const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
+// Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
+assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
 assert.match(page, /<span class="sheet-store">店舗 <strong>'\+yen\(p\.limits\.store\)/);
 assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
