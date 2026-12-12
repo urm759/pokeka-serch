@@ -1,13 +1,29 @@
 const fs=require('node:fs'),path=require('node:path');
 const evidence=require('./scheduled_cycle_evidence');
-const API='https://api.github.com/repos/urm759/pokeka-serch',PUBLIC='https://urm759.github.io/pokeka-serch/';
-async function historicalPublication({run,jobs,receipt,pages,current,getText}){
+const {kindOfRun,listPublishedRuns,missing}=require('./pages_release_runs');
+const REPO='urm759/pokeka-serch',API='https://api.github.com/repos/'+REPO,PUBLIC='https://urm759.github.io/pokeka-serch/';
+const receiptFile='data/scheduled-cycle-receipts.json',manifestFile='data/ui/manifest.json';
+const rawBase=sha=>'https://raw.githubusercontent.com/'+REPO+'/'+sha+'/';
+const publicUrl=(file,at)=>PUBLIC+file+'?verify='+at;
+async function readSlimRelease(page, readText, at = Date.now()){
+  const release=JSON.parse(await readText(publicUrl('pages-release.json',at)));
+  if(release.commit!==page.head_sha||!Array.isArray(release.files)||!release.files.includes(manifestFile)
+    ||!release.files.includes('data/pokemon-cards.json'))throw Error('Pages artifact is not yet serving the successful commit');
+  const files=new Set(release.files),gitUrl=file=>rawBase(page.head_sha)+file;
+  const [servedManifest,savedManifest]=await Promise.all([readText(publicUrl(manifestFile,at)),readText(gitUrl(manifestFile))]);
+  if(evidence.hash(servedManifest)!==evidence.hash(savedManifest))throw Error('Pages UI manifest differs from the deployed Git commit');
+  return { files, gitUrl, url: file=>files.has(file)?publicUrl(file,at):gitUrl(file) };
+}
+const publicationStart=(run,jobs)=>{
   const publication=(jobs.jobs||[]).flatMap(j=>j.steps||[]).filter(s=>s.conclusion==='success'&&/Publish validated data|Publish changed health state|Commit safe progress|Commit changed/.test(s.name)).at(-1);
-  const from=Date.parse(publication?.completed_at||run.run_started_at||run.created_at)-5000;
-  const candidates=pages.filter(p=>p.name==='pages build and deployment'&&p.conclusion==='success'&&/^[a-f0-9]{40}$/.test(p.head_sha||'')&&Date.parse(p.created_at)>=from&&Date.parse(p.created_at)<=from+30*60000).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).slice(0,4);
+  return Date.parse(publication?.completed_at||run.run_started_at||run.created_at)-5000;
+};
+async function historicalPublication({run,jobs,receipt,pages,current,getText}){
+  const from=publicationStart(run,jobs);
+  const candidates=pages.filter(p=>kindOfRun(p,REPO)&&p.conclusion==='success'&&Date.parse(p.created_at)>=from&&Date.parse(p.created_at)<=from+30*60000).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).slice(0,4);
   for(const page of candidates){
-    const base='https://raw.githubusercontent.com/urm759/pokeka-serch/'+page.head_sha+'/';
-    let saved;try{saved=JSON.parse(await getText(base+'data/scheduled-cycle-receipts.json'));}catch(e){if(!/HTTP 404/.test(e.message))throw e;continue;}
+    const base=rawBase(page.head_sha);
+    let saved;try{saved=JSON.parse(await getText(base+receiptFile));}catch(e){if(!missing(e))throw e;continue;}
     const frozen=saved.pipelines?.[receipt.pipeline];
     if(String(frozen?.runId)!==String(receipt.runId)||Object.keys(frozen?.hashes||{}).length!==Object.keys(receipt.hashes||{}).length||!Object.entries(receipt.hashes||{}).every(([f,h])=>frozen.hashes[f]===h))continue;
     const texts={};for(const file of Object.keys(receipt.hashes||{}))texts[file]=evidence.observationText(frozen,file)||await getText(base+file);
@@ -40,7 +56,16 @@ function preserve(cycles,key,result){
 }
 async function inspect({getJson,getText,at=Date.now(),targetRunId=null,onVerifiedReceipt=null}){
   const textCache=new Map(),readText=url=>{if(!textCache.has(url))textCache.set(url,getText(url));return textCache.get(url);};
-  let [receipts,deployments]=await Promise.all([getJson(PUBLIC+'data/scheduled-cycle-receipts.json?verify='+at),getJson(API+'/actions/runs?per_page=40')]);
+  const deployments=options=>listPublishedRuns({getJson,api:API,repo:REPO,...options});
+  const history=since=>deployments({since,until:since+30*60000,limit:4,oldestFirst:true});
+  const [latest]=await deployments();
+  let slim=null, receipts;
+  if(latest?.pagesKind==='workflow'){
+    slim=await readSlimRelease(latest,readText,at);
+    receipts=JSON.parse(await readText(slim.gitUrl(receiptFile)));
+  }else{
+    receipts=await getJson(publicUrl(receiptFile,at));
+  }
   // A later writer may replace a pipeline receipt before Pages is observed.
   // Recover the target's ORIGINAL receipt from a successful immutable Pages
   // commit, then apply the same run, job, acquisition and full-hash checks.
@@ -49,33 +74,35 @@ async function inspect({getJson,getText,at=Date.now(),targetRunId=null,onVerifie
     const run=await getJson(API+'/actions/runs/'+targetRunId);
     if(run.head_branch!=='main'||run.head_repository?.full_name!=='urm759/pokeka-serch')throw Error('Untrusted publication receipt origin');
     const start=Date.parse(run.run_started_at||run.created_at);
-    const pages=(deployments.workflow_runs||[]).filter(p=>p.name==='pages build and deployment'&&p.conclusion==='success'
-      &&/^[a-f0-9]{40}$/.test(p.head_sha||'')&&Date.parse(p.created_at)>=start&&Date.parse(p.created_at)<=start+30*60000).slice(0,4);
+    const pages=await history(start);
     for(const page of pages) {
-      let saved;try{saved=JSON.parse(await readText('https://raw.githubusercontent.com/urm759/pokeka-serch/'+page.head_sha+'/data/scheduled-cycle-receipts.json'));}
-      catch(e){if(!/HTTP 404/.test(e.message))throw e;continue;}
+      let saved;try{saved=JSON.parse(await readText(rawBase(page.head_sha)+receiptFile));}
+      catch(e){if(!missing(e))throw e;continue;}
       const matching=Object.fromEntries(Object.entries(saved.pipelines||{}).filter(([,r])=>String(r.runId)===String(targetRunId)));
       if(Object.keys(matching).length){receipts={pipelines:matching};break;}
     }
   }
-  const cycles={version:1,checkedAt:new Date(at).toISOString(),pipelines:{},targetRunId};let pagesHistory=null;
+  const cycles={version:1,checkedAt:new Date(at).toISOString(),pipelines:{},targetRunId};
   for(const key of ['priority','catchup','daily','safe']){
     const receipt=receipts.pipelines?.[key];if(!receipt?.runId)continue;
     if(targetRunId&&String(receipt.runId)!==String(targetRunId))continue;
     const [run,jobs]=await Promise.all([getJson(API+'/actions/runs/'+receipt.runId),getJson(API+'/actions/runs/'+receipt.runId+'/jobs')]);
     if(run.head_branch!=='main'||run.head_repository?.full_name!=='urm759/pokeka-serch')throw Error('Untrusted publication receipt origin');
-    const pages=(deployments.workflow_runs||[]).find(r=>r.name==='pages build and deployment'&&r.conclusion==='success'&&Date.parse(r.created_at)>=Date.parse(run.run_started_at||run.created_at));
     const texts={};
     for(const file of Object.keys(receipt.hashes||{})){
       if(!/^data\/[a-z0-9/-]+\.json$/i.test(file))throw Error('Invalid receipt path');
       // A time-forward monitor has an exact historical copy in this receipt.
-      const saved=evidence.observationText(receipt,file);texts[file]=saved||await readText(PUBLIC+file+'?verify='+at);
+      const saved=evidence.observationText(receipt,file);
+      texts[file]=saved||await readText(slim?slim.url(file):publicUrl(file,at));
     }
-    let result={...evidence.verify(run,jobs,receipt,texts,pages),receiptHashes:receipt.hashes};
+    let result={...evidence.verify(run,jobs,receipt,texts,latest),receiptHashes:receipt.hashes};
+    if(slim){
+      result.publishedCommit=latest.head_sha;
+      result.hashes=result.hashes.map(row=>slim.files.has(row.file)?row:
+        {...row,deployedGitMatched:row.currentMatched,currentMatched:false});
+    }
     if(!result.publicationConfirmed&&result.hashes.some(h=>!h.matched)&&Object.values(result.stages).every(Boolean)){
-      if(!pagesHistory){const id=deployments.workflow_runs?.find(r=>r.name==='pages build and deployment')?.workflow_id;
-        pagesHistory=id?(await getJson(API+'/actions/workflows/'+id+'/runs?per_page=50')).workflow_runs||[]:deployments.workflow_runs||[];}
-      result=await historicalPublication({run,jobs,receipt,pages:pagesHistory,current:result,getText:readText});
+      result=await historicalPublication({run,jobs,receipt,pages:await history(publicationStart(run,jobs)),current:result,getText:readText});
     }
     if(result.publicationConfirmed&&onVerifiedReceipt)await onVerifiedReceipt(key,result,receipt);
     cycles.pipelines[key]=result;
@@ -129,4 +156,4 @@ async function main(){
   }while(true);
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={inspect,preserve,historicalPublication};
+module.exports={inspect,preserve,historicalPublication,readSlimRelease};
