@@ -8,12 +8,15 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const stats = app.slice(app.indexOf('function compactStatsHtml('), app.indexOf('function compactCardName('));
 const grid = stats.match(/<div class="card-stats"[\s\S]*?<\/div>/)[0];
-const labels = ['今の最安', '店舗基準の上限', '通販基準の上限', 'ギリギリライン', 'PSA10現在相場',
-  '価格変動（75日の最大下落）', '資金効率（年換算）', '平均買取倍率'];
+const labels = ['PSA10現在相場', '価格変動（75日の最大下落）', '資金効率（年換算）', '平均買取倍率'];
 assert.deepEqual([...grid.matchAll(/cell\("([^"]+)"/g)].map(match => match[1]), labels);
 assert.doesNotMatch(grid, /<small>/);
 assert.doesNotMatch(stats.match(/const cell = [^\n]+/)[0], /<small>|\bsub\b/);
 assert.match(stats, /const keyLimits = threeLineLimits\(card\);/);
+const cardTemplate = app.slice(app.indexOf('const row = { id: card.id, html:'), app.indexOf('<details class="card-more"'));
+assert.match(cardTemplate, /\$\{compact\?\.profit/);
+assert.match(cardTemplate, /look-price-lines[\s\S]*look-conclusion[\s\S]*\$\{compact\?\.stats[\s\S]*条件まで/);
+assert.match(stats, /stats: [\s\S]*look-period-note/);
 assert.match(app, /<h3>[^\n]+PSA10取得率 \$\{compact.rate\}/);
 assert.match(stats, /aria-label="期待利益 .*利益率 /);
 assert.match(stats, /class="card-extra-band"[^\n]+PSA9なら.*耐えられる下落.*最高買取.*PSA10の増え方/);

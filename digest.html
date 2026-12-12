@@ -9,7 +9,7 @@
 <title>ポケカ日報｜今日の相場と仕入れ</title>
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#b3261e;--accent:#2b5fab}
-@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ececea;--muted:#a3a39d;--line:#34342f;--up:#5cc584;--down:#f08a80;--accent:#8ab4f8}}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#ffffff;--line:#34342f;--up:#5cc584;--down:#f08a80;--accent:#8ab4f8}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 main{max-width:720px;margin:0 auto;padding:12px 16px 40px}h1{font-size:19px;margin:8px 0 2px}.meta{color:var(--muted);font-size:13px;margin-bottom:12px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
@@ -58,6 +58,10 @@ summary{cursor:pointer}
 .store-sheet .sheet-plan-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .store-sheet .sheet-plan-lines{gap:3px 8px;margin:4px 0}
 .sheet-plan-lines span{white-space:nowrap}
+.chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#fde2ef;color:#a3215f}.chip.plan-express{background:#ebe5ff;color:#5b3cc4}
+@media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#f472b6;color:#3b0a22}.chip.plan-express{background:#a78bfa;color:#1c0f3d}}
+.sheet-plan-lines strong.chip{font-size:12px;margin:0}
+.store-sheet li{display:flow-root}.sheet-img{float:left;width:60px;height:84px;object-fit:cover;margin:2px 10px 4px 0;border-radius:4px;background:var(--line)}
 .sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-store{font-size:18px}
@@ -86,6 +90,8 @@ summary{cursor:pointer}
 </main>
 <script>
 (function(){
+  // 前に目次から飛んだ印（#…）が付いたアドレスで開いても、いつもトップから始める。
+  dropHash();
   var yen=function(v){return Number.isFinite(v)?'¥'+Math.round(v).toLocaleString('ja-JP'):'—';};
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var safeUrl=function(u){try{var x=new URL(u);return /^https:$/.test(x.protocol)?x.href:null;}catch(e){return null;}};
@@ -321,6 +327,8 @@ summary{cursor:pointer}
         }
       });
     });
+    // Each plan gets its own colour so the label stands out on the dark screen (owner 2026-12-11).
+    function planClass(p){return /^(value|priority|express)$/.test(p&&p.plan)?'plan-'+p.plan:'muted';}
     function planEconomics(p, x){
       if(!p || !Object.hasOwn(p,'buy')){
         return x.buy==null?'<span class="sheet-economics">今の値段なし</span>':'';
@@ -340,19 +348,22 @@ summary{cursor:pointer}
       var plans=x.plans||[];
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10になりにくい']:[]);
-      var chips=(plans.length||formalOnly||risks.length)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip muted">'+esc(p.label)+'</span>';}).join('')+
+      var chips=(plans.length||formalOnly||risks.length)?'<div class="sheet-plan-chips">'+plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>';}).join('')+
         (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
         risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=plans.length>1?plans.map(function(p){
-        return '<div class="sheet-lines sheet-plan-lines"><strong>'+esc(p.label)+'</strong>'+
-          '<span>店舗 <strong>'+yen(p.limits.store)+'</strong></span><span>通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
-          '<span>ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
+        return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+
+          '<span class="sheet-store">店舗 <strong>'+yen(p.limits.store)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
+          '<span class="sheet-stress">ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+planEconomics(p,x)+'</div>';
       }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
         '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+planEconomics(plans[0],x)+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
-      return '<li data-name="'+esc(search)+'"><div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
-        '<div class="row"><span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span></div>'+
-        explanation('<div class="row"><span>'+online+'</span><span>PSA10 '+yen(x.psa10)+'</span><span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+
+      // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
+      var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
+      return '<li data-name="'+esc(search)+'">'+img+'<div class="name">'+esc(name)+analysisLink(x,profile)+'</div>'+chips+lines+
+        '<div class="row"><span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>'+
+        '<span>'+rate+'</span><span>'+yen(x.caution)+'未満は安い理由を確認</span></div>'+
+        explanation('<div class="row"><span>'+online+'</span><span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+
         '<div>'+need+(x.low?'<span class="chip warn">⚠ PSA10になりにくい</span>':'')+'</div>','通販価格など')+'</li>';
     }
     // Older digests have no reach flag: then every card is in the main list.
@@ -363,7 +374,7 @@ summary{cursor:pointer}
       explanation('<p>'+esc(s.note||'')+'</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<ul id="storeSheetList">'+near.map(item).join('')+'</ul>'+
-      (far.length?'<details id="storeSheetFar"><summary>その他 '+far.length+'枚</summary><ul id="storeSheetFarList">'+far.map(item).join('')+'</ul></details>':'')+
+      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚（通販の最安が上限より'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.map(item).join('')+'</ul></details>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></details></section>';
   }
   function bindStoreSheet(){
@@ -530,15 +541,25 @@ summary{cursor:pointer}
       (d.baseline?'<p>前日比は '+esc(d.baseline.date)+' の最後の状態と比較しています。</p>':'');
     document.getElementById('list').innerHTML=toc+sections.map(function(s){return s[2];}).join('')+explanation(notes);
     bindFunds(d,profiles);bindStoreSheet();
+    // 目次と「↑目次」は、その場で飛ぶだけにしてアドレスに #… を残さない。
+    // 残すと、読み直し・ブックマーク・ホーム画面から開いたときにトップでなくその場所へ飛んでしまう。
     var nav=document.getElementById('digest-toc');
-    if(nav)nav.addEventListener('click',function(event){openStoreSheet(event.target.closest('a')?.hash);});
-    if(typeof window!=='undefined'){
-      window.addEventListener('hashchange',function(){openStoreSheet(location.hash);});
-      if(location.hash){
-        openStoreSheet(location.hash);
-        document.getElementById(location.hash.slice(1))?.scrollIntoView();
-      }
-    }
+    if(nav)nav.addEventListener('click',jumpTo);
+    var list=document.getElementById('list');
+    if(list&&list.addEventListener)list.addEventListener('click',function(event){
+      if(event.target.closest&&event.target.closest('a.back-toc'))jumpTo(event);
+    });
+  }
+  function jumpTo(event){
+    var hash=event.target.closest('a')?.hash;
+    if(!hash)return;
+    openStoreSheet(hash);
+    var target=document.getElementById(hash.slice(1));
+    if(target&&target.scrollIntoView&&event.preventDefault){event.preventDefault();target.scrollIntoView();}
+    dropHash();
+  }
+  function dropHash(){
+    if(typeof history!=='undefined'&&history.replaceState&&location.hash)history.replaceState(null,'',location.pathname+location.search);
   }
   async function prepareOffline(){
     if(typeof navigator==='undefined'||!navigator.serviceWorker)return;

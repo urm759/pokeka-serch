@@ -6,10 +6,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261210-candidate-entry" integrity="sha384-o3NSOr328oFNB/8pwmQxfKhR98CgZSsHBL7hGgZFnrNPAAIz/CYKxFDLV4LRdZ+M" />
+  <link rel="stylesheet" href="./styles.css?v=20261211-look-revision" integrity="sha384-h0YxRaYeQ3SgnwuAs03AalUyhqpUdgcfUhGY5lnZeeFw0+Pz6W5lc9J1Dh2hfeqW" />
 </head>
-<body>
+<body data-look-theme="dark">
   <main class="shell">
+    <header class="look-header">
+      <a href="./" class="look-brand"><img src="./assets/site-mark.svg" width="28" height="28" alt="" />ポケカ仕入れ判断</a>
+      <nav aria-label="画面メニュー">
+        <a href="./digest.html">日報</a>
+        <button type="button" id="lookTheme">明るい画面</button>
+      </nav>
+    </header>
+    <section id="todayBuying" class="look-today" aria-labelledby="todayBuyingTitle">
+      <div class="look-today-heading">
+        <h2 id="todayBuyingTitle">今日買うならこれ</h2>
+        <span id="todayBuyingPlan"></span>
+      </div>
+      <p id="todayBuyingStatus" role="status">候補を確認中</p>
+      <div id="todayBuyingPicks" class="look-picks"></div>
+    </section>
+    <dl id="lookMarketStrip" class="look-market-strip">
+      <div><dt>相場の温度</dt><dd id="lookTemperature">—</dd></div>
+      <div><dt>今日の候補</dt><dd id="lookCandidateCounts">—</dd></div>
+      <div><dt>GO</dt><dd id="lookGoCount">—</dd></div>
+      <div id="lookFreshness"><dt>主要データ最古</dt><dd>—</dd></div>
+      <div class="look-freshness-note"><dt>集計対象外</dt><dd>遊々亭・カードラッシュ・海外価格など取得停止中</dd></div>
+    </dl>
     <section class="hero card search-settings" aria-label="検索・かんたん絞り込み・設定">
       <div class="control-search-row" id="searchConditions">
         <div class="control control-wide search-control">
@@ -18,7 +40,6 @@
         </div>
       </div>
       <nav id="usualConditions" class="usual-conditions" aria-label="いつもの条件" hidden></nav>
-      <p id="usualConditionsSummary" class="usual-conditions-summary" aria-live="polite">条件と件数を確認中…</p>
       <details id="searchSettingsDisclosure" class="search-settings-disclosure">
         <summary>条件を変える</summary>
         <div class="search-settings-body">
@@ -604,79 +625,7 @@
       </details>
       </details>
       <details class="advanced-filters catalog-settings">
-        <summary><span>表示・監査</span><small>並び順・表示範囲・掲載データ</small></summary>
-        <div class="controls controls-advanced">
-          <label class="control">
-            <span>並び順</span>
-            <select id="sortInput">
-              <option value="overall-desc">銘柄品質が高い順</option>
-              <option value="currentBreakEven-desc">現相場の期待損益分岐上限が高い順</option>
-              <option value="buyLimitClean-desc">美品の仕入れ上限が高い順</option>
-              <option value="buyLimitScratch-desc">傷ありの仕入れ上限が高い順</option>
-              <option value="roi-desc">PSA10時利益率が高い順（選択した買値・出口）</option>
-              <option value="roi-asc">PSA10時利益率が低い順（選択した買値・出口）</option>
-              <option value="profit-desc">PSA10時利益額が高い順（選択した買値・出口）</option>
-              <option value="profit-asc">PSA10時利益額が低い順（選択した買値・出口）</option>
-              <option value="expectedRoi-desc">期待利益率が高い順（選択した買値・出口）</option>
-              <option value="psaRecommend-desc">今回の仕入れGOを優先</option>
-              <option value="exit-desc">売りやすい順</option>
-              <option value="futureScore-desc">将来価格評価が高い順</option>
-              <option value="floorScore-desc">下値安定点が高い順</option>
-              <option value="storeDemand-desc">店舗需要が強い順</option>
-              <option value="buybackRatio-desc">店舗買取率が高い順</option>
-              <option value="downside-asc">予測下落余地が小さい順</option>
-              <option value="forecastPrice-desc">予測PSA10価格が高い順</option>
-              <option value="forecastPrice-asc">予測PSA10価格が低い順</option>
-              <option value="expectedProfit-desc">期待利益が高い順（選択した検索計算基準）</option>
-              <option value="stressExpectedProfit-desc">安全側利益が高い順（仕入れ上限×供給ストレス）</option>
-              <option value="stressExpectedRoi-desc">安全側利益率が高い順（仕入れ上限×供給ストレス）</option>
-              <option value="cardEfficiency-desc">単体・期待資金効率が高い順（表示と同じ買値・出口）</option>
-              <option value="annualEfficiency-desc">判定用の年換算効率が高い順（従来）</option>
-              <option value="capitalShare-asc">資金占有率が低い順</option>
-              <option value="combined30-desc">総合30日の動きが多い順</option>
-              <option value="combined7-desc">総合7日の動きが多い順</option>
-              <option value="tx-desc">みんトレ素体・全状態30日件数が多い順</option>
-              <option value="tx-asc">みんトレ素体・全状態30日件数が少ない順</option>
-              <option value="tx7-desc">みんトレ素体・全状態7日件数が多い順</option>
-              <option value="tx7-asc">みんトレ素体・全状態7日件数が少ない順</option>
-              <option value="cardrushDrop30-desc">ショップ状態A・30日在庫減が多い順</option>
-              <option value="cardrushDrop7-desc">ショップ状態A・7日在庫減が多い順</option>
-              <option value="buyback90-desc">買取表90日掲載が多い順</option>
-              <option value="buyback30-desc">買取表30日掲載が多い順</option>
-              <option value="buyback7-desc">買取表7日掲載が多い順</option>
-              <option value="buybackPrice-desc">店舗PSA10買取価格が高い順</option>
-              <option value="buybackPrice-asc">店舗PSA10買取価格が低い順</option>
-              <option value="buybackAvg30-desc">30日平均買取価格が高い順</option>
-              <option value="buybackAvg30-asc">30日平均買取価格が低い順</option>
-              <option value="buybackShops-desc">掲載ショップ数が多い順</option>
-              <option value="psaTx-desc">PSA10 30日件数が多い順</option>
-              <option value="psaTx-asc">PSA10 30日件数が少ない順</option>
-              <option value="psaTx7-desc">PSA10 7日件数が多い順</option>
-              <option value="psaTx7-asc">PSA10 7日件数が少ない順</option>
-              <option value="chg30-desc">30日変動率が高い順</option>
-              <option value="chg30-asc">30日変動率が低い順</option>
-              <option value="chg7-desc">7日変動率が高い順</option>
-              <option value="chg7-asc">7日変動率が低い順</option>
-              <option value="psa-desc">PSA10が高い順</option>
-              <option value="psa-asc">PSA10が安い順</option>
-              <option value="psaMin-desc">PSA10下限が高い順</option>
-              <option value="psaMin-asc">PSA10下限が低い順</option>
-              <option value="price-asc">平均美品価格が安い順</option>
-              <option value="price-desc">平均美品価格が高い順</option>
-              <option value="listings-desc">掲載件数が多い順</option>
-              <option value="listings-asc">掲載件数が少ない順</option>
-              <option value="days-desc">掲載日数が長い順</option>
-              <option value="days-asc">掲載日数が短い順</option>
-              <option value="updated-desc">更新日が新しい順</option>
-              <option value="updated-asc">更新日が古い順</option>
-              <option value="tvel-desc">サイト年利が高い順</option>
-              <option value="tvel-asc">サイト年利が低い順</option>
-              <option value="snkrRawProfit-desc">スニダン素体流し利益が高い順</option>
-              <option value="snkrRawRoi-desc">スニダン素体流し利益率が高い順</option>
-              <option value="snkrRawTx30-desc">スニダン素体30日取引が多い順</option>
-            </select>
-          </label>
-        </div>
+        <summary><span>表示・監査</span><small>表示範囲・掲載データ</small></summary>
         <section class="catalog-scope" aria-label="掲載カードの表示範囲">
           <div>
             <strong>掲載カード</strong>
@@ -766,6 +715,147 @@
         </div>
       </details>
 
+        </div>
+      </details>
+    </section>
+
+    <section class="toolbar card" id="candidateList">
+      <div>
+        <h2>候補一覧</h2>
+
+      </div>
+      <div class="toolbar-actions">
+        <button id="openFavoritesBtn" type="button">仕入れ候補 <strong id="favoriteCountToolbar">0</strong>枚</button>
+        <button id="copyLinkBtn" type="button">この条件をURLに反映</button>
+      </div>
+      <div class="look-result-controls">
+          <label class="control">
+            <span>並び順</span>
+            <select id="sortInput">
+              <option value="overall-desc">銘柄品質が高い順</option>
+              <option value="currentBreakEven-desc">現相場の期待損益分岐上限が高い順</option>
+              <option value="buyLimitClean-desc">美品の仕入れ上限が高い順</option>
+              <option value="buyLimitScratch-desc">傷ありの仕入れ上限が高い順</option>
+              <option value="roi-desc">PSA10時利益率が高い順（選択した買値・出口）</option>
+              <option value="roi-asc">PSA10時利益率が低い順（選択した買値・出口）</option>
+              <option value="profit-desc">PSA10時利益額が高い順（選択した買値・出口）</option>
+              <option value="profit-asc">PSA10時利益額が低い順（選択した買値・出口）</option>
+              <option value="expectedRoi-desc">期待利益率が高い順（選択した買値・出口）</option>
+              <option value="psaRecommend-desc">今回の仕入れGOを優先</option>
+              <option value="exit-desc">売りやすい順</option>
+              <option value="futureScore-desc">将来価格評価が高い順</option>
+              <option value="floorScore-desc">下値安定点が高い順</option>
+              <option value="storeDemand-desc">店舗需要が強い順</option>
+              <option value="buybackRatio-desc">店舗買取率が高い順</option>
+              <option value="downside-asc">予測下落余地が小さい順</option>
+              <option value="forecastPrice-desc">予測PSA10価格が高い順</option>
+              <option value="forecastPrice-asc">予測PSA10価格が低い順</option>
+              <option value="expectedProfit-desc">期待利益が高い順（選択した検索計算基準）</option>
+              <option value="stressExpectedProfit-desc">安全側利益が高い順（仕入れ上限×供給ストレス）</option>
+              <option value="stressExpectedRoi-desc">安全側利益率が高い順（仕入れ上限×供給ストレス）</option>
+              <option value="cardEfficiency-desc">単体・期待資金効率が高い順（表示と同じ買値・出口）</option>
+              <option value="annualEfficiency-desc">判定用の年換算効率が高い順（従来）</option>
+              <option value="capitalShare-asc">資金占有率が低い順</option>
+              <option value="combined30-desc">総合30日の動きが多い順</option>
+              <option value="combined7-desc">総合7日の動きが多い順</option>
+              <option value="tx-desc">みんトレ素体・全状態30日件数が多い順</option>
+              <option value="tx-asc">みんトレ素体・全状態30日件数が少ない順</option>
+              <option value="tx7-desc">みんトレ素体・全状態7日件数が多い順</option>
+              <option value="tx7-asc">みんトレ素体・全状態7日件数が少ない順</option>
+              <option value="cardrushDrop30-desc">ショップ状態A・30日在庫減が多い順</option>
+              <option value="cardrushDrop7-desc">ショップ状態A・7日在庫減が多い順</option>
+              <option value="buyback90-desc">買取表90日掲載が多い順</option>
+              <option value="buyback30-desc">買取表30日掲載が多い順</option>
+              <option value="buyback7-desc">買取表7日掲載が多い順</option>
+              <option value="buybackPrice-desc">店舗PSA10買取価格が高い順</option>
+              <option value="buybackPrice-asc">店舗PSA10買取価格が低い順</option>
+              <option value="buybackAvg30-desc">30日平均買取価格が高い順</option>
+              <option value="buybackAvg30-asc">30日平均買取価格が低い順</option>
+              <option value="buybackShops-desc">掲載ショップ数が多い順</option>
+              <option value="psaTx-desc">PSA10 30日件数が多い順</option>
+              <option value="psaTx-asc">PSA10 30日件数が少ない順</option>
+              <option value="psaTx7-desc">PSA10 7日件数が多い順</option>
+              <option value="psaTx7-asc">PSA10 7日件数が少ない順</option>
+              <option value="chg30-desc">30日変動率が高い順</option>
+              <option value="chg30-asc">30日変動率が低い順</option>
+              <option value="chg7-desc">7日変動率が高い順</option>
+              <option value="chg7-asc">7日変動率が低い順</option>
+              <option value="psa-desc">PSA10が高い順</option>
+              <option value="psa-asc">PSA10が安い順</option>
+              <option value="psaMin-desc">PSA10下限が高い順</option>
+              <option value="psaMin-asc">PSA10下限が低い順</option>
+              <option value="price-asc">平均美品価格が安い順</option>
+              <option value="price-desc">平均美品価格が高い順</option>
+              <option value="listings-desc">掲載件数が多い順</option>
+              <option value="listings-asc">掲載件数が少ない順</option>
+              <option value="days-desc">掲載日数が長い順</option>
+              <option value="days-asc">掲載日数が短い順</option>
+              <option value="updated-desc">更新日が新しい順</option>
+              <option value="updated-asc">更新日が古い順</option>
+              <option value="tvel-desc">サイト年利が高い順</option>
+              <option value="tvel-asc">サイト年利が低い順</option>
+              <option value="snkrRawProfit-desc">スニダン素体流し利益が高い順</option>
+              <option value="snkrRawRoi-desc">スニダン素体流し利益率が高い順</option>
+              <option value="snkrRawTx30-desc">スニダン素体30日取引が多い順</option>
+            </select>
+          </label>
+        <div class="look-view" role="group" aria-label="候補の表示形式">
+          <button type="button" data-look-view="list" aria-pressed="true">一覧</button>
+          <button type="button" data-look-view="gallery" aria-pressed="false">画像並べ</button>
+        </div>
+      </div>
+      <p id="lookConditions" class="look-conditions"></p>
+      <details class="toolbar-audit">
+        <summary>データ監査・取得状況を開く</summary>
+        <p id="psa10AverageCoverage" class="helper">国内PSA10観測平均の充足状況を確認中</p>
+        <div class="toolbar-actions audit-actions">
+          <div class="toolbar-meta">主要データ完了日 <strong id="majorDataUpdatedAt">-</strong></div>
+          <div class="toolbar-meta">全データ完了日 <strong id="allDataUpdatedAt">-</strong></div>
+          <div class="toolbar-meta">日次高速更新 <strong>毎日 4:30 / 17:00 開始</strong></div>
+          <a class="refresh-action" href="https://github.com/urm759/pokeka-serch/actions/workflows/daily-fast-update.yml" target="_blank" rel="noreferrer">スマホで高速更新</a>
+          <a class="refresh-action secondary" href="https://github.com/urm759/pokeka-serch/actions/workflows/safe-checkpoint-backfill.yml" target="_blank" rel="noreferrer">補完をチェックポイントから再開</a>
+          <a id="sourceLink" href="https://toreca-souba.com/" target="_blank" rel="noreferrer">みんトレを見る</a>
+        </div>
+      <details class="source-monitor-panel coverage-panel">
+        <summary><span>国内ショップ・PSA公式の連携状況</span><strong id="cardrushCoverage">集計中</strong></summary>
+        <div id="linkCoverageDetails" class="coverage-details" aria-label="ショップごとの連携率"></div>
+      </details>
+      <details class="source-monitor-panel overseas-panel">
+        <summary><span>海外価格（中止）</span><strong id="pokedataCoverage">利用者判断で中止・保存データは非公開保持</strong></summary>
+        <p>海外価格の取得・分析は中止。PSA公式POP・取得率の既存履歴と許諾待ちは別管理です。</p>
+        <div id="pokedataCoverageDetails" class="overseas-coverage-details" aria-label="PokeDATAの取得・紐付け状況"></div>
+      </details>
+      <details class="source-monitor-panel freshness-panel">
+        <summary><span>データ更新状況</span><strong id="freshnessSummary">確認中</strong></summary>
+        <div id="dataFreshness" class="data-freshness" aria-label="データ源ごとの更新状況"></div>
+      </details>
+      <div id="shopReferenceLinks" class="shop-reference-links" aria-label="参照ショップ"></div>
+      </details>
+    </section>
+
+    <div id="searchDiagnostic" class="search-diagnostic" hidden></div>
+    <small id="searchPerformance" class="search-performance" aria-live="polite"></small>
+    <details class="search-benchmark"><summary>検索速度の実測（任意）</summary><p>同じ画面で全件再計算／計算結果再利用／最初のカード詳細展開を各3回比較します。同じ環境・計算値・候補IDの前回実測から30%超かつ20ms超の悪化を警告します。DOM生成と2フレーム到達は別指標です。設定・安全条件は変更しません。</p><button id="benchmarkSearchButton" type="button">同条件で3回ずつ比較</button><pre id="searchBenchmarkResult"></pre><p><a href="./data/performance-guard.json" target="_blank" rel="noreferrer">自動性能検査・前回比</a> ／ <a href="./data/performance-history.json" target="_blank" rel="noreferrer">過去90回の実測</a> ／ <a href="./data/scheduled-cycle-verification.json" target="_blank" rel="noreferrer">定期取得・保存・公開照合</a> ／ <a href="./data/search-profit-consistency-audit.json" target="_blank" rel="noreferrer">指定URLの買値・利益整合性監査</a></p></details>
+    <section id="challengeHeader" class="card challenge-panel" hidden></section>
+    <details id="challengeRecords" class="card challenge-panel">
+      <summary>挑戦枠の購入記録（この端末）</summary>
+      <p>購入記録はこのブラウザに保存します。</p>
+      <button id="challengeExport" type="button">JSONを書き出す</button>
+      <label>JSONを読み込む <input data-challenge-import type="file" accept=".json,application/json" /></label>
+      <p id="challengeRecordStatus" role="status"></p>
+      <ul data-challenge-record-list></ul>
+    </details>
+    <p id="individualCardNotice" class="card individual-card-notice" role="status" hidden></p>
+    <section id="grid" class="grid"></section>
+    <div class="load-more-wrap">
+      <p id="resultProgress"></p>
+      <button id="loadMoreBtn" type="button">さらに60枚表示</button>
+    </div>
+
+    <aside id="candidateEntryNotes" class="candidate-entry-notes" hidden></aside>
+
+    <details class="look-search-audit"><summary>検索状況と集計</summary>
+      <p id="usualConditionsSummary" class="usual-conditions-summary" aria-live="polite">条件と件数を確認中…</p>
       <div class="stats">
         <div class="stat">
           <span class="k">カード総数</span>
@@ -818,10 +908,7 @@
         </div>
         </div>
       </details>
-        </div>
-      </details>
-    </section>
-
+    </details>
     <section class="card site-introduction" aria-label="サイト紹介・更新情報">
       <div class="eyebrow">Pokémon cards / buying guide</div>
       <h1>ポケカ仕入れ判断サイト</h1>
@@ -946,68 +1033,10 @@
       </details>
     </details>
 
-    <section class="toolbar card" id="candidateList">
-      <div>
-        <h2>候補一覧</h2>
-        <p>価格・取引件数・利益率を比較し、外部の商品ページへ直接移動できます。</p>
-      </div>
-      <div class="toolbar-actions">
-        <button id="openFavoritesBtn" type="button">仕入れ候補 <strong id="favoriteCountToolbar">0</strong>枚</button>
-        <button id="copyLinkBtn" type="button">この条件をURLに反映</button>
-      </div>
-      <details class="toolbar-audit">
-        <summary>データ監査・取得状況を開く</summary>
-        <p id="psa10AverageCoverage" class="helper">国内PSA10観測平均の充足状況を確認中</p>
-        <div class="toolbar-actions audit-actions">
-          <div class="toolbar-meta">主要データ完了日 <strong id="majorDataUpdatedAt">-</strong></div>
-          <div class="toolbar-meta">全データ完了日 <strong id="allDataUpdatedAt">-</strong></div>
-          <div class="toolbar-meta">日次高速更新 <strong>毎日 4:30 / 17:00 開始</strong></div>
-          <a class="refresh-action" href="https://github.com/urm759/pokeka-serch/actions/workflows/daily-fast-update.yml" target="_blank" rel="noreferrer">スマホで高速更新</a>
-          <a class="refresh-action secondary" href="https://github.com/urm759/pokeka-serch/actions/workflows/safe-checkpoint-backfill.yml" target="_blank" rel="noreferrer">補完をチェックポイントから再開</a>
-          <a id="sourceLink" href="https://toreca-souba.com/" target="_blank" rel="noreferrer">みんトレを見る</a>
-        </div>
-      <details class="source-monitor-panel coverage-panel">
-        <summary><span>国内ショップ・PSA公式の連携状況</span><strong id="cardrushCoverage">集計中</strong></summary>
-        <div id="linkCoverageDetails" class="coverage-details" aria-label="ショップごとの連携率"></div>
-      </details>
-      <details class="source-monitor-panel overseas-panel">
-        <summary><span>海外価格（中止）</span><strong id="pokedataCoverage">利用者判断で中止・保存データは非公開保持</strong></summary>
-        <p>海外価格の取得・分析は中止。PSA公式POP・取得率の既存履歴と許諾待ちは別管理です。</p>
-        <div id="pokedataCoverageDetails" class="overseas-coverage-details" aria-label="PokeDATAの取得・紐付け状況"></div>
-      </details>
-      <details class="source-monitor-panel freshness-panel">
-        <summary><span>データ更新状況</span><strong id="freshnessSummary">確認中</strong></summary>
-        <div id="dataFreshness" class="data-freshness" aria-label="データ源ごとの更新状況"></div>
-      </details>
-      <div id="shopReferenceLinks" class="shop-reference-links" aria-label="参照ショップ"></div>
-      </details>
-    </section>
-
     <details class="card limit-model-audit-panel">
       <summary>仕入れ上限モデル更新・全カード影響監査</summary>
       <div id="limitModelAudit"></div>
     </details>
-    <div id="searchDiagnostic" class="search-diagnostic" hidden></div>
-    <small id="searchPerformance" class="search-performance" aria-live="polite"></small>
-    <details class="search-benchmark"><summary>検索速度の実測（任意）</summary><p>同じ画面で全件再計算／計算結果再利用／最初のカード詳細展開を各3回比較します。同じ環境・計算値・候補IDの前回実測から30%超かつ20ms超の悪化を警告します。DOM生成と2フレーム到達は別指標です。設定・安全条件は変更しません。</p><button id="benchmarkSearchButton" type="button">同条件で3回ずつ比較</button><pre id="searchBenchmarkResult"></pre><p><a href="./data/performance-guard.json" target="_blank" rel="noreferrer">自動性能検査・前回比</a> ／ <a href="./data/performance-history.json" target="_blank" rel="noreferrer">過去90回の実測</a> ／ <a href="./data/scheduled-cycle-verification.json" target="_blank" rel="noreferrer">定期取得・保存・公開照合</a> ／ <a href="./data/search-profit-consistency-audit.json" target="_blank" rel="noreferrer">指定URLの買値・利益整合性監査</a></p></details>
-    <section id="challengeHeader" class="card challenge-panel" hidden></section>
-    <details id="challengeRecords" class="card challenge-panel">
-      <summary>挑戦枠の購入記録（この端末）</summary>
-      <p>購入記録はこのブラウザに保存します。</p>
-      <button id="challengeExport" type="button">JSONを書き出す</button>
-      <label>JSONを読み込む <input data-challenge-import type="file" accept=".json,application/json" /></label>
-      <p id="challengeRecordStatus" role="status"></p>
-      <ul data-challenge-record-list></ul>
-    </details>
-    <p id="individualCardNotice" class="card individual-card-notice" role="status" hidden></p>
-    <section id="grid" class="grid"></section>
-    <div class="load-more-wrap">
-      <p id="resultProgress"></p>
-      <button id="loadMoreBtn" type="button">さらに60枚表示</button>
-    </div>
-
-    <aside id="candidateEntryNotes" class="candidate-entry-notes" hidden></aside>
-
     <section class="card footer">
       <div>
         <h3>ポケカ仕入れ判断サイト</h3>
@@ -1054,6 +1083,6 @@
   <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
   <script src="./challenge-tier-model.js?v=20261202-psa-bulk" integrity="sha384-QrWehcgu242bZql+kW+xM5cMh4had/6XyFIuVg4B4lrA7eUr/xlMnnFtX5K0/zJM"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=magi-psa10-20261211" integrity="sha384-SOL81h1t2ucc8cQOOfj8wGW2OOUdu9uHPV6ORqRecEWI9Jub0yk1G3P9fL2f7ZT+"></script>
+  <script src="./app.js?v=20261211-look-revision" integrity="sha384-/FXiydyej03YaMF329cGwQ+q6g3tQCGOWLF9F/6bwY/UScatzs7JSlPQXg+/3OF4"></script>
 </body>
 </html>
