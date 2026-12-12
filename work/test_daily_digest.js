@@ -203,8 +203,8 @@ vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
       challengeRules:{share:11,cardShare:4,plans:['value','priority']},
       magi:{held:true},
       market:{stale:true,periods:[{days:7}],candidates:{profiles:{}},groups:{}},
-      aiPicks:{picks:[{id:"trial",name:"注目カード",buy:8000,cap:9000,rate:0.8}]},
-      storeSheet:{rows:[{id:'trial',name:'挑戦カード',cap:null,risks:['挑戦枠のみ'],limits:{store:9600},plans:[{plan:'value',label:'バリュー',limits:{store:9600,stress:10000}},{plan:'priority',label:'プライオリティ',limits:{store:12000,stress:13000}}]},{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}},
+      aiPicks:{picks:[{id:"trial",name:"注目カード",buy:8400,cap:9000,rate:0.8},{id:"no-sheet",name:"早見表外",buy:8000,cap:8000,rate:0.8}]},
+      storeSheet:{rows:[{id:'trial',name:'挑戦カード',cap:7000,risks:['挑戦枠のみ'],limits:{store:9600},plans:[{plan:'value',label:'バリュー',limits:{store:9600,stress:10000}},{plan:'priority',label:'プライオリティ',limits:{store:12000,stress:13000}}]},{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}},
         {id:stockWatch.id,name:'新着・遠い',reach:false,limits:{store:9000}}]},
       psa10RateRef:{cards:{warn:['SM・SR',0.63,20]}}
     })};
@@ -239,7 +239,8 @@ setImmediate(()=>{
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
   assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a>（PSA9の比率）<\/li>/);
-  assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ <a class="sheet-jump" href="#sheet-trial">注目カード<\/a>/);
+  assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
+  assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下.*<h3>あと少し下がれば<\/h3><ul><li title="正式条件の上限 ¥9,000"><div class="name">注目カード.*上限まで あと 1,400円/);
   assert.match(foreground, /店舗 <strong>¥12,000<\/strong>.*ギリギリ <strong>¥13,000<\/strong>.*href="#sheet-trial">早見表で見る<\/a><span class="chip plan-priority">プライオリティ/);
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
   assert.equal((foreground.match(/相場の集計が更新遅れ/g)||[]).length,1);

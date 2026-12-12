@@ -260,7 +260,7 @@ summary{cursor:pointer}
     return gained;
   }
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
-  function headlineHtml(d,own,returns,gained,sheetRows){
+  function headlineHtml(d,own,returns,gained,sheetRows,aiGroups){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     if(m&&m.periods&&m.periods[0]){
       var g=m.periods[0].groups&&m.periods[0].groups.all,pct=g&&Number.isFinite(g.medianPct)?Math.round(g.medianPct*10)/10:null;
@@ -297,8 +297,8 @@ summary{cursor:pointer}
     var warns=headlineWarnings(own);
     if(m&&m.stale)warns.push('相場の集計が更新遅れ');
     var capLine=capacityLine(own);if(capLine)lines.push(capLine);
-    var ai=d.aiPicks&&d.aiPicks.picks;
-    if(ai)lines.push('<li class="good"><b>AIおすすめ</b> '+(ai.length?ai.length+'枚 ・ '+ai.map(function(x){var name=shortName(x.name);return sheetRows.has(x.id)?sheetLink(x.id,name):esc(name);}).join('、'):'今日はなし')+'</li>');
+    var ai=d.aiPicks&&aiGroups.picks;
+    if(ai)lines.push('<li class="good"><b>AIおすすめ</b> '+(ai.length?ai.length+'枚 ・ '+ai.map(function(entry){var x=entry.card,name=shortName(x.name);return sheetRows.has(x.id)?sheetLink(x.id,name):esc(name);}).join('、'):'今日はなし')+'</li>');
     var bw=d.bottomWatch&&d.bottomWatch.counts;
     if(bw)lines.push('<li class="key"><b>底値圏ウォッチ</b> '+(bw.listed||0)+'枚（印4つ以上 '+(bw.atLeast4||0)+'枚）</li>');
     lines.push(warns.length?'<li class="warn"><b>⚠ 注意</b> '+esc(warns.join('／'))+'</li>':'<li><b>注意</b> なし</li>');
@@ -321,25 +321,35 @@ summary{cursor:pointer}
       '<span class="sheet-stress">ギリギリ <strong>'+yen(limits.stress)+'</strong></span> ・ '+sheetLink(row.id,'早見表で見る')+
       (plans.length>1&&plan?'<span class="chip '+planClass(plan)+'">'+esc(plan.label)+'</span>':'')+'</div>';
   }
-  function aiPickHtml(x,wait,profiles,sheetRows){
-    var sheetRow=sheetRows.get(x.id);
-    var url=safeUrl(x.url),gap=x.buy-x.cap;
+  function groupAiPicks(ai,sheetRows){
+    var groups={picks:[],waits:[]};
+    (ai?.picks||[]).concat(ai?.waits||[]).forEach(function(card){
+      var sheetRow=sheetRows.get(card.id),cap=sheetRow?sheetRow.cap:card.cap;
+      var gap=Number.isFinite(card.buy)&&Number.isFinite(cap)?card.buy-cap:null;
+      groups[gap!=null&&gap<=0?'picks':'waits'].push({card:card,sheetRow:sheetRow,gap:gap});
+    });
+    return groups;
+  }
+  function aiPickHtml(entry,profiles){
+    var x=entry.card,sheetRow=entry.sheetRow,gap=entry.gap;
+    var url=safeUrl(x.url);
     var buy=yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):'');
     var trend=x.group==='down'?'<span class="chip good">✓ '+esc(x.groupLabel)+'（戻りやすい組）</span>':x.group==='up'?'<span class="chip warn">⚠ '+esc(x.groupLabel)+'（下がりやすい組）</span>':'<span class="chip muted">'+esc(x.groupLabel)+'</span>';
-    var capChip=wait?'<span class="chip warn">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
-    return '<li><div class="name">'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return p.name===x.profile;}))+'</div><div class="row">'+
+    var capChip=gap==null?'<span class="chip warn">上限との比較不可</span>':gap>0?'<span class="chip warn">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
+    var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
+    return '<li'+formalTitle+'><div class="name">'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return p.name===x.profile;}))+'</div><div class="row">'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+(sheetRow?'':'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+capChip+'</div>'+
       (sheetRow?aiPurchaseLine(sheetRow):'')+
       explanation('<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
       '<div class="row"><span class="key-num">見込み利益 <b>'+yen(x.outlookProfit)+'</b></span><span>下振れしても <b>'+yen(x.downsideProfit)+'</b></span><span>PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource)+'）</span></div>'+
       '<div>'+trend+(x.rateLow?' ・ PSA10率が低めの種類':'')+'</div><div class="reason">'+esc(x.profile)+'の候補から</div>','選定理由')+'</li>';
   }
-  function aiPicksHtml(a,profiles,sheetRows){
+  function aiPicksHtml(a,profiles,groups){
     if(!a||!(a.picks?.length||a.waits?.length))return '';
     var m=a.model||{},model=['down','flat','up'].filter(function(k){return m[k];}).map(function(k){
       return {down:'大きく下げた後',flat:'動きが小さい',up:'大きく上げた後'}[k]+' '+m[k].horizon+'日後 中央値 '+pctText(m[k].median)+'（'+m[k].n+'件）';}).join('／');
-    var picks=(a.picks||[]).map(function(x){return aiPickHtml(x,false,profiles,sheetRows);}).join(''),waits=(a.waits||[]).map(function(x){return aiPickHtml(x,true,profiles,sheetRows);}).join('');
-    return '<section id="ai-picks" class="ai-picks"><h2>AIおすすめ（自動選定・参考） '+(a.picks||[]).length+'枚</h2>'+backToToc()+
+    var picks=groups.picks.map(function(x){return aiPickHtml(x,profiles);}).join(''),waits=groups.waits.map(function(x){return aiPickHtml(x,profiles);}).join('');
+    return '<section id="ai-picks" class="ai-picks"><h2>AIおすすめ（自動選定・参考） '+groups.picks.length+'枚</h2>'+backToToc()+
       explanation('<p>正式条件の候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みには過去に同じ動きをしたカードの実績を使います。</p><p>'+esc(model)+'</p>')+
       (picks?'<ul>'+picks+'</ul>':'<p class="empty">今日は条件を満たすカードなし</p>')+
       (waits?'<h3>あと少し下がれば</h3><ul>'+waits+'</ul>':'')+
@@ -592,10 +602,11 @@ summary{cursor:pointer}
     var returns=returnRows(d,profiles);
     var gained=gainedCards(own),notices=noticesHtml(d);
     var sheetRows=new Map((d.storeSheet?.rows||[]).map(function(row){return [row.id,row];}));
+    var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
     var front=[
-      ['headline','見出し',headlineHtml(d,own,returns,gained,sheetRows)],
+      ['headline','見出し',headlineHtml(d,own,returns,gained,sheetRows,aiGroups)],
       ['return-season','今日出したら',returnHtml(returns)],
-      ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,sheetRows)],
+      ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
       ['store-sheet','店舗シート',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[
