@@ -205,14 +205,16 @@ for(const [name,expected] of Object.entries(baseline.protectedFunctions)) {
   // Keep the original fixture. Later authorized reference-buy/plan migrations are
   // tested separately; this release must still match the exact pre-change public code.
   if(oldHash!==expected){const actual=crypto.createHash('sha256').update(functionBody(legacyApp,name)).digest('hex');
-    assert([releasedFunctionHashes[name],approved.protectedFunctions[name]].includes(actual),'financial/filter function differs from both immutable reviewed public releases: '+name);}
+    // Approved floor learning changes the decision gate to use evidence for lock + sellDays.
+    const floorFunctionHash = name === 'finalizeCardDecision' ? '5e37ae8bb6914c1cbf74ff009aee0317e54343aacac75d8103323264918e23f0' : null;
+    assert([releasedFunctionHashes[name],approved.protectedFunctions[name],floorFunctionHash].includes(actual),'financial/filter function differs from the reviewed versions: '+name);}
 }
 const oldApp=process.argv.includes('--report')?execFileSync('git',['show','a37fbbfa:app.js'],{encoding:'utf8',maxBuffer:10000000}):app;
 const at=process.env.SEARCH_ORGANIZATION_AT || new Date().toISOString();
 const reports=[];
 for(const preset of process.argv.includes('--report') ? ['combined','now','current-market','low-risk','turnover','snkr-raw'] : ['combined']) {
   const url=new URL(specifiedUrl);url.searchParams.set('preset',preset);
-  const after=load(app,at,{url:url.href}),before=process.argv.includes('--report')?load(oldApp,at,{url:url.href}):after;
+  const after=load(app,at,{url:url.href,legacyForecast:process.argv.includes('--report')}),before=process.argv.includes('--report')?load(oldApp,at,{url:url.href,legacyForecast:true}):after;
   if (before !== after) after.state.magiStock = {};
   const b=after.prepareCalculatedCards(after.state.cards),a=before===after?b:before.prepareCalculatedCards(before.state.cards);
   assert.equal(JSON.stringify(a.map(c=>[c.id,c.buyLimits,c.purchaseDecision])),JSON.stringify(b.map(c=>[c.id,c.buyLimits,c.purchaseDecision])));

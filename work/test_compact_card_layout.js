@@ -8,22 +8,28 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const stats = app.slice(app.indexOf('function compactStatsHtml('), app.indexOf('function compactCardName('));
 const grid = stats.match(/<div class="card-stats"[\s\S]*?<\/div>/)[0];
-const labels = ['今の最安', '店舗基準の上限', '通販基準の上限', 'ギリギリライン', 'PSA10現在相場',
-  '価格変動（75日の最大下落）', '資金効率（年換算）', '平均買取倍率'];
+const labels = ['PSA10現在相場', '価格変動（75日の最大下落）', '資金効率（年換算）', '平均買取倍率'];
 assert.deepEqual([...grid.matchAll(/cell\("([^"]+)"/g)].map(match => match[1]), labels);
 assert.doesNotMatch(grid, /<small>/);
 assert.doesNotMatch(stats.match(/const cell = [^\n]+/)[0], /<small>|\bsub\b/);
 assert.match(stats, /const keyLimits = threeLineLimits\(card\);/);
+const cardTemplate = app.slice(app.indexOf('const row = { id: card.id, html:'), app.indexOf('<details class="card-more"'));
+assert.match(cardTemplate, /\$\{compact\?\.profit/);
+assert.match(cardTemplate, /look-price-lines[\s\S]*look-conclusion[\s\S]*\$\{compact\?\.stats[\s\S]*条件まで/);
+assert.match(stats, /stats: [\s\S]*look-period-note/);
 assert.match(app, /<h3>[^\n]+PSA10取得率 \$\{compact.rate\}/);
 assert.match(stats, /aria-label="期待利益 .*利益率 /);
 assert.match(stats, /class="card-extra-band"[^\n]+PSA9なら.*耐えられる下落.*最高買取.*PSA10の増え方/);
 
 assert.match(app, /<details class="card-more"[\s\S]*?\$\{candidateAction\}[\s\S]*?\$\{compact\?\.notes[\s\S]*?presetTagsHtml[\s\S]*?overseas-links[\s\S]*?"<\/details>"/);
 const notes = stats.match(/notes: `<ul[\s\S]+?<\/ul>`/)[0];
-for (const label of ['30日平均比', '計算に使う値', '計算買値', '拘束', '基準', '75日平均', '4期間の資金効率', 'mismatch']) {
+for (const label of ['30日平均比', '計算に使う値', '計算買値', '拘束', '基準', '75日平均', '4期間の資金効率', 'escapeHtml(periodWarning)']) {
   assert.ok(notes.includes(label), label);
 }
-assert.match(app, /const variant = JSON\.stringify\(\[state\.openCardDetails\.has\(card\.id\),state\.favorites\.has\(card\.id\),\s*state\.snkrUrlCache\[card\.id\],state\.actualResults\[card\.id\],state\.gradeObservations\[card\.id\],onBoundary,activeChallenge,challenge,state\.openCardMore\.has\(String\(card\.id\)\)/);
+// The period-mismatch note must use a variable that compactStatsHtml actually declares (12-11 live ReferenceError).
+assert.ok(!/\$\{mismatch\}/.test(stats), 'notes must not reference the removed mismatch constant');
+assert.match(stats, /const periodWarning = card\.forecastPeriodMismatch \?/);
+assert.match(app, /const variant = JSON\.stringify\(\[state\.openCardDetails\.has\(card\.id\),state\.favorites\.has\(card\.id\),\s*state\.snkrUrlCache\[card\.id\],state\.actualResults\[card\.id\],state\.gradeObservations\[card\.id\],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,state\.openCardMore\.has\(String\(card\.id\)\)/);
 assert.match(css, /\.card-stats \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/);
 assert.match(css, /\.card-stats \{ grid-template-columns:repeat\(2,minmax\(0,1fr\)\); \}/);
 

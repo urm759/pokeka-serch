@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -17,7 +18,7 @@ for (const [file, hash] of Object.entries(manifest.hashes)) {
 }
 for (const name of SUMMARY) {
   const original = read(`data/${name}.json`);
-  const rises = name === 'psa10-period-summary' ? weeklyPsa10Rises(original.asOf, read('data/pokemon-cards.json'), read('work/market_stability_history.json')) : null;
+  const rises = name === 'psa10-period-summary' ? weeklyPsa10Rises(original.asOf, read('data/pokemon-cards.json'), readHistory(root, 'work/market_stability_history.json')) : null;
   const expected = project(name, original, rises);
   const file = manifest.aliases[`data/${name}.json`];
   assert.deepEqual(codec.decode(read(file)), expected);

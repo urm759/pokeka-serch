@@ -1,7 +1,8 @@
+const { readHistory } = require('./history_partitions');
 // Recover explicit retained raw-price timestamps from saved Git snapshots only.
 const fs=require('fs'),cp=require('child_process'),path=require('path'),ev=require('./psa10_observation_evidence'),gap=require('./price_gap_observations');
 function recover(root=path.join(__dirname,'..')) {
- const read=f=>JSON.parse(fs.readFileSync(path.join(root,f))),current=new Map(read('data/pokemon-cards.json').map(c=>[c.id,c])),history=read('work/market_stability_history.json');
+ const read=f=>JSON.parse(fs.readFileSync(path.join(root,f))),current=new Map(read('data/pokemon-cards.json').map(c=>[c.id,c])),history=readHistory(root, 'work/market_stability_history.json');
  const output=path.join(root,'work/raw-price-observations.json.gz'),saved={version:1,source:gap.SOURCE,cards:gap.readSaved(root)};
  const show=(ref,f)=>{try{return JSON.parse(cp.execFileSync('git',['show',ref+':'+f],{cwd:root,maxBuffer:80e6,stdio:['ignore','pipe','ignore']}));}catch{return null;}};
  const commits=cp.execFileSync('git',['log','--since=2026-08-15','--format=%H','--','data/psa10-observation-receipt.json'],{cwd:root,encoding:'utf8'}).trim().split('\n').filter(Boolean),byDay=new Map();

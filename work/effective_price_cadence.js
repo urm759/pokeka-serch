@@ -1,3 +1,4 @@
+const { readHistory, writeHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path'),{atomicWrite}=require('./acquisition_retry');
 function distribution(values){const a=values.filter(Number.isFinite).sort((a,b)=>a-b);return {samples:a.length,medianMs:a.length?a[Math.floor(a.length/2)]:null,maxMs:a.length?a.at(-1):null};}
 function acquisitionRows(rows,scope){
@@ -70,9 +71,9 @@ function observe(previous={runs:[]},cycles,receipts,now=Date.now(),context={}) {
 function build(root=path.join(__dirname,'..')) {
   const read=f=>{try{return JSON.parse(fs.readFileSync(path.join(root,f),'utf8'));}catch{return {};}};
   const targets=read('work/search-profile-targets.json'),fixed=read('work/priority-freshness-history.json');
-  const history=observe(read('work/verified-price-cadence-history.json'),read('data/scheduled-cycle-verification.json'),read('data/scheduled-cycle-receipts.json'),Date.now(),
+  const history=observe(readHistory(root, 'work/verified-price-cadence-history.json'),read('data/scheduled-cycle-verification.json'),read('data/scheduled-cycle-receipts.json'),Date.now(),
     {audit:read('data/scheduled-execution-audit.json'),targets,profileIds:(targets.profiles||[]).flatMap(p=>p.urlsMatched||[]),fixedIds:fixed.sources?.hareruya2?.cohort||[]});
-  atomicWrite(path.join(root,'work/verified-price-cadence-history.json'),history,0);
+  writeHistory(root,'work/verified-price-cadence-history.json',history);
   const value={...history,runs:history.runs.map(({observations,...r})=>r)};
   atomicWrite(path.join(root,'data/effective-price-cadence.json'),value,0);return value;
 }
@@ -80,9 +81,9 @@ function recordVerified(root,key,proof,receipt){
   if(!proof?.publicationConfirmed||!proof.receiptMatches||String(proof.runId)!==String(receipt?.runId)
     ||!proof.hashes?.length||proof.hashes.some(h=>!h.matched)||!Object.values(proof.stages||{}).length||!Object.values(proof.stages).every(Boolean)
     ||JSON.stringify(Object.entries(proof.receiptHashes||{}).sort())!==JSON.stringify(Object.entries(receipt.hashes||{}).sort()))throw Error('Verified receipt snapshot mismatch');
-  const file=path.join(root,'work/verified-price-cadence-history.json'),previous=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{runs:[]};
+  const file='work/verified-price-cadence-history.json',previous=readHistory(root,file,{runs:[]});
   const cycles=proof.confirmed?{pipelines:{[key]:proof}}:{nonScheduledChecks:{[key]:proof}};
-  const history=observe(previous,cycles,{pipelines:{[key]:receipt}});atomicWrite(file,history,0);return history;
+  const history=observe(previous,cycles,{pipelines:{[key]:receipt}});writeHistory(root,file,history);return history;
 }
 module.exports={observe,build,acquisitionRows,recordVerified};
 if(require.main===module)console.log(JSON.stringify(build().sources));

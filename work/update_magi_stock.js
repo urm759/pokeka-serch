@@ -1,10 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
+const {isDeepStrictEqual} = require('node:util');
 const {setTimeout: sleep} = require('node:timers/promises');
 const {atomicWrite, classify} = require('./acquisition_retry');
 const {catalogIndex, parseListing, adoptable, verification} = require('./magi_listing');
-const {DAILY_LIMIT, INTERVAL, ROTATING, pageUrl, fresh, plan} = require('./magi_daily_plan');
+const {DAILY_LIMIT, INTERVAL, ROTATING, pageUrl, fresh, plan, PSA10_CATEGORY, psa10PageUrl} = require('./magi_daily_plan');
+const psa10Reference = require('./magi_psa10_reference');
+const captcha = /\b(?:captcha|recaptcha|hcaptcha)\b|画像認証/i;
 
 const ROOT = path.join(__dirname, '..');
 const DAY = 86400000;
@@ -91,7 +94,8 @@ function observe(state, rows, category, at) {
   return {rows: rows.length, accepted, ambiguous: rows.filter(row => row.ambiguous).length};
 }
 
-async function collect(state, {save, cards, planning, request = requestListing, clock = Date.now, wait = sleep, runId, release = false}) {
+async function collect(state, {save, cards, planning, request = requestListing, clock = Date.now, wait = sleep,
+  runId, release = false, psa10 = false, psa10Only = false, mintoreObservedAt, publishedDay}) {
   let now = clock();
   const date = dayAt(now);
   const pending = state.day?.attempts.at(-1);
@@ -111,19 +115,36 @@ async function collect(state, {save, cards, planning, request = requestListing, 
     await save(state);
   }
   if (state.held || state.day?.date > date || now < Date.parse(state.lastStop?.resumeAt)) return;
+  if (psa10Only && !state.ready) return;
   if (state.day?.date !== date) {
     const categories = state.ready ? plan(state, {...planning, now}) : ['251'];
     if (state.ready && !state.remaining.length) state.remaining = [...ROTATING];
     state.day = {date, probe: !state.ready, categories, attempts: [], complete: false, stop: null};
   }
   const day = state.day;
-  if (day.complete || day.stop) return;
-  const index = catalogIndex(cards);
-  for (const category of day.categories.slice(day.attempts.length, DAILY_LIMIT)) {
+  if (day.stop || day.publicationBlocked) return;
+  // A previous run may have saved its GETs on the checkpoint branch but
+  // failed to publish them on main. Keep the block even if we publish them now.
+  if (day.attempts.length && publishedDay !== undefined && !isDeepStrictEqual(publicStatus(state).day, publishedDay)) {
+    day.publicationBlocked = true;
+    await save(state);
+    return;
+  }
+  const withPsa10 = (psa10 || psa10Only) && !day.probe;
+  if (psa10Only && (!withPsa10 || day.psa10?.complete)) return;
+  const rawRemaining = day.categories.slice(day.attempts.filter(a => !a.page).length, DAILY_LIMIT);
+  const rawCategories = psa10Only ? [] : rawRemaining;
+  let rawIndex, gradeIndex;
+  for (;;) {
+    const page = rawCategories.length || !withPsa10 || day.psa10?.complete ? null : (day.psa10?.pages || 0) + 1;
+    const category = page ? PSA10_CATEGORY : rawCategories.shift();
+    if (!category || page && page > (day.psa10?.pageCount || 1)) return;
     const next = Date.parse(state.lastResponseAt) + INTERVAL;
     while ((now = clock()) < next && dayAt(now) === date) await wait(next - now);
     if (dayAt(now) !== date) return;
-    const attempt = {url: pageUrl(category), category, runId, sentAt: iso(now), outcome: null};
+    const attempt = {url: page ? psa10PageUrl(page) : pageUrl(category), category, ...(page && {page}),
+      runId, sentAt: iso(now), outcome: null};
+    day.complete = false;
     day.attempts.push(attempt);
     // A durable reservation is required even if the process dies before the GET.
     await save(state);
@@ -133,17 +154,21 @@ async function collect(state, {save, cards, planning, request = requestListing, 
       await save(state);
       return;
     }
-    let response, rows, outcome;
+    let response, listing, outcome;
     try {
       response = await request(attempt.url);
       if (response.status === 403 || response.status === 429) {
         outcome = {kind: classify({httpStatus: response.status}).kind, reason: 'HTTP ' + response.status};
-      } else if (response.status === 200 && verification.test(response.html || '')) {
+      } else if (response.status === 200 && (verification.test(response.html || '') || page && captcha.test(response.html || ''))) {
         outcome = {kind: 'verification', reason: 'HTTP 200 のアクセス確認画面'};
       } else if (response.status !== 200) {
         outcome = {kind: 'http', reason: 'HTTP ' + response.status};
       } else {
-        try { rows = parseListing(response.html, index); }
+        try {
+          listing = page
+            ? psa10Reference.parsePage(response.html, gradeIndex ||= catalogIndex(cards, {psa10: true}), page, day.psa10?.total)
+            : parseListing(response.html, rawIndex ||= catalogIndex(cards));
+        }
         catch (error) { outcome = {kind: 'format', reason: error.message}; }
       }
     } catch (error) {
@@ -159,18 +184,32 @@ async function collect(state, {save, cards, planning, request = requestListing, 
       await save(state);
       return;
     }
-    attempt.outcome = {kind: 'success', httpStatus: 200, at, ...observe(state, rows, category, at)};
-    state.lastSuccessAt = at;
-    if (day.probe) {
-      state.firstProbe ||= {...attempt.outcome, date, url: attempt.url, attempts: 1, runId};
-      state.ready = true;
+    if (page) {
+      const sweep = day.psa10 ||= {total: listing.total, pageCount: listing.pageCount, pages: 0, cards: {}};
+      sweep.pages = page;
+      const accepted = psa10Reference.observe(sweep.cards, listing.rows, at);
+      attempt.outcome = {kind: 'success', httpStatus: 200, at, rows: listing.rows.length, accepted};
+      if (page === sweep.pageCount) {
+        const reference = {version: 1, date, updatedAt: at, cards: sweep.cards};
+        state.psa10Reference = {reference, comparison: psa10Reference.compare(reference, cards, mintoreObservedAt)};
+        sweep.complete = true;
+        delete sweep.cards;
+      }
+    } else {
+      attempt.outcome = {kind: 'success', httpStatus: 200, at, ...observe(state, listing, category, at)};
+      state.lastSuccessAt = at;
+      if (day.probe) {
+        state.firstProbe ||= {...attempt.outcome, date, url: attempt.url, attempts: 1, runId};
+        state.ready = true;
+      }
+      state.remaining = state.remaining.filter(id => id !== category);
     }
-    state.remaining = state.remaining.filter(id => id !== category);
-    if (day.attempts.length === day.categories.length) {
-      day.complete = true;
+    if (psa10Only ? day.psa10?.complete : !rawRemaining.length && (!withPsa10 || day.psa10?.complete)) {
+      day.complete = !rawRemaining.length;
       state.restrictedDays = 0;
     }
     await save(state);
+    if (day.complete) return;
   }
 }
 
@@ -206,9 +245,14 @@ function summary(state, now) {
 }
 
 function publicStatus(state) {
+  const day = state.day && {...state.day};
+  if (day?.psa10) {
+    const {cards, ...progress} = day.psa10;
+    day.psa10 = progress;
+  }
   return {version: 1, ready: state.ready, held: state.held, firstProbe: state.firstProbe, lastStop: state.lastStop,
     restrictedDays: state.restrictedDays, lastSuccessAt: state.lastSuccessAt, remaining: state.remaining,
-    day: state.day};
+    day};
 }
 
 function issues(status, repository = process.env.GITHUB_REPOSITORY) {
@@ -227,20 +271,38 @@ async function main() {
   if (process.argv[2] !== '--actions') throw Error('実行には GitHub Actions の永続台帳が必要です');
   const {openCheckpoint} = require('./magi_actions_checkpoint');
   const {state, save} = await openCheckpoint(process.env);
+  const psa10Only = process.argv.includes('--psa10-only');
   if (state.version !== 1) throw Error('magi 台帳の版が不明です');
   await collect(state, {save, cards: read('data/pokemon-cards.json'), runId: process.env.GITHUB_RUN_ID,
     release: process.env.MAGI_RELEASE === 'true',
+    psa10: true, psa10Only, publishedDay: read(STATUS, {})?.day ?? null,
+    mintoreObservedAt: read('data/psa10-observation-receipt.json', {}).observedAt,
     planning: {deadlines: read('data/formal-freshness-deadlines.json', {}), digest: read('data/daily-digest.json', {}),
       refreshTargets: read(require('./user_refresh_targets').FILE, {}),
       shops: Object.fromEntries(['hareruya2', 'torecacamp'].map(source =>
         [source, read('data/' + source + '-stock-summary.json', {}).cards || {}]))}});
+  const now = Date.now();
+  if (!psa10Only) atomicWrite(path.join(ROOT, SUMMARY), summary(state, now), 0);
+  psa10Reference.write(ROOT, state.psa10Reference, now);
+  if (psa10Only) {
+    const file = 'data/daily-digest.json';
+    const digest = read(file, null);
+    if (digest) {
+      const notice = psa10Reference.digestNotice(ROOT, now);
+      if (notice) digest.magiPsa10 = notice;
+      else delete digest.magiPsa10;
+      atomicWrite(path.join(ROOT, file), digest, 0);
+    }
+  }
+  // The status file marks that all of this run's public outputs were written.
   atomicWrite(path.join(ROOT, STATUS), publicStatus(state), 0);
-  atomicWrite(path.join(ROOT, SUMMARY), summary(state, Date.now()), 0);
   if (state.firstProbe?.runId === process.env.GITHUB_RUN_ID) atomicWrite(path.join(ROOT, PROBE), state.firstProbe);
   const alerts = issues(state);
-  const message = alerts[0]?.reason || state.day?.stop?.reason;
+  const publicationBlocked = state.day?.date === dayAt(now) && state.day.publicationBlocked;
+  const message = alerts[0]?.reason || state.day?.stop?.reason ||
+    (publicationBlocked ? 'magi の日次台帳と main の公開記録が一致しなかったため、本日の取得を停止しました' : null);
   if (message) console.log('::warning::' + message.replace(/[\r\n]/g, ' '));
-  console.log(JSON.stringify({held: state.held, waiting: Boolean(state.day?.stop), reason: message || null,
+  console.log(JSON.stringify({held: state.held, waiting: Boolean(state.day?.stop || publicationBlocked), reason: message || null,
     ready: state.ready, date: state.day?.date, attempts: state.day?.attempts.length || 0}));
 }
 

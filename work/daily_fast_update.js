@@ -59,6 +59,12 @@ function finalize() {
   return 'completed';
 }
 
+function recordMarketBacktest() {
+  if (run("work/build_market_backtest.js", {}, ["--defer-limit-forecasts"]).status !== 0) {
+    throw new Error("日次バックテストの保存に失敗しました");
+  }
+}
+
 function main() {
   const source = run("work/update_pokemon_site.js", { FAST_UPDATE: "1", SNKR_BATCH: "0" });
   if (source.status !== 0) throw new Error(`みんトレ差分取得に失敗しました（exit ${source.status}）`);
@@ -77,10 +83,14 @@ function main() {
     sourceState: acquiredPrices === 0 ? "ページキャッシュ確認のみ・価格未再確認（最終価格成功日時を保持）" : sourceMetrics.changed ? "外部取得成功・変更カードを差分更新" : "外部取得成功・変更なし",
   });
   if (!sourceMetrics.changed) {
-    // An unchanged real payload can still add today's observation; it never changes financial coefficients.
+    // An unchanged real payload can still add today's observation and mature a forecast pair.
     writeJson(path.join(ROOT,'work','changed-card-ids.json'),{updatedAt:sourceEndedAt,ids:[]});
     const observation = run('work/build_market_analysis.js',{CHANGED_CARD_IDS_PATH:'work/changed-card-ids.json'});
     if (observation.status !== 0) throw new Error('再確認済み価格の観測保存に失敗しました');
+    const observedDate = parseLastJsonLine(observation.stdout)?.latestObservationDate;
+    const floorFile = path.join(ROOT, "data", "floor-calibration.json");
+    const floorDate = fs.existsSync(floorFile) ? JSON.parse(fs.readFileSync(floorFile, "utf8")).updatedAt : null;
+    if (observedDate && (!floorDate || observedDate > floorDate)) recordMarketBacktest();
     const unchangedMetrics = {
       version: 2, updatedAt: sourceEndedAt, runClass: "高速更新",
       processedCards: sourceMetrics.processedCards, changedCards: 0,
@@ -120,7 +130,7 @@ function main() {
     regeneratedFiles += Number(chunkMetrics.regeneratedFiles || 0);
   }
   run("work/audit_state_a_prices.js");
-  run("work/build_market_backtest.js", {}, ["--defer-limit-forecasts"]);
+  recordMarketBacktest();
 
   const metrics = {
     version: 2,

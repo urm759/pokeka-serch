@@ -17,7 +17,7 @@ function build(root=ROOT,now=Date.now(),options={}) {
   const inputs={},read=(file,fallback={})=>{const p=path.join(root,file);if(!fs.existsSync(p))return fallback;const bytes=fs.readFileSync(p);inputs[file]=hash(bytes);return JSON.parse(bytes);};
   const cards=read('data/pokemon-cards.json',[]),byId=new Map(cards.map(c=>[c.id,c]));
   const byUrl=new Map();for(const c of cards)for(const field of ['cardrushUrl','hareruya2Url','yuyuteiUrl','torecacampUrl'])if(c[field]){const rows=byUrl.get(c[field])||[];rows.push(c);byUrl.set(c[field],rows);}
-  const profiles=read('work/search-profile-targets.json'),priority=new Set((profiles.profiles||[]).flatMap(p=>[...(p.urlsMatched||[]),...(p.prospects||[]).map(r=>r.id)]));
+  const profiles=read('work/search-profile-targets.json'),priority=new Set((profiles.profiles||[]).filter(p=>!p.entryOnly).flatMap(p=>[...(p.urlsMatched||[]),...(p.prospects||[]).map(r=>r.id)]));
   const sourceStates=read('data/update-status.json').sources || {},priceReview=new Map((read('data/state-a-price-audit.json').cards||[]).map(r=>[r.id,r]));
   for(const c of cards)if(c.setCode==='S6A' || /\[S6a /i.test(c.name))priority.add(c.id);
   const result=[],counts={},add=(card,source,row,expectedGrade='raw')=>{

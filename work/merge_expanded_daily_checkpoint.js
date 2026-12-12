@@ -49,7 +49,9 @@ function run() {
   assert(files.every(f=>f.endsWith('.json')&&/^(?:data|work)\//.test(f)),'non-data conflict requires separate review');
   const incoming=git(['rev-parse','MERGE_HEAD']).trim();
   const directory=path.join(root,'work/expanded-daily-merge-stages',incoming);
-  const read=(stage,f)=>JSON.parse(git(['show',`:${stage}:${f}`]));
+  const history=require('./history_partitions');
+  const stageRefs=[null,git(['merge-base','HEAD','MERGE_HEAD']).trim(),'HEAD','MERGE_HEAD'];
+  const read=(stage,f)=>history.supports(f)?history.atRef(root,stageRefs[stage],f):JSON.parse(git(['show',`:${stage}:${f}`]));
   const committed=(ref,f)=>JSON.parse(git(['show',`${ref}:${f}`]));
   const summaries=[committed('HEAD','data/shop-buyback-summary.json'),committed('MERGE_HEAD','data/shop-buyback-summary.json')];
   const receipts=[committed('HEAD','data/psa10-observation-receipt.json'),committed('MERGE_HEAD','data/psa10-observation-receipt.json')];
@@ -57,7 +59,7 @@ function run() {
   const isOurs=(shop)=>(Date.parse(summaries[0].shops[shop]?.lastSuccess)||0)>=(Date.parse(summaries[1].shops[shop]?.lastSuccess)||0);
   const outputs=[];
   for(const f of files) {
-    const rows=[1,2,3].map(stage=>{const text=git(['show',`:${stage}:${f}`]),target=path.join(directory,String(stage),f);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,text);return JSON.parse(text);});
+    const rows=[1,2,3].map(stage=>{const text=history.supports(f)?JSON.stringify(read(stage,f)):git(['show',`:${stage}:${f}`]),target=path.join(directory,String(stage),f);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,text);return JSON.parse(text);});
     const [b,a,t]=rows;let value;
     if(f==='data/pokemon-cards.json') {
       // A new domestic-market receipt must not discard independently discovered shop URLs.
@@ -109,7 +111,10 @@ function run() {
     outputs.push([f,value]);
   }
   // Every stage is archived and every row invariant checked before writing any resolution.
-  for(const [f,value]of outputs)fs.writeFileSync(path.join(root,f),JSON.stringify(value));
+  for(const [f,value]of outputs){
+    if(history.supports(f))history.writeHistory(root,f,value,{previousRef:'HEAD'});
+    else fs.writeFileSync(path.join(root,f),JSON.stringify(value));
+  }
   const result={at:new Date().toISOString(),local:git(['rev-parse','HEAD']).trim(),scheduled:git(['rev-parse','MERGE_HEAD']).trim(),files:files.length,backup:directory,networkRequests:0,requiresRebuild:true};
   fs.writeFileSync(path.join(root,'work/expanded-daily-merge.json'),JSON.stringify(result));console.log(JSON.stringify(result));
   return result;

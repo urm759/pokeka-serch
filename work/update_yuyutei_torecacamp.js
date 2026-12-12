@@ -275,6 +275,7 @@ async function updateYuyutei(cards, paths) {
     oneItemAway: new Set(Object.entries(completion).filter(([, entry]) => entry.a === 1).map(([id]) => id)),
     priceReview: new Set((priceAudit.cards || []).map((entry) => entry.id)),
   };
+  const entryPriorities = require('./candidate_entry').priorityIds(read(path.join(__dirname,'search-profile-targets.json'),{}));
   const onlyIds = new Set(String(process.env.YUYUTEI_ONLY_ID || "").split(",").map((value) => value.trim()).filter(Boolean));
   const batchLimit = Math.max(1, Number(process.env.YUYUTEI_SEARCH_BATCH || 100));
   const maxFailures = Math.max(1, Number(process.env.SHOP_MAX_FAILURES || 3));
@@ -286,7 +287,7 @@ async function updateYuyutei(cards, paths) {
     .sort((left, right) => {
       const a = yuyuteiPriority(left, buybackCards, priorityContext);
       const b = yuyuteiPriority(right, buybackCards, priorityContext);
-      return a.rank - b.rank || b.secondaryScore - a.secondaryScore || String(left.id).localeCompare(String(right.id));
+      return Number(entryPriorities.has(right.id))-Number(entryPriorities.has(left.id)) || a.rank - b.rank || b.secondaryScore - a.secondaryScore || String(left.id).localeCompare(String(right.id));
     });
   const targets = eligibleTargets.slice(0, batchLimit);
   progress.priorityOrder = ["現在の候補カード", "必須不足1項目", "価格確認対象", "PSA10相場あり", "買取掲載あり", "高価格帯", "残り全件"];
@@ -813,7 +814,8 @@ async function updateTorecaCamp(cards, paths) {
       if(bulkState.formalPageMisses?.[entry.cardId]?.url===entry.detailUrl)delete bulkState.formalPageMisses[entry.cardId];
     }
   };
-  const refreshOrder = {...require('./user_refresh_targets').read(ROOT), fixedIds: fixed};
+  const refreshOrder = {...require('./user_refresh_targets').read(ROOT), fixedIds: fixed,
+    entryPriorities:require('./candidate_entry').priorityIds(requestedTargets)};
   const legacyRequested=[...new Set([...campRequestedIds(requestedTargets,comparisonIds,alternateRequests,refreshOrder.userIds),...Object.keys(deadlines),...fixed,...require('./confirmed_camp_products').ids(ROOT)])];
   for(const id of legacyRequested)important.add(id);
   const bulk = require('./camp_collection_batch');
@@ -1272,7 +1274,7 @@ function campRequestedIds(targets,comparisonIds=[],alternate=[],userIds=[]) {
   // Qualified cards disappear from the missing-field routes. Keep the exact
   // currently adopted Camp source in maintenance before it expires again.
   const qualified=[];
-  for(const profile of targets.profiles||[])for(const id of profile.urlsMatched||[]){
+  for(const profile of (targets.profiles||[]).filter(p=>!p.entryOnly))for(const id of profile.urlsMatched||[]){
     const facts=profile.qualifiedFacts?.[id];
     const used=[facts?.purchase,...(profile.id.includes('median')?facts?.medianEvidence?.rows||[]:[])];
     if(used.some(r=>{try{const u=new URL(r?.url);return u.hostname==='torecacamp-pokemon.com'&&u.pathname.startsWith('/products/');}catch{return false;}}))qualified.push(id);

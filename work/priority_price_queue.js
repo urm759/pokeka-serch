@@ -6,7 +6,7 @@ const proactive = require("./proactive_refresh.js");
 const { observationTime } = require('../decision-model.js');
 const userRefresh = require('./user_refresh_targets');
 const read = (root, file, fallback = {}) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), "utf8")); } catch { return fallback; } };
-function plan({ cards, sourceId, catalog, candidateRows = {}, fixedIds = [], nearMissRanks, focusConfig = {}, config = {}, jobs = {}, manualWait = {}, now = Date.now() }) {
+function plan({ cards, sourceId, catalog, candidateRows = {}, fixedIds = [], nearMissRanks, entryPriorities = new Set(), focusConfig = {}, config = {}, jobs = {}, manualWait = {}, now = Date.now() }) {
   const byId = new Map(catalog.filter((row) => row.cardId).map((row) => [row.cardId, row]));
   const byUrl = new Map(catalog.map((row) => [row.detailUrl, row]));
   const favorites = new Set(config.favoriteIds || []);
@@ -75,8 +75,11 @@ function plan({ cards, sourceId, catalog, candidateRows = {}, fixedIds = [], nea
     else if (!urgent.length && !preferred.length) break;
     cycle++;
   }
-  return { records, queue: userRefresh.prioritize(queue, nearMissRanks, row => row.card.id,
-    row => row.formalCandidate || row.userProfileCandidate || row.fixedTarget || row.focus || row.dependencyDeadlineAt) };
+  const ordered=userRefresh.prioritize(queue, nearMissRanks, row => row.card.id,
+    row => row.formalCandidate || row.userProfileCandidate || row.fixedTarget || row.focus || row.dependencyDeadlineAt);
+  // Reorder the already eligible work without changing due times or admission.
+  ordered.sort((a,b)=>Number(entryPriorities.has(b.card.id))-Number(entryPriorities.has(a.card.id)));
+  return { records, queue:ordered };
 }
 function load(sourceId, root = ROOT, now = Date.now()) {
   const config=timingConfig(root,now,sourceId);
@@ -94,7 +97,7 @@ function load(sourceId, root = ROOT, now = Date.now()) {
   }
   const allowed=row=>require('./profile_completion_routes').requestForSource(row,sourceId);
   const profileRows=Object.fromEntries([
-    ...(requested.profiles||[]).flatMap(p=>p.urlsMatched||[]),
+    ...(requested.profiles||[]).filter(p=>!p.entryOnly).flatMap(p=>p.urlsMatched||[]),
     ...(requested.freshnessRecovery||[]).filter(allowed).map(r=>r.id),
     ...(requested.readyRoutes?.domesticShops||requested.routes?.domesticShops||[]).filter(allowed).map(r=>r.id)
   ].map(id=>[id,{priceRefreshReady:true,requestedProfile:true}]));
@@ -105,9 +108,10 @@ function load(sourceId, root = ROOT, now = Date.now()) {
   const { userIds, nearMissRanks } = userRefresh.read(root);
   const candidateRows={ ...alternateRows,...read(root,'work/candidate-recovery-targets.json').rows, ...(read(root, "work/candidate-availability-history.json").runs?.at(-1)?.rows || read(root, "work/acquisition-audit-baseline.json").availability?.rows || {}), ...read(root, 'work/purchase-price-targets.json').rows,...profileRows,...formalRows };
   for(const id of userIds)candidateRows[id]={...candidateRows[id],priceRefreshReady:true,userProfileCandidate:true};
+  const entryPriorities=require('./candidate_entry').priorityIds(requested);
   return plan({ cards: read(root, "data/pokemon-cards.json", []), sourceId,
     fixedIds: require('./fixed_price_cohort').ids(root,sourceId), nearMissRanks,
-    catalog: read(root, `work/${sourceId}_catalog.json`, []), candidateRows,
+    catalog: read(root, `work/${sourceId}_catalog.json`, []), candidateRows, entryPriorities,
     focusConfig: read(root, "data/focus-monitor-config.json"), config,
     jobs: read(root, "work/priority-price-checkpoint.json").sources?.[sourceId]?.jobs || {},
     manualWait: read(root, "work/candidate-shop-refresh.json").checkpoints?.[sourceId]?.manualWait || {}, now });

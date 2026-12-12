@@ -76,6 +76,7 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
   const staged = git(["diff", "--cached", "--quiet"], cwd);
   if (staged.ok) return { status: "unchanged", published: false };
   const base = git(["rev-parse", "HEAD"], cwd).output;
+  require('./publication_file_size').checkStaged(cwd);
   const commit = git(["commit", "-m", message], cwd);
   if (!commit.ok) throw new Error(commit.output);
   const saved = git(["rev-parse", "HEAD"], cwd).output;
@@ -140,7 +141,7 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
     if (!fetched.ok) break;
     if (deferWriteConflict && git(['merge-base','HEAD','origin/main'],cwd).status === 1) return defer('merge-base-unavailable');
     // Git's three-way merge keeps independent source changes. Conflicts require review, never "ours" or force push.
-    const merged = git(["merge", "--no-edit", "origin/main"], cwd);
+    const merged = git(["merge", "--no-edit", "--no-commit", "origin/main"], cwd);
     record.attempts.push({ at: new Date().toISOString(), stage: "merge", durationMs:merged.durationMs, ok: merged.ok, message: merged.output });
     if (!merged.ok) {
       if (deferWriteConflict) {
@@ -166,6 +167,11 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
       }
       record.attempts.push({stage:'regenerate-derived',durationMs:Date.now()-regenerationStarted,ok:true});
     }
+    if (merged.ok && git(['rev-parse', '--verify', 'MERGE_HEAD'], cwd).ok) {
+      require('./publication_file_size').checkStaged(cwd);
+      const mergeCommit = git(['commit', '--no-edit'], cwd);
+      if (!mergeCommit.ok) throw Error(mergeCommit.output);
+    }
     try { syncUiData(); }
     catch(error) {
       record.status='merged-validation-failed';record.projectionChecks=projectionChecks;
@@ -173,6 +179,7 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
       throw Error('Merged publication validation failed; checkpoint bundle retained: '+error.message);
     }
     if (!git(['diff', '--cached', '--quiet'], cwd).ok) {
+      require('./publication_file_size').checkStaged(cwd);
       const reconciled = git(['commit', '-m', 'Reconcile pinned UI summaries after data merge'], cwd);
       if (!reconciled.ok) throw new Error(reconciled.output);
     }

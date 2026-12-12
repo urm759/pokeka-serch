@@ -15,6 +15,7 @@ const priceIntegrityModel = window.PriceIntegrity;
 const FORECAST_HORIZON_DAYS = 91;
 const DEFAULT_CC_CARDS = 180;
 const returnHorizonModel = window.ReturnHorizonModel;
+const floorLearningModel = window.FloorLearningModel;
 const priceReferenceModel = window.PriceReferenceModel;
 const purchaseRatioModel = window.PurchaseRatioModel;
 const currentMarketModel = window.CurrentMarketModel;
@@ -96,10 +97,10 @@ let uiDataInvalid = false;
 let uiDataError = null;
 const uiFetchCache = new Map();
 const uiLoadMetrics = [];
-const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
-const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
+const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","efficiencySaleDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
+const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
 function computationKey() {
-  return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>state[key]),
+  return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>key === "efficiencySaleDays" && !state.floorCalibration ? null : state[key]),
     psaPlanProblem(),psaPlanSubmissionProblem(),
     state.purchaseMode === 'specified' ? 'combined' : state.purchaseMode === "current-market" ? "normal" : state.purchaseMode,state.sourceUpdates,state.gradeObservations]);
 }
@@ -339,6 +340,7 @@ const state = {
   favoritePlans: Object.create(null),
   favoriteBreakEvenAnchors: Object.create(null),
   returnCalibration: null,
+  floorCalibration: null,
   fixedPriceReference: null,
   referenceChunks: new Map(),
   favoriteQuery: "",
@@ -598,23 +600,40 @@ const els = {
 
 const searchRuntime = { phase: 'loading', booted: false, pending: 0, queryPending: false, queryError: null, catalogError: null, bootError: null, error: null, count: null, evaluatedAt: null };
 const initialSearchUrl = window.location?.href || '';
+const siteSearchLimit = 50;
+function isSiteLookupUrl(value) {
+  return Boolean(value) && [...new URL(value).searchParams.keys()].every(key => key === 'q');
+}
+let siteLookupMode = isSiteLookupUrl(initialSearchUrl);
 function urlOnlySearch() { return new URL(window.location.href).searchParams.get('savedFilters') === 'ignore'; }
 function searchResultStatus(phase, error = null) {
   searchRuntime.phase = phase;
   searchRuntime.error = error ? String(error.message || error) : null;
   const target = document.getElementById('searchResultState');
   if (els.countStat && phase !== 'ready') els.countStat.textContent = '—';
-  if (els.resultProgress && phase !== 'ready') els.resultProgress.textContent = phase === 'error' ? '検索結果は未確定（エラー）' : '検索結果を読込・計算中';
+  if (els.resultProgress && phase !== 'ready') {
+    els.resultProgress.textContent = phase === 'error' ? '検索結果は未確定（エラー）'
+      : phase === 'idle' || siteLookupMode && !state.q ? '' : '検索結果を読込・計算中';
+  }
   if (!target) return;
   target.dataset.phase = phase;
   target.setAttribute('role', phase === 'error' ? 'alert' : 'status');
   const message = phase === 'error' ? '検索を完了できません：' + searchRuntime.error
     : phase === 'loading' ? '読込・計算中です。条件一致0件とは別です。'
+    : phase === 'idle' ? 'カード名・型番で検索'
     : '検索完了：' + fmt.format(searchRuntime.count) + '件（' + (urlOnlySearch() ? 'URLのみ・端末保存条件は不適用／保存保持' : 'URL＋この端末の保存追加条件') + '）';
   const url = new URL(initialSearchUrl || window.location.href); url.searchParams.set('savedFilters','ignore');
   const saved = [...searchConditionOrigins].filter(([id,row]) => row.origin === '保存追加' && document.getElementById(id) && window.SearchControls?.active(document.getElementById(id)) && window.SearchControls.applicable(id,state));
   const note = phase === 'ready' && saved.length ? `<strong>端末の保存追加条件 ${saved.length}項目も適用中。</strong><small>${saved.map(([id])=>{const el=document.getElementById(id);return escapeHtml((el.closest('label')?.dataset.searchLabel||id)+'：'+conditionValue(el));}).join('／')}</small>` : '';
   target.innerHTML = `<span>${escapeHtml(message)}</span>${phase==='ready'&&saved.length?'<small>保存追加 '+saved.length+'項目・詳細で出所確認</small>':''}`;
+  const buyingStatus = document.getElementById("todayBuyingStatus");
+  if (buyingStatus && phase !== "ready") {
+    buyingStatus.textContent = phase === "error" ? message : "候補を確認中";
+    buyingStatus.setAttribute("role", phase === "error" ? "alert" : "status");
+    const picks = document.getElementById("todayBuyingPicks");
+    if (picks) picks.hidden = true;
+    if (phase === "error") target.closest("details")?.setAttribute("open", "");
+  }
 
 }
 function failSearch(error) {
@@ -1566,7 +1585,7 @@ function buildReturnPeriodTrial(card, days = state.lockDays, fee = state.fee, pu
   const oldFee=state.fee, oldDays=state.lockDays;
   try {
     state.fee=fee; state.lockDays=Number(days);
-    const referenceCard={...card,futurePriceForecast:{...card.futurePriceForecast,...projection,predictedPrice:projection.centralPrice}};
+    const referenceCard={...card,futurePriceForecast:{...card.futurePriceForecast,...projection,floorLearning:null,predictedPrice:projection.centralPrice}};
     referenceCard.supplyStress=buildSupplyStress(referenceCard);
     const limit=buildBuyLimitScenario(referenceCard,'clean');
     const trial=purchaseMemoModel.trial({limit,purchasePrice,currentPrice:card.psa10,fee,lockDays:Number(days),forecastHorizonDays:Number(days),forecastReferenceOnly:projection.referenceOnly},decisionModel);
@@ -1582,7 +1601,7 @@ function renderReturnReference(card) {
   const market=state.fixedPriceReference;
   const last=market?.indices?.at(-1);
   return `<details class="return-reference-panel"><summary>返却${state.lockDays}日・固定基準日の価格推移（参考）</summary>
-    <p>${escapeHtml(selected.status || '期間履歴を蓄積中')}。91日モデルの参考上限を${state.lockDays}日返却の推奨値にはしません。現在の仕入れ基準へ未適用。</p><p>以下は基準仕入値 ${money(card.price)}／鑑定費等 ${money(state.fee)}・現在設定の出口と費用を固定し、期間だけを比較した参考試算。プラン別の費用と入力買値はお気に入りのプラン選択で確認してください。</p>
+    <p>${escapeHtml(selected.status || '期間履歴を蓄積中')}。以下は基準仕入値 ${money(card.price)}／鑑定費等 ${money(state.fee)}・現在設定の出口と費用を固定し、期間だけを比較した参考試算。プラン別の費用と入力買値はお気に入りのプラン選択で確認してください。</p>
     <div class="table-scroll"><table><thead><tr><th>期間</th><th>中央 / ストレス</th><th>入力価格での期待利益</th><th>独立開始日 / 状態</th></tr></thead><tbody>${[42,91,119,147].map(days=>{const p=buildReturnPeriodTrial(card,days);return `<tr><th>${days}日</th><td>${money(p.centralPrice)} / ${money(p.stressPrice)}</td><td>中央 ${money(p.centralProfit)}<br>ストレス ${money(p.stressProfit)}</td><td>${p.evidence?.originDates??0}日 / ${escapeHtml(p.status||'算出不可')}</td></tr>`}).join('')}</tbody></table></div>
     <small>同期間の国内集計値で価格帯別に比較。1カード1票。開始日が1日だけの好結果では本判定へ適用しません。供給補正は参考試算のストレス経路で1回だけ適用。海外価格・季節性は不使用。</small>
     <p>固定基準日 ${escapeHtml(market?.baselineDate||'蓄積中')}＝100 / 固定${fmt.format(market?.cohortCount||0)}カード群。国内素体指数 ${index(last?.rawIndex)} / 国内PSA10指数 ${index(last?.psa10Index)}。観測：素体${fmt.format(last?.rawObserved||0)}／PSA10 ${fmt.format(last?.psa10Observed||0)}。欠損時は蓄積中で確定指数を出しません。</p>
@@ -1677,13 +1696,13 @@ function goLimitNoteHtml(card, view, guide) {
   };
   const buy = view?.purchasePrice;
   const buyBasis = buy > 0 ? `（${escapeHtml(calculationBuyBasis(view))}）` : "";
-  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">3つとも91日モデルの参考値</small>` : "";
+  const reference = card.forecastPeriodMismatch ? `<small class="go-compare-note">${escapeHtml(forecastPeriodWarning(card.futurePriceForecast))}</small>` : "";
   const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
   const guideNote = notes.length ? `<small class="reference-warning">${escapeHtml(notes.join("／"))}</small>` : "";
   return `<div class="go-compare">
     <div class="go-line go-line-store"><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て買うときの上限</small></div>
     <div class="go-line go-line-online"><span>通販基準の上限</span><strong>${yen(online)}</strong><small>状態が見えないぶん低め（仮の値）</small></div>
-    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small></div>
+    <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small>${card.futurePriceForecast?.floorLearning ? `<small>${escapeHtml(floorDescription(card.futurePriceForecast))}</small>` : ""}</div>
     <p class="go-compare-status">${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</p>
     ${reference}
     <details><summary>ふつうの上限・通販基準の決め方</summary><strong>${yen(normal)}</strong><small>ふつうに売れた場合${guide?.capState === "loss-at-zero" ? "・条件を満たす買値なし" : ""}</small>${guideNote}<small>通販基準：センタリングや細かい傷を見られないので、PSA10 にならない確率を2割増やして計算した値。取りやすいカードほど差は小さい。購入記録がたまったら見直す</small></details>
@@ -1744,23 +1763,22 @@ function compactStatsHtml(card, view, psa9Loss) {
     : `<strong class="positive">あと ${gap > 0 ? '+' : ''}¥${fmt.format(gap)} / ${pct(gap / offer * 100)}</strong>`;
   const rate = Number.isFinite(assumedRate) ? `${assumedRate.toFixed(1)}%` : "—";
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : "—";
-  const mismatch = "上限3つは91日モデルの参考値（返却期間不一致）";
+  const forecast = card.futurePriceForecast;
+  const periodWarning = card.forecastPeriodMismatch ? forecastPeriodWarning(forecast) : "";
   const highestRatio = highest ? buybackRatioMarkup(highest.ratio) : "—";
   return {
     rate,
-    profit: `<div class="headline-profit"><strong class="${profit.className}" aria-label="期待利益 ${profit.text}">${profit.text}</strong><small class="${numericTone(roi)}">利益率 ${percent(roi)}</small></div>`,
-    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → 店舗基準の上限 <b>${yen(keyLimits.store)}</b> ${difference}${card.forecastPeriodMismatch ? ` <span class="card-fact" title="${mismatch}">参考値</span>` : ""}</div>
-      <div class="card-stats" aria-label="仕入れの数字">
-        ${cell("今の最安", yen(offer))}
-        ${cell("店舗基準の上限", yen(keyLimits.store), "key-store")}
-        ${cell("通販基準の上限", yen(keyLimits.online), "key-online")}
-        ${cell("ギリギリライン", yen(keyLimits.stress), "key-stress")}
+    profit: `<div class="headline-profit"><span>期待利益</span><strong class="${profit.className}" aria-label="期待利益 ${profit.text}">${profit.text}</strong><small class="${numericTone(roi)}">利益率 ${percent(roi)}</small></div>`,
+    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → 店舗基準の上限 <b>${yen(keyLimits.store)}</b> ${difference}${periodWarning ? ` <span class="card-fact" title="${escapeHtml(periodWarning)}">参考値</span>` : ""}</div>
+      ${forecast?.floorLearning ? `<p class="helper">${escapeHtml(floorDescription(forecast))}</p>` : ""}`,
+    stats: `<div class="card-stats" aria-label="仕入れの数字">
         ${cell("PSA10現在相場", yen(card.psa10), "stat-market")}
         ${cell("価格変動（75日の最大下落）", o75.drawdown == null ? "—" : `${o75.drawdown === 0 ? "0" : o75.drawdown.toFixed(1)}%`)}
         ${cell("資金効率（年換算）", `<b class="${numericTone(efficiency.annual)}">${percent(efficiency.annual)}</b>`)}
         ${cell("平均買取倍率", Number.isFinite(support.mean) ? buybackRatioMarkup(support.mean) : "—")}
       </div>
-      <div class="card-extra-band">PSA9なら <b>${escapeHtml(lossMain || "—")}</b> ・ 耐えられる下落 <b>${escapeHtml(guardText)}</b> ・ 最高買取 ${highestRatio} ・ PSA10の増え方 <b data-compact-pop="${escapeHtml(card.id)}">${escapeHtml(compactPsaGrowth(card,now))}</b></div>`,
+      <div class="card-extra-band">PSA9なら <b>${escapeHtml(lossMain || "—")}</b> ・ 耐えられる下落 <b>${escapeHtml(guardText)}</b> ・ 最高買取 ${highestRatio} ・ PSA10の増え方 <b data-compact-pop="${escapeHtml(card.id)}">${escapeHtml(compactPsaGrowth(card,now))}</b></div>
+      ${periodWarning ? `<p class="helper look-period-note">${escapeHtml(periodWarning)}</p>` : ""}`,
     notes: `<ul class="card-number-notes">
       <li>PSA10現在相場の30日平均比 ${pct(o30.delta)} ・ 75日平均比 ${pct(o75.delta)}${o75.reference ? "・参考" : ""}</li>
       <li>PSA10取得率（計算に使う値） ${rate} ・ 公式 ${percent(official?.rate)}</li>
@@ -1769,7 +1787,7 @@ function compactStatsHtml(card, view, psa9Loss) {
       ${guard?.threshold == null ? "" : `<li>下落ガードの基準 ${guard.threshold.toFixed(1)}%・${escapeHtml(guard.label || "")}</li>`}
       <li>拘束 ${efficiency.days ?? "—"}日 ・ 4期間の資金効率 ${percent(periods.annual)}（平均・採用${periods.adopted}/4${periods.reference ? "・参考" : ""}）</li>
       <li>最高買取 ${highest ? `${escapeHtml(highest.name)}・${highest.fulfilment === "store" ? "店頭" : "郵送"}` : escapeHtml(support.reason || "比較不足")} ・ 75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店</li>
-      ${card.forecastPeriodMismatch ? `<li>${mismatch}</li>` : ""}
+      ${periodWarning ? `<li>${escapeHtml(periodWarning)}</li>` : ""}
     </ul>`,
   };
 }
@@ -2454,22 +2472,8 @@ function clamp(value, min = 0, max = 100) {
   return Math.max(min, Math.min(max, value));
 }
 
-function buildFuturePriceForecast(card, official, stock) {
-  const currentPrice = Number(card.psa10);
-  const rawPrice = Number(card.price);
-  if (!(currentPrice > 0) || !(rawPrice > 0)) return null;
-
-  const rawTrend30 = card.chg30 == null || card.chg30 === "" || !Number.isFinite(Number(card.chg30)) ? null : Number(card.chg30);
-  const rawTrend7 = card.chg7 == null || card.chg7 === "" || !Number.isFinite(Number(card.chg7)) ? null : Number(card.chg7);
-  const gapRatio = currentPrice / rawPrice;
-  const rawActivityScore = clamp(Number(card.saleTx30d || 0) / 40 * 100);
-  const psaActivityScore = clamp(Number(card.psaTx30d || 0) / 20 * 100);
-  const turnoverScore = Math.round(rawActivityScore * 0.45 + psaActivityScore * 0.55);
-  const buybackRatio = card.buybackPrice > 0 ? card.buybackPrice / currentPrice : 0;
-  const buybackPriceScore = buybackRatio >= 0.85 ? 100 : buybackRatio >= 0.75 ? 85 : buybackRatio >= 0.6 ? 65 : buybackRatio > 0 ? 35 : 15;
-  const shopCoverageScore = clamp(Number(card.buybackShops || 0) / 3 * 100);
-  const convertibilityScore = Math.round(buybackPriceScore * 0.65 + shopCoverageScore * 0.35);
-
+function legacyFuturePrices(card, stock, { currentPrice, rawPrice, rawTrend30, buybackRatio,
+  supplyAbsorbed, psa10Rate, supplyPressure, releaseMaturity, downtrendRegime }) {
   // The raw-card anchor follows the A-condition market instead of treating 1.5x as a fixed floor.
   const projectedRawChange = rawTrend30 == null ? 0 : clamp(rawTrend30, -35, 25) * 0.35;
   const projectedRawPrice = rawPrice * (1 + projectedRawChange / 100);
@@ -2480,21 +2484,6 @@ function buildFuturePriceForecast(card, official, stock) {
     else if (rawTrend30 >= 15) convergenceMultiple += 0.12;
     else if (rawTrend30 >= 5) convergenceMultiple += 0.06;
   }
-  const officialFresh = sourceAgeDays(official?.f) <= 2;
-  const growthEntry = officialFresh
-    ? [[30, official?.w30], [7, official?.w7], [90, official?.w90]].find(([, value]) => value)
-    : null;
-  const growthWindow = growthEntry?.[1] || null;
-  const growthDays = Math.max(1, Number(growthWindow?.days || growthEntry?.[0] || 0));
-  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthWindow.d10 || 0)) / growthDays * 30 : null;
-  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && Number(official?.ten) > 0
-    ? monthlyPsa10Increase / Number(official.ten) * 100
-    : null;
-  const supplyDemandRatio = Number.isFinite(monthlyPsa10Increase)
-    ? monthlyPsa10Increase / Math.max(1, Number(card.psaTx30d || 0))
-    : null;
-  const supplyAbsorbed = Number.isFinite(supplyDemandRatio) && supplyDemandRatio < 1
-    && !card.marketStability?.supportBroken && !String(card.marketStability?.direction || "").includes("下降");
   if (card.psaTx30d < 2) convergenceMultiple -= 0.08;
   else if (supplyAbsorbed && card.psaTx30d >= 20) convergenceMultiple += 0.1;
   else if (supplyAbsorbed && card.psaTx30d >= 5) convergenceMultiple += 0.05;
@@ -2502,22 +2491,13 @@ function buildFuturePriceForecast(card, official, stock) {
   else if (supplyAbsorbed && buybackRatio >= 0.8) convergenceMultiple += 0.1;
   else if (supplyAbsorbed && buybackRatio >= 0.65) convergenceMultiple += 0.05;
   if (supplyAbsorbed && card.buybackShops >= 2) convergenceMultiple += 0.04;
-  const psa10Rate = Number.isFinite(official?.rate) ? Number(official.rate) : null;
-  if (Number.isFinite(official?.rate)) {
-    if (official.rate < 35) convergenceMultiple += 0.18;
-    else if (official.rate < 55) convergenceMultiple += 0.1;
-    else if (official.rate > 90) convergenceMultiple -= 0.05;
+  if (psa10Rate != null) {
+    if (psa10Rate < 35) convergenceMultiple += 0.18;
+    else if (psa10Rate < 55) convergenceMultiple += 0.1;
+    else if (psa10Rate > 90) convergenceMultiple -= 0.05;
   }
   if (stock?.demand === "買う人が多い") convergenceMultiple -= 0.08;
   else if (stock?.demand === "少ない") convergenceMultiple += 0.04;
-  const supplyPressure = !Number.isFinite(monthlyPsa10Increase)
-    ? "未判定"
-    : monthlyGrowthRate >= 8 || (monthlyPsa10Increase >= 100 && supplyDemandRatio >= 2)
-      ? "高い"
-      : monthlyGrowthRate >= 3 || supplyDemandRatio >= 1
-        ? "普通"
-        : "低い";
-  const releaseMaturity = releaseMaturityFromOfficial(official, card);
   const maturityWeight = supplyPressure === "高い" ? 0.15 : supplyPressure === "普通" ? 0.55 : supplyPressure === "低い" ? 1 : 0.75;
   if (supplyPressure === "高い") convergenceMultiple -= 0.14;
   else if (supplyPressure === "普通") convergenceMultiple -= 0.05;
@@ -2546,6 +2526,92 @@ function buildFuturePriceForecast(card, official, stock) {
   predictedPrice = roundToStep(clamp(predictedPrice, rawPrice, currentPrice * 1.15), 1000);
   const lifecyclePenaltyPct = Number(card.supplyLifecycle?.forecastPenaltyPct || 0);
   if (lifecyclePenaltyPct > 0) predictedPrice = roundToStep(predictedPrice * (1 - lifecyclePenaltyPct / 100), 1000);
+  if (Number.isFinite(downtrendRegime.maxCentralPrice)) {
+    predictedPrice = roundToStep(Math.min(predictedPrice, downtrendRegime.maxCentralPrice), 1000);
+  }
+  return { centralPrice: predictedPrice, convergenceMultiple, projectedRawPrice: roundToStep(projectedRawPrice, 100) };
+}
+
+function floorCalibrationForPlan(ratio) {
+  if (!floorLearningModel || state.floorCalibration?.version !== floorLearningModel.VERSION) return null;
+  const days = Math.round(Number(state.lockDays) + Number(state.efficiencySaleDays ?? 0));
+  return floorLearningModel.resolve(state.floorCalibration, days, ratio);
+}
+
+function floorDescription(forecast) {
+  const floor = forecast?.floorLearning;
+  if (!floor?.average) return "平均なし";
+  const { price, observations } = floor.average;
+  const averageLabel = observations >= floorLearningModel.AVERAGE_DAYS ? "200日平均" : `${observations}観測日平均（直近200日内）`;
+  const pct = value => `${Number((100 * value).toFixed(1))}%`;
+  const stateLabel = [floor.periodShortage ? "仮・期間不足" : floor.provisional ? "仮" : "", `${fmt.format(floor.pairs)}組`].filter(Boolean).join("・");
+  const basis = floor.floorBasis === "current" ? `今の値段から（下げ幅 ${pct(floor.k_now)}・${floor.nowProvisional ? "仮・" : ""}${fmt.format(floor.nowPairs)}組）`
+    : floor.floorBasis === "central" ? "今の値段から（中央の上限）" : "長い平均から";
+  return `${averageLabel} ¥${fmt.format(Math.round(price))} から学習した下げ幅 ${pct(floor.k_f)}（${stateLabel}）／底は${basis}${floor.temperatureLearning ? "／温度別は学習中" : ""}`;
+}
+
+function forecastPeriodMismatch(forecast) {
+  const floor = forecast?.floorLearning;
+  return floor ? floor.periodShortage || forecast.horizonDays !== floor.requestedDays
+    : Number(state.lockDays) !== FORECAST_HORIZON_DAYS;
+}
+
+function forecastPeriodWarning(forecast) {
+  const floor = forecast?.floorLearning;
+  if (!floor) return `期間不一致・返却時試算不可（予測${FORECAST_HORIZON_DAYS}日／返却${state.lockDays}日）。上限は91日モデルの参考値`;
+  const requested = floor?.requestedDays ?? state.lockDays;
+  const used = forecast?.horizonDays ?? FORECAST_HORIZON_DAYS;
+  const reason = floor?.periodShortage ? "仮・期間不足" : floor && !floor.average ? "平均なし" : "参考";
+  return `期間不一致（返却・売却まで${requested}日／${used}日予測・${reason}）。購入GOは保留`;
+}
+
+function forecastDownsideScore(pct) {
+  return pct <= 5 ? 100 : pct <= 10 ? 88 : pct <= 20 ? 68 : pct <= 30 ? 43 : pct <= 40 ? 23 : 8;
+}
+
+function buildFuturePriceForecast(card, official, stock) {
+  const currentPrice = Number(card.psa10);
+  const rawPrice = Number(card.price);
+  if (!(currentPrice > 0) || !(rawPrice > 0)) return null;
+
+  const rawTrend30 = card.chg30 == null || card.chg30 === "" || !Number.isFinite(Number(card.chg30)) ? null : Number(card.chg30);
+  const rawTrend7 = card.chg7 == null || card.chg7 === "" || !Number.isFinite(Number(card.chg7)) ? null : Number(card.chg7);
+  const gapRatio = currentPrice / rawPrice;
+  const calibration = floorCalibrationForPlan(currentPrice / (card.torecaPrice > 0 ? card.torecaPrice : rawPrice));
+  const average = calibration && floorLearningModel.observationAverage(state.floorCalibration, card.id);
+  const learned = average && floorLearningModel.predict(currentPrice, average.price, calibration);
+  const rawActivityScore = clamp(Number(card.saleTx30d || 0) / 40 * 100);
+  const psaActivityScore = clamp(Number(card.psaTx30d || 0) / 20 * 100);
+  const turnoverScore = Math.round(rawActivityScore * 0.45 + psaActivityScore * 0.55);
+  const buybackRatio = card.buybackPrice > 0 ? card.buybackPrice / currentPrice : 0;
+  const buybackPriceScore = buybackRatio >= 0.85 ? 100 : buybackRatio >= 0.75 ? 85 : buybackRatio >= 0.6 ? 65 : buybackRatio > 0 ? 35 : 15;
+  const shopCoverageScore = clamp(Number(card.buybackShops || 0) / 3 * 100);
+  const convertibilityScore = Math.round(buybackPriceScore * 0.65 + shopCoverageScore * 0.35);
+
+  const officialFresh = sourceAgeDays(official?.f) <= 2;
+  const growthEntry = officialFresh
+    ? [[30, official?.w30], [7, official?.w7], [90, official?.w90]].find(([, value]) => value)
+    : null;
+  const growthWindow = growthEntry?.[1] || null;
+  const growthDays = Math.max(1, Number(growthWindow?.days || growthEntry?.[0] || 0));
+  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthWindow.d10 || 0)) / growthDays * 30 : null;
+  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && Number(official?.ten) > 0
+    ? monthlyPsa10Increase / Number(official.ten) * 100
+    : null;
+  const supplyDemandRatio = Number.isFinite(monthlyPsa10Increase)
+    ? monthlyPsa10Increase / Math.max(1, Number(card.psaTx30d || 0))
+    : null;
+  const supplyAbsorbed = Number.isFinite(supplyDemandRatio) && supplyDemandRatio < 1
+    && !card.marketStability?.supportBroken && !String(card.marketStability?.direction || "").includes("下降");
+  const psa10Rate = Number.isFinite(official?.rate) ? Number(official.rate) : null;
+  const supplyPressure = !Number.isFinite(monthlyPsa10Increase)
+    ? "未判定"
+    : monthlyGrowthRate >= 8 || (monthlyPsa10Increase >= 100 && supplyDemandRatio >= 2)
+      ? "高い"
+      : monthlyGrowthRate >= 3 || supplyDemandRatio >= 1
+        ? "普通"
+        : "低い";
+  const releaseMaturity = releaseMaturityFromOfficial(official, card);
   const downtrendRegime = marketModel.evaluateDowntrendRegime({
     currentPrice,
     rawTrend7,
@@ -2561,16 +2627,18 @@ function buildFuturePriceForecast(card, official, stock) {
     pressureRatio: supplyDemandRatio,
     storeDemandLabel: card.buybackAnalysis?.label,
   });
-  if (Number.isFinite(downtrendRegime.maxCentralPrice)) {
-    predictedPrice = roundToStep(Math.min(predictedPrice, downtrendRegime.maxCentralPrice), 1000);
-  }
+  const legacyInputs = { currentPrice, rawPrice, rawTrend30, buybackRatio, supplyAbsorbed,
+    psa10Rate, supplyPressure, releaseMaturity, downtrendRegime };
+  const prices = learned || legacyFuturePrices(card, stock, legacyInputs);
+  const predictedPrice = prices.centralPrice;
   const signedChangePct = (predictedPrice - currentPrice) / currentPrice * 100;
   const downsidePct = Math.max(0, -signedChangePct);
-  const downsideScore = downsidePct <= 5 ? 100 : downsidePct <= 10 ? 88 : downsidePct <= 20 ? 68 : downsidePct <= 30 ? 43 : downsidePct <= 40 ? 23 : 8;
+  const downsideScore = forecastDownsideScore(downsidePct);
   const rawStabilityScore = rawTrend30 == null ? 45 : rawTrend30 < -20 ? 12 : rawTrend30 < -8 ? 38 : rawTrend30 > 30 ? 38 : rawTrend30 >= -5 && rawTrend30 <= 10 ? 92 : 65;
   const scarcityScore = psa10Rate == null ? 45 : psa10Rate < 35 ? 95 : psa10Rate < 55 ? 80 : psa10Rate < 75 ? 62 : psa10Rate < 90 ? 45 : 25;
   const supplySafetyScore = supplyPressure === "低い" ? 92 : supplyPressure === "普通" ? 58 : supplyPressure === "高い" ? 18 : releaseMaturity.ageYears >= 3 ? 65 : 45;
-  const score = Math.round(downsideScore * 0.3 + rawStabilityScore * 0.15 + turnoverScore * 0.15 + convertibilityScore * 0.15 + scarcityScore * 0.1 + supplySafetyScore * 0.1 + releaseMaturity.score * 0.05);
+  const scoreWithDownside = downside => Math.round(downside * 0.3 + rawStabilityScore * 0.15 + turnoverScore * 0.15 + convertibilityScore * 0.15 + scarcityScore * 0.1 + supplySafetyScore * 0.1 + releaseMaturity.score * 0.05);
+  const score = scoreWithDownside(downsideScore);
 
   const evidenceCount = Number(card.saleTx30d >= 10) + Number(card.psaTx30d >= 5) + Number(card.buybackShops > 0) + Number(officialFresh && Number.isFinite(official?.rate)) + Number(Boolean(growthWindow)) + Number(Boolean(card.cardrushUrl || card.hareruya2Url || card.yuyuteiUrl || card.torecacampUrl));
   const dataCompleteness = evidenceCount >= 5 ? "高" : evidenceCount >= 3 ? "中" : "低";
@@ -2578,8 +2646,8 @@ function buildFuturePriceForecast(card, official, stock) {
   // In an active breakdown, the raw-card market is not a valid downside floor.
   // A bearish scenario must never sit above the central scenario.
   const bearishFloor = downtrendRegime.active ? 0 : Math.min(rawPrice, predictedPrice);
-  const bearishPrice = roundToStep(Math.min(predictedPrice, Math.max(bearishFloor, predictedPrice * (1 - uncertaintyPct))), 1000);
-  const bullishPrice = roundToStep(Math.min(currentPrice * 1.2, predictedPrice * (1 + uncertaintyPct * 0.75)), 1000);
+  const bearishPrice = learned?.bearishPrice ?? roundToStep(Math.min(predictedPrice, Math.max(bearishFloor, predictedPrice * (1 - uncertaintyPct))), 1000);
+  const bullishPrice = learned ? currentPrice : roundToStep(Math.min(currentPrice * 1.2, predictedPrice * (1 + uncertaintyPct * 0.75)), 1000);
   const phase = downtrendRegime.phaseOverride
     || (downsidePct >= 30 ? "下落余地大" : downsidePct >= 18 ? "調整警戒" : downsidePct <= 7 && gapRatio <= 1.7 && downtrendRegime.bottomCandidateAllowed ? "底値圏候補" : downsidePct <= 10 ? "横ばい・安定候補" : "小幅調整候補");
   const reasons = [];
@@ -2597,14 +2665,15 @@ function buildFuturePriceForecast(card, official, stock) {
   if (psa10Rate != null && psa10Rate < 55) reasons.push(`PSA10取得率${psa10Rate.toFixed(1)}%で10の供給が限定的`);
   if (Number.isFinite(monthlyPsa10Increase)) reasons.push(`PSA10は30日換算+${fmt.format(Math.round(monthlyPsa10Increase))}枚・供給圧力${supplyPressure}`);
   if (downtrendRegime.active) reasons.unshift(...downtrendRegime.reasons);
+  if (calibration) reasons.unshift(average ? "PSA10観測平均と学習した下げ幅" : "平均なし");
 
-  return {
+  const forecast = {
     predictedPrice,
     downsidePct,
     signedChangePct,
     gapRatio,
-    convergenceMultiple,
-    projectedRawPrice: roundToStep(projectedRawPrice, 100),
+    convergenceMultiple: prices.convergenceMultiple ?? null,
+    projectedRawPrice: prices.projectedRawPrice ?? null,
     score,
     downsideScore,
     turnoverScore,
@@ -2625,7 +2694,8 @@ function buildFuturePriceForecast(card, official, stock) {
     legacyPromo: releaseMaturity.legacyPromo,
     growthDays: growthWindow ? growthDays : null,
     growthPartial: Boolean(growthWindow?.partial),
-    horizonDays: FORECAST_HORIZON_DAYS,
+    horizonDays: learned ? calibration.horizonDays : FORECAST_HORIZON_DAYS,
+    ...(calibration && { floorLearning: { ...calibration, average, floorBasis: learned?.floorBasis } }),
     bearishPrice,
     centralPrice: predictedPrice,
     bullishPrice,
@@ -2641,6 +2711,17 @@ function buildFuturePriceForecast(card, official, stock) {
     rawTrend30,
     rawTrend7,
   };
+  if (learned) {
+    // Keep the current-price search's original quality gate independent of the forecast used by the three lines.
+    forecast.currentMarketQualityScore = () => {
+      const legacyCentral = legacyFuturePrices(card, stock, legacyInputs).centralPrice;
+      const downsidePct = Math.max(0, -(legacyCentral - currentPrice) / currentPrice * 100);
+      const downsideScore = forecastDownsideScore(downsidePct);
+      const legacyScore = { ...forecast, downsidePct, downsideScore, score: scoreWithDownside(downsideScore) };
+      return buildOverallAssessment({ ...card, futurePriceForecast: legacyScore }, official, stock).score;
+    };
+  }
+  return forecast;
 }
 
 function buildSupplyLifecycle(card, official, shopDrop30, marketStability) {
@@ -2906,6 +2987,11 @@ function buildSupplyPipeline(card) {
 }
 
 function buildSupplyStress(card) {
+  const forecast = card.futurePriceForecast;
+  if (forecast?.floorLearning?.average) {
+    return { price: forecast.bearishPrice, bearishPrice: forecast.bearishPrice,
+      provisional: forecast.floorLearning.provisional, reasons: [floorDescription(forecast)] };
+  }
   return marketModel.supplyStressPrice({
     centralPrice: card.futurePriceForecast?.centralPrice,
     bearishPrice: card.futurePriceForecast?.bearishPrice,
@@ -3263,11 +3349,11 @@ function finalizeCardDecision(card) {
       : `${storeEconomics ? "現在購入できる実店舗価格" : "現在の基準相場"} × 中央予測`,
   } : null;
   card.purchaseDecision = finalDecision;
-  if (Number(state.lockDays) !== FORECAST_HORIZON_DAYS) {
-    const reason = `期間不一致・返却時試算不可（予測${FORECAST_HORIZON_DAYS}日／返却${state.lockDays}日）。上限は91日モデルの参考値`;
+  if (forecastPeriodMismatch(card.futurePriceForecast)) {
+    const reason = forecastPeriodWarning(card.futurePriceForecast);
     card.purchaseDecision = { ...finalDecision, verdict: finalDecision?.verdict === "GO" ? "要確認" : finalDecision?.verdict, reasons: [reason, ...(finalDecision?.reasons || [])] };
     card.forecastPeriodMismatch = true;
-    if (card.psaDecision) { card.psaDecision.recommended = false; card.psaDecision.reasons = card.purchaseDecision.reasons; card.psaDecision.calculationBasis = "91日モデルの参考計算・返却時は試算不可"; }
+    if (card.psaDecision) { card.psaDecision.recommended = false; card.psaDecision.reasons = card.purchaseDecision.reasons; card.psaDecision.calculationBasis = card.futurePriceForecast?.floorLearning ? reason : "91日モデルの参考計算・返却時は試算不可"; }
     card.purchaseAvailability = { ...card.purchaseAvailability, verifiedNow: false, label: "期間不一致・返却時試算不可", reason };
     card.aggressivePurchase = { ...card.aggressivePurchase, eligible: false };
   }
@@ -3725,11 +3811,15 @@ function conditionBindings() {
   for (const [id,param] of Object.entries({feeInput:'fee',psaPlanInput:'psaPlan',ccMemberInput:'ccMember',ccCardsInput:'ccCards',lockDaysInput:'lock',saleFeeRateInput:'sellFee',saleExtraCostInput:'extraCost',exitPolicyInput:'exitPolicy',buybackStoreModeInput:'buybackStores',selectedBuybackStoresInput:'selectedStores',buybackDeductionRateInput:'buybackDeduction',storeTravelCostInput:'storeTravel',catalogScopeInput:'catalog',currentMarketSearchKindInput:'marketSearch',psaCapitalInput:'cap',lockedCapitalInput:'locked',gradingReserveInput:'reserve',submissionCountInput:'batch',maxCapitalShareInput:'maxShare',minExpectedProfitInput:'expProfit',minExpectedRoiInput:'expRoi',minAnnualEfficiencyInput:'annual'})) bindings.set(id,param);
   return bindings;
 }
+function searchConditionElements() {
+  return [...document.querySelectorAll('.search-settings input, .search-settings select'), els.sortInput].filter(Boolean);
+}
+
 function captureConditionOrigins(defaults, restored) {
   const params = new URLSearchParams(explorationMetrics.migrateObservationSettings(Object.fromEntries(new URL(window.location.href).searchParams),true).value);
   let saved={};try{saved=JSON.parse(localStorage.getItem(QUICK_FILTER_STORAGE_KEY)||'{}');}catch{}
   const bindings = conditionBindings();
-  for(const el of document.querySelectorAll('.search-settings input, .search-settings select')) {
+  for(const el of searchConditionElements()) {
     const value=conditionValue(el),urlSpecified=params.has(bindings.get(el.id));
     const stored=Object.hasOwn(saved,el.id.replace(/Input$/,'')) || Object.hasOwn(saved,({roiInput:'minRoi',saleTxMinInput:'minSaleTx',psaMaxInput:'maxPsa10',expectedProfitFilterInput:'minExpectedProfitFilter',expectedRoiFilterInput:'minExpectedRoiFilter',stressExpectedProfitFilterInput:'minStressExpectedProfitFilter',stressExpectedRoiFilterInput:'minStressExpectedRoiFilter',purchaseLimitRatioMinInput:'minPurchaseLimitRatio'})[el.id] || '');
     searchConditionOrigins.set(el.id,{value,origin:urlSpecified||value!==restored.get(el.id)?'URL指定':!urlOnlySearch()&&(stored||restored.get(el.id)!==defaults.get(el.id))?'保存追加':'初期・詳細設定'});
@@ -3928,6 +4018,8 @@ function operationalSettings() {
     buybackDeductionRate: state.buybackDeductionRate, minExpectedProfit: state.minExpectedProfit,
     minExpectedRoi: state.minExpectedRoi, minAnnualEfficiency: state.minAnnualEfficiency,
     lockDays: state.lockDays, capital: state.psaCapital, lockedCapital: state.lockedCapital,
+    ...(state.floorCalibration && { floorModelVersion: state.floorCalibration.version, sellDays: state.efficiencySaleDays,
+      floorHorizonDays: floorCalibrationForPlan()?.horizonDays }),
     gradingReserve: state.gradingReserve, submissionCount: state.submissionCount,
     maxCapitalShare: state.maxCapitalShare, exitPolicy: state.exitPolicy,
     buybackStoreMode: state.buybackStoreMode, selectedBuybackStores: [...state.selectedBuybackStores].sort().join(","), storeTravelCost: state.storeTravelCost,
@@ -3959,6 +4051,7 @@ function limitSignals(card, scenario) {
     hitRate: Number(scenario.hitRate || 0),
     forecastPrice: Math.round(Number(scenario.modelInput?.forecastPrice || 0)),
     stressPrice: Math.round(Number(scenario.stressForecastPrice || 0)),
+    ...(card.futurePriceForecast?.floorLearning && { forecastHorizonDays: card.futurePriceForecast.horizonDays }),
     capitalMax: Math.round(Number(scenario.capitalMaxPrice || 0)),
   };
 }
@@ -3996,6 +4089,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
+  const optionalMagiReference = !affectsCalculation && original === "data/magi-psa10-reference.json";
   const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
@@ -4035,10 +4129,10 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
     uiLoadMetrics.push({ file, bytes: raw.byteLength, networkMs, verifyMs, jsonParseMs, decodeMs: performance.now() - decodeStart,
       transferBytes: resource?.transferSize ?? null, compressedBodyBytes: resource?.encodedBodySize ?? null,
       expandedBodyBytes: resource?.decodedBodySize ?? null });
-    if (!optionalTradeAudit && !optionalSearchConfig && (affectsCalculation || !displayOnly)) loadedDataRevision++;
+    if (!optionalTradeAudit && !optionalSearchConfig && !optionalMagiReference && (affectsCalculation || !displayOnly)) loadedDataRevision++;
     return payload;
   } catch (error) {
-    if (!optionalTradeAudit && !optionalSearchConfig && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
+    if (!optionalTradeAudit && !optionalSearchConfig && !optionalMagiReference && uiDataManifest?.hashes?.[file] && !(catalogChunk && transportFailed)) {
       uiDataInvalid = true;
       uiDataError ||= error;
       failSearch(uiDataError);
@@ -4148,7 +4242,7 @@ async function loadCatalogChunk(chunkNumber) {
   try{return await request;}finally{catalogChunkRequests.delete(requestKey);}
 }
 
-function catalogIndexMatches(scope, query = "") {
+function catalogIndexMatches(scope, query = "", lookup = false) {
   const statusMatches = (entry) => {
     const statusMatch = scope === "all"
       || scope === "new" && (entry.siteNew || entry.isNew)
@@ -4160,13 +4254,18 @@ function catalogIndexMatches(scope, query = "") {
     return statusMatch;
   };
   if (!query) return state.catalogIndex.filter(statusMatches);
+  if (lookup && !compactSearch(query)) {
+    state.searchRankById = new Map();
+    return [];
+  }
   // Search must load matching cards even when the current catalog scope omits incomplete ones.
   if (searchIndexModel && state.searchIndex.length) {
     const catalogById = new Map(state.catalogIndex.map((entry) => [String(entry.id), entry]));
-    const matches = searchIndexModel.search(state.searchIndex, query, { limit: 250 })
+    const matches = searchIndexModel.search(state.searchIndex, query, { limit: lookup ? Infinity : 250 })
       .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c });
     state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
-    return matches;
+    // Count all matches without increasing the existing shard requests.
+    return lookup ? matches.slice(0, 250) : matches;
   }
   const queryKey = compactSearch(query);
   const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey));
@@ -4206,7 +4305,7 @@ function scheduleCatalogQueryLoad() {
   if (!searchRuntime.booted) return;
   const query = state.q;
   const scope = state.catalogScope;
-  if (!query || !state.catalogIndex.length) {
+  if (!query || !state.catalogIndex.length && !siteLookupMode) {
     state.searchRankById = new Map();
     render();
     return;
@@ -4215,7 +4314,7 @@ function scheduleCatalogQueryLoad() {
   searchResultStatus('loading');
   catalogQueryTimer = setTimeout(async () => {
     try {
-      await loadCatalogEntries(catalogIndexMatches(scope, query), { query: true });
+      await loadCatalogEntries(catalogIndexMatches(scope, query, siteLookupMode), { query: true });
     } catch (error) {
       if (requestId === state.searchRequestId) searchRuntime.queryError = error;
     } finally {
@@ -4837,7 +4936,8 @@ function currentMarketView(card, reference = false) {
   const checkedAt = Object.hasOwn(card, 'psa10ObservedAt') ? card.psa10ObservedAt : source?.date === String(state.sourceUpdates.toreca || "").slice(0,10)
     ? source.lastSuccessAt || state.sourceUpdates.toreca : state.sourceUpdates.toreca;
   const evaluator = reference ? currentMarketModel.evaluateReference : currentMarketModel.evaluate;
-  const result = evaluator({card,assumptions:input.assumptions,
+  const qualityScore = card.futurePriceForecast?.currentMarketQualityScore?.();
+  const result = evaluator({card,qualityScore,assumptions:input.assumptions,
     marketUpdatedAt:checkedAt,manualPrice:state.currentMarketManualPrice,fee:state.fee,
     feeRate:state.saleFeeRate,extraCost:state.saleExtraCost,lockDays:state.lockDays,
     exitPolicy:state.exitPolicy,buybackExit,marketplaceFallback:marketplaceFallbackState(card,buybackExit).active}, decisionModel);
@@ -4846,7 +4946,12 @@ function currentMarketView(card, reference = false) {
 }
 
 function searchProfitView(card, mode = state.purchaseMode, explicitBasis = null) {
-  return renderValue(card, `profit:${mode}:${explicitBasis}`, () => computeSearchProfitView(card,mode,explicitBasis));
+  return renderValue(card, `profit:${mode}:${explicitBasis}`, () => {
+    const view = computeSearchProfitView(card, mode, explicitBasis);
+    const forecast = card.futurePriceForecast;
+    if (!view?.horizonDays || !forecast?.floorLearning || !view.label?.includes("91日中央予測")) return view;
+    return { ...view, horizonDays: forecast.horizonDays, label: view.label.replace("91日中央予測", `${forecast.horizonDays}日中央予測`) };
+  });
 }
 
 function psa9LossReference(card, buy) {
@@ -4953,11 +5058,11 @@ function saleReferenceShell(card) {
 // that shop's price as the purchase price instead of leaving the card uncalculated. Only the "one fresh
 // source" gap is accepted; disputes, spec holds and other evidence gaps still stop the calculation.
 // The Mintore reference price (not a sale price) is shown next to it as a check, never averaged in.
-const SINGLE_SHOP_GAPS=/^(?:新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない|中央値の採用価格に古値・日時不明あり)$/;
+const SINGLE_SHOP_GAPS=/^(?:新鮮な独立2店舗の中央値根拠不足|新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない|中央値の採用価格に古値・日時不明あり)$/;
 function singleShopMedian(evidence,card,now=Date.now()){
   if(!state.singleShopBuy||!evidence||Number.isFinite(evidence.value)||evidence.independent!==1||!(evidence.displayValue>0)
     ||!(evidence.reasons||[]).length||!evidence.reasons.every(r=>SINGLE_SHOP_GAPS.test(r)))return evidence;
-  const shop=(evidence.rows||[]).find(r=>r.origin&&r.fresh&&r.price===evidence.displayValue);
+  const shop=(evidence.rows||[]).find(r=>r.origin&&r.fresh&&!r.soldOut&&r.price===evidence.displayValue);
   if(!shop)return evidence;
   const a=card.priceAggregation||{},rows=a.comparison?[...a.comparison.included,...a.comparison.excluded]:(a.included||[]);
   const mintore=rows.find(r=>/みんトレ/.test(r.source||'')&&r.value>0&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=48*3600000);
@@ -5219,7 +5324,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     return entry.value;
   };
   const observationDays = /^obs(7|30|75|200)$/.test(selectedScenario) ? Number(selectedScenario.slice(3)) : null;
-  const key = JSON.stringify([mode,state.marketplaceFallback,state.singleShopBuy,state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
+  const key = JSON.stringify([mode,state.marketplaceFallback,state.singleShopBuy,candidateStockPolicy(),state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
     ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
     selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
     efficiencyFields.map(([,f])=>f === 'efficiencyMin' ? null : state[f]),state.fee,state.saleExtraCost,state.storeTravelCost,state.lockDays,state.exitPolicy,
@@ -5233,7 +5338,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
   const manualBasis = selectedBuy === 'manual' || selectedBuy === 'auto' && mode === 'current-market' && state.currentMarketManualPrice != null;
   const referenceBasis=selectedBuy==='reference-min',referenceEvidence=referenceBasis?referenceBuyView(card,now):null;
   const medianBasis=['median','median-percent'].includes(selectedBuy);
-  let medianEvidence=medianBasis?singleShopMedian(explorationMetrics.referenceMedian(card,now),card,now):null;
+  let medianEvidence=medianBasis?singleShopMedian(candidateMedianEvidence(card,now),card,now):null;
   if(state.calculationBuyMode==='median' && medianBasis && medianEvidence.independent<2 && !medianEvidence.singleShop)medianEvidence={...medianEvidence,value:null,reasons:[...new Set([...medianEvidence.reasons,'新鮮な独立2店舗の中央値根拠不足'])]};
   const source = currentMarketView(card,true);
   const buy = referenceBasis ? referenceEvidence.value : medianBasis ? selectedBuy==='median-percent' ? Number.isFinite(state.medianBuyPct)&&state.medianBuyPct>0&&medianEvidence.value>0 ? Math.floor(medianEvidence.value*state.medianBuyPct/100) || null : null : medianEvidence.value : targetBasis ? currentProfitGuide(card).cap : capBasis ? source.eligible && source.capState === 'available' ? source.cap : null
@@ -5241,7 +5346,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     : explorationMetrics.offerPrice(card.currentStoreOffer,now);
   const scenario = observationDays ? selectedScenario : capBasis || targetBasis || mode === 'current-market' ? 'current' : selectedScenario;
   const reason = buy == null ? referenceBasis ? referenceEvidence.reasons.join('／') : medianBasis ? medianEvidence.reasons.join('／') : capBasis ? '損益分岐上限算出不可' : manualBasis ? '手入力買値未設定' : card.purchasePriceStatus?.label || '新鮮な購入価格未取得'
-    : !source.eligible ? source.reasons.join('／') : !observationDays && scenario !== 'current' && state.lockDays !== FORECAST_HORIZON_DAYS ? `期間不一致・${FORECAST_HORIZON_DAYS}日予測／返却${state.lockDays}日` : null;
+    : !source.eligible ? source.reasons.join('／') : !observationDays && scenario !== 'current' && forecastPeriodMismatch(card.futurePriceForecast) ? forecastPeriodWarning(card.futurePriceForecast) : null;
   let economics = null, exitLabel = source.exitLabel, travel = 0;
   const average = observationDays ? explorationMetrics.meanEfficiencyEconomics(state.psa10PeriodSummary,state.buybackObservationSummary,card,source,observationDays,state.exitPolicy,
     {feeRate:state.saleFeeRate,extra:state.saleExtraCost,deduction:state.buybackDeductionRate,travel:state.storeTravelCost,mode:state.buybackStoreMode,selected:state.selectedBuybackStores||[]},now) : null;
@@ -5269,7 +5374,7 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
   }
   const result = {...explorationMetrics.efficiency(economics,buy,state.fee,state.saleExtraCost+travel,state.lockDays,state.efficiencySaleDays,state.efficiencyPayoutDays),
     purchasePrice:buy,singleShop:medianEvidence?.singleShop||null,basis:referenceBasis ? '参考買値・'+referenceEvidence.label+'（購入保証なし）' : medianBasis ? selectedBuy==='median-percent' ? '中央値の'+state.medianBuyPct+'%・仮定（購入保証なし）' : medianEvidence?.singleShop ? singleShopLabel(medianEvidence.singleShop) : '素体参考相場・中央値（購入保証なし）' : targetBasis ? '利益確保の仕入れ目安・仮定' : capBasis ? '現相場損益分岐上限・仮定' : manualBasis ? '手入力買値・仮定' : '実店舗状態A価格',
-    scenario:average ? `${observationDays}暦日内PSA10観測平均 × 現在PSA9・混合仮定` : scenario === 'current' ? '現在出口相場が続く仮定' : `${FORECAST_HORIZON_DAYS}日${scenario === 'central' ? '中央予測' : '供給ストレス'}`,
+    scenario:average ? `${observationDays}暦日内PSA10観測平均 × 現在PSA9・混合仮定` : scenario === 'current' ? '現在出口相場が続く仮定' : `${card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS}日${scenario === 'central' ? '中央予測' : card.futurePriceForecast?.floorLearning?.average ? '相場下落想定' : '供給ストレス'}`,
     exitLabel,reason:reason || (average?.reasons.length ? average.reasons.join('／') : !economics ? '選択した出口・シナリオのデータ不足' : null),warnings:[...(source.warnings || []),...(average?.warnings || []),...(medianEvidence?.warnings || [])],capBasis,referenceOnly:true,medianEvidence,referenceEvidence,
     calculationState:referenceBasis || medianBasis || average?.observed.reference ? 'reference' : source.calculationState || 'calculated',blockingReasons:[...(source.reasons || []),...(average?.reasons || []),...(medianEvidence?.reasons || [])],referenceReasons:[...(source.referenceReasons || []),...(medianBasis ? ['中央値で購入する参考比較・実購入とは別'] : []),...(average?.observed.reference ? ['観測平均の欠測・取得根拠不足'] : [])],observation:average?.observed || null};
   if(selectedBuy==='median-percent' && buy==null && !result.reason)result.reason='中央値または購入割合が無効';
@@ -5892,6 +5997,8 @@ async function loadPsa10PeriodDetail(id) {
   }
   const target = document.querySelector(`[data-psa10-period-detail="${CSS.escape(String(id))}"]`);
   if (target) target.innerHTML = psa10PeriodDetailHtml(id)+pairedPriceTrendMarkup(psa10PeriodDetails.get(id)?.trend,id);
+  const spark = document.querySelector(`[data-look-spark="${CSS.escape(String(id))}"]`);
+  if (spark) spark.innerHTML = lookSparkline(state.cardById[id]);
 }
 function buybackSevenDayLabel(count, unit) {
   return count === null ? '未観測' : `${fmt.format(count || 0)}${unit}`;
@@ -6055,7 +6162,7 @@ function renderActiveFilters() {
   const target = document.getElementById("activeFilterSummary");
   const controls = window.SearchControls;
   if (!target || !controls) return;
-  activeConditionElements ||= [...document.querySelectorAll('.search-settings input, .search-settings select')];
+  activeConditionElements ||= searchConditionElements();
   const key=JSON.stringify([activeConditionElements.map(el=>[el.id,conditionValue(el)]),state.purchaseMode,state.currentMarketSearchKind,state.profitSearchBasis,state.fee,state.lockDays,state.minExpectedProfit,state.minExpectedRoi,state.minAnnualEfficiency,state.exitPolicy,state.catalogScope]);
   if (activeConditionKey===key) return;
   activeConditionKey=key;
@@ -6269,12 +6376,14 @@ function renderMarketBacktest() {
     </div>`;
   const groupTable = (title, groups) => `<details class="backtest-group"><summary>${title}</summary><div class="backtest-table-wrap"><table class="backtest-table compact"><thead><tr><th>区分</th><th>件数</th><th>予測誤差</th><th>方向一致</th><th>レンジ内</th><th>GO利益+</th></tr></thead><tbody>${Object.entries(groups || {}).map(([label, stats]) => `<tr><th>${escapeHtml(label)}</th><td>${fmt.format(stats.evaluated || 0)}</td><td>${Number.isFinite(stats.predictionErrorMedian) ? `${stats.predictionErrorMedian.toFixed(1)}%` : "蓄積中"}</td><td>${rate(stats.directionMatches, stats.directionEvaluated)}</td><td>${rate(stats.rangeHits, stats.rangeEvaluated)}</td><td>${rate(stats.goProfitable, stats.goEvaluated)}</td></tr>`).join("")}</tbody></table></div></details>`;
   const rows = (data.outcomes || []).slice(0, 40);
+  const floorRows = Object.entries(data.floorCalibration?.horizons || {});
   els.marketBacktestSummary.innerHTML = `
     <div class="backtest-overview">
       ${summaryCard("7日後", data.days7 || {}, "再評価期待利益")}${summaryCard("30日後", data.days30 || {}, "再評価期待利益")}${summaryCard("資金ロック後", data.exit || {}, "想定出口利益")}
       <div class="backtest-summary-card"><span>変更不可の日次記録</span><strong>${fmt.format(data.cards || 0)}枚 / ${fmt.format(data.snapshots || 0)}記録</strong><small>同日2回目以降も最初の判定値を保持 / 最大${fmt.format(data.retentionDays || 0)}日</small><small>返却時期に近い検証：${fmt.format(data.exitReadiness?.outcomeCount || 0)}件 / 最短到達 ${escapeHtml(data.exitReadiness?.nextEligibleDate || "蓄積中")}</small><b>${escapeHtml(data.updatedAt || "蓄積中")}</b></div>
     </div>
     <div class="backtest-groups">${groupTable("価格帯別", data.days30?.byPriceBand)}${groupTable("店舗需要点別", data.days30?.byDemandBand)}${groupTable("下値安定点別", data.days30?.byFloorBand)}</div>
+    ${floorRows.length ? `<details class="backtest-group"><summary>底を実際に割った割合（目標25%）</summary><div class="backtest-table-wrap"><table class="backtest-table compact"><thead><tr><th>期間</th><th>長い平均からの下げ幅</th><th>底割れ</th><th>検証組数</th></tr></thead><tbody>${floorRows.map(([days, row]) => `<tr><th>${Number(days)}日</th><td>${(row.k_f * 100).toFixed(1)}%${row.provisional ? "・仮" : ""}（${fmt.format(row.pairs)}組）</td><td>${row.belowFloorPct == null ? "蓄積中" : row.belowFloorPct.toFixed(1) + "%"}</td><td>${fmt.format(row.checkedPairs)}</td></tr>`).join("")}</tbody></table></div><small>前回までの学習値で、新たに満期を迎えた組を検証。</small></details>` : ""}
     ${rows.length ? `<div class="backtest-table-wrap"><table class="backtest-table"><thead><tr><th>カード</th><th>期間</th><th>判定日→検証日</th><th>予測→実価格</th><th>支持帯</th><th>買取率</th><th>検証利益</th><th>実現利益</th><th>判定時点</th></tr></thead><tbody>${rows.map((row) => {
       const actual = state.actualResults[`${row.cardId}:${row.baseDate}`];
       const realized = actual ? backtestModel.actualProfit(actual, row.snapshot) : null;
@@ -6560,7 +6669,7 @@ function storeWideExclusions(card, reasons, mode = state.purchaseMode, now = Dat
 const verifiedListingFields=['listingCurrentMin','listingCurrentMax','listingMeanMin','listingMeanMax','rawListingCurrentMin','rawListingCurrentMax','rawListingMeanMin','rawListingMeanMax','listingMean200Min','listingMean200Max','rawListingMean200Min','rawListingMean200Max','listingMean75Min','listingMean75Max','rawListingMean75Min','rawListingMean75Max'];
 let verifiedListingRequest=null,verifiedListingRevision=null;
 function verifiedListingViews(card,now=Date.now()) {
-  return explorationMetrics.listingCounts.providerViews(state.verifiedListingReferences,card,{catalogHash:uiDataManifest?.hashes?.['data/pokemon-cards.json'],now});
+  return explorationMetrics.listingCounts.providerViews(state.verifiedListingReferences,card,{catalogHash:uiDataManifest?.hashes?.['data/pokemon-cards.json'] || state.verifiedListingCatalogHash,now});
 }
 function verifiedListingView(card,now=Date.now()){return verifiedListingViews(card,now).psa10;}
 function verifiedListingExclusions(card) {
@@ -6676,10 +6785,17 @@ function specifiedDataExclusions(card) {
 function specifiedFilterEnabled(mode,id) {
   return mode !== 'specified' || !state.specifiedImplicitInputs?.includes(id);
 }
+function candidateStockPolicy() {
+  return state.formalCandidateStockWatch ?? state.stockWatchReference;
+}
+function candidateMedianEvidence(card, now) {
+  return candidateStockPolicy() && explorationMetrics.candidateMedian
+    ? explorationMetrics.candidateMedian(card, now) : explorationMetrics.referenceMedian(card, now);
+}
 function stockWatchFilterPrice(card, now = Date.now()) {
   const actual = purchaseExploration(card, now);
-  if (!state.stockWatchReference || explorationMetrics.offerPrice(card.currentStoreOffer, now) !== null) return actual;
-  const median = explorationMetrics.referenceMedian(card, now);
+  if (!(state.stockWatchReference || candidateStockPolicy()) || explorationMetrics.offerPrice(card.currentStoreOffer, now) !== null) return actual;
+  const median = candidateMedianEvidence(card, now);
   if (median.independent < 2 || !Number.isFinite(median.value) || median.value <= 0) return actual;
   return {...actual,price:median.value,headroom:explorationMetrics.percent(actual.cap,median.value),stockWatch:true};
 }
@@ -6692,7 +6808,7 @@ function storeNearCapView(card, now = Date.now()) {
   if (!(cap > 0)) return {cap: null, price: null, reason: '店頭向け・運用上限なし'};
   let price = explorationMetrics.offerPrice(card.currentStoreOffer, now), reference = false;
   if (price == null) {
-    const median = explorationMetrics.referenceMedian(card, now);
+    const median = candidateMedianEvidence(card, now);
     if (median.independent >= 2 && Number.isFinite(median.value) && median.value > 0) { price = median.value; reference = true; }
   }
   if (price == null) return {cap, price: null, reason: '店頭向け・比べる値段なし'};
@@ -6706,6 +6822,81 @@ function storeNearCapBadge(card) {
   return (v.needOff > 0 ? (v.reference ? '参考相場' : '通販') + 'から' + Math.round(v.needOff * 100) + '%引きで運用上限' : (v.reference ? '参考相場' : '通販') + 'でも運用上限以下')
     + '（¥' + fmt.format(Math.round(v.cap)) + '以下なら仕入れ可）'
     + (storeWideRescued.has(card) ? '・今の値段では条件外、運用上限で買えば条件内' : '');
+}
+function candidateSoldOutBasis(card, efficiency = cardEfficiency(card), now = Date.now()) {
+  if (!candidateStockPolicy()) return null;
+  const stockWatch = stockWatchFilterPrice(card, now);
+  const median = efficiency.medianEvidence?.soldOutRows?.length ? efficiency.medianEvidence
+    : stockWatch.stockWatch || state.storeNearCap && !explorationMetrics.offerPrice(card.currentStoreOffer, now)
+      ? candidateMedianEvidence(card, now) : null;
+  if (!median?.soldOutRows?.length) return null;
+  return {value:median.value, rows:median.soldOutRows,
+    onlineUnavailable:explorationMetrics.offerPrice(card.currentStoreOffer, now) === null,
+    storeCap:threeLineLimits(card).store ?? null};
+}
+function candidateConditionMargin(card, mode = state.purchaseMode) {
+  if (mode === 'snkr-raw' || state.diagnosticSearch && normalize(state.q)) return null;
+  const profit = searchProfitView(card, mode), e = cardEfficiency(card, Date.now(), mode);
+  const display = stockWatchFilterPrice(card);
+  const rescued = storeWideRescued.has(card);
+  const cap = rescued ? storeNearCapView(card).cap : null;
+  const cut = rescued ? Math.max(0, profit.purchasePrice - cap) : 0;
+  const atCap = rescued ? storeWideAtCap(e, Math.max(0, e.purchasePrice - cap)) : null;
+  const profitAtCap = rescued ? storeWideAtCap({profit:profit.economics?.expectedProfit,
+    investment:profit.economics?.investment ?? profit.purchasePrice + state.fee}, cut) : null;
+  const price = rescued ? cap : display.price;
+  const ratio = rescued ? purchasePsa9Ratio(card, cap, profit.purchaseKind) : candidatePsa9Ratio(card, profit, mode);
+  const values = [];
+  const check = (label, value, min, max, zeroScale = null) => {
+    if (!Number.isFinite(value)) return;
+    if (Number.isFinite(min) && (min !== 0 || zeroScale > 0)) values.push({label, pct:(value-min)/(Math.abs(min)||zeroScale)*100});
+    if (Number.isFinite(max) && (max !== 0 || zeroScale > 0)) values.push({label, pct:(max-value)/(Math.abs(max)||zeroScale)*100});
+  };
+  const applicable = (input, min) => specifiedFilterEnabled(mode, input) ? min : null;
+  const current = mode === 'current-market';
+  if (!current || state.currentMarketSearchKind === 'purchase' || ['current-cap','current-target'].includes(profit.basis)) {
+    check('PSA10利益率', profitAtCap && Number.isFinite(profit.psa10Profit) ? (profit.psa10Profit+cut)/profitAtCap.investment*100 : profit.psa10Roi, applicable('roiInput',state.minRoi), null, 100);
+    check('期待利益率', profitAtCap?.roi ?? profit.economics?.expectedRoi, applicable('expectedRoiFilterInput',state.minExpectedRoiFilter), null, 100);
+    check('期待利益', profitAtCap?.profit ?? profit.economics?.expectedProfit, applicable('expectedProfitFilterInput',state.minExpectedProfitFilter), null, e.investment);
+  }
+  if (!current) {
+    check('下落時の期待利益率', card.buyLimits?.clean?.supplyStressAtFinal?.expectedRoi, applicable('stressExpectedRoiFilterInput',state.minStressExpectedRoiFilter), null, 100);
+    check('下落時の期待利益', card.buyLimits?.clean?.supplyStressAtFinal?.expectedProfit, applicable('stressExpectedProfitFilterInput',state.minStressExpectedProfitFilter), null, e.investment);
+  }
+  check('年率', atCap?.annual ?? efficiencySearchValue(e), state.efficiencyMin);
+  check('購入価格帯', price, state.actualPurchaseMin, state.actualPurchaseMax);
+  check('仕入れ余裕率', rescued ? explorationMetrics.percent(display.cap, price) : display.headroom, state.purchaseHeadroomMin, state.purchaseHeadroomMax);
+  if (!current || state.currentMarketSearchKind === 'purchase') check('国内PSA9比率', ratio.ratio, state.psa9RatioMin, state.psa9RatioMax);
+  check('PSA10価格帯', card.psa10, state.minPsa10, applicable('psaMaxInput',state.maxPsa10));
+  check('素体価格帯', referenceSearchEnabled() ? referenceBuyView(card).value : card.price, state.minPrice, state.maxPrice);
+  if (state.storeNearCap) {
+    const near = storeNearCapView(card);
+    check('店頭向け価格', near.price, null, near.cap == null ? null : near.cap * (1 + STORE_NEAR_CAP_PCT/100));
+  }
+  if (state.purchaseBelowCurrentCap) check('購入上限', rescued ? price : explorationMetrics.offerPrice(card.currentStoreOffer), null, display.cap);
+  if (!current) check('購入上限の相場比', decisionModel.purchaseLimitMarketRatio(card.buyLimits?.clean?.maxPrice, card.price),
+    applicable('purchaseLimitRatioMinInput',state.minPurchaseLimitRatio));
+  if (state.verifiedListingStatus === 'ready' && verifiedListingFields.some(key=>state[key]!=null)) {
+    const views = verifiedListingViews(card);
+    for (const [label, view, prefix] of [['PSA10出品数',views.psa10,'listing'],['美品出品数',views.raw,'rawListing']]) {
+      for (const [key, param] of [['current','Current'],['mean30','Mean'],['mean75','Mean75'],['mean200','Mean200']]) {
+        check(label, view[key]?.lower, state[prefix+param+'Min'], null, 1);
+        check(label, view[key]?.upper, null, state[prefix+param+'Max'], 1);
+      }
+    }
+  }
+  if (state.buyback75RatioMin != null || state.buybackMeanMin != null) {
+    const support=explorationMetrics.buybackSearch(cardBuybackSupport(card),state);
+    check('75日平均買取倍率', support.periods[75]?.mean, state.buyback75RatioMin);
+    check('平均買取倍率', support.mean, state.buybackMeanMin);
+  }
+  return values.filter(row => row.pct >= -1e-8).sort((a,b) => a.pct-b.pct)[0] || null;
+}
+function candidatePsa9Ratio(card, profit, mode) {
+  if (mode === 'current-market' || state.calculationBuyMode === 'median') {
+    return profit.purchasePrice == null ? {ratio:null} : purchasePsa9Ratio(card,profit.purchasePrice,profit.purchaseKind);
+  }
+  return referenceSearchEnabled() ? purchasePsa9Ratio(card,referenceBuyView(card).value,'reference-min') : purchasePsa9Ratio(card);
 }
 function stockWatchBadge(card) {
   const filtersActive = [state.actualPurchaseMin,state.actualPurchaseMax,state.purchaseHeadroomMin,state.purchaseHeadroomMax].some(n=>n != null);
@@ -7170,6 +7361,29 @@ function gemRatePopulationPanel(card) {
   const legacy=old?`<details><summary>旧PSA公式保存値・履歴</summary><small>PSA10 ${oldCount(old.ten)}／総数 ${oldCount(old.total)}枚・確認 ${escapeHtml(old.f||'日時不明')}。GemRateの増減比較には混ぜません。</small>${old.u?`<a href="${escapeHtml(old.u)}" target="_blank" rel="noreferrer">旧公式出典</a>`:''}${/^\d{2}$/.test(old.sh||'')?`<details data-psa-history="${escapeHtml(card.id)}" data-psa-shard="${escapeHtml(old.sh)}"><summary>旧公式だけの保存推移</summary><div data-psa-chart></div></details>`:''}</details>`:'<small>旧PSA公式保存値：未取得</small>';
   return `<details class="psa-official"><summary>PSA10 POP・GemRate集計／基準日 ${escapeHtml(v.date)}／${fmt.format(v.ten)}枚・総数${fmt.format(v.total)}枚</summary><div class="psa-official-body">${glance}${legacy}</div></details>`;
 }
+function magiPsa10ReferenceLine(card, offer, now = Date.now()) {
+  const observedAt = Date.parse(offer?.observedAt);
+  if (offer?.available !== true || !Number.isSafeInteger(offer.price) || offer.price <= 0
+    || !Number.isFinite(observedAt) || observedAt > now
+    || !/^https:\/\/www\.magicardshop\.jp\/product\/\d+$/.test(offer.url)) return '';
+  const marketAt = Date.parse(marketConfirmationAt(card));
+  const stopped = !(card.snkPsa10Price > 0) || !Number.isFinite(marketAt) || marketAt > now || now - marketAt > 30 * 3600000;
+  const price = `${fmt.format(offer.price)}円`;
+  const link = `<a href="${escapeHtml(offer.url)}" target="_blank" rel="noreferrer">${stopped ? 'magi ' : ''}${price}</a>`;
+  const checked = `・確認 ${escapeHtml(formatJstTimestamp(offer.observedAt))}`;
+  return stopped ? `<strong class="price-stale">みんトレ停止中・参考：${link}</strong>${checked}`
+    : `magi の PSA10 販売価格（参考）${link}${checked}`;
+}
+
+async function renderMagiPsa10Reference(details, card) {
+  const line = details.querySelector('[data-magi-psa10-reference]');
+  if (!card || !line) return;
+  const data = await fetchJsonMaybe('./data/magi-psa10-reference.json', {detail: true, affectsCalculation: false});
+  const html = data?.version === 1 ? magiPsa10ReferenceLine(card, data.cards?.[card.id]) : '';
+  window.KeyedCardRenderer.replaceContent(line, html);
+  line.hidden = !html;
+}
+
 const boundPsaHistoryDetails=new WeakSet();
 function bindPsaHistoryDetails(container) {
   for(const details of container.querySelectorAll('[data-psa-history]'))if(!boundPsaHistoryDetails.has(details)){
@@ -7184,7 +7398,7 @@ function psa10RateRefPanel(card) {
   const r=psa10RateRefIndex.get(card.id);if(!r)return '';
   const pct=x=>(100*x).toFixed(1)+'%';
   return `<div class="pop-glance" data-psa10-rate-group="${escapeHtml(r.key)}"><span class="pop-glance-note"><strong>PSA10率の目安（年代・種類別・参考）</strong>
-    <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10になりにくい種類</b>':''}</small>
+    <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10取得率が低い種類</b>':''}</small>
     <small>保存済みのGemRate集計（基準日 ${escapeHtml(psa10RateRefAsOf)}）から。上限・GO・正式条件への適用なし。</small></span></div>`;
 }
 async function ensurePsa10RateRef(cards) {
@@ -7204,6 +7418,12 @@ async function ensurePsa10RateRef(cards) {
     if(psa10RateRefRevision===revision){psa10RateRefIndex=index;psa10RateRefAsOf=String(data.asOf||'');}
   }).catch(()=>{});
   await psa10RateRefRequest;if(psa10RateRefRevision!==revision)return;
+  for (const list of document.querySelectorAll("[data-look-warnings]")) {
+    const reference = psa10RateRefIndex?.get(list.dataset.lookWarnings);
+    if (!reference) continue;
+    const existing = list.querySelector('[data-buy-warning="lowRate"]');
+    if (reference.low && !existing) list.insertAdjacentHTML("beforeend", `<li data-buy-warning="lowRate">${lookWarningLabels.lowRate}</li>`);
+  }
   const byId=new Map(cards.map(c=>[c.id,c]));
   for(const el of document.querySelectorAll('[data-psa10-rate-ref]')){
     const card=byId.get(el.dataset.psa10RateRef);if(card)window.KeyedCardRenderer.replaceContent(el,psa10RateRefPanel(card));
@@ -7432,7 +7652,401 @@ function renderChallengeRecords(cards) {
 }
 
 let commitCardRows;
+let candidateEntryPublished = null;
+const candidateEntryFallback = '入り確認の情報が未取得または48時間を超えたため、通常の検索結果を表示しています。';
+function candidateEntryUrlKey(value) {
+  if (!value) return null;
+  const url = new URL(value);
+  url.searchParams.delete('card');
+  url.searchParams.sort();
+  return url.searchParams.toString();
+}
+function candidateEntryView(profile, published, now = Date.now()) {
+  if (!profile) return null;
+  const file = published?.snapshot;
+  const age = now - Date.parse(file?.at);
+  const pending = file?.profiles?.[profile.entry?.urlHash];
+  const confirmed = published?.digest?.current?.ids?.[profile.id];
+  if (!(age >= 0 && age <= 48 * 3600000) || file.at !== published.digest?.auditAt
+    || !pending || Array.isArray(pending) || typeof pending !== 'object' || !Array.isArray(confirmed)) return {notice:candidateEntryFallback};
+  return {pending, confirmed:new Set(confirmed), retained:new Set(profile.entry.baselineRetained),
+    boundary:new Set((profile.entry.boundaryIds || []).filter(id => !profile.entry.boundaryUntil || Date.parse(profile.entry.boundaryUntil[id]) >= now)),
+    recent:(profile.entry.recentDepartures || [])
+      .filter(row => now-Date.parse(row.at) >= 0 && now-Date.parse(row.at) <= 72 * 3600000)};
+}
+async function loadCandidateEntry(url) {
+  const params = new URL(url).searchParams;
+  if (params.get('calcBuy') !== 'median' || !params.has('lock')) return;
+  const read = async file => {
+    try {
+      const res = await fetch('./data/'+file, {cache:'no-store', signal:AbortSignal.timeout(4000)});
+      return res.ok ? await res.json() : null;
+    } catch { return null; }
+  };
+  const [snapshot,digest] = await Promise.all([read('candidate-entry.json'),read('daily-digest.json')]);
+  const key = candidateEntryUrlKey(url);
+  const profiles = (digest?.profiles || []).filter(profile => profile.entry || /^(?:[VB]-median-main-|user-xp$)/.test(profile.id));
+  const profile = profiles.find(p => [p.url, p.entry?.effectiveUrl].some(value => candidateEntryUrlKey(value) === key));
+  candidateEntryPublished = {snapshot,digest,profile};
+}
+function currentCandidateEntry() {
+  const loaded = candidateEntryPublished;
+  if (!loaded?.profile || challengeMode()) return null;
+  const key = candidateEntryUrlKey(buildShareUrl());
+  const profileKey = candidateEntryUrlKey(loaded.profile.entry?.effectiveUrl);
+  // Older digests have only the saved URL and just need the fallback notice.
+  loaded.effectiveKey ??= key;
+  return key === (profileKey || loaded.effectiveKey) ? candidateEntryView(loaded.profile, loaded) : null;
+}
+function confirmedCandidateRows(cards, entryView) {
+  return cards.filter(card => entryView.confirmed.has(card.id) && !Object.hasOwn(entryView.pending, card.id)
+    && (entryView.retained.has(card.id) || cardSearchExclusions(card).length === 0));
+}
+function renderCandidateEntryNotes(view, cards, shareUrl, individual) {
+  const notes = document.getElementById('candidateEntryNotes');
+  if (!notes) return;
+  notes.hidden = !view || individual;
+  if (notes.hidden) {notes.innerHTML = '';return;}
+  if (view.notice) {notes.innerHTML = '<p role="status">'+escapeHtml(view.notice)+'</p>';return;}
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const list = (title, rows) => rows.length ? '<section><h3>'+title+'</h3><ul>'+rows.map(row => {
+    const url = new URL(shareUrl);
+    url.searchParams.set('card', row.id);
+    return '<li><a href="'+escapeHtml(url.href)+'">'+escapeHtml(byId.get(row.id)?.name || row.name || row.id)+'</a><small>'+escapeHtml(row.details)+'</small></li>';
+  }).join('')+'</ul></section>' : '';
+  const pending = Object.entries(view.pending).filter(([id]) => byId.has(id))
+    .map(([id, at])=>({id,details:'初回確認 '+formatJstTimestamp(at)}));
+  const recent = view.recent.filter(row=>!view.confirmed.has(row.id) && !Object.hasOwn(view.pending,row.id))
+    .map(row=>({...row,details:'外れた理由 '+(row.reasons?.join('／') || '条件に不適合')}));
+  notes.innerHTML = list('入り確認中（次の更新で確定）',pending)+list('直近まで候補',recent);
+  notes.hidden = !notes.innerHTML;
+}
+function candidateSoldOutHtml(basis) {
+  if (!basis) return '';
+  const cap = basis.storeCap;
+  const buy = basis.onlineUnavailable ? '<b>通販在庫なし・店頭で'+(Number.isFinite(cap) ? '上限'+fmt.format(cap)+'円まで' : '上限算出不可')+'</b>' : '';
+  const evidence = basis.rows.map(row => '<li>'+escapeHtml(row.source)+' '+fmt.format(row.price)+'円（'+escapeHtml(formatJstTimestamp(row.observedAt))+'）</li>').join('');
+  return '<div class="candidate-sold">'+buy+'<details><summary>売り切れの値段を含む相場</summary><ul>'+evidence+'</ul></details></div>';
+}
+
+const lookMajorSources = ["toreca", "hareruya2", "shopBuyback", "marketAnalysis", "psaOfficial", "psaJapan"];
+const lookWarningLabels = {
+  skip: "サイト判定は見送り",
+  boundary: "境目・条件を再確認",
+  challenge: "挑戦枠のみ",
+  lowRate: "PSA10取得率が低い",
+  formal: "正式条件のみ",
+  period: "期間不一致・購入GO保留",
+  single: "1店のみ・他店と未比較",
+  over: "店舗上限超え",
+  onlineOver: "通販上限超え",
+  stressOver: "ギリギリ超え・見送り",
+  outside: "条件外・購入保留",
+};
+
+function lookPreference(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem("pokeka-look-" + key);
+    localStorage.setItem("pokeka-look-" + key, value);
+  } catch { /* View preferences are optional. */ }
+}
+
+function initializeLook() {
+  const theme = document.getElementById("lookTheme");
+  if (!theme) return;
+  document.addEventListener("error", event => {
+    if (event.target.matches?.("[data-look-image]")) event.target.hidden = true;
+  }, true);
+  const applyTheme = value => {
+    document.body.dataset.lookTheme = value;
+    theme.textContent = value === "dark" ? "明るい画面" : "暗い画面";
+  };
+  applyTheme(lookPreference("theme") === "light" ? "light" : "dark");
+  theme.addEventListener("click", () => {
+    const value = document.body.dataset.lookTheme === "dark" ? "light" : "dark";
+    applyTheme(value);
+    lookPreference("theme", value);
+  });
+  const buttons = [...document.querySelectorAll("[data-look-view]")];
+  const applyView = view => {
+    els.grid.dataset.lookView = view;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.lookView === view));
+  };
+  const individual = new URL(window.location.href).searchParams.has("card");
+  applyView(!siteLookupMode && !individual && lookPreference("view") === "gallery" ? "gallery" : "list");
+  for (const button of buttons) button.addEventListener("click", () => {
+    applyView(button.dataset.lookView);
+    lookPreference("view", button.dataset.lookView);
+  });
+  els.grid.addEventListener("click", event => {
+    const button = event.target.closest("[data-look-open]");
+    if (!button) return;
+    applyView("list");
+    lookPreference("view", "list");
+    const row = button.closest("[data-card-id]");
+    const details = row.querySelector("[data-card-more]");
+    if (details) details.open = true;
+    row.scrollIntoView({block: "start"});
+    (details?.querySelector("summary") || row.querySelector(".thumb"))?.focus({preventScroll: true});
+  });
+}
+
+function lookMoney(value, missing = "—") {
+  return Number.isFinite(value) ? `${fmt.format(Math.round(value))}円` : missing;
+}
+
+function lookConditions() {
+  const applies = id => window.SearchControls.applicable(id, state) && specifiedFilterEnabled(state.purchaseMode, id);
+  const parts = [];
+  if (applies("expectedProfitFilterInput") && state.minExpectedProfitFilter != null) parts.push(`期待利益 ${lookMoney(state.minExpectedProfitFilter)}以上`);
+  if (applies("expectedRoiFilterInput") && state.minExpectedRoiFilter != null) parts.push(`期待利益率 ${fmt.format(state.minExpectedRoiFilter)}%以上`);
+  if (applies("psaMaxInput") && state.maxPsa10 > 0) {
+    parts.push(`PSA10 ${state.minPsa10 > 0 ? lookMoney(state.minPsa10) + "〜" : ""}${lookMoney(state.maxPsa10)}${state.minPsa10 > 0 ? "" : "以下"}`);
+  } else if (applies("psaMinInput") && state.minPsa10 > 0) parts.push(`PSA10 ${lookMoney(state.minPsa10)}以上`);
+  for (const [id, label, min, max] of [
+    ["saleTx7MinInput", "素体7日", state.minSaleTx7, state.maxSaleTx7],
+    ["psaTx7MinInput", "PSA10 7日", state.minPsaTx7, state.maxPsaTx7],
+    ["saleTxMinInput", "素体30日", state.minSaleTx, state.maxSaleTx],
+    ["psaTxMinInput", "PSA10 30日", state.minPsaTx, state.maxPsaTx],
+  ]) {
+    if (applies(id) && (min > 0 || max != null)) parts.push(`${label}取引 ${min > 0 ? fmt.format(min) + (max == null ? "件以上" : "〜") : ""}${max == null ? "" : fmt.format(max) + "件" + (min > 0 ? "" : "以下")}`);
+  }
+  const plan = els.psaPlanInput.selectedOptions[0]?.textContent || state.psaPlan;
+  const summary = document.getElementById("lookConditions");
+  summary.textContent = "載せている条件　" + [plan, ...parts].join("・");
+  summary.title = summary.textContent;
+}
+
+function lookLowRate(card, published) {
+  const reference = psa10RateRefRevision === (uiDataManifest?.revision || "legacy") && psa10RateRefIndex?.get(card.id);
+  return Boolean(reference?.low || published?.low);
+}
+
+function lookCardWarnings(card, {onBoundary, historyBoundary, margin, challengeOnly, published, diagnostic}) {
+  const offer = card.currentStoreOffer?.value;
+  const {store, online, stress} = threeLineLimits(card);
+  const risks = published?.risks || [];
+  return Object.entries({
+    skip: card.purchaseDecision?.verdict === "見送り" || risks.includes("サイト判定は見送り"),
+    stressOver: offer > 0 && Number.isFinite(stress) && offer > stress,
+    boundary: onBoundary || historyBoundary || margin?.pct <= CANDIDATE_BOUNDARY_WIDTH * 100 || risks.includes("条件から外れかけ（境目）"),
+    challenge: challengeOnly || risks.some(risk => risk.startsWith("挑戦枠のみ")),
+    lowRate: lookLowRate(card, published),
+    formal: published?.from?.includes("正式条件") && !published.from.includes("マイ条件"),
+    period: card.forecastPeriodMismatch,
+    single: state.singleShopBuy && cardEfficiency(card)?.singleShop,
+    over: offer > 0 && Number.isFinite(store) && offer > store,
+    onlineOver: offer > 0 && Number.isFinite(online) && offer > online,
+    outside: diagnostic,
+  }).filter(([, active]) => active).map(([key]) => key);
+}
+
+function lookWarningMarkup(warnings, id) {
+  return `<ul class="look-warnings" aria-label="購入前の注意" data-look-warnings="${escapeHtml(id)}">${warnings.map(key =>
+    `<li data-buy-warning="${key}">${lookWarningLabels[key]}</li>`).join("")}</ul>`;
+}
+
+function lookVerdict(card, {go, held, diagnostic, outside, challengeOnly}) {
+  if (held) return {label: "確認中", tone: "pending", explanation: "候補の入りを再確認してから判断します。"};
+  if (outside || diagnostic) return {label: "条件外", tone: "stop", explanation: "掲載条件を外れているため、購入は保留です。"};
+  if (go) return {label: "GO", tone: "go", explanation: "相場と見込みは妥当な範囲で、上限内の在庫が確認できています。"};
+  if (challengeOnly) return {label: "挑戦枠", tone: "stop", explanation: "挑戦枠の基準に当てはまります。通常の仕入れは保留です。"};
+  if (card.forecastPeriodMismatch) return {label: "購入保留", tone: "pending", explanation: "返却時期と予測期間が合わないため、購入GOは保留です。"};
+  if (card.purchaseDecision?.verdict === "見送り") return {label: "見送り", tone: "stop", explanation: "サイトの仕入れ判定は見送りです。"};
+  if (card.purchaseDecision?.verdict === "資金不足") return {label: "資金不足", tone: "stop", explanation: "利用できる資金の条件を満たしていません。"};
+  if (card.purchaseDecision?.verdict === "要確認") return {label: "要確認", tone: "pending", explanation: "価格や仕様の根拠に確認が必要です。"};
+  return {label: "候補", tone: "neutral", explanation: "購入先と、状態に応じた上限を確認してください。"};
+}
+
+function renderBuyingOverview(cards, context) {
+  const section = document.getElementById("todayBuying");
+  if (!section) return;
+  const {calculated, entryView, shareUrl, individual, published, activeChallenge, boundary} = context;
+  section.hidden = individual;
+  const pending = Object.keys(entryView?.pending || {});
+  const pendingSet = new Set(pending);
+  const retained = entryView?.retained;
+  const ranked = cards.map(card => ({
+    card, held: retained?.has(card.id) === true,
+    go: !activeChallenge && !["current-market", "snkr-raw"].includes(state.purchaseMode)
+      && !boundary.has(card) && !retained?.has(card.id)
+      && !(state.diagnosticSearch && state.q && cardSearchExclusions(card, {diagnostic: false}).length)
+      && presetQualifications(card).now,
+    profit: state.purchaseMode === "snkr-raw" ? card.snkrRawFlip?.profit : searchProfitView(card).economics?.expectedProfit,
+  }));
+  const goCount = ranked.filter(row => row.go).length;
+  const retainedCount = ranked.filter(row => row.held).length;
+  const picks = individual ? [] : ranked.sort((a, b) => Number(b.go) - Number(a.go) || compareSearchNumbers(a.profit, b.profit)).slice(0, 3);
+  if (!individual && picks.length < 3 && pendingSet.size) {
+    const waiting = calculated.filter(card => pendingSet.has(card.id)).map(card => ({
+      card, held: true, go: false, profit: searchProfitView(card).economics?.expectedProfit, pendingOnly: true,
+    }));
+    waiting.sort((a, b) => compareSearchNumbers(a.profit, b.profit));
+    picks.push(...waiting.slice(0, 3 - picks.length));
+  }
+  document.getElementById("todayBuyingPlan").textContent = els.psaPlanInput.selectedOptions[0]?.textContent || state.psaPlan;
+  document.getElementById("todayBuyingStatus").textContent = goCount ? `購入GO ${fmt.format(goCount)}枚` : `今日は GO なし${picks.length ? "" : "・条件に合う候補なし"}`;
+  document.getElementById("todayBuyingStatus").setAttribute("role", "status");
+  const target = document.getElementById("todayBuyingPicks");
+  const html = picks.map(({card, go, held, profit, pendingOnly}) => {
+    const url = new URL(shareUrl);
+    url.searchParams.set("card", card.id);
+    const title = escapeHtml(compactCardName(card).title);
+    const warnings = lookCardWarnings(card, {onBoundary: boundary.has(card), historyBoundary: entryView?.boundary?.has(card.id),
+      margin: !held && !activeChallenge && !boundary.has(card) && candidateConditionMargin(card),
+      challengeOnly: activeChallenge && cardSearchExclusions(card, {diagnostic: false}).length > 0, published: published.get(card.id)});
+    const image = card.img && !pendingOnly ? `<img src="${escapeHtml(card.img)}" alt="" width="93" height="130" loading="lazy" data-look-image /><span class="look-image-fallback">画像未表示</span>` : '<span>画像未表示</span>';
+    const checking = held || boundary.has(card);
+    return `<article class="look-pick" data-today-card="${escapeHtml(card.id)}">
+      <span class="look-pick-image">${image}</span>
+      <div class="look-pick-content">
+        <span class="look-pick-status" data-tone="${go ? "go" : checking ? "pending" : "neutral"}">${go ? "GO" : checking ? "確認中" : "候補"}</span>
+        <h3><a href="${escapeHtml(url.href)}">${title}</a></h3>
+        <dl><div><dt>今の最安</dt><dd>${lookMoney(card.currentStoreOffer?.value, "未確認")}</dd></div>
+        <div><dt>店舗上限</dt><dd>${lookMoney(threeLineLimits(card).store)}</dd></div>
+        <div><dt>期待利益</dt><dd class="${numericTone(profit)}">${signedExpectedMoney(profit).text}</dd></div></dl>
+      </div>${lookWarningMarkup(warnings, card.id)}
+    </article>`;
+  }).join("");
+  if (target.innerHTML !== html) target.innerHTML = html;
+  target.hidden = false;
+  const temperature = state.floorCalibration?.temperature;
+  document.getElementById("lookTemperature").textContent = floorLearningModel?.TEMPERATURE_LABELS[temperature?.key] || "集計中";
+  const confirmedCount = cards.length - boundary.size - retainedCount;
+  document.getElementById("lookCandidateCounts").textContent = `確定 ${fmt.format(confirmedCount)} / 確認中 ${fmt.format(pending.length + retainedCount + boundary.size)}`;
+  document.getElementById("lookGoCount").textContent = fmt.format(goCount);
+  const freshness = document.getElementById("lookFreshness");
+  const sources = lookMajorSources.map(key => state.updateStatus?.sources?.[key])
+    .filter(source => !source?.acquisitionStopped);
+  const oldest = sources.length && sources.every(source => Number.isFinite(Date.parse(source?.lastSuccessAt)))
+    ? sources.reduce((a, b) => Date.parse(a.lastSuccessAt) <= Date.parse(b.lastSuccessAt) ? a : b) : null;
+  const stale = !oldest || sources.some(source => source.stale);
+  freshness.classList.toggle("look-stale", stale);
+  freshness.querySelector("dd").textContent = oldest ? `${formatJstTimestamp(oldest.lastSuccessAt)}${stale ? "・古い" : ""}` : "時刻未確認";
+  freshness.title = oldest?.label || "";
+}
+
+function lookSortMetric(card, view) {
+  const key = state.sort.replace(/-(?:asc|desc)$/, "");
+  const clean = card.buyLimits?.clean;
+  const values = {
+    currentBreakEven: ["現相場の損益分岐", key === "currentBreakEven" ? currentMarketView(card).cap : null, "円"],
+    overall: ["銘柄品質", card.overallAssessment?.score, "点"],
+    buyLimitClean: ["美品の仕入れ上限", clean?.maxPrice, "円"],
+    buyLimitScratch: ["傷ありの仕入れ上限", card.buyLimits?.scratch?.maxPrice, "円"],
+    roi: ["PSA10時利益率", view.psa10Roi, "%"],
+    profit: ["PSA10時利益", view.psa10Profit, "円"],
+    expectedRoi: ["期待利益率", view.economics?.expectedRoi, "%"],
+    psaRecommend: ["判定用の年率", card.psaDecision?.annualEfficiency, "%"],
+    exit: ["売りやすさ", card.overallAssessment?.exitLiquidity, "点"],
+    futureScore: ["将来価格評価", card.futurePriceForecast?.score, "点"],
+    floorScore: ["下値安定", card.marketStability?.score, "点"],
+    storeDemand: ["店舗需要", card.buybackAnalysis?.score, "点"],
+    buybackRatio: ["店舗買取率", card.buybackAnalysis?.ratioMedian, "倍"],
+    downside: ["予測下落余地", card.futurePriceForecast ? -card.futurePriceForecast.downsidePct : null, "%"],
+    forecastPrice: ["予測PSA10価格", card.futurePriceForecast?.predictedPrice, "円"],
+    expectedProfit: ["期待利益", view.economics?.expectedProfit, "円"],
+    stressExpectedProfit: ["安全側の期待利益", clean?.supplyStressAtFinal?.expectedProfit, "円"],
+    stressExpectedRoi: ["安全側の期待利益率", clean?.supplyStressAtFinal?.expectedRoi, "%"],
+    cardEfficiency: ["単体・年換算", key === "cardEfficiency" ? efficiencySearchValue(cardEfficiency(card)) : null, "%"],
+    annualEfficiency: ["判定用の年率", card.psaDecision?.annualEfficiency, "%"],
+    capitalShare: ["資金占有率", card.psaDecision?.capitalShare, "%"],
+    combined30: ["総合30日の動き", card.combined30, "件"],
+    combined7: ["総合7日の動き", card.combined7, "件"],
+    tx: ["素体取引30日", card.saleTx30d, "件"],
+    tx7: ["素体取引7日", card.saleTx7d, "件"],
+    cardrushDrop30: ["ショップ在庫減30日", card.shopDrop30, "件"],
+    cardrushDrop7: ["ショップ在庫減7日", card.shopDrop7, "件"],
+    buyback90: ["買取掲載90日", card.buyback90, "日"],
+    buyback30: ["買取掲載30日", card.buyback30, "日"],
+    buyback7: ["買取掲載7日", card.buyback7, "日"],
+    buybackPrice: ["店舗PSA10買取価格", card.buybackPrice, "円"],
+    buybackAvg30: ["30日平均買取価格", card.buybackAvg30, "円"],
+    buybackShops: ["買取掲載ショップ", card.buybackShops, "店"],
+    psaTx: ["PSA10取引30日", card.psaTx30d, "件"],
+    psaTx7: ["PSA10取引7日", card.psaTx7d, "件"],
+    chg30: ["素体30日変動", card.chg30, "%"],
+    chg7: ["素体7日変動", card.chg7, "%"],
+    psa: ["PSA10相場", card.psa10, "円"],
+    psaMin: ["PSA10下限", card.snkPsa10Min, "円"],
+    price: ["平均美品価格", card.price, "円"],
+    listings: ["掲載件数", card.snkListings, "件"],
+    days: ["掲載日数", card.days, "日"],
+    updated: ["更新日", card.tLastAt],
+    tvel: ["サイト年利", card.tvel, "%"],
+    snkrRawProfit: ["素体流し利益", card.snkrRawFlip?.profit, "円"],
+    snkrRawRoi: ["素体流し利益率", card.snkrRawFlip?.roi, "%"],
+    snkrRawTx30: ["素体流し取引30日", card.snkrRawFlip?.sold30Count, "件"],
+  };
+  const [label, value, unit] = values[key] || values.overall;
+  const formatted = key === "updated" && value ? formatJstTimestamp(value).slice(0, 10)
+    : Number.isFinite(value) ? `${fmt.format(unit === "%" || unit === "倍" ? Math.round(value * 10) / 10 : Math.round(value))}${unit}` : "—";
+  const change = ["chg7", "chg30"].includes(key);
+  return {label, formatted, tone: value < 0 ? "stop" : change && value > 0 ? "go" : "neutral"};
+}
+
+function lookSparkline(card) {
+  const summary = state.psa10PeriodSummary;
+  const end = Date.parse(summary?.asOf);
+  if (!card || card.identityReviewRequired || !Number.isFinite(end)) return "";
+  const dayMs = 86400000;
+  const observations = new Map();
+  const rise = summary.weeklyPsa10Rises?.[card.id];
+  if (rise?.[3] === card.identityKey && rise?.[0] > 0 && rise[1] === card.snkPsa10Price) {
+    observations.set(end - 7 * dayMs, rise[0]);
+    observations.set(end, rise[1]);
+  }
+  const detail = psa10PeriodDetails.get(card.id);
+  if (detail?.trend?.identityKey === card.identityKey && detail?.trend?.asOf === summary.asOf) {
+    const drawdown = detail.snapshots?.[7]?.drawdown;
+    if (drawdown?.peakPrice > 0 && drawdown.troughPrice > 0 && drawdown.peakDate < drawdown.troughDate) {
+      observations.set(Date.parse(drawdown.peakDate), drawdown.peakPrice);
+      observations.set(Date.parse(drawdown.troughDate), drawdown.troughPrice);
+    }
+  }
+  const points = [...observations].filter(([date]) => date >= end - 7 * dayMs && date <= end).sort((a, b) => a[0] - b[0]);
+  if (points.length < 2) return "";
+  const prices = points.map(([, price]) => price);
+  const low = Math.min(...prices), high = Math.max(...prices);
+  const coords = points.map(([day, price]) => `${(70 - (end - day) / dayMs * 68 / 7).toFixed(1)},${high === low ? 10 : (17 - 14 * (price - low) / (high - low)).toFixed(1)}`).join(" ");
+  const description = points.map(([day, price]) => `${new Date(day).toISOString().slice(5, 10)} ${lookMoney(price)}`).join(" ／ ");
+  const label = escapeHtml("PSA10相場・直近7日の確認点 " + description);
+  const tone = prices.at(-1) >= prices[0] ? "go" : "stop";
+  return `<svg class="look-spark" data-tone="${tone}" viewBox="0 0 72 20" role="img" aria-label="${label}"><title>${label}</title><polyline points="${coords}" fill="none" stroke="currentColor" stroke-width="2" /></svg>`;
+}
+
+function lookBreakdown(card, view, verdict, profit) {
+  const rate = view.assumptions?.hitRate ?? view.assumedRate;
+  const rows = [
+    ["素体", lookMoney(view.purchasePrice)],
+    ["鑑定費用", lookMoney(state.fee)],
+    ["PSA10取得率", Number.isFinite(rate) ? `${(100 * rate).toFixed(1)}%` : "—"],
+    ["PSA10相場", lookMoney(card.psa10)],
+    ["期待利益", profit],
+    ["判定", verdict.explanation],
+  ];
+  return `<section class="look-breakdown" aria-label="計算内訳の要約">
+    <span>期待利益</span><strong>${profit}</strong>
+    <table><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th><td>${escapeHtml(value)}</td></tr>`).join("")}</tbody></table>
+    <p>${escapeHtml(view.label || "")}</p>
+  </section>`;
+}
+
 let openedIndividualCard = false;
+function siteLookupMatches(cards) {
+  const query = compactSearch(state.q);
+  if (!query) return [];
+  if (state.catalogIndex.length) return cards.filter(card => state.searchRankById.has(String(card.id)));
+  return cards.filter(card => compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
+}
+
+function visibleSearchCards(enriched, calculated, individualId) {
+  const individualCard = individualId ? calculated.find(card => card.id === individualId) : null;
+  const limit = siteLookupMode ? siteSearchLimit : state.visibleLimit;
+  const visibleCards = individualId === null ? enriched.slice(0, limit) : individualCard ? [individualCard] : [];
+  return {individualCard, visibleCards};
+}
+
 function render() {
   if (uiDataInvalid) { failSearch(uiDataError || new Error('公開データの版不一致。再読込してください。')); return; }
   if (searchRuntime.bootError) { failSearch(searchRuntime.bootError); return; }
@@ -7445,6 +8059,15 @@ function render() {
   if (!searchRuntime.booted || searchRuntime.pending || searchRuntime.queryPending) { searchResultStatus('loading'); return; }
   const loadError = searchRuntime.catalogError || searchRuntime.queryError;
   if (loadError) { failSearch(loadError); return; }
+  if (siteLookupMode && !state.q) {
+    commitCardRows?.(els.grid, []);
+    state.cardById = Object.create(null);
+    searchRuntime.count = null;
+    lastSearchTiming = null;
+    clearTimeout(freshnessRenderTimer);
+    searchResultStatus('idle');
+    return;
+  }
   // Scope search reuse to this synchronous render, including failure cleanup.
   const previous = renderMemo;
   const previousEfficiency=efficiencyRenderPass;
@@ -7454,11 +8077,46 @@ function render() {
   catch(error) { failSearch(error); throw error; }
   finally { renderMemo = previous; efficiencyRenderPass=previousEfficiency; }
 }
+function candidateListView(calculated, entryView, normalizedQuery) {
+  const compareResults = resultSorter();
+  const activeChallenge = challengeMode();
+  const challengeRows = new Map();
+  if (activeChallenge) {
+    for (const card of calculated) {
+      const row = challengeTierCandidate(card);
+      if (row) challengeRows.set(card, row);
+    }
+  }
+  const {strict, boundary} = activeChallenge ? {strict: [...challengeRows.keys()], boundary: new Set()}
+    : entryView?.confirmed ? {strict:confirmedCandidateRows(calculated, entryView), boundary:new Set()}
+    : candidateSearchResults(calculated);
+  const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
+      if (normalizedQuery) {
+        const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
+        const rightRank = state.searchRankById.get(String(right.id)) ?? Number.MAX_SAFE_INTEGER;
+        if (leftRank !== rightRank) return leftRank - rightRank;
+      }
+      return compareResults(left, right);
+    });
+
+  renderChallengeHeader(activeChallenge, strict.length, [...challengeRows.values()].filter(row => row.eye).length);
+  return {strict, boundary, enriched, activeChallenge, challengeRows};
+}
+
+function siteLookupView(calculated) {
+  const strict = siteLookupMatches(calculated);
+  const ranks = state.searchRankById;
+  if (ranks.size) strict.sort((left, right) => ranks.get(String(left.id)) - ranks.get(String(right.id)));
+  return {strict, enriched: strict, boundary: new Set(), activeChallenge: false, challengeRows: null};
+}
+
 function renderContent() {
   commitCardRows ||= window.KeyedCardRenderer.create();
   const renderStarted = performance.now();
   const normalizedQuery = normalize(state.q);
   const compactQuery = compactSearch(state.q);
+  const entryView = currentCandidateEntry();
+  state.formalCandidateStockWatch = entryView ? Boolean(entryView.confirmed) : undefined;
   const calculated = calculatedCardsForSearch(state.cards,{force:forceNextSearchCalculation});
   forceNextSearchCalculation = false;
   const calculationMs = performance.now() - renderStarted;
@@ -7476,37 +8134,22 @@ function renderContent() {
   }
   if (auditIsOpen(els.shopRateSummary)) renderShopRateSummary(calculated);
   if (auditIsOpen(els.marketBacktestSummary)) renderMarketBacktest();
-  renderPresetAudit(calculated);
-  renderPsa9RatioCoverage(calculated);
-  const compareResults = resultSorter();
-  const activeChallenge = challengeMode();
-  const challengeRows = new Map();
-  if (activeChallenge) {
-    for (const card of calculated) {
-      const row = challengeTierCandidate(card);
-      if (row) challengeRows.set(card, row);
-    }
+  if (!siteLookupMode) {
+    renderPresetAudit(calculated);
+    renderPsa9RatioCoverage(calculated);
   }
-  const {strict, boundary} = activeChallenge ? {strict: [...challengeRows.keys()], boundary: new Set()} : candidateSearchResults(calculated);
-  const enriched = (boundary.size ? strict.concat([...boundary]) : strict).sort((left, right) => {
-      if (normalizedQuery) {
-        const leftRank = state.searchRankById.get(String(left.id)) ?? Number.MAX_SAFE_INTEGER;
-        const rightRank = state.searchRankById.get(String(right.id)) ?? Number.MAX_SAFE_INTEGER;
-        if (leftRank !== rightRank) return leftRank - rightRank;
-      }
-      return compareResults(left, right);
-    });
-
-  renderChallengeHeader(activeChallenge, strict.length, [...challengeRows.values()].filter(row => row.eye).length);
+  const {strict, boundary, enriched, activeChallenge, challengeRows} = siteLookupMode
+    ? siteLookupView(calculated) : candidateListView(calculated, entryView, normalizedQuery);
   renderChallengeRecords(calculated);
   efficiencyAuditCards = calculated;
   efficiencyAuditFiltered = strict;
-  searchRuntime.count = enriched.length;
+  const lookupTotal = Math.max(enriched.length, state.searchRankById.size);
+  searchRuntime.count = siteLookupMode ? lookupTotal : enriched.length;
   searchRuntime.evaluatedAt = new Date().toISOString();
   renderEfficiencySummary(document.getElementById('efficiencySummary'));
 
 
-  if (els.searchDiagnostic) {
+  if (!siteLookupMode && els.searchDiagnostic) {
     const matchingCatalog = normalizedQuery ? calculated.filter((card) => {
       const haystack = normalize(`${card.name} ${card.model} ${card.id}`);
       const compactHaystack = compactSearch(`${card.name} ${card.model} ${card.id}`);
@@ -7538,8 +8181,15 @@ function renderContent() {
   const excludedUnknown = state.year2020Only && !state.includeUnknownYear ? yearRows.filter((c) => releaseYearFilter.year(c, state.catalogCompletion?.cards?.[c.id]) == null).length : 0;
   document.getElementById("releaseYearFilterSummary").textContent = `固定発売年条件（2020年含む）。除外：2019年以前${fmt.format(excludedOld)}枚／年不明${fmt.format(excludedUnknown)}枚。最近発売365日とは別`;
   const periodWarning = document.getElementById("forecastPeriodWarning");
-  periodWarning.hidden = Number(state.lockDays) === FORECAST_HORIZON_DAYS;
-    periodWarning.textContent = `返却目安${state.lockDays}日の本予測は未検証。42日比較は開始日が1日だけの参考試算、119/147日は履歴不足です。上限は91日モデルの参考値で、期間不一致のGO・今すぐ仕入れは保留。カード詳細で同期間の実測根拠を確認できます。`;
+  const floorPeriod = floorCalibrationForPlan();
+  periodWarning.hidden = floorPeriod ? !floorPeriod.periodShortage : Number(state.lockDays) === FORECAST_HORIZON_DAYS;
+  periodWarning.textContent = forecastPeriodWarning(floorPeriod && { horizonDays: floorPeriod.horizonDays, floorLearning: floorPeriod });
+  const marketTemperature = document.getElementById("marketTemperature");
+  if (marketTemperature) {
+    const temperature = state.floorCalibration?.temperature;
+    marketTemperature.textContent = temperature ? `今の相場：${floorLearningModel.TEMPERATURE_LABELS[temperature.key]}（30日 ${temperature.medianPct > 0 ? "+" : ""}${temperature.medianPct.toFixed(1)}%・上げたカード ${temperature.risingPct.toFixed(1)}%）`
+      + (floorPeriod?.temperatureLearning ? "／温度別は学習中" : "") : "今の相場：温度を集計中";
+  }
   if (els.catalogCoverageSummary && state.catalogCompletion?.summary) {
     const summary = state.catalogCompletion.summary;
     els.catalogCoverageSummary.textContent = `みんトレ掲載 ${fmt.format(summary.sourceMatched ?? Math.max(0, summary.sourceTotal - summary.unlisted))} / ${fmt.format(summary.sourceTotal)}枚（${Number(summary.listingRatePct || 0).toFixed(1)}%）・サイト保持総数 ${fmt.format(summary.siteTotal)}枚・分析可能 ${fmt.format(summary.analyzable)}枚・補完優先キュー ${fmt.format(summary.priorityQueueRemaining)}枚`;
@@ -7582,7 +8232,7 @@ function renderContent() {
   if (els.reviewCountLabel) els.reviewCountLabel.textContent = rawMode ? "参考候補" : "手動確認";
   els.topRoiStat.textContent = Number.isFinite(topRoi) ? `${Math.round(topRoi)}%` : "-";
   els.topProfitStat.textContent = Number.isFinite(topProfit) ? `¥${fmt.format(Math.round(topProfit))}` : "-";
-  if (els.goCountStat) els.goCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "instant" : card.purchaseDecision?.verdict === "GO").length);
+  if (els.goCountStat) els.goCountStat.textContent = fmt.format(strict.filter((card) => !entryView?.retained?.has(card.id) && (rawMode ? card.snkrRawFlip?.tier === "instant" : card.purchaseDecision?.verdict === "GO")).length);
   if (els.conditionalCountStat) els.conditionalCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "trading" : card.purchaseDecision?.verdict === "価格次第").length);
   if (els.reviewCountStat) els.reviewCountStat.textContent = fmt.format(strict.filter((card) => rawMode ? card.snkrRawFlip?.tier === "reference" : card.purchaseDecision?.verdict === "要確認").length);
   if (state.purchaseMode === "current-market") {
@@ -7643,13 +8293,12 @@ function renderContent() {
   const shareUrl = buildShareUrl();
   const currentUrl = new URL(window.location.href);
   const individualId = currentUrl.searchParams.get('card');
-  const individualCard = individualId ? calculated.find(card => card.id === individualId) : null;
+  const {individualCard, visibleCards} = visibleSearchCards(enriched, calculated, individualId);
   if (individualCard && !openedIndividualCard) {
     state.openCardDetails.add(individualCard.id);
     state.openCardMore.add(individualCard.id);
     openedIndividualCard = true;
   }
-  const visibleCards = individualId === null ? enriched.slice(0, state.visibleLimit) : individualCard ? [individualCard] : [];
   const individualNotice = document.getElementById('individualCardNotice');
   if (individualNotice) {
     individualNotice.hidden = individualId === null;
@@ -7659,14 +8308,27 @@ function renderContent() {
     }
   }
   renderUsualConditions(enriched.length, shareUrl);
+  renderCandidateEntryNotes(entryView, calculated, shareUrl, individualId !== null);
+  const publishedSheet = new Map((candidateEntryPublished?.digest?.storeSheet?.rows || []).map(row => [row.id, row]));
+  if (!siteLookupMode && document.getElementById("lookConditions")) {
+    lookConditions();
+    renderBuyingOverview(enriched, {calculated, entryView, shareUrl, individual: individualId !== null,
+      published: publishedSheet, activeChallenge, boundary});
+  }
   const filteringMs = performance.now() - filteringStarted;
   if (els.resultProgress) {
     const loadedNote = state.catalogManifest ? ` / 読込済み ${fmt.format(state.cards.length)}枚` : "";
     const total = individualId === null ? enriched.length : visibleCards.length;
-    els.resultProgress.textContent = `${fmt.format(total)}枚中 ${fmt.format(visibleCards.length)}枚を表示${loadedNote}`;
+    if (siteLookupMode) {
+      const remaining = Math.max(0, lookupTotal - visibleCards.length);
+      els.resultProgress.textContent = remaining ? `${fmt.format(visibleCards.length)}枚を表示・ほか ${fmt.format(remaining)}枚・もっと絞ってください`
+        : visibleCards.length ? `${fmt.format(visibleCards.length)}枚` : "一致するカードはありません";
+    } else {
+      els.resultProgress.textContent = `${fmt.format(total)}枚中 ${fmt.format(visibleCards.length)}枚を表示${loadedNote}`;
+    }
   }
   if (els.loadMoreBtn) {
-    els.loadMoreBtn.hidden = individualId !== null || visibleCards.length >= enriched.length;
+    els.loadMoreBtn.hidden = siteLookupMode || individualId !== null || visibleCards.length >= enriched.length;
   }
 
   state.cardById = Object.create(null);
@@ -7674,12 +8336,20 @@ function renderContent() {
   const markupStarted = performance.now();
   let reusedMarkup = 0;
   const cardRows = visibleCards.map((card) => {
-    if (state.diagnosticSearch || individualCard) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
+    const showDiagnostic = siteLookupMode || state.diagnosticSearch || Boolean(individualCard);
+    if (showDiagnostic) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
     state.cardById[card.id] = card;
     const onBoundary = boundary.has(card);
+    const entryHeld = Boolean(entryView?.retained?.has(card.id) || entryView?.confirmed && !entryView.confirmed.has(card.id));
+    const historyBoundary = entryView?.boundary?.has(card.id) === true;
+    const margin = !entryHeld && !activeChallenge && !onBoundary ? candidateConditionMargin(card) : null;
+    const soldBasis = !entryHeld && !activeChallenge ? candidateSoldOutBasis(card) : null;
     const challenge = activeChallenge ? challengeRows.get(card) : challengeTierCandidate(card);
+    const published = publishedSheet.get(card.id);
+    const challengeOnly = Boolean(activeChallenge && challenge && cardSearchExclusions(card, {diagnostic: false}).length);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
-      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,activeChallenge,challenge,state.openCardMore.has(String(card.id))]);
+      state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,state.openCardMore.has(String(card.id)),
+      lookLowRate(card, published), published?.from, challengeOnly, siteLookupMode]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen=state.openCardDetails.has(String(card.id));
@@ -7697,7 +8367,7 @@ function renderContent() {
     const roiBandLabel = `PSA10 ¥${fmt.format(priceBand.min)}～¥${fmt.format(priceBand.max - 1)}・取引条件を満たす${fmt.format(peerCount)}枚`;
     const name = card.name.replace(/\s+/g, " ");
     const presetFlags = presetQualifications(card);
-    const presetTagsHtml = onBoundary ? "" : state.purchaseMode === "current-market" ? `<div class="preset-tags"><span>現相場維持の仮定・購入GOとは別</span></div>` : presetFlags.tags.length
+    const presetTagsHtml = onBoundary || entryHeld ? "" : state.purchaseMode === "current-market" ? `<div class="preset-tags"><span>現相場維持の仮定・購入GOとは別</span></div>` : presetFlags.tags.length
       ? `<div class="preset-tags">${presetFlags.tags.map((tag) => `<b class="${tag === "今すぐ" ? "now" : tag === "攻め仕入れ圏" ? "aggressive" : tag === "相場基準" ? "market-range" : tag === "低リスク" ? "low-risk" : tag === "高回転" ? "turnover" : "waiting"}">${tag}</b>`).join("")}</div>`
       : "";
     const catalogStatus = card.catalogCompletion;
@@ -8035,7 +8705,7 @@ function renderContent() {
     const stressProfitAtUltra = signedMoney(card.buyLimits?.clean?.supplyStressAtUltra?.expectedProfit);
     const limitGap = Number(card.price) - Number(card.buyLimits?.clean?.finalMaxPrice || 0);
     const currentWithinLimit = Number(card.buyLimits?.clean?.finalMaxPrice || 0) > 0 && limitGap <= 0;
-    const purchaseAvailability = onBoundary ? {label:"購入保留",reason:"検索条件を満たすまで経過を確認"} : card.purchaseAvailability || {};
+    const purchaseAvailability = onBoundary || entryHeld ? {label:"購入保留",reason:"検索条件を満たすまで経過を確認"} : card.purchaseAvailability || {};
     const aggressive = card.aggressivePurchase || {};
     const aggressiveCentralProfit = signedMoney(aggressive.centralExpectedProfit);
     const aggressiveStressProfit = signedMoney(aggressive.stressExpectedProfit);
@@ -8103,7 +8773,7 @@ function renderContent() {
     const favoriteActive = state.favorites.has(String(card.id));
     const psaDecision = card.psaDecision;
     const purchaseDecision = card.purchaseDecision;
-    const displayVerdict = onBoundary ? "購入保留" : card.goConfidence || purchaseDecision?.verdict || "未判定";
+    const displayVerdict = onBoundary || entryHeld ? "購入保留" : card.goConfidence || purchaseDecision?.verdict || "未判定";
     const decisionClass = displayVerdict === "GO・確認済み"
       ? "recommended"
       : displayVerdict === "暫定GO"
@@ -8118,7 +8788,7 @@ function renderContent() {
             ? "needs-review"
             : "conditional";
     const decisionTitle = `今回の仕入れ判断：${displayVerdict}`;
-    const decisionReasons = onBoundary ? cardSearchExclusions(card).join("／") : purchaseDecision?.reasons?.length ? purchaseDecision.reasons.join(" / ") : "利益・資金・銘柄品質の基準を満たしています";
+    const decisionReasons = onBoundary || entryHeld ? cardSearchExclusions(card).join("／") : purchaseDecision?.reasons?.length ? purchaseDecision.reasons.join(" / ") : "利益・資金・銘柄品質の基準を満たしています";
     const ordinaryProfit = searchProfitView(card), ordinaryEfficiency = cardEfficiency(card);
     const psaDecisionPanel = `
       <div class="psa-decision ${decisionClass}">
@@ -8236,7 +8906,8 @@ function renderContent() {
     const stressPriceText = Number(card.supplyStress?.price) > 0 ? `¥${fmt.format(card.supplyStress.price)}` : "蓄積中";
     const lifecycle = card.supplyLifecycle || {};
     const supplyEvidence = [...(supply.evidence || []), ...(supply.cautions || [])].join(" / ") || "PSA公式推移と取引履歴を蓄積中";
-    const riskReflectionText = card.buyLimits?.clean?.supplyRiskReflected
+    const learnedStress = Boolean(card.futurePriceForecast?.floorLearning?.average);
+    const riskReflectionText = learnedStress ? floorDescription(card.futurePriceForecast) : card.buyLimits?.clean?.supplyRiskReflected
       ? "供給ストレスは価格側へ反映済み。通常上限がさらに低いため追加控除なし"
       : "供給リスクを供給ストレス価格へ一度だけ反映済み";
     const supplyPipelinePanel = `
@@ -8250,8 +8921,9 @@ function renderContent() {
           <div><span>価格吸収力</span><strong>${escapeHtml(supply.absorptionLabel || "蓄積中")}</strong><small>${escapeHtml(supply.priceConclusion || "供給履歴を蓄積中")}</small></div>
           <div><span>採用期間</span><strong>${supply.sourceWindowDays ? `${fmt.format(supply.sourceWindowDays)}日${supply.status === "暫定" ? "・暫定" : ""}` : "蓄積中"}</strong></div>
           <div><span>将来供給の予備軍</span><strong>${supply.reservePipeline ? "多い" : supply.status === "蓄積中" ? "蓄積中" : "通常"}</strong></div>
+          ${learnedStress ? `<div><span>弱気予測価格</span><strong>${stressPriceText}</strong></div>` : `
           <div><span>通常の弱気予測価格</span><strong>¥${fmt.format(card.futurePriceForecast?.bearishPrice || 0)}</strong><small>供給過多の追加反映前</small></div>
-          <div><span>供給ストレス価格</span><strong>${stressPriceText}</strong><small>下落補正 ${Number.isFinite(card.supplyStress?.haircutPct) ? `${card.supplyStress.haircutPct}%` : "蓄積中"}</small></div>
+          <div><span>供給ストレス価格</span><strong>${stressPriceText}</strong><small>下落補正 ${Number.isFinite(card.supplyStress?.haircutPct) ? `${card.supplyStress.haircutPct}%` : "蓄積中"}</small></div>`}
           <div><span>レギュレーション</span><strong>${escapeHtml(lifecycle.regulationMark || (lifecycle.estimatedRegulationMark ? `推定${lifecycle.estimatedRegulationMark}・未確認` : "未確認"))}</strong><small>スタンダード ${lifecycle.standardLegal == null ? "未確認" : lifecycle.standardLegal ? "使用可" : "使用不可"}</small></div>
           <div><span>販売・再販状況</span><strong>${lifecycle.onSale == null ? "販売継続 未確認" : lifecycle.onSale ? "販売継続中" : "販売終了"} / 再販${escapeHtml(lifecycle.reprintRisk || "未確認")}</strong><small>公式再販 ${lifecycle.officialReprint ? "確認済み" : "未確認"}・再入荷 ${Number.isFinite(lifecycle.restockCount) ? `${fmt.format(lifecycle.restockCount)}回` : "未集計"}</small></div>
           <div><span>需要タイプ</span><strong>${escapeHtml(lifecycle.demandType || "未判定")}</strong><small>${escapeHtml(lifecycle.reason || "供給履歴を蓄積中")}</small></div>
@@ -8358,7 +9030,7 @@ function renderContent() {
       || dataQuality.dataShortageReasons?.[0]
       || (purchaseDecision?.verdict === "見送り" ? purchaseDecision.reasons?.[0] : "");
     const criticalWarnings = [...new Set([...(dataQuality.manualReviewReasons || []), ...(dataQuality.dataAnomalyReasons || []), ...(limitDisplay.warnings || []), glanceWarning].filter(Boolean))];
-    const readyToBuy = presetFlags.now === true;
+    const readyToBuy = !entryHeld && presetFlags.now === true;
     // Show the GO limit next to the verdict so "価格次第" says how far the price has to fall.
     // Display only: the same buyLimits.clean.finalMaxPrice the GO check compares with the store price.
     const actionLabel = readyToBuy ? "購入先確認済み・今すぐ仕入れ候補"
@@ -8370,7 +9042,9 @@ function renderContent() {
       : card.currentStoreOffer ? "価格待ち・店舗価格が上限超過" : "購入先未確認・価格待ち";
     const actionNote = readyToBuy ? `${card.currentStoreOffer?.source || "店舗"}の在庫あり価格で条件を満たす`
       : "相場や損益分岐上限だけでは購入可能と判定しません";
-    const candidateAction = onBoundary
+    const candidateAction = entryHeld
+      ? '<div class="candidate-action waiting"><strong>購入保留・候補の確定待ち</strong></div>'
+      : onBoundary
       ? `<div class="candidate-action waiting"><strong>購入保留・検索条件未達</strong><small>${escapeHtml(decisionReasons)}</small></div>`
       : (state.diagnosticSearch && state.q || individualCard) && card.searchDiagnosticReasons?.length
       ? `<div class="candidate-action waiting"><strong>条件外の診断対象・通常候補／購入GOではありません</strong><small>${escapeHtml(card.searchDiagnosticReasons.join('／'))}</small></div>`
@@ -8383,14 +9057,16 @@ function renderContent() {
     const comparisonLimit = detailsOpen ? searchProfitView(card, "normal", "limit") : null;
     const comparisonMatrix = detailsOpen ? {storeOffer:{centralForecast:comparisonStore.economics,supplyStress:comparisonStore.stress},operationalLimit:{centralForecast:comparisonLimit.economics,supplyStress:comparisonLimit.stress}} : null;
     const comparisonProfit = row => `${signedMoney(row?.expectedProfit).text}／${Number.isFinite(row?.expectedRoi) ? row.expectedRoi.toFixed(1) + "%" : "算出不可"}`;
-    const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${FORECAST_HORIZON_DAYS}日モデル${card.forecastPeriodMismatch ? "（返却期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × 供給ストレス<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
+    const forecastDays = card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS;
+    const stressLabel = card.futurePriceForecast?.floorLearning?.average ? "相場下落想定" : "供給ストレス";
+    const profitComparison = `<div class="candidate-profit-comparison"><strong>利益比較・${forecastDays}日モデル${card.forecastPeriodMismatch ? "（期間不一致・参考値）" : ""}</strong><div><span>実店舗価格で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.centralForecast)}</b></span><span>安定重視上限で購入 × 中央予測<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.centralForecast)}</b></span><span>実店舗価格で購入 × ${stressLabel}<br><b>${comparisonProfit(comparisonMatrix?.storeOffer?.supplyStress)}</b></span><span>安定重視上限で購入 × ${stressLabel}<br><b>${comparisonProfit(comparisonMatrix?.operationalLimit?.supplyStress)}</b></span></div><small>検索・期待利益の並び順：${escapeHtml(chosenProfit.label)}。期待黒字は全鑑定結果の損失保証ではありません。</small></div>`;
     const periodProfitSummary = `<div class="period-profit-detail"><span>返却${state.lockDays}日・期待利益（参考）</span><strong class="${glanceProfit.className}">${glanceProfit.text}</strong><small>${card.currentStoreOffer ? "店舗価格" : "基準相場"}で購入 × 同期間の中央比較／期待利益率 ${Number.isFinite(selectedPeriodTrial.rows?.central?.expectedRoi) ? `${selectedPeriodTrial.rows.central.expectedRoi.toFixed(1)}%` : "算出不可"}／${escapeHtml(selectedPeriodTrial.status || '期間履歴不足')}</small></div>`;
     const glanceVerdictText = currentExploration ? currentTrial.economics ? currentTrial.economics.expectedProfit >= 0 ? "現相場採算あり・仮定" : "現相場では赤字・仮定" : currentTrial.eligible ? "上限探索・購入価格未取得" : "必要データ不足・試算不可" : escapeHtml(displayVerdict);
     // Compact summary shown before the folded details. Display only: reuses the same three lines, offer and profit.
     const verdictTone = readyToBuy ? "go" : ["見送り", "資金不足"].includes(displayVerdict) ? "stop" : "wait";
     const compact = state.purchaseMode === "snkr-raw" ? null : compactStatsHtml(card, chosenProfit, psa9Loss);
     const heading = compact ? compactCardName(card) : null;
-    const compactVerdict = compact ? `<span class="card-verdict-badge ${verdictTone}">${readyToBuy ? "買い候補" : currentExploration ? "現相場の探索" : escapeHtml(displayVerdict)}</span>${compact.profit}` : "";
+    const compactVerdict = compact ? `<span class="card-verdict-badge ${verdictTone}">${readyToBuy ? "買い候補" : currentExploration ? "現相場の探索" : escapeHtml(displayVerdict)}</span>` : "";
     const favoriteLabel = favoriteActive ? "お気に入り登録済み" : psaDecision?.expectedProfit < 0 ? "お気に入りに追加" : "仕入れ候補に追加";
     const nearCap = storeNearCapBadge(card);
     const singleShop = state.singleShopBuy ? cardEfficiency(card)?.singleShop : null;
@@ -8400,6 +9076,22 @@ function renderContent() {
     const eyeDetails = challenge?.eye && !activeChallenge ? eyeCalloutHtml(challenge) : '';
     const lossPct = Number(psa9Loss?.line?.match(/買値の([\d.]+)%/)?.[1]);
     const quickWarnings = lossPct >= 50 ? ['PSA9の損が大きい', ...criticalWarnings] : criticalWarnings;
+    const diagnostic = Boolean(showDiagnostic && card.searchDiagnosticReasons?.some(reason => !siteLookupMode || reason !== "名称検索"));
+    const viewVerdict = lookVerdict(card, {go: readyToBuy && !rawMode && !currentExploration && !activeChallenge,
+      held: entryHeld, diagnostic, outside: onBoundary, challengeOnly});
+    const metric = lookSortMetric(card, chosenProfit);
+    const metricTone = viewVerdict.tone === "stop" || viewVerdict.tone === "pending" ? viewVerdict.tone
+      : metric.tone === "stop" ? "stop" : viewVerdict.tone === "go" ? "go" : metric.tone;
+    const buyWarnings = lookCardWarnings(card, {onBoundary, historyBoundary, margin, challengeOnly, published, diagnostic});
+    const limits = threeLineLimits(card);
+    const profit = signedExpectedMoney(chosenProfit.economics?.expectedProfit).text;
+    const stockNote = soldBasis?.onlineUnavailable ? "通販在庫なし・店頭で確認" : stockWatchBadge(card);
+    const compactMoney = [
+      ["今の最安", lookMoney(card.currentStoreOffer?.value, "未確認")],
+      ["店舗上限", lookMoney(limits.store)],
+      ["通販上限", lookMoney(limits.online)],
+      ["ギリギリ", lookMoney(limits.stress)],
+    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
     const candidateGlance = state.purchaseMode === "snkr-raw" ? "" : `
       ${gradeRateSummary(card,currentTrial)}
       <section class="candidate-glance" aria-label="仕入れ判断の要点">
@@ -8418,27 +9110,40 @@ function renderContent() {
     const row = { id: card.id, html: `
       <article class="row card ${state.purchaseMode === "snkr-raw" ? "snkr-raw-mode" : ""}" data-card-id="${card.id}">
         <a class="thumb" href="${buildTorecaCardUrl(card)}" target="_blank" rel="noreferrer" aria-label="${String(card.sourceId || '').startsWith('official-') ? '公式収録情報' : 'みんトレ'}で${name}を開く">
-          ${card.img ? `<img src="${card.img}" alt="${heading ? escapeHtml(heading.title) : name}" loading="lazy" />` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : name}</span>`}
+          ${!siteLookupMode && card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
           ${compact ? "" : `<div class="series">${card.rarity ? card.rarity : card.model}</div>`}
         </a>
         <div class="content">
           <div class="headline">
             <div>
-              <h3>${heading ? escapeHtml(heading.title) : name}${heading?.rarity ? ` <span class="card-fact">${escapeHtml(heading.rarity)}</span>` : ""}${compact ? ` <span class="card-fact">PSA10取得率 ${compact.rate}</span>` : ""}</h3>
+              <h3>${heading ? escapeHtml(heading.title) : escapeHtml(name)}${heading?.rarity ? ` <span class="card-fact">${escapeHtml(heading.rarity)}</span>` : ""}</h3>
               ${heading?.set ? `<div class="card-set">${escapeHtml(heading.set)}</div>` : ""}
-              ${stockWatchBadge(card) ? `<span class="reference-warning">${stockWatchBadge(card)}</span>` : ""}
               ${compact ? "" : shopTags}
               ${onBoundary ? '<span class="candidate-boundary-badge">境目・下がり中</span>' : ""}
+              ${historyBoundary ? '<span class="candidate-boundary-badge">境目</span>' : ''}
               ${compact ? challengeBadge : eyeDetails || challengeBadge}
             </div>
             <div class="headline-side">
-            ${compactVerdict}
+            <div class="look-headline-metrics">
+              ${compact?.profit || ""}
+              <div class="look-metric" data-tone="${metricTone}"><span>${metric.label}</span><strong>${metric.formatted}</strong></div>
+            </div>
             <button class="favorite-toggle ${favoriteActive ? "active" : ""}" type="button" data-toggle-favorite="${card.id}" aria-pressed="${favoriteActive}" aria-label="${favoriteLabel}" title="${favoriteLabel}">${favoriteActive ? "★" : "☆"}${compact ? "" : " " + favoriteLabel}</button>
             </div>
           </div>
-          ${compact?.overview || ""}
-          ${compact && !individualCard ? `<a class="card-individual-link" data-card-individual="${escapeHtml(card.id)}" target="_blank" rel="noopener">個別ページ</a>` : ""}
+          ${lookWarningMarkup(buyWarnings, card.id)}
+          ${compact ? `<dl class="look-price-lines">${compactMoney}</dl>
+          <div class="look-conclusion" data-tone="${viewVerdict.tone}"><span>店舗上限 <b>${lookMoney(limits.store)}</b></span><span>期待利益 <b>${profit}</b></span><strong>${viewVerdict.label}</strong></div>` : ""}
+          ${compact?.stats || ""}
+          ${margin ? `<p class="candidate-margin">条件まで <b>${margin.pct.toFixed(1)}%余裕</b>（${escapeHtml(margin.label)}）</p>` : ''}
+          ${stockNote ? `<p class="look-stock-note">${escapeHtml(stockNote)}</p>` : ""}
           ${compact && quickWarnings.length ? `<p class="card-alert"><b>注意</b>${escapeHtml(compactWarningText(quickWarnings))}</p>` : ""}
+          <div class="look-card-links">
+            <a href="${escapeHtml(buildTorecaCardUrl(card))}" target="_blank" rel="noreferrer">みんトレ</a>
+            ${!individualCard ? `<a class="card-individual-link" data-card-individual="${escapeHtml(card.id)}" target="_blank" rel="noopener">個別ページ</a>` : ""}
+            <span data-look-spark="${escapeHtml(card.id)}">${lookSparkline(card)}</span>
+          </div>
+          <button type="button" class="look-gallery-open" data-look-open aria-label="${escapeHtml(heading?.title || name)}を詳しく見る">詳しく見る</button>
           ${compact ? "" : presetTagsHtml}
           ${state.purchaseMode === "snkr-raw" ? snkrRawPanel : ""}
           ${state.purchaseMode === "snkr-raw" ? `
@@ -8448,8 +9153,13 @@ function renderContent() {
             </div>
           ` : ""}
 
-          ${state.purchaseMode === "snkr-raw" ? "" : `<details class="card-more" data-card-more="${escapeHtml(card.id)}" ${state.openCardMore.has(String(card.id)) ? "open" : ""}><summary><span>詳しく見る</span><small>判定の理由・利益・PSA10率・買取・海外リンク</small></summary>`}
+          ${state.purchaseMode === "snkr-raw" ? "" : `<details class="card-more" data-card-more="${escapeHtml(card.id)}" ${state.openCardMore.has(String(card.id)) ? "open" : ""}><summary>詳しく見る</summary>`}
           <div class="psa-decision-content">
+          ${compact ? lookBreakdown(card, chosenProfit, viewVerdict, profit) : ""}
+          ${compactVerdict}
+          ${compact ? `<h3>計算・比較データ <span class="card-fact">PSA10取得率 ${compact.rate}</span></h3>` : ""}
+          ${compact?.overview || ""}
+          ${candidateSoldOutHtml(soldBasis)}
           ${candidateAction}
           ${compact?.notes || ""}
           ${compact ? presetTagsHtml + shopTags + eyeDetails : ""}
@@ -8463,8 +9173,6 @@ function renderContent() {
               <div data-overseas-search-links="" aria-live="polite">海外リンクを確認中…</div>
             </section>
           ` : ''}
-          ${state.purchaseMode === "snkr-raw" ? "" : "</details>"}
-
           <div class="psa-decision-content">
           <details class="card-details" data-card-detail="${escapeHtml(card.id)}" ${state.openCardDetails.has(String(card.id)) ? 'open' : ''}>
             <summary><span>計算内訳と相場データを見る</span><small>仕入れ上限・供給・相場・PSA公式</small></summary>
@@ -8476,6 +9184,7 @@ function renderContent() {
               ${marketWarningsHtml(marketWarnings, true)}
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
+              <p data-magi-psa10-reference hidden></p>
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>
               ${searchProfitPanel(chosenProfit)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${cardEfficiencyBody(card)}${tradeDemandReferenceHtml(card)}
               <div data-gemrate-pop-growth="${escapeHtml(card.id)}">${gemRateGrowthPanel(card)}</div>
@@ -8529,6 +9238,7 @@ function renderContent() {
             </div>
           </details>
           </div>
+          ${state.purchaseMode === "snkr-raw" ? "" : "</details>"}
 
         </div>
       </article>
@@ -8554,7 +9264,7 @@ function renderContent() {
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-sale-reference]')]).forEach(panel=>{const update=()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.saleReference);if(card)panel.querySelector('div').innerHTML=saleReferenceMarkup(card);}};panel.addEventListener('toggle',update);update();});
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-legacy-buy-comparison]')]).forEach(panel=>{const update=()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.legacyBuyComparison);if(card)panel.querySelector('div').innerHTML=legacyBuyComparisonMarkup(card);}};panel.addEventListener('toggle',update);update();});
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-psa9-detail]')]).forEach(panel=>panel.addEventListener('toggle',()=>{if(panel.open)void loadRecentPsa9(panel.dataset.psa9Detail);}));
-  const observer = ensureSnkrObserver();
+  const observer = siteLookupMode ? null : ensureSnkrObserver();
   committed.changed.flatMap(el=>[...el.querySelectorAll('[data-efficiency-comparison]')]).forEach(panel=>{
     panel.addEventListener('toggle',()=>{if(panel.open){const card=calculated.find(c=>c.id===panel.dataset.efficiencyComparison);if(card)renderEfficiencyComparison(panel,card);}});
   });
@@ -8568,7 +9278,7 @@ function renderContent() {
     });
     if(panel.open)void renderRawConditionReference(panel);
   });
-  committed.changed.forEach((el) => observer.observe(el));
+  if (observer) committed.changed.forEach((el) => observer.observe(el));
   void ensureOverseasGlance(visibleCards);
   void ensureGemRateReference(visibleCards).then(()=>ensurePsaPopGlance(visibleCards));
   void ensurePsa10RateRef(visibleCards);
@@ -8587,6 +9297,7 @@ function renderContent() {
       void renderPsaVerifiedSpec(details);
       void ensureVerifiedListingReferences(visibleCards);
       void loadPsa10Trade30Display(details);
+      void renderMagiPsa10Reference(details, state.cardById[id]);
       await loadPsa10PeriodDetail(id);
       if (await ensurePokedataForCardIds([id])) render();
     });
@@ -8598,6 +9309,11 @@ function renderContent() {
     void loadBuybackSupportDetail(details.dataset.cardDetail);
     void loadPsa10Trade30Display(details);
   });
+  if (state.openCardDetails.size) {
+    for (const details of document.querySelectorAll('[data-card-detail][open]')) {
+      void renderMagiPsa10Reference(details, state.cardById[details.dataset.cardDetail]);
+    }
+  }
   renderFavorites();
   const timing = document.getElementById("searchPerformance");
   lastSearchTiming = {calculationMs,domMs:performance.now()-renderStarted-calculationMs,cacheHit:calculationCacheHit,
@@ -8778,7 +9494,7 @@ function syncFromUI(event) {
     els.gradingReserveStatus.textContent = `同時${fmt.format(state.submissionCount)}枚の返却時必要額 ¥${fmt.format(required)} / ${enough ? "予備資金内" : `あと¥${fmt.format(required - state.gradingReserve)}不足`}（個別判定は1枚分で確認）`;
   }
   render();
-  updateUrl();
+  if (!siteLookupMode) updateUrl();
   saveQuickFilters();
 }
 
@@ -8793,6 +9509,7 @@ function assertCalculationDependencies() {
     'CurrentMarketModel.assertDependencies':currentMarketModel?.assertDependencies,
     'PurchaseRatioModel.marketplaceAtGuide':purchaseRatioModel?.marketplaceAtGuide,
     'PurchaseRatioModel.guideSearchReasons':purchaseRatioModel?.guideSearchReasons,
+    'FloorLearningModel.resolve':floorLearningModel?.resolve,
     'Psa10ListingCounts.summarize':explorationMetrics?.listingCounts?.summarize,
     'Psa10ListingCounts.reasons':explorationMetrics?.listingCounts?.reasons,
     'Psa10ListingCounts.text':explorationMetrics?.listingCounts?.text,
@@ -8802,12 +9519,15 @@ function assertCalculationDependencies() {
   currentMarketModel.assertDependencies();
 }
 async function init() {
+  if (document.body) document.body.dataset.siteSearch = siteLookupMode ? "lookup" : "candidates";
+  initializeLook();
   searchResultStatus('loading');
   assertCalculationDependencies();
-  const conditionDefaults=new Map([...document.querySelectorAll('.search-settings input, .search-settings select')].map(el=>[el.id,conditionValue(el)]));
-  for (const el of document.querySelectorAll('.search-settings input, .search-settings select')) el.dataset.searchInitialValue = el.value;
+  const conditionElements = searchConditionElements();
+  const conditionDefaults=new Map(conditionElements.map(el=>[el.id,conditionValue(el)]));
+  for (const el of conditionElements) el.dataset.searchInitialValue = el.value;
   restoreQuickFilters();
-  const restoredConditions=new Map([...document.querySelectorAll('.search-settings input, .search-settings select')].map(el=>[el.id,conditionValue(el)]));
+  const restoredConditions=new Map(conditionElements.map(el=>[el.id,conditionValue(el)]));
   readUrl();
   captureConditionOrigins(conditionDefaults,restoredConditions);
   initUsualConditions();
@@ -8815,6 +9535,7 @@ async function init() {
   loadFavorites();
   loadActualResults();
   loadGradeObservations();
+  const candidateEntryTask = loadCandidateEntry(window.location.href);
   try {
     const manifestRes = await fetch("./data/ui/manifest.json", { cache: "no-store" });
     if (!manifestRes.ok) throw new Error("公開版の照合情報を取得できません。再読み込みしてください。");
@@ -8832,7 +9553,7 @@ async function init() {
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
       "cardrush-stock-summary", "hareruya2-stock-summary", "yuyutei-stock-summary", "torecacamp-stock-summary",
       ...(hasMagi ? ["magi-stock-summary"] : []),
-      "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "fixed-price-reference-index",
+      "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "floor-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
@@ -8909,6 +9630,7 @@ async function init() {
     state.marketStability = marketStabilityData?.cards || Object.create(null);
     state.marketStabilityMeta = marketStabilityData || null;
     state.returnCalibration = await fetchJsonMaybe('./data/return-horizon-calibration.json');
+    state.floorCalibration = await fetchJsonMaybe('./data/floor-calibration.json');
     state.fixedPriceReference = await fetchJsonMaybe('./data/fixed-price-reference-index.json');
     const snkrListingData = await fetchJsonMaybe("./data/snkr-listing-summary.json");
     state.snkrListingSummary = snkrListingData?.cards || Object.create(null);
@@ -8965,6 +9687,7 @@ async function init() {
       await loadCatalogEntries(state.catalogIndex.filter(entry => entry.id === requestedCard));
     }
     await loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
+    await candidateEntryTask;
     searchRuntime.booted = true;
     syncFromUI();
     const metrics = document.createElement("details");
@@ -9133,13 +9856,36 @@ bindReferenceHistory();
   el.addEventListener("input", syncFromUI)
 );
 
-els.qInput.addEventListener("input", () => {
+document.getElementById("showAllCardsBtn")?.addEventListener("click", () => {
+  siteLookupMode = false;
+  document.body.dataset.siteSearch = "candidates";
+  els.qInput.value = "";
+  if (lookPreference("view") === "gallery") document.querySelector('[data-look-view="gallery"]')?.click();
+  syncFromUI();
+});
+
+let composingCardQuery = false;
+els.qInput.addEventListener("compositionstart", () => { composingCardQuery = true; });
+els.qInput.addEventListener("compositionend", () => {
+  composingCardQuery = false;
+  applyCardQuery();
+});
+els.qInput.addEventListener("input", applyCardQuery);
+
+function applyCardQuery() {
+  if (composingCardQuery) return;
   state.visibleLimit = 60;
   state.q = els.qInput.value.trim();
   state.diagnosticSearch = Boolean(els.diagnosticSearchInput?.checked && state.q);
   scheduleCatalogQueryLoad();
+  if (siteLookupMode) {
+    const url = new URL(window.location.href);
+    if (state.q) url.searchParams.set('q', state.q); else url.searchParams.delete('q');
+    window.history.replaceState({}, "", url);
+    return;
+  }
   updateUrl();
-});
+}
 
 for (const input of [els.year2020Input, els.includeUnknownYearInput]) input.addEventListener("change", () => { readInputs(); render(); });
 
@@ -9308,7 +10054,7 @@ for (const id of ["currentMarketCapMinInput","currentMarketManualPriceInput"]) {
 }
 document.getElementById("activeFilterSummary")?.addEventListener("click", (event) => {
   if (event.target.closest('[data-clear-extra-conditions]')) {
-    for (const el of document.querySelectorAll('.search-settings input, .search-settings select')) {
+    for (const el of searchConditionElements()) {
       if (window.SearchControls?.active(el)) window.SearchControls.clear(el);
     }
     syncFromUI();

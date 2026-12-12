@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const proof=require('./psa10_observation_evidence'),metrics=require('../exploration-metrics');
 const ROOT=path.join(__dirname,'..'),DAY=86400000,VERSION='supply-demand-shadow-1';
@@ -34,7 +35,7 @@ function strata(r) {
 function capture(root,now=new Date()) {
   const cards=read(root,'data/pokemon-cards.json',[]),receipt=read(root,'data/psa10-observation-receipt.json');
   const periods=read(root,'data/psa10-period-summary.json'),buyback=read(root,'data/buyback-observation-summary.json');
-  const buybackRaw=read(root,'work/buyback-price-observations.json');
+  const buybackRaw=readHistory(root, 'work/buyback-price-observations.json');
   const population=read(root,'data/psa-population-summary.json'),historyCache=new Map();
   const releases=new Map((read(root,'data/card-catalog/index.json').cards||[]).map(c=>[c.id,c.releaseDate]));
   const fixed=read(root,'work/fixed-price-reference.json');
@@ -158,8 +159,7 @@ function build(root=ROOT,now=new Date()) {
   if(fs.existsSync(dir))for(const file of fs.readdirSync(dir).filter(n=>/^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort())rawRows.push(...Object.values(readDay(root,'data/research-supply-demand/days/'+file).cards||{}));
   const gate=require('./research_evidence_gate'),checked=gate.filter(rawRows,gate.load(root)),rows=checked.rows;
   const evidenceHash=hash(checked.details);
-  const algorithmHash=crypto.createHash('sha256').update([__filename,path.join(__dirname,'research_evidence_gate.js')]
-    .map(f=>fs.readFileSync(f,'utf8').replace(/\r\n/g,'\n')).join('\n')).digest('hex');
+  const algorithmHash=require('./research_algorithm_fingerprint').at(__dirname);
   const old=read(root,'data/supply-demand-validation-summary.json'),inputHash=hash(rows),inputChanged=old.inputHash!==inputHash;
   const algorithmChanged=old.algorithmHash!==algorithmHash;
   const lastValidationAt=old.lastValidationAt || old.trainedAt || null;

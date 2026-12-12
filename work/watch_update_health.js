@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("node:fs");
 const path = require("node:path");
 const { evaluate } = require("../update-health-model.js");
@@ -191,7 +192,7 @@ async function main() {
   // 4-J C: silent stops. Each check is isolated so a failure is reported, never hidden.
   try{watchIssues.push(...require('./silent_stop_checks').weeklyIssues((await api(`${API}/actions/workflows/weekly-full-tests.yml/runs?per_page=5`)).workflow_runs||[],clockAt));}
   catch(error){watchIssues.push({key:'weekly-tests:check-error',reason:'週次全テストの実行一覧を読めず：'+error.message,url:null});}
-  try{watchIssues.push(...require('./silent_stop_checks').buybackObservationIssues(JSON.parse(fs.readFileSync(path.join(ROOT,'work/buyback-price-observations.json'),'utf8')),buybackSummary,clockAt));}
+  try{watchIssues.push(...require('./silent_stop_checks').buybackObservationIssues(readHistory(ROOT, 'work/buyback-price-observations.json'),buybackSummary,clockAt));}
   catch(error){watchIssues.push({key:'buyback-observation:check-error',reason:'買取観測の停止確認を実行できず：'+error.message,url:null});}
   try{const read=file=>JSON.parse(fs.readFileSync(path.join(ROOT,file),'utf8'));
     watchIssues.push(...require('./payload_budget_warning').issues(read('data/performance-guard.json'),read('data/performance-history.json'),read('data/performance-budgets.json'),clockAt));}

@@ -52,7 +52,7 @@ assert.equal((app.match(/psa10RateRefIndex/g) || []).length > 0, true);
 assert(!/psa10RateRef[A-Za-z]*\s*[\s\S]{0,40}purchaseDecision/.test(app), 'not wired into purchase decisions');
 const digest = fs.readFileSync(path.join(repo, 'digest.html'), 'utf8');
 assert.match(digest, /RATE_REF=\(d\.psa10RateRef&&d\.psa10RateRef\.cards\)\|\|\{\}/);
-assert.match(digest, /⚠ PSA10になりにくい種類/);
+assert.match(digest, /⚠ PSA10取得率が低い種類/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /psa10_rate_reference/);
 assert.match(builder, /PSA10 rate reference not built/, 'a failure must not stop the daily article');

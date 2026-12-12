@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 'use strict';
 // Daily "AIおすすめ" (automatic pick, display only). No language model is called.
 // Pool: today's formal-profile candidates (the site's own checked rows: identity, fresh price, cap), not the owner's settings.
@@ -50,7 +51,7 @@ const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 const lossPct = text => { const m = String(text || '').match(/買値の([\d.]+)%/); return m ? Number(m[1]) : null; };
 
 function build(root, digest, now = Date.now()) {
-  const history = read(root, 'work/market_stability_history.json', null)?.cards;
+  const history = readHistory(root, 'work/market_stability_history.json', null)?.cards;
   if (!history || !digest?.profiles) return null;
   const today = new Date(now + 9 * 3600e3).toISOString().slice(0, 10);
   const model = outlookModel(history, today);

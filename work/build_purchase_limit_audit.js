@@ -32,6 +32,7 @@ const window = {
   PriceIntegrity: require("../price-integrity.js"),
   MarketAnalysisModel: require("../market-analysis.js"),
   ReturnHorizonModel: require("../return-horizon-model.js"),
+  FloorLearningModel: require("../floor-learning-model.js"),
   PriceReferenceModel: require("../price-reference-model.js"),
   BacktestModel: require("../backtest-model.js"),
   CardSearchIndexModel: require("../search-index-model.js"),
@@ -90,6 +91,8 @@ state.snkrRawFlipMeta = sourceFiles.snkrRaw;
 state.psaPopulation = sourceFiles.psa.cards || {};
 state.marketResearch = read("data/market-research-summary.json");
 state.returnCalibration = read("data/return-horizon-calibration.json");
+state.floorCalibration = !process.argv?.includes("--verify") || recordedAudit.settings?.floorModelVersion
+  ? read("data/floor-calibration.json") : null;
 state.fixedPriceReference = read("data/fixed-price-reference-index.json");
 state.regulationPolicy = read("data/regulation-policy.json");
 state.evaluationModel = read("data/evaluation-model.json");
@@ -107,7 +110,9 @@ state.fee = 12980;
 state.lockDays = 119;
 state.gradingReserve = 129800;
 const previous = read("data/operational-limit-history.json", null);
-const asOfDate = String(process.env.AUDIT_DATE || meta.updatedAt || meta.generatedAt || new Date().toISOString()).slice(0, 10);
+const latestDecisionDate = [meta.updatedAt || meta.generatedAt, state.floorCalibration?.updatedAt].filter(Boolean)
+  .map(date => String(date).slice(0, 10)).sort().at(-1);
+const asOfDate = String(process.env.AUDIT_DATE || latestDecisionDate || new Date().toISOString()).slice(0, 10);
 state.operationalLimitHistory = previous && previous.modelVersion === model.MODEL_VERSION
   ? { ...previous, currentDataDate: asOfDate }
   : { modelVersion: model.MODEL_VERSION, currentDataDate: asOfDate, settings: operationalSettings(), cards: {} };
@@ -205,7 +210,13 @@ audit.notAnalyzable = calculated.length - audit.analyzedCards;
 audit.inputDate = asOfDate;
 audit.evaluationAt = evaluationAt;
 audit.durationMs = Date.now() - startedAt;
-const previousCards = state.operationalLimitHistory.cards || {};
+const savedSettings = state.operationalLimitHistory.settings;
+const currentSettings = operationalSettings();
+const sameForecast = savedSettings?.floorModelVersion === currentSettings.floorModelVersion
+  && savedSettings?.sellDays === currentSettings.sellDays
+  && savedSettings?.floorHorizonDays === currentSettings.floorHorizonDays
+  && (!currentSettings.floorModelVersion || savedSettings?.lockDays === currentSettings.lockDays);
+const previousCards = sameForecast ? state.operationalLimitHistory.cards || {} : {};
 const historyCards = {};
 for (const card of calculated) {
   if (card.catalogCompletion?.s !== "分析可能" || !card.buyLimits) continue;

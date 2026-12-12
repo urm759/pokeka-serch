@@ -31,6 +31,14 @@ const tasks=[{source:'psaJapan',args:['work/run_tracked_update.js','psaJapan','w
   ...(process.env.MAGI_DAILY === '1' ? [{source:'magi',args:['work/update_magi_stock.js','--actions']}] : [])];
 if(require.main===module){
   if(process.argv.includes('--report-failures')) {const d=JSON.parse(fs.readFileSync(path.join(ROOT,'data/daily-source-isolation.json')));if(d.sources.some(r=>r.status==='failed')){console.error('Independent acquisition failures retained: '+d.sources.filter(r=>r.status==='failed').map(r=>r.source).join(','));process.exitCode=1;}}
-  else console.log(JSON.stringify(run(tasks,task=>{const r=spawnSync(process.execPath,task.args,{cwd:ROOT,env:{...process.env,TRACKED_TIMEOUT_MS:'300000'},encoding:'utf8',timeout:330000,maxBuffer:64*1024*1024});process.stdout.write(r.stdout||'');process.stderr.write(r.stderr||'');return r;})));
+  else console.log(JSON.stringify(run(tasks, task => {
+    // Five additional requests can each take 12 seconds after the 15-second interval.
+    const timeout = task.source === 'magi' ? 465000 : 330000;
+    const result = spawnSync(process.execPath, task.args, {cwd: ROOT, env: {...process.env, TRACKED_TIMEOUT_MS:'300000'},
+      encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024});
+    process.stdout.write(result.stdout || '');
+    process.stderr.write(result.stderr || '');
+    return result;
+  })));
 }
 module.exports={run,failureKinds};

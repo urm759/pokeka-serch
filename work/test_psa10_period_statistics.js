@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {statistics,dailyRows,actualRows,build,shard,observationStatus}=require('./build_psa10_period_statistics');
 require('./test_psa10_long_observations');
@@ -15,15 +16,16 @@ card.snkPsa10Trades=[{...trade,id:'a'},{...trade,id:'b'},{...trade,id:'a'},trade
 const actual=actualRows(card);assert.equal(actual.rows.length,4,'same date/price with no stable ID must not merge distinct transactions');assert.equal(actual.rejected['同一成約ID重複'],1);
 const sourceRoot=path.join(__dirname,'..'),os=require('node:os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'pokeka-period-statistics-'));
 try{
-for(const file of ['app.js','work/market_stability_history.json','data/pokemon-cards.json','data/pokemon-cards-meta.json','work/raw-price-observations-manifest.json','work/raw-price-observations.json.gz','data/state-a-price-evidence.json','data/psa10-observation-receipt.json','work/psa10-trade-observations.json','data/psa-population-summary.json']){
+for(const file of ['app.js','data/pokemon-cards.json','data/pokemon-cards-meta.json','work/raw-price-observations-manifest.json','work/raw-price-observations.json.gz','data/state-a-price-evidence.json','data/psa10-observation-receipt.json','work/psa10-trade-observations.json','data/psa-population-summary.json']){
  const from=path.join(sourceRoot,file);if(fs.existsSync(from)){const to=path.join(root,file);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to);}
 }
 const historyDir=path.join(sourceRoot,'data/psa-history');if(fs.existsSync(historyDir))fs.cpSync(historyDir,path.join(root,'data/psa-history'),{recursive:true});
 const publishedDate=JSON.parse(fs.readFileSync(path.join(sourceRoot,'data/psa10-period-summary.json'))).asOf;
 const clock=new Date(publishedDate+'T03:00:00Z');
-const result=build(root,clock);
 const marketFile=path.join(root,'work/market_stability_history.json');
-const marketHistory=JSON.parse(fs.readFileSync(marketFile,'utf8'));
+const marketHistory=readHistory(sourceRoot, 'work/market_stability_history.json');
+fs.writeFileSync(marketFile,JSON.stringify(marketHistory));
+const result=build(root,clock);
 fs.renameSync(marketFile,marketFile+'.snapshot');
 const again=build(root,clock,{marketHistory});
 assert.equal(again.changedFiles,0,'the supplied snapshot produces identical files without rereading history');

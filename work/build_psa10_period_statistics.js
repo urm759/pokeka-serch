@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -115,7 +116,7 @@ function actualRows(card) {
 }
 function build(root = ROOT, now = new Date(), { marketHistory } = {}) {
   const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
-  const history = marketHistory ?? read('work/market_stability_history.json');
+  const history = marketHistory ?? readHistory(root, 'work/market_stability_history.json');
   const cards = read('data/pokemon-cards.json');
   const meta = read('data/pokemon-cards-meta.json');
   const gap=require('./price_gap_observations'),rawSaved=gap.readSaved(root);

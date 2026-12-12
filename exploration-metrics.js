@@ -5,7 +5,7 @@
   else root.ExplorationMetrics = api;
 })(typeof window === 'object' ? window : globalThis, function(decisionModel, listingCounts) {
   const finite = n => typeof n === 'number' && Number.isFinite(n);
-  const referenceMedianCache=new WeakMap();
+  const referenceMedianCache=new WeakMap(), candidateMedianCache=new WeakMap();
   function percent(numerator, denominator) {
     return finite(numerator) && finite(denominator) && denominator > 0 ? (numerator / denominator - 1) * 100 : null;
   }
@@ -19,7 +19,7 @@
   }
   function referenceMedian(card, now=Date.now()) {
     const a=card.priceAggregation || {},comparison=a.comparison,allRows=comparison ? [...comparison.included,...comparison.excluded] : a.included || [],reasons=[],warnings=[],origins=new Set();
-    const cacheKey=JSON.stringify([allRows.map(r=>[r.value,r.updatedAt,r.url,r.valid,r.conditionAccepted,r.upstreamSource,r.originId,r.merchantId,r.comparisonReasons]),a.value,comparison?.conflicted??a.conflicted,card.priceIntegrity?.disputed,card.identityReviewRequired,card.dataQuality?.manualReview,decisionModel.hasBlockingDataAnomaly(card.dataQuality)]);
+    const cacheKey=JSON.stringify([allRows.map(r=>[r.value,r.updatedAt,r.url,r.kind,r.source,r.valid,r.conditionAccepted,r.languageAccepted,r.quarantined,r.upstreamSource,r.originId,r.merchantId,r.available,r.inventoryKnown,r.comparisonReasons]),a.value,comparison?.conflicted??a.conflicted,card.priceIntegrity?.disputed,card.identityReviewRequired,card.dataQuality?.manualReview,decisionModel.hasBlockingDataAnomaly(card.dataQuality)]);
     const cached=referenceMedianCache.get(a);
     if(cached?.key===cacheKey&&now>=cached.at&&now<=cached.expires)return cached.result;
     const freshAt=r=>typeof r.updatedAt==='string'&&r.updatedAt.includes('T')&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=48*3600000;
@@ -54,6 +54,47 @@
       rows:evidence,omitted:omitted.map(r=>({source:r.source,url:r.url || null,price:r.value,observedAt:r.updatedAt || null,reason:r.comparisonReasons?.join('／')||'古値・日時不明・参考中央値不採用'})),reasons:[...new Set(reasons)],warnings,reference:true,expiresAt};
     const future=allRows.map(r=>Date.parse(r.updatedAt)).filter(t=>Number.isFinite(t)&&t>now);
     referenceMedianCache.set(a,{key:cacheKey,at:now,expires:Math.min(expiresAt,...future.map(t=>t-1)),result});
+    return result;
+  }
+  function candidateMedian(card, now = Date.now()) {
+    const aggregation = card.priceAggregation || {};
+    const comparison = aggregation.comparison;
+    const base = referenceMedian(card, now);
+    if (!comparison || comparison.conflicted || card.priceIntegrity?.disputed || card.identityReviewRequired
+      || card.dataQuality?.manualReview || decisionModel.hasBlockingDataAnomaly(card.dataQuality)) return base;
+
+    const cached = candidateMedianCache.get(base);
+    if (cached && now >= cached.at && now <= cached.expires) return cached.result;
+    const latest = new Map();
+    for (const row of [...comparison.included, ...comparison.excluded]) {
+      let host;
+      try { host = new URL(row.url).hostname.replace(/^www\./, ''); } catch { continue; }
+      const direct = /^(cardrush-pokemon\.jp|hareruya2\.com|yuyu-tei\.jp|torecacamp-pokemon\.com|magicardshop\.jp)$/.test(host);
+      const origin = row.upstreamSource || row.originId || row.merchantId || (direct ? host : null);
+      const at = Date.parse(row.updatedAt);
+      if (!origin || typeof row.updatedAt !== 'string' || !row.updatedAt.includes('T') || !(at <= now && now - at <= 48 * 3600000)) continue;
+      if (!latest.has(origin) || at > latest.get(origin).at) latest.set(origin, {row, at, direct});
+    }
+    const available = [], sold = [];
+    for (const [origin, {row, direct}] of latest) {
+      if (row.kind !== '販売価格' || !finite(row.value) || row.value <= 0 || row.valid === false || row.conditionAccepted === false
+        || row.languageAccepted === false || row.quarantined || !/^https?:\/\//.test(row.url)
+        || row.comparisonReasons?.some(reason => reason !== '同一店舗・転載の重複')) continue;
+      const item = {source:row.source, origin, url:row.url, price:row.value, observedAt:row.updatedAt, fresh:true, kind:row.kind};
+      if (row.available === true) available.push(item);
+      else if (direct && row.available === false && row.inventoryKnown === true) sold.push({...item, soldOut:true});
+    }
+    const rows = available.length >= 2 ? available : [...available, ...sold];
+    const prices = rows.map(row => row.price).sort((a,b) => a-b), n = prices.length;
+    const displayValue = n ? (prices[Math.floor(n/2)] + prices[Math.floor((n-1)/2)])/2 : null;
+    const soldOutRows = rows.filter(row => row.soldOut);
+    const complete = n >= 2;
+    const reasons = complete ? [] : ['新鮮な独立2店舗の中央値根拠不足'];
+    if (!complete) reasons.push(...base.reasons);
+    const result = {...base, value:complete ? displayValue : null, displayValue, count:n, independent:n, unknown:0, rows,
+      soldOutRows:complete ? soldOutRows : [], min:prices[0] ?? null, max:prices.at(-1) ?? null, reasons,
+      expiresAt:Math.min(base.expiresAt, ...rows.map(row => Date.parse(row.observedAt) + 48 * 3600000))};
+    candidateMedianCache.set(base, {at:now, expires:Math.min(result.expiresAt, ...Array.from(latest.values(), ({at}) => at + 48 * 3600000)), result});
     return result;
   }
   function referenceBuy(card, guide, now=Date.now()) {
@@ -540,5 +581,5 @@
         status:pop[4]===0?'近い期間の参考比較':pop[4]===2?'POP減少・訂正等':'期間不一致・部分期間',
         ratio:measured&&!stale&&pop[4]===0&&pop[0]>0?n/pop[0]:null}:null};
   }
-  return {listingCounts,stockTrend,variation,variationTone,priceGap,purchaseOfferUrl,purchaseProductUrl,referenceBuy,percent,inRange,offerPrice,referenceMedian,meanSale,singleGradeSale,atPurchase,efficiency,coverage,observationPeriods,migrateObservationSettings,observation,observationExclusions,observationEconomics,buybackObservationEconomics,meanEfficiencyEconomics,periodEfficiencyAverage,efficiencyUnavailableLabel,buybackSupport,buybackSearch,buybackCurrentStatus,buybackMeanWindows,buybackRatioTone,buybackRatioBoundaries,tradeDemand};
+  return {listingCounts,stockTrend,variation,variationTone,priceGap,purchaseOfferUrl,purchaseProductUrl,referenceBuy,percent,inRange,offerPrice,referenceMedian,candidateMedian,meanSale,singleGradeSale,atPurchase,efficiency,coverage,observationPeriods,migrateObservationSettings,observation,observationExclusions,observationEconomics,buybackObservationEconomics,meanEfficiencyEconomics,periodEfficiencyAverage,efficiencyUnavailableLabel,buybackSupport,buybackSearch,buybackCurrentStatus,buybackMeanWindows,buybackRatioTone,buybackRatioBoundaries,tradeDemand};
 });

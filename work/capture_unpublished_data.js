@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const history = require('./history_partitions');
 const {execFileSync} = require('node:child_process');
 function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
   const started = performance.now();
@@ -8,8 +9,10 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
   const directory = path.join(cwd, priority ? 'work/priority-prepublication' : 'work/unpublished-recovery',
     `${process.env.GITHUB_RUN_ID || 'local'}-${Date.now()}`);
   fs.mkdirSync(directory, {recursive:true});
-  const files = [], withheld=[];
+  const files = [], withheld=[], copied=new Set();
   function copy(relative) {
+    if (copied.has(relative)) return;
+    copied.add(relative);
     const file = path.join(cwd, relative);
     if (priority && !fs.lstatSync(file).isFile()) throw Error(`Unsafe Priority recovery input: ${relative}`);
     const bytes = fs.readFileSync(file);
@@ -20,6 +23,12 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
       const text = bytes.toString('utf8');
       const parsed = JSON.parse(priority ? text : text.replace(/^\uFEFF/, ''));
       restricted ||= guard.priceLeaks(parsed).length>0;
+      if (history.supports(relative)) {
+        for (const part of history.referencedFiles(cwd,relative)) {
+          if (!fs.lstatSync(path.join(cwd,part),{throwIfNoEntry:false})?.isFile()) throw Error('History part missing: '+part);
+          copy(part);
+        }
+      }
     }
     catch { validJson = false; }
     if (priority && (restricted || !validJson)) throw Error(`Unsafe Priority recovery input: ${relative}`);
@@ -59,7 +68,7 @@ function capture({cwd = path.join(__dirname, '..'), source = 'unknown'} = {}) {
     const inputs=['data/pokemon-cards.json','data/pokemon-cards-meta.json','data/shop-buyback-summary.json',
       'data/psa10-observation-receipt.json','data/domestic-trade-source-audit.json','data/state-a-price-evidence.json',
       'data/hareruya2-stock-summary.json','data/cardrush-stock-summary.json',
-      'data/magi-stock-summary.json','data/magi-collection-status.json',
+      'data/magi-stock-summary.json','data/magi-collection-status.json','data/magi-psa10-reference.json','work/magi-psa10-history.json',
       'data/torecacamp-stock-summary.json','work/torecacamp_catalog.json','work/torecacamp_stock_history.json','work/torecacamp_progress.json',
       'data/priority-price-execution.json','data/price-catchup-status.json','work/priority-freshness-history.json',
       'work/source-update-runs.json','work/source-update-history.json','work/changed-card-ids.json',

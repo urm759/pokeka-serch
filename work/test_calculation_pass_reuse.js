@@ -42,7 +42,7 @@ function instrument(text) {
     }});\n${marker}`);
 }
 // The block now also branches on the challenge tier and the candidate boundary.
-// Pin both to their default (off) so only the comparator selection is compared;
+// Pin the special views to their default (off) so only the comparator selection is compared;
 // the strict filter is the same cardSearchExclusions check the app uses.
 const challengeStart = '  const activeChallenge = challengeMode();\n';
 const sortEnd = '  renderChallengeHeader(';
@@ -51,11 +51,11 @@ function sortFrom(text) {
   const end = text.indexOf(sortEnd, start);
   assert(start >= 0 && end > start, 'render sorting block found');
   const sort = new Function('calculated', 'state', 'normalizedQuery', 'resultSorter', 'cardSearchExclusions',
-    'challengeMode', 'challengeTierCandidate', 'candidateSearchResults',
+    'challengeMode', 'challengeTierCandidate', 'candidateSearchResults', 'entryView',
     text.slice(start, end) + '\nreturn enriched;');
   return (calculated, state, normalizedQuery, resultSorter, cardSearchExclusions) => sort(calculated, state,
     normalizedQuery, resultSorter, cardSearchExclusions, () => false, () => null,
-    cards => ({strict: cards.filter(card => cardSearchExclusions(card).length === 0), boundary: new Set()}));
+    cards => ({strict: cards.filter(card => cardSearchExclusions(card).length === 0), boundary: new Set()}), null);
 }
 const oldSort = sortFrom(baseline), newSort = sortFrom(source);
 const pinnedData = new Map(), pinnedExistence = new Map();

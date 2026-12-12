@@ -14,7 +14,8 @@ const protectedHashes = {
   computeSearchProfitView: 'ddbb0b6d4a221c165d6b22e98a722e13d28053fceecb3270cab9e5faea5d5bab',
   prepareCalculatedCards: '42753a0a40dd7dab29cbcf19e283752e0d958471f35a3c15942fc7ad42b55572',
   buildBuyLimits: '42afeb1305afed426731f0c1873aad766502cfec21d0fbe0f5e00f556dac84bb',
-  finalizeCardDecision: '9ca2a8ca14ae16ee53a45a84a3df6167a1c2a3d80d3f78b24e901de0c6c1fd33',
+  // The floor model gates GO on observed evidence for lock + sellDays instead of fixed 91-day equality.
+  finalizeCardDecision: '5e37ae8bb6914c1cbf74ff009aee0317e54343aacac75d8103323264918e23f0',
 };
 function sourceOf(name) {
   const start = app.indexOf('function ' + name + '(');
@@ -85,5 +86,36 @@ assert.equal(context.evaluate(card(60)).online, null);
 assert.equal(context.evaluate(card(60, 0)).online, null);
 assert.equal(context.evaluate(card(null)).online, null);
 assert.equal(context.evaluate({}).online, null);
+
+// Exercise the real efficiency calculation with a hypothetical price and no online offer.
+const decision = require('../decision-model');
+const explorationMetrics = require('../exploration-metrics');
+const {storeSheetPlanLimits} = require('./build_daily_digest');
+const input = {assumptions: {hitRate: 0.8, lowerGradePrice: 40000}, forecastPrice: 85000,
+  fee: 10000, saleFeeRate: 10, saleExtraCost: 450, lockDays: 91};
+const stressCap = decision.targetProfitMaxBuyPrice(input);
+const stressCard = {buyLimits: {clean: {stressBreakEvenMaxPrice: stressCap}}};
+const state = {efficiencyManualPrice: 37000, efficiencyScenario: 'current', exitPolicy: 'marketplace',
+  fee: input.fee, saleExtraCost: input.saleExtraCost, lockDays: 91, efficiencySaleDays: 7, efficiencyPayoutDays: 3,
+  sourceUpdates: {}};
+const current = decision.expectedEconomics({...input, forecastPrice: 110000, purchasePrice: 0});
+const efficiencyContext = vm.createContext({
+  state, explorationMetrics, efficiencyRenderPass: null, efficiencyDataKey: () => '',
+  efficiencyCache: new WeakMap(), observationEfficiencyCache: new WeakMap(), candidateStockPolicy: () => '',
+  efficiencyFields: [['effManual', 'efficiencyManualPrice']], freshnessDeadline: () => Infinity,
+  currentMarketView: () => ({eligible: true, rawCap: current.expectedSale - input.fee}),
+});
+const cardEfficiency = vm.runInContext(sourceOf('cardEfficiency') + '\ncardEfficiency', efficiencyContext);
+const api = {state, cardEfficiency, threeLineLimits: context.evaluate};
+const result = storeSheetPlanLimits(api, stressCard);
+assert.equal(state.efficiencyManualPrice, 37000, 'restore the configured manual price');
+state.efficiencyManualPrice = stressCap;
+const expected = cardEfficiency(stressCard, undefined, undefined, undefined, 'manual');
+assert.ok(expected.profit > 0);
+assert.equal(result.stressProfit, expected.profit);
+assert.equal(result.stressRoi, expected.roi);
+assert.ok(stressCap > 0);
+const downside = decision.expectedEconomics({...input, purchasePrice: stressCap});
+assert.ok(Math.abs(downside.expectedProfit) <= 500, `downside profit ${downside.expectedProfit}`);
 
 console.log('PASS three lines: display cap sources, miss-rate adjustment, cap ratio, rounding, per-card cache, protected functions');

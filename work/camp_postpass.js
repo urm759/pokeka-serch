@@ -41,6 +41,10 @@ function nearMissOrder(rows, criticalIds, completionIds, options) {
   return userRefresh.prioritize(rows, options.nearMissRanks, row => row.cardId,
     row => reserved.has(row.cardId) || row.identityHoldReason || row.cardMismatchSuspected || row.referenceOnly);
 }
+function entryOrder(rows, options) {
+  const ids=options.entryPriorities;
+  return ids?.size ? rows.sort((a,b)=>Number(ids.has(b.cardId))-Number(ids.has(a.cardId))) : rows;
+}
 function prioritize(entries,start,catalog,requested,detailLimit,retries={},now=Date.now(),leadMs=0,criticalIds=[],completionIds=[],options={}) {
   const normal=entries.slice(start).map((r,i)=>({...r,normalIndex:start+i}));
   const front=new Set(normal.slice(0,Math.ceil(detailLimit/2)).map(r=>r.url));
@@ -55,11 +59,12 @@ function prioritize(entries,start,catalog,requested,detailLimit,retries={},now=D
   // When overdue priority work exceeds its old share, use the selected half
   // for it. The other half remains ordinary sitemap exploration; no extra GETs.
   const priorityBudget=urgent.length>usualPriority?Math.min(budget,urgent.length):usualPriority;
-  const ordered=completionOrder(urgent,criticalIds,completionIds);
+  const ordered=entryOrder(completionOrder(urgent,criticalIds,completionIds),options);
+  entryOrder(routine,options);
   const chosen=[...ordered.slice(0,priorityBudget),...routine.slice(0,budget-Math.min(priorityBudget,urgent.length))];
   if(chosen.length<budget)chosen.push(...ordered.slice(priorityBudget,priorityBudget+budget-chosen.length));
   // Order the allocated URLs in place so sitemap deduplication keeps the same work and cursor.
-  const selected=nearMissOrder(chosen,criticalIds,completionIds,options)
+  const selected=entryOrder(nearMissOrder(chosen,criticalIds,completionIds,options),options)
     .map(r=>({url:r.detailUrl,title:r.title,handle:r.detailUrl.split('/').pop(),sourceSitemap:r.sourceSitemap,priorityRefresh:true}));
   const moved=new Set(selected.map(r=>r.url)),remaining=normal.filter(r=>!moved.has(r.url));
   const result=[];let n=0,p=0;
@@ -100,7 +105,7 @@ function unreachedTargets(catalog,requested,retries={},now=Date.now(),leadMs=0,c
     if(urls.has(r.detailUrl))return false;
     urls.add(r.detailUrl);return true;
   });
-  return nearMissOrder(unique,[...formal.map(r=>r.cardId),...criticalAndDue],completionIds,options);
+  return entryOrder(nearMissOrder(unique,[...formal.map(r=>r.cardId),...criticalAndDue],completionIds,options),options);
 }
 function priorityMaintenance(catalog,requested,progress={},run={},now=Date.now(),leadMs=0) {
   const retry=require('./acquisition_retry');

@@ -33,6 +33,14 @@ vm.runInContext(fs.readFileSync('app.js','utf8').split('// Browser event binding
 for(const [v,tone]of [[1,'positive'],[-1,'negative'],[0,'neutral'],[null,'value-unavailable'],[NaN,'value-unavailable']])assert.equal(c.api.numericTone(v),tone);
 assert(c.api.signedExpectedMoney(1).text.startsWith('+'));assert(c.api.signedExpectedMoney(-1).text.startsWith('-'));
 const luminance=hex=>{const rgb=hex.match(/../g).map(s=>parseInt(s,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};
-const css=fs.readFileSync('styles.css','utf8'),bg=luminance('10182e');
-for(const [,name,hex]of css.matchAll(/--(value-[a-z]+):#([0-9a-f]{6})/g))assert((luminance(hex)+.05)/(bg+.05)>=4.5,name+' has readable dark-background contrast');
+const css=fs.readFileSync('styles.css','utf8');
+const dark=css.match(/:root\{([^}]+)}/)[1];
+const light=css.match(/body\[data-look-theme="light"\]\s*\{([^}]+)}/)[1];
+for (const palette of [dark, light]) {
+  const surfaces=[...palette.matchAll(/--(?:card2?|bg):#([0-9a-f]{6})/g)].map(([,hex])=>luminance(hex));
+  for (const [,name,hex] of palette.matchAll(/--(value-[a-z]+):#([0-9a-f]{6})/g)) {
+    const fg=luminance(hex);
+    for (const bg of surfaces) assert((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)>=4.5,name+' has readable contrast for the theme');
+  }
+}
 console.log('PASS fresh comparison vs stale/reference/identity, no arithmetic mutation, independent sources, real disagreement, zero/unknown colours');

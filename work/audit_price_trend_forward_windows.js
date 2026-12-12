@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 // Deterministic offline audit. Never feeds prices, thresholds or buy decisions.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +11,7 @@ const read = file => JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
 function audit(asOf = calendarDay(new Date().toISOString())) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || !Number.isFinite(Date.parse(asOf))) throw Error('Expected YYYY-MM-DD evaluation day');
   const cards = read('data/pokemon-cards.json');
-  const history = read('work/market_stability_history.json').cards;
+  const history = readHistory(root, 'work/market_stability_history.json').cards;
   const saved = readSaved(root);
   const end = Date.parse(asOf);
   const cutoff = calendar => new Date(calendar).toISOString().slice(0,10);

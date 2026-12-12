@@ -38,8 +38,9 @@
         if (card.priceAggregation?.confidence === '低') hold('素体価格の採用元・観測充足不足', Number(card.dataQuality?.trustedPriceCount) > 0);
       }
     }
-    if (finite(card.overallAssessment?.score) == null) hold('銘柄品質データ不足',true);
-    else if (card.overallAssessment.score < 60) hold('銘柄品質60点未満',true);
+    const qualityScore = finite(input.qualityScore ?? card.overallAssessment?.score);
+    if (qualityScore == null) hold('銘柄品質データ不足',true);
+    else if (qualityScore < 60) hold('銘柄品質60点未満',true);
     const assumptions = input.assumptions;
     if (finite(assumptions?.hitRate) == null || assumptions.hitRate < 0 || assumptions.hitRate > 1
       || !(finite(assumptions?.lowerGradePrice) > 0)) reasons.push('想定10率・PSA9価格未取得');
