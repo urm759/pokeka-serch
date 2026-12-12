@@ -72,8 +72,8 @@ summary{cursor:pointer}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-store{font-size:18px}
 .sheet-lines .sheet-stress{font-size:16px}
-.sheet-store strong{color:#8a5300}.sheet-stress strong{color:#9d2929}.sheet-online strong{color:#17608a}
-@media (prefers-color-scheme: dark){.sheet-store strong{color:#fbbf24}.sheet-stress strong{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
+.sheet-store strong{color:#8a5300}.sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
+@media (prefers-color-scheme: dark){.sheet-store strong{color:#fbbf24}.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
 #offline-banner{padding:8px;background:var(--warn-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
@@ -334,7 +334,7 @@ summary{cursor:pointer}
     },null);
     var limits=plan?.limits||row.limits||{};
     return '<div class="row"><span class="sheet-store">店舗 <strong>'+yen(limits.store)+'</strong></span> ／ '+
-      '<span class="sheet-stress">ギリギリ <strong>'+yen(limits.stress)+'</strong></span> ・ '+sheetLink(row.id,'早見表で見る')+
+      '<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span> ・ '+sheetLink(row.id,'早見表で見る')+
       (plans.length>1&&plan?'<span class="chip '+planClass(plan)+'">'+esc(plan.label)+'</span>':'')+'</div>';
   }
   function groupAiPicks(ai,sheetRows){
@@ -395,15 +395,12 @@ summary{cursor:pointer}
         }
       });
     });
-    function planEconomics(p, x){
-      if(!p || !Object.hasOwn(p,'buy')){
-        return x.buy==null?'<span class="sheet-economics">今の値段なし</span>':'';
-      }
-      if(p.buy==null)return '<span class="sheet-economics">今の値段なし</span>';
-      var profit=Number.isFinite(p.profit)?(p.profit<0?'−':'')+yen(Math.abs(p.profit)):'算出不可';
-      var roi=Number.isFinite(p.roi)?p.roi.toFixed(1)+'%':'算出不可';
-      return '<span class="sheet-economics">今の最安 '+yen(p.buy)+' なら 利益 <b'+(p.profit<0?' class="loss"':'')+'>'+profit+
-        '</b>・利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+roi+'</b></span>';
+    function stressEconomics(p){
+      if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
+      var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
+      var roi=p.stressRoi.toFixed(1)+'%';
+      return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても 利益 <b'+
+        (p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>・利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>（下げの見通しなら ±0）</span>';
     }
     function item(x){
       var online=x.cap===null?'':x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'今の最安 在庫なし';
@@ -433,13 +430,12 @@ summary{cursor:pointer}
         (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
         (cheap?'<span class="chip warn" title="目安 '+yen(x.caution)+' 未満">⚠ 安すぎ・理由を確認</span>':'')+
         psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
-      var noPrice=multi&&plans.every(function(p){return p.buy==null;});
       var lines=multi?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+
           '<span class="sheet-store">店舗 <strong>'+yen(p.limits.store)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
-          '<span class="sheet-stress">ギリギリ <strong>'+yen(p.limits.stress)+'</strong></span>'+(x.cap===null||noPrice?'':planEconomics(p,x))+'</div>';
-      }).join('')+(noPrice&&x.cap!==null?'<div class="sheet-lines"><span class="sheet-economics">今の値段なし</span></div>':''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
-        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+(x.cap===null?'':planEconomics(plans[0],x))+'</div>';
+          '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span>'+stressEconomics(p)+'</div>';
+      }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
+        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+stressEconomics(plans[0])+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
@@ -452,7 +448,7 @@ summary{cursor:pointer}
     // Older digests have no reach flag: then every card is in the main list.
     var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
-      '<p class="reason">店舗上限までは仕入れ候補、その先は状態しだい。ギリギリを超えたら見送り。</p>'+
+      '<p class="reason">店舗上限までは仕入れ候補、その先は状態しだい。ギリギリラインを超えたら見送り。</p>'+
       '<p class="reason">並び：今の値段での利益率が高い順（見送り・境目は最後）</p>'+
       explanation('<p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+

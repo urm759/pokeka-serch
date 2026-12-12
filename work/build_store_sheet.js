@@ -32,10 +32,8 @@ const prefers = (source, previous) =>
 
 function compareRows(a, b) {
   const flagged = row => row.risks.some(risk => risk === 'サイト判定は見送り' || risk === '条件から外れかけ（境目）');
-  const roi = row => row.plans[0]?.roi ?? -Infinity;
-  const missingPrice = row => row.plans[0].buy == null;
+  const roi = row => row.plans[0]?.stressRoi ?? -Infinity;
   return Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
-    Number(missingPrice(a)) - Number(missingPrice(b)) ||
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
@@ -75,6 +73,8 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       const source = { plan, own, cap, buy: online,
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
+        stressProfit: Number.isFinite(limits?.stressProfit) ? limits.stressProfit : null,
+        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
       };
       if (prefers(source, lineSources.get(c.id))) lineSources.set(c.id, source);
@@ -119,6 +119,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     const plans = [planGroups.get(primary.plan), ...otherPlans].map(({ source, from }) => ({
       plan: source.plan, label: planLabels.get(source.plan) || 'プラン不明', from: [...from],
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
+      stressProfit: source.stressProfit, stressRoi: source.stressRoi,
     }));
     const flag = flags.get(r.id);
     const risks = [];
