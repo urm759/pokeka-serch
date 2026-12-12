@@ -21,6 +21,29 @@ const s = sheet.build(root, digest, new Map([
   ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
   ['user-value', {a: {store: 7000, online: 6500, stress: 9000}, c: {store: 5000}}],
 ]));
+const gengar = 'x-128212';
+fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
+  {id:gengar,snkPsa9Price:148000,snkUrl:'https://snkrdunk.com/products/128212'}, {id:'lower',snkPsa9Price:96000}, {id:'exact',snkPsa9Price:130000,snkUrl:'https://snkrdunk.com.example.org/card'},
+]));
+fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({cards:{
+  [gengar]:[['2026-12-10',10000,150000]], lower:[['2026-12-10',10000,150000]], exact:[['2026-12-10',10000,150000]],
+}}));
+const warningDigest = {profiles:[{id:'user-value',candidates:[row(gengar,8000,{buy:10000}),row('lower',12000),row('exact',12000)]}]};
+const previousSheet = {rows:[{id:gengar,psa9:96250,psa10:150000},{id:'exact',psa9:100000,psa10:150000}]};
+const warningSheet = sheet.build(root,warningDigest,new Map(),previousSheet);
+const warningRow = (data,id=gengar) => data.rows.find(r=>r.id===id);
+assert.equal(warningRow(warningSheet).psa9,148000);
+assert.equal(warningRow(warningSheet).psa9ToPsa10Pct,99);
+assert.equal(warningRow(warningSheet).previousPsa9,96250);
+assert.equal(warningRow(warningSheet,'lower').psa9ToPsa10Pct,undefined);
+assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined);
+assert.equal(warningRow(warningSheet,'exact').snkUrl,undefined);
+assert.equal(warningRow(warningSheet,'exact').psa9ToPsa10Pct,undefined);
+const noPrevious = sheet.build(root,warningDigest);
+assert.equal(warningRow(noPrevious).previousPsa9,undefined);
+const psa10Rose = sheet.build(root,warningDigest,new Map(),{rows:[{id:gengar,psa9:96250,psa10:130000}]});
+assert.equal(warningRow(psa10Rose).previousPsa9,undefined);
+assert.equal(s.rows[0].psa9,null);
 fs.rmSync(root, { recursive: true, force: true });
 assert.deepEqual(s.rows.map(r => r.id), ['a', 'b', 'c'], 'sorted by name, cards without a cap are left out');
 const a = s.rows.find(r => r.id === 'a');
@@ -92,6 +115,18 @@ assert.deepEqual(riskOf('s'), ['サイト判定は見送り', '条件から外�
 assert.deepEqual(riskOf('t'), [], 'one steady, passing appearance clears the warnings');
 assert.deepEqual(riskOf('u'), ['挑戦枠のみ（ふつうの条件には届かない）']);
 
+const trialSheet = sheet.build(root, {profiles: [{id:'user-value', url:'/?psaPlan=value',
+  candidates:[row('regular', 9000)], challenge:{candidates:[{id:'trial', name:'挑戦カード', buy:10000},
+    {id:'regular', name:'通常カード', buy:4000}]}}]}, new Map([['user-value', {
+      trial:{store:8000,online:7000,stress:9000}, regular:{store:9000},
+    }]]));
+assert.equal(trialSheet.count, 2, 'a challenge appearance does not replace or duplicate an existing regular row');
+assert.deepEqual(trialSheet.rows.find(r=>r.id==='regular').limits, {store:9000,online:null,stress:null});
+const trial = trialSheet.rows.find(r=>r.id==='trial');
+assert.deepEqual(trial.limits, {store:8000,online:7000,stress:9000});
+assert.deepEqual([trial.cap, trial.caution, trial.buy, trial.reach], [null,null,null,true]);
+assert.deepEqual(trial.risks, ['挑戦枠のみ（ふつうの条件には届かない）']);
+
 // The first plan wins even if the next plan has a higher ROI.
 const primary = [
   row('a-low', 9000, {profit: -200, roi: -2}),
@@ -111,7 +146,20 @@ for (const cap of [9000, 5000]) {
 }
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
-assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
+const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
+const storeSheetHtml = require('node:vm').runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
+  'return storeSheetHtml;})()', {URL});
+const html = storeSheetHtml(warningSheet,warningDigest.profiles);
+const farHtml = html.slice(html.indexOf('id="storeSheetFarList"'));
+assert.match(farHtml, /PSA10 の99%。.*?>⚠ PSA9≒PSA10<\/span>/);
+assert.match(farHtml, /title="前回 ¥96,250 → 今回 ¥148,000">⚠ PSA9 が急に上がった<\/span>/);
+assert.match(farHtml, /href="https:\/\/snkrdunk\.com\/products\/128212" target="_blank" rel="noopener">PSA9 の出品を見る<\/a>/);
+assert.equal((html.match(/PSA9 の出品を見る/g)||[]).length,1,'one link for two warnings, none for untrusted URLs');
+for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/128212']) {
+  assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
+}
+assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
+assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10取得率が低い'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
 // Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
@@ -130,9 +178,27 @@ for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegE
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');
 assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
-assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles\)/);
+assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules,gained\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /store sheet not built/, 'a failure must not stop the daily article');
+// Owner 12-12 (ピカチュウ プロモ 200): cards with two plans label each plan line once, keep the lines beside the image,
+// show "今の値段なし" once, and mark a Value plan whose PSA10 is above the declared-value limit.
+{
+  const twoPlans={rows:[{id:'two',name:'ピカチュウ: プロモ [SM-P 200]',cap:32500,buy:null,store:null,from:['マイ条件'],
+    limits:{store:32500,online:28000,stress:39000},psa10:100000,rate:0.778,rateSource:'SM・ポケモンの中央値',low:false,reach:true,
+    img:'https://pub-x.r2.dev/img_snk/two.webp',
+    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,profit:null,roi:null},
+      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,profit:null,roi:null}]}]};
+  const two=storeSheetHtml(twoPlans,[]);
+  const li=two.match(/<li id="sheet-two"[\s\S]*?<\/li>/)[0];
+  assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
+  assert.equal((li.match(/今の値段なし/g)||[]).length,1,'no-price note shown once');
+  assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
+  assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
+  assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
+}
+assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
+assert.match(page,/classList\.contains\('sheet-img'\)/);
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');

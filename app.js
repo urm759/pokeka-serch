@@ -7384,7 +7384,7 @@ function psa10RateRefPanel(card) {
   const r=psa10RateRefIndex.get(card.id);if(!r)return '';
   const pct=x=>(100*x).toFixed(1)+'%';
   return `<div class="pop-glance" data-psa10-rate-group="${escapeHtml(r.key)}"><span class="pop-glance-note"><strong>PSA10率の目安（年代・種類別・参考）</strong>
-    <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10になりにくい種類</b>':''}</small>
+    <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10取得率が低い種類</b>':''}</small>
     <small>保存済みのGemRate集計（基準日 ${escapeHtml(psa10RateRefAsOf)}）から。上限・GO・正式条件への適用なし。</small></span></div>`;
 }
 async function ensurePsa10RateRef(cards) {
@@ -7720,7 +7720,7 @@ const lookWarningLabels = {
   skip: "サイト判定は見送り",
   boundary: "境目・条件を再確認",
   challenge: "挑戦枠のみ",
-  lowRate: "PSA10になりにくい",
+  lowRate: "PSA10取得率が低い",
   formal: "正式条件のみ",
   period: "期間不一致・購入GO保留",
   single: "1店のみ・他店と未比較",
