@@ -511,6 +511,10 @@ summary{cursor:pointer}
   // Weekly capacity (4-J AG): reference only. Funds are typed here and kept only in this browser (localStorage).
   // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
   var FUNDS_KEY='pokeka-digest-funds',DEFAULT_FUNDS=4500000,XP_CONCURRENT=3;
+  // Owner 12-13 (option B): money stays out for the PSA period plus selling (7 days) and payout (3 days),
+  // the same sellDays/payoutDays as the plan URLs, and a tenth of the funds is kept back for delays and misses.
+  var SALE_DAYS=7,PAYOUT_DAYS=3,FUNDS_RESERVE=0.1;
+  function usableFunds(funds){return funds*(1-FUNDS_RESERVE);}
   function loadFunds(){try{var v=Number(localStorage.getItem(FUNDS_KEY));return v>0?v:null;}catch(e){return null;}}
   function planName(p){return String(p.name).replace(/^マイ条件・/,'').replace(/^(XP)（エクスプレス）$/,'$1');}
   function plannedProfiles(profiles){return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.lockDays>0;});}
@@ -522,10 +526,11 @@ summary{cursor:pointer}
       var windowMid=Number.isFinite(pl.purchaseMin)&&Number.isFinite(pl.purchaseMax)&&pl.purchaseMax>pl.purchaseMin?(pl.purchaseMin+pl.purchaseMax)/2:null;
       var avg=buys.length?buys.reduce(function(a,b){return a+b;},0)/buys.length:windowMid;
       var basis=buys.length?'仕入れ値は今日の候補'+buys.length+'枚の平均':windowMid!=null?'今日は候補なし。仕入れ値は価格帯（'+yen(pl.purchaseMin)+'〜'+yen(pl.purchaseMax)+'）の中央':null;
-      var per=avg==null?null:avg+fee,weeks=pl.lockDays/7,budget=funds/weeks;
+      var outDays=pl.lockDays+SALE_DAYS+PAYOUT_DAYS;
+      var per=avg==null?null:avg+fee,weeks=outDays/7,budget=usableFunds(funds)/weeks;
       var n=per>0?Math.floor(budget/per):null,limited=p.id==='user-xp'&&n!=null&&n>XP_CONCURRENT;
       var all=buys.reduce(function(a,b){return a+b+fee;},0);
-      return {id:p.id,name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,weeks:weeks,avg:avg,basis:basis,fee:fee,per:per,budget:budget,
+      return {id:p.id,name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,outDays:outDays,weeks:weeks,avg:avg,basis:basis,fee:fee,per:per,budget:budget,
         n:limited?XP_CONCURRENT:n,limited:limited,count:buys.length,all:all,allWeeks:buys.length?all/budget:null};
     });
   }
@@ -538,10 +543,10 @@ summary{cursor:pointer}
     var p=find('user-priority'),v=find('user-value');
     if(!v)return null;
     var tie=function(r){return r.per*r.weeks;},valueFor=function(left){return Math.max(0,Math.floor(left/tie(v)));};
-    var combos=[];
-    if(p)for(var n=0;n<=Math.floor(funds/tie(p));n++)combos.push({p:n,v:valueFor(funds-n*tie(p))});
-    var mixP=p?Math.min(MIX_PRIORITY,Math.floor(funds/tie(p))):0;
-    return {valueOnly:valueFor(funds),mix:mixP>0?{p:mixP,v:valueFor(funds-mixP*tie(p))}:null,combos:combos};
+    var usable=usableFunds(funds),combos=[];
+    if(p)for(var n=0;n<=Math.floor(usable/tie(p));n++)combos.push({p:n,v:valueFor(usable-n*tie(p))});
+    var mixP=p?Math.min(MIX_PRIORITY,Math.floor(usable/tie(p))):0;
+    return {valueOnly:valueFor(usable),mix:mixP>0?{p:mixP,v:valueFor(usable-mixP*tie(p))}:null,combos:combos};
   }
   function allocationText(a){
     return 'バリューだけ <b>'+a.valueOnly+'枚</b>'+(a.mix?'／プライオリティ '+a.mix.p+'＋バリュー '+a.mix.v+'（合計 '+(a.mix.p+a.mix.v)+'枚）':'');
@@ -561,14 +566,14 @@ summary{cursor:pointer}
     }).join('')+'</ul>':'';
     var body=rows.map(function(r){
       return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで'+(r.limited?' <span class="chip warn">同時3枚まで（出し直し中を含む）</span>':'')+'</div>'+
-        '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定費 '+yen(r.fee)+'）</span><span>寝かせる '+r.lockDays+'日（'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
+        '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定費 '+yen(r.fee)+'）</span><span>寝かせる '+r.outDays+'日（PSA '+r.lockDays+'日＋売る'+SALE_DAYS+'日＋入金'+PAYOUT_DAYS+'日・'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
         '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
     }).join('');
     return '<section class="capacity" id="capacity"><h2>提出の配分（今の資金・参考）</h2>'+backToToc()+
       '<div class="row"><label>使える資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+funds+'"> 円</label>'+(saved?'':'<span class="chip muted">未入力のため450万円で計算</span>')+'</div>'+
-      lead+
+      lead+'<p class="reason">毎週出し続けても足りる枚数（資金の1割は残す）</p>'+
       explanation(combos+'<h3>プランごと（資金を全部そのプランに使う場合）</h3><ul>'+body+'</ul>'+
-        '<p>1週間に出せる枚数 ＝ 使える資金 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。組み合わせは、プライオリティに使う分（1枚あたりの費用×寝かせる週数×枚数）を引いた残りでバリューを数えます。XP は組み合わせに入れていません（同時3枚まで）。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値です。売るときの送料は売上から出ます。</p>'+
+        '<p>毎週この枚数を出し続けても、資金が足りなくならない枚数です。1週間に出せる枚数 ＝ 資金の9割 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します。寝かせる期間は、PSA の日数に、売れるまでの7日と入金までの3日を足しています。組み合わせは、プライオリティに使う分（1枚あたりの費用×寝かせる週数×枚数）を引いた残りでバリューを数えます。XP は組み合わせに入れていません（同時3枚まで）。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値です。売るときの送料は売上から出ます。</p>'+
         '<p>資金を変えると、その場で計算し直します。資金はこの端末の中だけに保存し、どこにも送りません。</p>','組み合わせ・くわしく')+'</section>';
   }
   function bindFunds(d,profiles){
