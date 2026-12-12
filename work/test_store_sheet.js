@@ -23,7 +23,7 @@ const s = sheet.build(root, digest, new Map([
 ]));
 const gengar = 'x-128212';
 fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
-  {id:gengar,snkPsa9Price:148000}, {id:'lower',snkPsa9Price:96000}, {id:'exact',snkPsa9Price:130000},
+  {id:gengar,snkPsa9Price:148000,snkUrl:'https://snkrdunk.com/products/128212'}, {id:'lower',snkPsa9Price:96000}, {id:'exact',snkPsa9Price:130000,snkUrl:'https://snkrdunk.com.example.org/card'},
 ]));
 fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({cards:{
   [gengar]:[['2026-12-10',10000,150000]], lower:[['2026-12-10',10000,150000]], exact:[['2026-12-10',10000,150000]],
@@ -36,7 +36,9 @@ assert.equal(warningRow(warningSheet).psa9,148000);
 assert.equal(warningRow(warningSheet).psa9ToPsa10Pct,99);
 assert.equal(warningRow(warningSheet).previousPsa9,96250);
 assert.equal(warningRow(warningSheet,'lower').psa9ToPsa10Pct,undefined);
-assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined,'exactly 30% does not qualify');
+assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined);
+assert.equal(warningRow(warningSheet,'exact').snkUrl,undefined);
+assert.equal(warningRow(warningSheet,'exact').psa9ToPsa10Pct,undefined);
 const noPrevious = sheet.build(root,warningDigest);
 assert.equal(warningRow(noPrevious).previousPsa9,undefined);
 const psa10Rose = sheet.build(root,warningDigest,new Map(),{rows:[{id:gengar,psa9:96250,psa10:130000}]});
@@ -146,12 +148,16 @@ for (const cap of [9000, 5000]) {
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
 const storeSheetHtml = require('node:vm').runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
-  'return storeSheetHtml;})()');
+  'return storeSheetHtml;})()', {URL});
 const html = storeSheetHtml(warningSheet,warningDigest.profiles);
 const farHtml = html.slice(html.indexOf('id="storeSheetFarList"'));
 assert.match(farHtml, /PSA10 の99%。.*?>⚠ PSA9≒PSA10<\/span>/);
 assert.match(farHtml, /title="前回 ¥96,250 → 今回 ¥148,000">⚠ PSA9 が急に上がった<\/span>/);
-assert.doesNotMatch(html.slice(html.indexOf('id="storeSheetList"'),html.indexOf('id="storeSheetFarList"')), /class="chip warn"[^>]*>⚠ PSA9/);
+assert.match(farHtml, /href="https:\/\/snkrdunk\.com\/products\/128212" target="_blank" rel="noopener">PSA9 の出品を見る<\/a>/);
+assert.equal((html.match(/PSA9 の出品を見る/g)||[]).length,1,'one link for two warnings, none for untrusted URLs');
+for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/128212']) {
+  assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
+}
 assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
 assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10になりにくい'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);

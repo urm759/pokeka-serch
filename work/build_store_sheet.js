@@ -96,12 +96,12 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     }
   }
   // Card images from the site's own image bucket, so the sheet shows which card it is at a glance (owner 2026-12-11).
-  const images = new Map(), psa9Prices = new Map();
+  const images = new Map(), cards = new Map();
   const previousRows = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
   const catalog = read(root, 'data/pokemon-cards.json', []);
   for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) {
     if (!byId.has(card?.id)) continue;
-    psa9Prices.set(card.id, amount(card.snkPsa9Price));
+    cards.set(card.id, card);
     if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
   }
   const rows = [...byId.values()].map(r => {
@@ -125,7 +125,8 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     if (!flag.pass && (r.cap != null || flag.skip)) risks.push('サイト判定は見送り');
     if (!flag.steady) risks.push('条件から外れかけ（境目）');
     if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
-    const psa9 = psa9Prices.get(r.id) ?? null, psa10 = last?.[2] > 0 ? last[2] : null;
+    const card = cards.get(r.id);
+    const psa9 = amount(card?.snkPsa9Price), psa10 = last?.[2] > 0 ? last[2] : null;
     const previous = previousRows.get(r.id);
     const oldPsa9 = amount(previous?.psa9), oldPsa10 = amount(previous?.psa10);
     const nearPsa10 = psa9 != null && psa10 != null && psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT;
@@ -134,6 +135,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
       ...(nearPsa10 && { psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100) }),
       ...(psa9Jump && { previousPsa9: oldPsa9 }),
+      ...((nearPsa10 || psa9Jump) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
