@@ -135,6 +135,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   const magiPsa10 = require('./magi_psa10_reference').digestNotice(root, now);
   if (magiPsa10) digest.magiPsa10 = magiPsa10;
+  try {
+    const sizeNotice = require('./publication_file_size').notice(root);
+    if (sizeNotice) digest.repositorySizeNotice = sizeNotice;
+  } catch (error) {
+    console.warn('Tracked file size notice unavailable: ' + error.message);
+  }
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
   const marketCandidateHistory = marketTrend.candidateStates(previous, current);

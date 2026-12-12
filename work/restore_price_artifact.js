@@ -54,20 +54,40 @@ function reconstructionManifest(entries,runId){
   return last;
 }
 function restore(file,runId,base,root=ROOT){
+  const history = require('./history_partitions');
   if(!/^\d+$/.test(String(runId))||!/^[a-f0-9]{40}$/.test(base))throw Error('Explicit trusted run/base required');
   if(cp.spawnSync('git',['cat-file','-e',base+'^{commit}'],{cwd:root,encoding:'utf8'}).status!==0)throw Error('Recovery base commit unavailable; fetch the trusted run base before comparison');
   const archive=fs.readFileSync(file),entries=zipEntries(archive);
   const selected=reconstructionManifest(entries,runId),manifest=selected.manifest,prefix=selected.file.slice(0,-'recovery-manifest.json'.length);
   if(String(manifest.workflowRunId)!==String(runId))throw Error('Recovery run/JSON proof mismatch');
-  const plan=[],conflicts=[],seen=new Set();
+  const plan=[],conflicts=[],seen=new Set(),archiveFiles=new Map();
+  for(const row of manifest.files){
+    if(archiveFiles.has(row.file))throw Error('Duplicate manifest input');
+    archiveFiles.set(row.file,row);
+  }
+  const verified=name=>{
+    const row=archiveFiles.get(name), read=entries.get(prefix+name);
+    if(!row||!read)throw Error('Missing recovery input: '+name);
+    const bytes=read();
+    if(bytes.length!==row.bytes||sha(bytes)!==row.sha256)throw Error('Recovery hash mismatch: '+name);
+    return bytes;
+  };
   for(const row of manifest.files){
     if(!INPUTS.includes(row.file))continue;
     if(seen.has(row.file))throw Error('Duplicate manifest input');seen.add(row.file);
-    const read=entries.get(prefix+row.file);if(!read)throw Error('Missing recovery input');
-    let incoming=read();if(incoming.length!==row.bytes||sha(incoming)!==row.sha256)throw Error('Recovery hash mismatch: '+row.file);
-    let data=JSON.parse(incoming);const target=path.join(root,row.file);
-    const current=fs.existsSync(target)?fs.readFileSync(target):null;
-    let original=null;try{original=cp.execFileSync('git',['show',base+':'+row.file],{cwd:root,maxBuffer:128e6,stdio:['ignore','pipe','pipe']});}catch{}
+    let incoming=verified(row.file),data=JSON.parse(incoming);
+    if(history.supports(row.file)&&history.isPartitioned(data)){
+      data=history.from(row.file,name=>name===row.file?incoming.toString('utf8'):verified(name).toString('utf8'));
+      incoming=Buffer.from(JSON.stringify(data));
+    }
+    const target=path.join(root,row.file);
+    const current=fs.existsSync(target)?history.supports(row.file)
+      ?Buffer.from(JSON.stringify(history.readHistory(root,row.file))):fs.readFileSync(target):null;
+    let original=null;
+    if(history.supports(row.file)){
+      const value=history.atRef(root,base,row.file,null);
+      if(value!==null)original=Buffer.from(JSON.stringify(value));
+    }else try{original=cp.execFileSync('git',['show',base+':'+row.file],{cwd:root,maxBuffer:128e6,stdio:['ignore','pipe','pipe']});}catch{}
     const equivalent=(a,b)=>a===null||b===null?a===b:JSON.stringify(JSON.parse(a))===JSON.stringify(JSON.parse(b));
     if(equivalent(current,incoming))continue;
     // The saved run may carry an unchanged input while main has advanced.
@@ -104,7 +124,10 @@ function restore(file,runId,base,root=ROOT){
   }
   const backup=path.join(root,'work/recovery-applied',String(runId));fs.mkdirSync(backup,{recursive:true});
   for(const row of plan){const b=path.join(backup,row.file);fs.mkdirSync(path.dirname(b),{recursive:true});if(row.current)fs.writeFileSync(b,row.current);}
-  for(const row of plan)require('./acquisition_retry').atomicWrite(path.join(root,row.file),row.data,0);
+  for(const row of plan){
+    if(history.supports(row.file))history.writeHistory(root,row.file,row.data);
+    else require('./acquisition_retry').atomicWrite(path.join(root,row.file),row.data,0);
+  }
   const result={runId,base,at:new Date().toISOString(),zipSha256:sha(archive),verifiedInputs:seen.size,restored:plan.map(r=>r.file),backup:path.relative(root,backup),
     stage:'acquisition-inputs-restored-required-rebuild-and-validation-pending',derivedWarningsRetained:selected.ignoredDerivedInvalidJson,sourceRequests:0,llmCalls:0,codexCalls:0};
   require('./acquisition_retry').atomicWrite(receipt,result,0);

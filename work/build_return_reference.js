@@ -1,9 +1,10 @@
+const { readHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
 const read=(f,d={})=>{try{return JSON.parse(fs.readFileSync(path.join(root,f),'utf8'))}catch{return d}};
 const write=(f,x)=>fs.writeFileSync(path.join(root,f),JSON.stringify(x));
 function build() {
-  const h=read('work/market_stability_history.json'),date=h.dates?.at(-1);
+  const h=readHistory(root, 'work/market_stability_history.json'),date=h.dates?.at(-1);
   if(!date)throw new Error('No dated domestic history: preserve previous reference data');
   const horizon=require('../return-horizon-model.js').calibrate(h,date);
   const reference=require('../price-reference-model.js').build(h,read('work/fixed-price-reference.json'),read('data/market-stability-summary.json').cards,date);

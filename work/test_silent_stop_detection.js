@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 // 4-J C: silent-stop detection. Local fixtures and saved main data only; no requests.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -32,7 +33,7 @@ assert.deepEqual(checks.buybackObservationIssues({ shops: { a: obs(30), b: obs(3
 assert.deepEqual(checks.buybackObservationIssues({ shops: { a: obs(1), b: obs(23) } }, summary, NOW), []);
 // The saved main data has no stall at its own fetch time.
 const savedSummary = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/shop-buyback-summary.json'), 'utf8'));
-const savedObs = JSON.parse(fs.readFileSync(path.join(ROOT, 'work/buyback-price-observations.json'), 'utf8'));
+const savedObs = readHistory(ROOT, 'work/buyback-price-observations.json');
 const lastFetch = Math.max(...Object.values(checks.latestFetchByShop(savedSummary)));
 assert.deepEqual(checks.buybackObservationIssues(savedObs, savedSummary, lastFetch), []);
 

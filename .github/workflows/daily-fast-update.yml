@@ -270,6 +270,9 @@ jobs:
           git add work/fixed-price-reference.json work/priority-freshness-history.json
           git add work/completion-outcomes-baseline.json work/completion-outcomes-last.json work/completion-outcome-history work/card-completion-queue.json
           git add work/calendar-progress-history.json
+          for parts in work/market_stability_history-parts work/buyback-price-observations-parts work/calendar-progress-history-parts; do
+            if [ -d "$parts" ]; then git add -- "$parts"; fi
+          done
           git add work/update-validation-state.json
           git add -u -- data work
           if git diff --cached --quiet; then

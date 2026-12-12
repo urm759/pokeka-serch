@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 // Display-only projection of saved domestic observations.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -264,7 +265,7 @@ function commentary(phase, groups) {
 
 function build(root = ROOT, now = Date.now(), profileStates) {
   const date = calendarDay(new Date(now).toISOString());
-  const history = read(root, 'work/market_stability_history.json');
+  const history = readHistory(root, 'work/market_stability_history.json', null);
   if (!history) return null;
   const { dates, byDate } = marketDays(history, date), start = dates[0];
   if (!start) return null;
@@ -273,7 +274,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   const release = read(root, 'work/release-evidence.json', {});
   const releaseDates = new Map(Object.keys(history.cards).map(id => [id, release.cardOverrides?.[id]?.date || completion[id]?.rd]));
   const listings = listingDays(root, date);
-  const buybacks = buybackDays(read(root, 'work/buyback-price-observations.json'), date);
+  const buybacks = buybackDays(readHistory(root, 'work/buyback-price-observations.json', null), date);
   const buybackDates = [...buybacks.keys()].sort();
   const candidates = new Map((read(root, 'work/candidate-daily-history.json')?.days || []).map(day => [day.date, {
     settings: day.settings, ids: Object.keys(day.rows || {}).filter(id => day.rows[id][0]),

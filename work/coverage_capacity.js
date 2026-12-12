@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path'),{acquisitionRows}=require('./effective_price_cadence');
 const HOUR=3600000,DAY=24*HOUR;
 const validTime=(at,now)=>/T\d{2}:/.test(String(at))&&Number.isFinite(Date.parse(at))&&Date.parse(at)<=now;
@@ -91,7 +92,7 @@ function capacity(history,targetRows,now=Date.now(),targetHours=6,adoptionHours=
 }
 function build(root=path.join(__dirname,'..'),now=Date.now()){
  const read=(p,f={})=>{try{return JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));}catch{return f;}};
- const cards=read('data/pokemon-cards.json',[]),completion=read('data/card-catalog-completion.json'),history=read('work/verified-price-cadence-history.json'),fixed=new Set(read('work/priority-freshness-history.json').sources?.hareruya2?.cohort||[]),profiles=new Set((read('work/search-profile-targets.json').profiles||[]).flatMap(p=>p.urlsMatched||[]));
+ const cards=read('data/pokemon-cards.json',[]),completion=read('data/card-catalog-completion.json'),history=readHistory(root, 'work/verified-price-cadence-history.json'),fixed=new Set(read('work/priority-freshness-history.json').sources?.hareruya2?.cohort||[]),profiles=new Set((read('work/search-profile-targets.json').profiles||[]).flatMap(p=>p.urlsMatched||[]));
  const focusProfiles=new Set(read('work/priority-search-profiles.json').popFocusProfileIds||[]);
  const exactFocus=new Set((read('work/search-profile-targets.json').profiles||[]).filter(p=>focusProfiles.has(p.id)).flatMap(p=>p.urlsMatched||[]));
  const all={},selected={},profile={},focus={};for(const id of ['hareruya2','torecacamp','cardrush','yuyutei']){const summary=read('data/'+id+'-stock-summary.json');all[id]=Object.entries(summary.cards||{}).map(([id,r])=>({id,at:r.priceObservedAt||r.observedAt}));const cohort=id==='torecacamp'?new Set(require('./fixed_price_cohort').ids(root,id)):fixed;selected[id]=[...cohort].filter(cardId=>id==='torecacamp'||all[id].some(r=>r.id===cardId)).map(cardId=>all[id].find(r=>r.id===cardId)||{id:cardId,at:null});profile[id]=all[id].filter(r=>profiles.has(r.id));focus[id]=all[id].filter(r=>exactFocus.has(r.id));}
