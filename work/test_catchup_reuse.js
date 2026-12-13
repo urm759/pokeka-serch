@@ -27,6 +27,16 @@ async function main(){try{
    {...workflowJob,steps:[],conclusion:'skipped'}])},later)).mode,'reuse','the no-op Daily cannot start Watch source acquisition');
  assert.equal((await plan(root,{...runtime,request:async()=>new Response(null,{status:429})},later)).mode,'reuse');
  assert.equal((await plan(root,{eventName:'schedule',request:()=>assert.fail('ordinary Watch uses the original gate')},later)).mode,'acquire');
+ // The job lookup sends the Actions token when one is given (shared runner IPs hit the anonymous limit).
+ const authed=async(url,init)=>{assert.equal(init.headers.Authorization,'Bearer t0k');return jobs([workflowJob])(url);};
+ assert.equal((await plan(root,{...runtime,token:'t0k',request:authed},later)).mode,'acquire');
+ // A wake-up dispatch that carries a slot is gated like a timer run; a plain manual run is not.
+ write('watch-event.json',{workflow_run:{...parent,event:'workflow_dispatch',display_title:'Daily Fast Update [slot morning]'}});
+ assert.equal((await plan(root,{...runtime,request:jobs([{name:'daily_slot',run_id:41},
+   {...workflowJob,steps:[],conclusion:'skipped'}])},later)).mode,'reuse','a skipped wake-up Daily cannot start Watch acquisition');
+ write('watch-event.json',{workflow_run:{...parent,event:'workflow_dispatch',display_title:'Daily Fast Update'}});
+ assert.equal((await plan(root,{...runtime,request:()=>assert.fail('plain manual Daily keeps the original gate')},later)).mode,'acquire');
+ write('watch-event.json',{workflow_run:parent});
  fs.writeFileSync(path.join(root,'model.js'),'// changed calculation');assert.equal(decide(root,now).mode,'rebuild');
  p.seal(root,p.snapshot(root));assert.equal(decide(root,now).mode,'reuse');
  const prior=p.verify(root);
