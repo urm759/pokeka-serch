@@ -149,7 +149,27 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(psa9LossReference({...card, psa9Audit: {value: 69300, estimated: true}}, 92400).line,
     /−60,855円（買値の65\.9%・推定）/);
   assert.match(psa9LossReference({...card, psa9Audit: undefined}, 60000).line, /価格・費用不足/);
+  const aboveCap = {...card, psa9Audit: {...card.psa9Audit, value: 170000}, buyLimits: {clean: {buybackExit: {
+    ...card.buyLimits.clean.buybackExit, scenarios: {current: {expectedSale: 120000, netPsa10: 179550}}
+  }}}};
+  const capped = psa9LossReference(aboveCap, 60000);
+  assert.match(capped.detail, /PSA9売価 160,000円/);
+  assert.match(capped.retry, /PSA10に上がっても即売りの損益を下回ります/);
 }
+
+{
+  const {load} = require('./audit_search_profit_consistency');
+  const url = require('./digest-user-profiles.json').find(profile => profile.id === 'user-priority').url;
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const {psa9LossReference} = load(app, '2026-12-14T00:00:00Z', {url});
+  const card = {psa10: 150000, psa9Audit: {value: 148000, estimated: false, measurementType: 'aggregate'}};
+  const result = psa9LossReference(card, 90000);
+  assert.ok(result.line.includes('+5,175円'));
+  assert.match(result.detail, /PSA9売価 120,000円/);
+  assert.equal(card.psa9Audit.value, 148000, 'PSA9 warnings still read the unmodified aggregate');
+  assert.ok(psa9LossReference({...card, psa10: null}, 90000).line.includes('+30,375円'));
+}
+
 
 // 12-01: the one-shop note must pass the overseas publication guard (gapPct is reserved there).
 {

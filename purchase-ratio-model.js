@@ -21,8 +21,9 @@
     const rawRatio = reasons.length ? null : price / psa9 * 100;
     const ratio = Number.isFinite(rawRatio) ? rawRatio : null;
     const fee = number(input.fee), rate = number(input.saleFeeRate), extra = number(input.extraCost);
+    const salePrice = number(input.psa9SalePrice) ?? psa9;
     const rawCap = ratio == null || fee == null || fee < 0 || rate == null || rate < 0 || rate >= 100 || extra == null || extra < 0 ? null
-      : psa9 * (1 - rate / 100) - extra - fee;
+      : salePrice * (1 - rate / 100) - extra - fee;
     const nonLossCap = Number.isFinite(rawCap) ? rawCap : null;
     const circularEstimate = kind === "estimate" && (input.psa9?.derivedFromRaw === true || /美品|素体|raw|75%/i.test(input.psa9?.source || ""));
     return { ratio, purchasePrice: price, purchaseKind: input.purchaseKind || "market", psa9Price: psa9,
@@ -82,8 +83,9 @@
     const repair = input.repairRequired ? number(input.repairCost) : 0;
     if (repair == null || repair < 0) profitReasons.push('リペア費用未入力');
     const policy = input.exitPolicy || 'buyback', rate = number(input.saleFeeRate);
-    const market = source.psa9Price > 0 && rate != null && rate >= 0 && rate < 100
-      ? {price:source.psa9Price,sellingFee:source.psa9Price*rate/100,deduction:0,travel:0,label:'フリマ（国内PSA9）'} : null;
+    const marketPrice = number(input.psa9SalePrice) ?? source.psa9Price;
+    const market = marketPrice > 0 && rate != null && rate >= 0 && rate < 100
+      ? {price:marketPrice,sellingFee:marketPrice*rate/100,deduction:0,travel:0,label:'フリマ（国内PSA9）'} : null;
     // Only an explicit, verified PSA9 exit can supply a buyback value. PSA10
     // offers and grade-unknown prices must never be reused here.
     const b=input.psa9Buyback, gross=number(b?.price), cut=number(b?.deductionRate), travel=number(b?.travelCost);

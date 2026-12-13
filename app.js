@@ -1829,7 +1829,7 @@ function marketDeclineScenario(card, view, marketConfirmedAt) {
   const priceAt = dropPct => card.psa10 * (1 - dropPct / 100);
   const evaluateAt = dropPct => {
     const stressedPrice = priceAt(dropPct);
-    // Keep the existing lower-grade assumptions and scale the PSA10 buyback exit from today's anchor.
+    // Keep the lower-grade estimate and scale the PSA10 buyback exit from today's anchor.
     const buyback = decisionModel.conservativeBuybackExit({ ...input, currentPsa10Price: card.psa10,
       centralPsa10Price: stressedPrice, rows: card.buybackAnalysis?.rows,
       buybackStoreMode: state.buybackStoreMode, selectedBuybackStores: state.selectedBuybackStores,
@@ -3755,6 +3755,7 @@ function purchasePsa9Ratio(card, manualPrice, purchaseKind, fee = state.fee) {
     updatedAt:verified.latestSaleAt,country:"jp",currency:"JPY",identityConfirmed:true} : card.psa9Audit;
   return purchaseRatioModel?.evaluate({ purchasePrice: referenceSelection ? manual ? Number(manualPrice) : null : manual ? Number(manualPrice) : card.currentStoreOffer?.value ?? card.price,
     purchaseKind: referenceSelection ? purchaseKind : purchaseKind || (manual ? "manual" : card.currentStoreOffer ? "store" : "market"), psa9,
+    psa9SalePrice: psa9?.measurementType === "estimate" ? psa9.value : decisionModel.capPsa9SalePrice(psa9?.value, card.psa10),
     asOf: meta.generatedAt || meta.updatedAt, conflicted: (card.priceAggregation?.comparison || card.priceAggregation)?.conflicted || card.dataQuality?.manualReview,
     fee, saleFeeRate: state.saleFeeRate, extraCost: state.saleExtraCost }) || {ratio:null,reasons:["未取得"]};
 }
@@ -4957,7 +4958,7 @@ function searchProfitView(card, mode = state.purchaseMode, explicitBasis = null)
 function psa9LossReference(card, buy) {
   const {fee, saleFeeRate, saleExtraCost, exitPolicy, psaPlan, lockDays} = state;
   const audit = card.psa9Audit;
-  const price = audit?.value;
+  const price = audit?.estimated === false ? decisionModel.capPsa9SalePrice(audit.value, card.psa10) : audit?.value;
   const sale = explorationMetrics.meanSale(price,buy,fee,saleFeeRate,saleExtraCost);
   const format = value => fmt.format(Math.round(Math.abs(value)));
   const money = value => `${value < 0 ? '−' : value > 0 ? '+' : ''}${format(value)}円`;
@@ -4973,7 +4974,9 @@ function psa9LossReference(card, buy) {
     const policy = marketplaceFallbackState(card,shop).active ? 'marketplace' : exitPolicy;
     const psa10Net = policy === 'marketplace' ? fleaNet : policy === 'buyback' ? shopNet
       : Number.isFinite(fleaNet) && Number.isFinite(shopNet) ? Math.min(fleaNet,shopNet) : null;
-    const gain = Number.isFinite(psa10Net) && Number.isFinite(sale.net) ? psa10Net - sale.net : null;
+    // The retry comparison is against an immediate sale at the observed PSA9 price.
+    const immediateSale = explorationMetrics.meanSale(audit?.value,buy,fee,saleFeeRate,saleExtraCost);
+    const gain = Number.isFinite(psa10Net) && Number.isFinite(immediateSale.net) ? psa10Net - immediateSale.net : null;
     const threshold = gain == null ? '手取りのデータ不足で必要な昇格率は試算できません'
       : gain < fee || gain <= 0 ? 'PSA10に上がっても即売りの損益を下回ります'
       : `即売りより損を増やさないには PSA10 に上がる率が約${pct(fee / gain * 100)}%以上必要（失敗後もPSA9で売る前提）`;
@@ -5150,10 +5153,11 @@ let psa9GuideCache = new WeakMap();
 function psa9GuideView(card,now=Date.now()) {
   const guide=currentProfitGuide(card), audit=card.psa9Audit || {}, problem=psaPlanProblem();
   const key=JSON.stringify([guide.cap,guide.capState,guide.eligible,state.fee,state.saleExtraCost,state.saleFeeRate,state.exitPolicy,
-    state.psa9RatioAggregate,state.psa9RatioEstimate,audit,problem,card.repairRequired,card.repairCost]);
+    state.psa9RatioAggregate,state.psa9RatioEstimate,audit,card.psa10,problem,card.repairRequired,card.repairCost]);
   const saved=psa9GuideCache.get(card);if(saved?.key===key&&now>=saved.at&&now<saved.expires)return saved.value;
   const source=audit.measurementType==='aggregate'&&/^PSA9集計値/.test(audit.source || '')?'みんトレ提供・国内PSA9集計':audit.source;
-  const value=purchaseRatioModel.marketplaceAtGuide({guide,psa9:{...audit,source},asOf:new Date(now).toISOString(),
+  const psa9SalePrice = audit.measurementType === "estimate" ? audit.value : decisionModel.capPsa9SalePrice(audit.value, card.psa10);
+  const value=purchaseRatioModel.marketplaceAtGuide({guide,psa9:{...audit,source},psa9SalePrice,asOf:new Date(now).toISOString(),
     fee:state.fee,extraCost:state.saleExtraCost,saleFeeRate:state.saleFeeRate,exitPolicy:state.exitPolicy,
     referenceOptions:psa9RatioOptions(),planProblem:problem,repairRequired:card.repairRequired===true,repairCost:card.repairCost});
   const expiry=Date.parse(audit.updatedAt)+30*86400000+1;
@@ -6476,7 +6480,7 @@ function buildLimitModelAudit(cards) {
       const marketStressEconomics = adoptedBuyback
         ? scenario.buybackEconomics.currentPurchase?.supplyStress
         : scenario.economicsScenarios?.currentPurchase?.supplyStress;
-      const lowerGradeNet = Number(scenario.modelInput?.assumptions?.lowerGradePrice || 0)
+      const lowerGradeNet = Number(decisionModel.lowerGradePriceAt(scenario.modelInput?.assumptions, card.psa10) || 0)
         * Math.max(0, 1 - Number(state.saleFeeRate || 0) / 100)
         - Number(state.saleExtraCost || 0);
       const psa9Profit = lowerGradeNet - operationalLimit - Number(state.fee || 0);
@@ -7580,6 +7584,7 @@ function challengeTierCandidate(card, {config = challengeConfig, listingReasons,
   } : null;
   const basis = { buy, psa10: card.psa10, fee: input.fee, saleFeeRate: input.saleFeeRate, saleExtraCost: input.saleExtraCost,
     hitRate: input.assumptions.hitRate, lowerGradePrice: input.assumptions.lowerGradePrice,
+    ...(input.assumptions.psa9ConditionFactor != null && {psa9ConditionFactor: input.assumptions.psa9ConditionFactor}),
     days: config.returnDays[state.psaPlan] ?? state.lockDays, exit: policy, buyback: anchor };
   return window.ChallengeTier.qualify(config, {eligible: true, verdict: card.purchaseDecision?.verdict,
     trades30: card.psaTx30d, listings: availableListings, raw: card.torecaPrice, basis});
@@ -9498,6 +9503,8 @@ function syncFromUI(event) {
 function assertCalculationDependencies() {
   const required={'PurchaseDecisionModel.expectedEconomics':decisionModel?.expectedEconomics,
     'PurchaseDecisionModel.stockConfirmationCoverage':decisionModel?.stockConfirmationCoverage,
+    'PurchaseDecisionModel.capPsa9SalePrice':decisionModel?.capPsa9SalePrice,
+    'PurchaseDecisionModel.lowerGradePriceAt':decisionModel?.lowerGradePriceAt,
     'PurchaseDecisionModel.hasBlockingDataAnomaly':decisionModel?.hasBlockingDataAnomaly,
     'LimitDisplayModel.classifyCap':limitDisplayModel?.classifyCap,
     'ExplorationMetrics.purchaseOfferUrl':explorationMetrics?.purchaseOfferUrl,

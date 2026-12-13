@@ -177,7 +177,9 @@ assert(downside(card, { purchasePrice: 6841 }) < 20);
 assert(downside(card, { purchasePrice: 6839 }) > 20);
 assert.equal(downside(card, {}), 20, "the existing store fallback is shared");
 assert.equal(downside(card, { purchasePrice: 8600 }), 0);
-assert.equal(downside({ ...card, psa9Audit: { ...card.psa9Audit, value: 6000 } }, { purchasePrice: 0 }), 100);
+const zeroBuyTolerance = downside({ ...card, psa9Audit: { ...card.psa9Audit, value: 6000 } }, { purchasePrice: 0 });
+// The default 80% PSA10 rate and the capped PSA9 contribution are both proportional to PSA10 at this threshold.
+assert(Math.abs(zeroBuyTolerance - (1 - 1000 / (11000 * (0.8 + 0.2 * 0.8))) * 100) < 1e-8);
 assert.equal(downside(card, { purchasePrice: 6840 }, "2026-11-01"), null);
 assert.equal(downside({ ...card, psa9Audit: {} }, { purchasePrice: 6840 }), null);
 state.exitPolicy = "both";
@@ -189,7 +191,7 @@ Object.assign(state, { saleExtraCost: 200, storeTravelCost: 50, buybackDeduction
 for (let buy = 5300; buy <= 6300; buy += 10) downside(shopCard, { purchasePrice: buy });
 Object.assign(state, { exitPolicy: "buyback", dropGuard: "a" });
 const plateau = api.marketDeclineScenario(shopCard, { purchasePrice: 0 }, at);
-assert.equal(plateau.profitAt(65), plateau.profitAt(99.9));
+assert(plateau.profitAt(65) > plateau.profitAt(99.9), "PSA9 falls with the scenario even after the PSA10 buyback reaches its floor");
 assert.equal(api.tolerableMarketDecline(plateau), 100);
 const plateauNote = api.dropGuardNoteHtml(shopCard, { purchasePrice: 0 });
 assert.match(plateauNote, /65%以上.*65%下落以降の買取想定額は固定/);
