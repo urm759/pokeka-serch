@@ -49,11 +49,16 @@ function validatePublic(root,summary,registered){
  const englishFile=path.join(root,'work/snkr_english_names.json'),english=fs.existsSync(englishFile)?JSON.parse(fs.readFileSync(englishFile)).cards:{};
  const setsFile=path.join(root,'work/gemrate-reviewed-sets.json'),sets=fs.existsSync(setsFile)?JSON.parse(fs.readFileSync(setsFile)).sets:[];
  const allow=new Set([...registered.legacyIds,...require('./gemrate_reviewed_additions').entries(root).map(r=>r.cardId)]);
- for(const [id,r]of Object.entries(registered.automatic||{})){const card=cards.get(id),s=sets.find(s=>s.setCode===r[1]);const printed=card&&matcher.printed(card.name);
+ // 12-13: an official-supplement card is dropped from the catalog once a provider lists the same printed card
+ // (same identityKey, new id). Its old reference is simply not shown; any other mismatch still stops publication.
+ const identities=new Set([...cards.values()].map(c=>c.identityKey).filter(Boolean));
+ const superseded=(id,identityKey)=>!cards.has(id)&&typeof identityKey==='string'&&identities.has(identityKey);
+ for(const [id,r]of Object.entries(registered.automatic||{})){if(Array.isArray(r)&&superseded(id,r[0]))continue;const card=cards.get(id),s=sets.find(s=>s.setCode===r[1]);const printed=card&&matcher.printed(card.name);
    if(!Array.isArray(r)||r.length!==5||!card||!enabled(s)||card.language!=='ja'||card.identityReviewRequired||!matcher.eligibleCard(card,s)||r[0]!==card.identityKey||r[4]!==fingerprint(card,english[id])||!s.automaticReference.parallels.includes(r[3])||printed?.number!==Number(r[2])||printed?.denominator!==s.denominator||printed?.set!==matcher.normalizedSetCode(s.setCode))throw Error('Unproven automatic public identity '+id);
    allow.add(id);
  }
  for(const [id,row]of Object.entries(summary.cards||{})){
+   if(Array.isArray(row)&&superseded(id,row[0]))continue;
    const card=cards.get(id);if(!allow.has(id)||!card||row[0]!==card.identityKey||row.length!==5||!Number.isSafeInteger(row[1])||!Number.isSafeInteger(row[2])||row[2]<=0||row[1]<0||row[1]>row[2]||!validDay(row[3])||row[3]>new Date().toISOString().slice(0,10))throw Error('Invalid public reference '+id);
    const url=new URL(row[4]);if(url.protocol!=='https:'||!['gemrate.com','www.gemrate.com'].includes(url.hostname)||url.pathname!=='/item-details'||url.searchParams.get('grader')!=='psa')throw Error('Invalid public source');
    if(registered.automatic[id]){const s=sets.find(s=>s.setCode===registered.automatic[id][1]);if(url.searchParams.get('set_name')!==s.set||url.searchParams.get('year')!==String(s.year)||url.searchParams.get('category')!=='tcg-cards')throw Error('Wrong public set scope');}
