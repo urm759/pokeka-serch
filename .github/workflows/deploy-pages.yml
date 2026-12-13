@@ -1,0 +1,115 @@
+name: Deploy slim Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  repository_dispatch:
+    types: [publish-slim-pages]
+  # A push made with GITHUB_TOKEN does not start push workflows.
+  workflow_run:
+    workflows:
+      - Daily Fast Update
+      - Priority Purchase Price Refresh
+      - Data Update Health Watchdog
+      - Safe Checkpoint Backfill
+      - Deep Resolve Unmatched Cards
+      - PokeDATA Incremental Backfill
+      - Received GemRate Reference Publication
+      - Manual Full Refresh
+      - Refresh Cardrush Stock
+      - Refresh Pokemon Site Data
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: pages
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      artifact: ${{ steps.source.outputs.artifact }}
+    steps:
+      - name: Require Actions as the Pages source and the current main SHA
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type')
+          if [[ "$source" == legacy ]]; then
+            echo "Pages is serving from a branch. Skipping custom deployment."
+            exit 0
+          fi
+          [[ "$source" == workflow ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main commit superseded $GITHUB_SHA."
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            site=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.html_url')
+            published=$(curl -fsS --max-time 10 "${site%/}/pages-release.json?run=$GITHUB_RUN_ID" | jq -r '.commit' || true)
+            if [[ "$published" == "$GITHUB_SHA" ]]; then
+              echo "This commit is already served by Pages."
+              exit 0
+            fi
+          fi
+          echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.source.outputs.artifact != ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.source.outputs.artifact != ''
+        with:
+          node-version: '24'
+      - run: node work/build_pages_site.js
+        if: steps.source.outputs.artifact != ''
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.source.outputs.artifact != ''
+        with:
+          path: _site
+          name: ${{ steps.source.outputs.artifact }}
+
+  deploy:
+    name: Deploy Pages
+    needs: build
+    if: needs.build.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Confirm the Pages source and main SHA again
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type')
+          if [[ "$source" != workflow ]]; then exit 0; fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head" == "$GITHUB_SHA" ]]; then echo 'deploy=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Publish Pages artifact
+        id: deployment
+        if: steps.source.outputs.deploy == 'true'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

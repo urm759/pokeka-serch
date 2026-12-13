@@ -14,6 +14,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          # test_review_table.js replays a saved digest at an older main commit; a shallow clone lacks it.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

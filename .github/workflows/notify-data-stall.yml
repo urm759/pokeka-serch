@@ -1,0 +1,37 @@
+name: Notify data update stall
+on:
+  # Hourly check, plus right after each Priority/Daily run so a recovery is reported quickly.
+  schedule:
+    - cron: '41 * * * *'
+  workflow_run:
+    workflows:
+      - Daily Fast Update
+      - Priority Purchase Price Refresh
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  issues: write
+jobs:
+  notify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    # Share the digest notification lock: both write to the same issue.
+    concurrency:
+      group: digest-notify-issue
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Notify when Priority/Daily have not succeeded for 6 hours, and when they resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node work/notify_data_stall.js
