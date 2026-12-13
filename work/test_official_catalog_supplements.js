@@ -6,6 +6,17 @@ assert.equal(apply(cards,entries).length,0,'idempotent');
 assert.equal(providerRows(cards,entries).length,0,'a manual official supplement is not provider coverage');
 assert.equal(providerRows([{...cards[0],sourceId:'pk-new-source'}],entries).length,1,'a subsequently fetched provider identity is real source coverage');
 const other=[{...cards[0],id:'different-existing-id'}];assert.equal(apply(other,entries).length,0,'same official specification is not a second card');
+// 12-13: a provider row that keeps the supplement id (same identityKey) but lacks the official rarity gets only the
+// missing official fields back, so the approved GemRate fingerprint still matches; provider values are never overwritten.
+{
+  const official=cards[0],bare={...official,rarity:null,officialSource:'',identityEvidence:'',identityCheckedAt:'',price:5000,snkUrl:'https://snkrdunk.com/x'};
+  const listed=[{...bare}];assert.equal(apply(listed,entries).length,0,'the provider row is the card; no second copy');
+  assert.equal(listed.length,1);assert.equal(listed[0].rarity,official.rarity);assert.equal(listed[0].officialSource,official.officialSource);
+  assert.equal(listed[0].identityEvidence,official.identityEvidence);assert.equal(listed[0].price,5000,'provider price kept');assert.equal(listed[0].snkUrl,'https://snkrdunk.com/x');
+  const own=[{...bare,rarity:'SAR'}];apply(own,entries);assert.equal(own[0].rarity,'SAR','a provider value is not overwritten');
+  const otherIdentity=[{...bare,identityKey:'DIFFERENT|KEY'}];apply(otherIdentity,entries);assert.equal(otherIdentity[0].rarity,null,'only the same identity is filled');
+  const fp=require('./gemrate_confirmed_links').fingerprint;assert.equal(fp(listed[0]),fp(official),'fingerprint restored');
+}
 const foreign=[{...cards[0],id:'foreign-version',language:'id'}];assert.equal(apply(foreign,entries).length,1,'foreign card is not a Japanese listing');
 const report=audit(foreign,{cards:{}});assert.equal(report.listed,1);assert.equal(report.analyzable,0);assert.equal(report.missing.length,24);
 const retained=[{...cards[0],price:1234,priceObservedAt:'2026-10-20T00:00:00Z'}],next=[];apply(next,entries,retained);assert.equal(next[0].price,1234);assert.equal(next[0].priceObservedAt,retained[0].priceObservedAt);

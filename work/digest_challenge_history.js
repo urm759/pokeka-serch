@@ -1,3 +1,4 @@
+const { readHistory: readMarketHistory } = require('./history_partitions');
 const fs = require('node:fs');
 const path = require('node:path');
 const { addDays, economics } = require('../challenge-tier-model');
@@ -64,7 +65,7 @@ function buildChallengeHistory(root, personal, previous, today) {
     }
   }
   const needsPrices = history.some(row => addDays(row.date, row.basis.days) <= today);
-  const prices = needsPrices ? JSON.parse(fs.readFileSync(path.join(root, 'work/market_stability_history.json'), 'utf8')).cards : {};
+  const prices = needsPrices ? readMarketHistory(root, 'work/market_stability_history.json').cards : {};
   const previousDay = addDays(today, -1);
   const baseline = previous?.date === previousDay ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
   const result = new Map(profiles.map(profile => {

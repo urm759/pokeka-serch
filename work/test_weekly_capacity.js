@@ -4,10 +4,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // Weekly capacity (4-J AG) is display only: funds live in this browser's localStorage, never in the digest.
-async function render(digest, stored) {
+async function render(digest, stored) { return renderWith(digest, stored == null ? {} : { 'pokeka-digest-funds': stored }); }
+async function renderWith(digest, saved) {
   const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
-  const elements = { meta: {}, list: {} }, saved = {};
-  if (stored != null) saved['pokeka-digest-funds'] = stored;
+  const elements = { meta: {}, list: {} };
   vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], {
     document: { getElementById: id => elements[id] }, URL,
     localStorage: { getItem: key => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; }, removeItem: key => { delete saved[key]; } },
@@ -30,33 +30,62 @@ const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
 
 async function test() {
   const html = await render(digest);
-  assert.match(html, /今週出せる枚数（参考）/);
+  assert.match(html, /提出の配分（簡易計算・参考）/);
   assert.match(html, /未入力のため450万円で計算/);
   assert.match(html, /value="4500000"/);
   // Priority: (30,000+50,000)/2 + 12,980 = 52,980 per card (the selling cost is not tied up);
-  // 4,500,000 / 13 weeks = 346,154 a week -> 6 cards.
-  assert.match(html, /プライオリティ：今週 <span class="key-num"><b>6枚<\/b><\/span> まで/);
+  // Owner 12-13 (B): 90% of 4,500,000 over (91+7+3)/7 = 14.43 weeks = 280,693 a week -> 5 cards.
+  assert.match(html, /プライオリティ：今週 <span class="key-num"><b>5枚<\/b><\/span> まで/);
   assert.match(html, /1枚あたり <b>¥52,980<\/b>（仕入れ ¥40,000＋鑑定費 ¥12,980）/);
   assert.doesNotMatch(html, /送料など ¥450/);
-  assert.match(html, /寝かせる 91日（13週）/);
-  assert.match(html, /今日の候補を全部出すと ¥105,960（1週間に使える額の 0\.3週分）/);
-  // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 = 20,500; 4,500,000 / 21 weeks -> 10 cards.
-  assert.match(html, /バリュー：今週 <span class="key-num"><b>10枚<\/b><\/span> まで/);
+  assert.match(html, /寝かせる 101日（PSA 91日＋売る7日＋入金3日・14\.4週）/);
+  assert.match(html, /今日の候補を全部出すと ¥105,960（1週間に使える額の 0\.4週分）/);
+  // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 = 20,500; 4,050,000 / 22.43 weeks -> 8 cards.
+  assert.match(html, /バリュー：今週 <span class="key-num"><b>8枚<\/b><\/span> まで/);
   assert.match(html, /今日は候補なし。仕入れ値は価格帯（¥0〜¥30,000）の中央/);
   // XP: 91,430 per card -> 3 cards, not limited yet.
   assert.match(html, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで<\/div>/);
   assert.doesNotMatch(html, /正式：今週/, 'formal URLs are not part of the owner capacity');
-  assert.match(html, /<b>今週出せる枚数<\/b> プライオリティ 6枚／バリュー 10枚／XP（エクスプレス） 3枚/);
+  // Owner 12-12 split, 12-13 B: each weekly card ties up cost x weeks out. Priority 52,980 x 14.43 = 764,425; value 20,500 x 22.43 = 459,786.
+  // Value only: 4,050,000 / 459,786 -> 8. Two priority cards leave 2,521,149 -> 5 value cards.
+  assert.match(html, /<b>提出の配分<\/b> 1週間に バリューだけ <b>8枚<\/b>／プライオリティ 2＋バリュー 5（合計 7枚）/);
+  assert.match(html, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週/);
+  assert.match(html, /<strong>混ぜるなら：プライオリティ 2枚＋バリュー 5枚<\/strong>（合計 7枚 \/ 週）/);
+  const combos = [...html.matchAll(/<li(?: class="key")?>プライオリティ (\d+)枚＋バリュー (\d+)枚/g)].map(m => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(combos, [[0, 8], [1, 7], [2, 5], [3, 3], [4, 2], [5, 0]]);
+  assert.match(html, /<li class="key">プライオリティ 2枚＋バリュー 5枚/);
+  assert.match(html, /今の資金で毎週出し続けられる枚数（資金の1割は残す）/);
+  assert.match(html, /<summary>組み合わせ・くわしく<\/summary>/);
   assert.match(html, /どこにも送りません/);
   // Saved funds are used, and XP stops at three cards out at once.
   const rich = await render(digest, '10000000');
   assert.match(rich, /value="10000000"/);
   assert.doesNotMatch(rich, /未入力のため/);
-  assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>14枚<\/b>/);
+  assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>11枚<\/b>/);
   assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip warn">同時3枚まで（出し直し中を含む）<\/span>/);
+  // Owner 12-13 calculator: monthly profit and what a monthly target needs (expected profit of today's candidates).
+  // Priority profit 20,000, value 10,000; a month is 52/12 weeks. Value only 8 a week -> 346,667 -> shown as 347,000.
+  const withProfit = { ...digest, profiles: digest.profiles.map(p => p.id === 'user-priority' ? { ...p, candidates: p.candidates.map(c => ({ ...c, profit: 20000 })) }
+    : p.id === 'user-value' ? { ...p, candidates: [{ ...card(15000), profit: 10000 }] } : p) };
+  const calc = await render(withProfit);
+  assert.match(calc, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週<span class="reason"> → 月の利益の見込み ¥347,000<\/span>/);
+  // 500,000 a month: value only ceil(500,000 / 43,333) = 12 a week; funds 12 x 459,786 / 0.9 = 6,130,476 -> 6,130,000.
+  assert.match(calc, /月 ¥500,000 の利益に必要な枚数/);
+  assert.match(calc, /バリューだけ：バリュー 12枚<\/strong> \/ 週 ・ 必要な資金 ¥6,130,000 ・ <span class="down">あと ¥1,630,000 足りない<\/span>/);
+  // Mixed with 2 priority: 173,333 from priority, value ceil(326,667 / 43,333) = 8; funds (2 x 764,425 + 8 x 459,786) / 0.9.
+  assert.match(calc, /混ぜるなら：プライオリティ 2枚＋バリュー 8枚<\/strong> \/ 週 ・ 必要な資金 ¥5,786,000/);
+  assert.match(calc, /id="target" [^>]*value="500000"/);
+  assert.match(calc, /id="mixp" [^>]*value="2"/);
+  // The owner's own target and priority count are read from this browser only.
+  const own = await renderWith(withProfit, { 'pokeka-digest-target': '200000', 'pokeka-digest-mixp': '0' });
+  assert.match(own, /月 ¥200,000 の利益に必要な枚数/);
+  assert.match(own, /バリューだけ：バリュー 5枚<\/strong>/);
+  assert.doesNotMatch(own, /混ぜるなら/);
+  // Without profits the target lines say so instead of guessing.
+  assert.match(html, /バリューだけ：算出不可（今日の候補の利益がない）/);
   // Without plan data (an older digest) the section is left out.
   const old = await render({ ...digest, profiles: digest.profiles.map(({ plan, ...p }) => p) });
-  assert.doesNotMatch(old, /今週出せる枚数/);
+  assert.doesNotMatch(old, /提出の配分/);
   console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, XP limit, local-only funds');
 }
 

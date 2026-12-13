@@ -86,5 +86,6 @@ jobs:
             echo "No stock changes."
             exit 0
           fi
+          node work/publication_file_size.js --staged
           git commit -m "Refresh Cardrush stock"
           git push

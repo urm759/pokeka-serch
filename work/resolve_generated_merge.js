@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const inputs=require('./publication_merge_inputs');
+const history=require('./history_partitions');
 const REBUILD_STEPS=['audit_state_a_prices.js','build_card_completion.js','audit_acquisition_progress.js','audit_link_coverage.js','build_psa_priority_queue.js','finalize_update_status.js','measure_performance_guard.js','build_ui_data.js','test_ui_data.js','test_card_catalog_completion.js'];
 const DERIVED=new Set(['data/store-buyback-ratios.json','data/publication-lineage.json','data/update-status.json','data/performance-guard.json','data/performance-history.json',
   'data/runtime-availability-audit.json','data/update-health-banner.json','data/scheduled-cycle-receipts.json',
@@ -59,6 +60,7 @@ function resolve(cwd,{rebuild}={}) {
   const incoming=git(['rev-parse','MERGE_HEAD']);
   const archive=path.join(cwd,'work/generated-merge-stages',incoming);
   const staged=new Map();
+  const refs=[null,git(['merge-base','HEAD','MERGE_HEAD']),'HEAD',incoming];
   // Save every side before replacing a seed. Unknown conflicts were rejected above.
   for(const file of conflicts){
     const sides=[1,2,3].map(stage=>{
@@ -74,7 +76,11 @@ function resolve(cwd,{rebuild}={}) {
         fs.closeSync(output);
       }
       fs.renameSync(temporary,target);
-      return JSON.parse(fs.readFileSync(target,'utf8').trim());
+      const value=JSON.parse(fs.readFileSync(target,'utf8').trim());
+      if(!history.supports(file)||!history.isPartitioned(value))return value;
+      const assembled=history.atRef(cwd,refs[stage],file);
+      fs.writeFileSync(target+'.assembled.json',JSON.stringify(assembled));
+      return assembled;
     });
     staged.set(file,sides);
   }
@@ -101,7 +107,10 @@ function resolve(cwd,{rebuild}={}) {
   }
   // A genuine checkpoint conflict (including a manual hold or changed fixed
   // denominator) must leave every conflicted input untouched for review.
-  for(const [file,seed]of planned)fs.writeFileSync(path.join(cwd,file),JSON.stringify(seed));
+  for(const [file,seed]of planned){
+    if(history.supports(file))history.writeHistory(cwd,file,seed,{previousRef:'HEAD'});
+    else fs.writeFileSync(path.join(cwd,file),JSON.stringify(seed));
+  }
   const entry=require('./candidate_entry');
   if(conflicts.includes(entry.FILE)) {
     const targets=JSON.parse(fs.readFileSync(path.join(cwd,'work/search-profile-targets.json'),'utf8'));
@@ -138,8 +147,11 @@ function resolve(cwd,{rebuild}={}) {
     if(verify.status!==0)throw new Error(verify.stderr||verify.stdout||'Required purchase audit failed');
   }
   git(['add',...conflicts]);
+  const historyDirs=Object.keys(history.SCHEMAS).map(history.directory).filter(dir=>fs.existsSync(path.join(cwd,dir)));
+  if(historyDirs.length)git(['add','--',...historyDirs]);
   const trackedRoots=['data','work'].filter(dir=>git(['ls-files','--',dir]).length);
   git(['add','--update','--',...trackedRoots]);
+  require('./publication_file_size').checkStaged(cwd);
   git(['commit','--no-edit']);
   return true;
 }

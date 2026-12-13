@@ -1,0 +1,41 @@
+name: Notify digest updates
+on:
+  workflow_run:
+    # These workflows can publish a regenerated daily digest to main.
+    workflows:
+      - Daily Fast Update
+      - Priority Purchase Price Refresh
+      - Data Update Health Watchdog
+      - Safe Checkpoint Backfill
+      - Deep Resolve Unmatched Cards
+      - PokeDATA Incremental Backfill
+      - Manual Full Refresh
+      - Refresh Cardrush Stock
+      - Refresh Pokemon Site Data
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  notify:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    concurrency:
+      group: digest-notify-issue
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Notify meaningful digest changes in one GitHub issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node work/notify_digest_update.js

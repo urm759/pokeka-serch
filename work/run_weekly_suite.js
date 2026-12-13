@@ -26,6 +26,7 @@ function run({ dir = path.join(__dirname), pattern = /^test_.*\.js$/, timeoutMs 
 }
 
 if (require.main === module) {
+  require('./publication_file_size').warnTracked(path.join(__dirname,'..'));
   const result = run();
   if (result.failed.length) process.exitCode = 1;
 }

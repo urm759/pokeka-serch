@@ -1,10 +1,18 @@
 // Daily buying digest: a few KB summary of the formal search URLs for a phone page and later
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
+const challengeConfig = require('../data/challenge-tier-config.json');
 const { buildChallengeHistory } = require('./digest_challenge_history');
 const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
 const DAY = 86400000;
+const DEPARTURE_REASON_LABELS = [
+  [/^利益条件$/, '利益が足りない'],
+  [/^国内PSA9比率$/, 'PSA9の比率'],
+  [/^(見送り非表示|プリセット条件)$/, '条件から外れた'],
+  [/在庫/, '在庫切れ'],
+  [/上限算出不可/, '上限が出せない'],
+];
 const {history:entryHistory} = require('./candidate_entry');
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
@@ -75,7 +83,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     if (!tracked) return p;
     const rows = new Map(p.rows.map(row => [row.id, row]));
     for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, {...rows.get(row.id), ...row});
-    return {...p, ...tracked, reportName:p.reportName, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
+    return {...p, ...tracked, reportName:p.reportName, storeSheetLimits:{...limits.get(p.id), ...p.storeSheetLimits}, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
   });
   const profiles = [...audited, ...personalWithEntries].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
@@ -107,6 +115,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     profiles: profiles.map(p => {
       const before = baseline?.ids?.[p.id] || null, beforeSet = new Set(before || []), nowSet = new Set(p.ids);
       const gained = before ? p.ids.filter(id => !beforeSet.has(id)) : [], lost = before ? before.filter(id => !nowSet.has(id)) : [];
+      const recentById = new Map((p.entry?.recentDepartures || []).map(row => [row.id, row]));
       return { id: p.id, name: p.name, url: p.url, count: p.count, previousCount: before ? before.length : null,
         gained: gained.map(id => p.candidates.find(row => row.id === id)),
         ...(p.entry && {entry:p.entry}),
@@ -115,7 +124,10 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
           const name = r?.name || d?.before?.name || savedDepartureName(p.id, id, d?.firstObservedAt) || id;
           const reasons = [r?.reasons, d?.reasons, d?.rootCauses, d?.after?.exclusions, d?.departureAudit?.directFailures]
             .find(values => Array.isArray(values) && values.length) || [];
-          return { id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
+          const recentReasons = (recentById.get(id)?.reasons || []).filter(Boolean).map(String);
+          const shortReasons = [...new Set(recentReasons.map(reason =>
+            DEPARTURE_REASON_LABELS.find(([pattern]) => pattern.test(reason))?.[1] || reason))];
+          return { ...(shortReasons.length && {shortReasons}), id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
         ...(p.plan && {plan: p.plan}),
@@ -135,6 +147,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   const magiPsa10 = require('./magi_psa10_reference').digestNotice(root, now);
   if (magiPsa10) digest.magiPsa10 = magiPsa10;
+  try {
+    const sizeNotice = require('./publication_file_size').notice(root);
+    if (sizeNotice) digest.repositorySizeNotice = sizeNotice;
+  } catch (error) {
+    console.warn('Tracked file size notice unavailable: ' + error.message);
+  }
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
   digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
   const marketCandidateHistory = marketTrend.candidateStates(previous, current);
@@ -177,12 +195,17 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
-    const profileLimits = new Map([...limits, ...personal.map(p => [p.id, p.storeSheetLimits])]);
-    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits);
+    const profileLimits = new Map([...limits, ...personalWithEntries.map(p => [p.id, p.storeSheetLimits])]);
+    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits, previous?.storeSheet);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
   }
+  digest.challengeRules = {
+    share: challengeConfig.challengeShare,
+    cardShare: challengeConfig.challengeCardPct,
+    plans: Object.keys(challengeConfig.returnDays),
+  };
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
@@ -191,4 +214,18 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   return digest;
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
-module.exports = { build, jstDate, digestPurchase, onlineEconomics };
+function storeSheetPlanLimits(api, card) {
+  const limits = api.threeLineLimits(card);
+  if (!(limits.stress > 0)) return limits;
+  // Use the same scenario and efficiency model as the online offer, with a manual buy price.
+  const previous = api.state.efficiencyManualPrice;
+  try {
+    api.state.efficiencyManualPrice = limits.stress;
+    const { profit, roi } = api.cardEfficiency(card, undefined, undefined, undefined, 'manual');
+    return { ...limits, stressProfit: profit, stressRoi: roi };
+  } finally {
+    api.state.efficiencyManualPrice = previous;
+  }
+}
+
+module.exports = { build, jstDate, digestPurchase, onlineEconomics, storeSheetPlanLimits };

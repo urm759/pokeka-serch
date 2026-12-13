@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("node:fs");
 const path = require("node:path");
 const model = require("../floor-learning-model");
@@ -141,7 +142,7 @@ function calibrate({ history, cards, updatedAt, days = DAYS, isExcluded = () => 
   return { calibration: out, temperature: temperatures.get(asOf)?.key ?? null };
 }
 
-function buildFloorCalibration(cards, updatedAt, services, isExcluded, history = read("work/market_stability_history.json", {})) {
+function buildFloorCalibration(cards, updatedAt, services, isExcluded, history = readHistory(ROOT, 'work/market_stability_history.json')) {
   const file = path.join(ROOT, "data", "floor-calibration.json");
   const previous = read("data/floor-calibration.json", null);
   const result = calibrate({ cards, updatedAt, days: horizonDays(services), isExcluded, previous, history });

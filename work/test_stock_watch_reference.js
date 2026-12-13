@@ -21,11 +21,13 @@ const available = {
 const availableComparison = {...actual, price: 13000, headroom: explorationMetrics.percent(actual.cap, 13000)};
 
 const helpers = app.slice(app.indexOf('function candidateStockPolicy('), app.indexOf('function computeCardSearchExclusions('));
-const nameAndBadge = app.match(/<h3>[^\r\n]+<\/h3>\r?\n\s*\$\{heading\?\.set[^\r\n]+\r?\n\s*(\$\{stockWatchBadge[^\r\n]+)\r?\n/);
-assert(nameAndBadge, 'stock watch badge remains next to the short title and set name');
+const stockNote = app.match(/const stockNote = ([^\r\n]+);/);
+const stockNoteMarkup = app.match(/(\$\{stockNote \? `<p class="look-stock-note">[^\r\n]+)/);
+assert(stockNote && stockNoteMarkup, 'stock watch appears in the shared card body outside the folded details');
 const {filterPrice, renderBadge} = vm.runInNewContext(
-  helpers + '\n({filterPrice: stockWatchFilterPrice, renderBadge: card => `' + nameAndBadge[1] + '`})',
-  {state, explorationMetrics, soldBasis:null, Date: {now: () => now}, purchaseExploration: row => row === available ? availableComparison : actual},
+  helpers + '\n({filterPrice: stockWatchFilterPrice, renderBadge: (card, soldBasis = null) => { const stockNote = '
+    + stockNote[1] + '; return `' + stockNoteMarkup[1] + '`; }})',
+  {state, explorationMetrics, escapeHtml: String, Date: {now: () => now}, purchaseExploration: row => row === available ? availableComparison : actual},
 );
 assert.equal(filterPrice(card), actual);
 assert.equal(renderBadge(card), '');
@@ -34,7 +36,8 @@ const reference = filterPrice(card);
 assert.equal(reference.price, 15000);
 assert.equal(reference.cap, actual.cap);
 assert.equal(reference.headroom, explorationMetrics.percent(actual.cap, 15000));
-assert.equal(renderBadge(card), `<span class="reference-warning">${watchLabel}</span>`);
+assert.equal(renderBadge(card), `<p class="look-stock-note">${watchLabel}</p>`);
+assert.equal(renderBadge(card, {onlineUnavailable: true}), '<p class="look-stock-note">通販在庫なし・店頭で確認</p>');
 assert.equal(filterPrice(available), availableComparison);
 assert.equal(renderBadge(available), '');
 for (const included of [

@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {load}=require('./audit_search_profit_consistency'),ROOT=path.join(__dirname,'..');
 const departures=require('./profile_departure_audit');
 const entry=require('./candidate_entry');
-const {onlineEconomics}=require('./build_daily_digest');
+const {onlineEconomics,storeSheetPlanLimits}=require('./build_daily_digest');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function routeNeededFields(detail,fields) {
   const next={...detail,i:{...detail?.i},e:[...(detail?.e||[])]};
@@ -106,7 +106,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
     const confirmedEfficiencyFail=missing.length===0&&Number.isFinite(e.annual)&&p.has('effMin')&&e.annual<Number(p.get('effMin'));
     const prospect=excluded.length>0&&!priceFail&&!hard&&!confirmedEfficiencyFail&&fields.length>0&&knownDisqualifying.length===0;
     const selected=!excluded.length;
-    if(selected&&options.storeSheet)storeSheetLimits[c.id]=api.threeLineLimits(c);
+    if(selected&&options.storeSheet)storeSheetLimits[c.id]=storeSheetPlanLimits(api,c);
     if((selected||prospect)&&options.collectAvailability!==false) {
       countEfficiency(efficiencyAvailability.main,e);
       for(const days of require('../exploration-metrics').observationPeriods) {
@@ -172,7 +172,7 @@ function build(root=ROOT,at=new Date().toISOString()) {
   const xp=require('./digest-user-profiles.json').find(p=>p.id==='user-xp'&&new URL(p.url).searchParams.get('lock')==='91');
   if(xp) {
     try {
-      const urlOnly=isolatedEvaluation({...xp,entryOnly:true},at,inspectFor(xp),{candidatePolicy:true,collectAvailability:false});
+      const urlOnly=isolatedEvaluation({...xp,entryOnly:true},at,inspectFor(xp),{candidatePolicy:true,collectAvailability:false,storeSheet:true});
       urlOnly.reportName=xp.reportName;
       urlOnly.routes={};
       profiles.push({urlOnly,knownSavedConditions:urlOnly,entryOnly:true});

@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 
@@ -415,7 +416,7 @@ require('./build_camp_deadline_plan').writeFormalDeadlines(ROOT);
   // projections only read it. Buyback support still reads its own observations
   // after the observation builder saves them below.
   const periodNow = new Date();
-  const marketHistory = JSON.parse(fs.readFileSync(path.join(ROOT, 'work/market_stability_history.json'), 'utf8'));
+  const marketHistory = readHistory(ROOT, 'work/market_stability_history.json');
   require('./build_psa10_period_statistics.js').build(ROOT, periodNow, { marketHistory });
   require('./build_overseas_price_glance').build(ROOT);
   require('./build_buyback_posting_coverage.js').build(ROOT);

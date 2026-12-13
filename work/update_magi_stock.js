@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
+const {isDeepStrictEqual} = require('node:util');
 const {setTimeout: sleep} = require('node:timers/promises');
 const {atomicWrite, classify} = require('./acquisition_retry');
 const {catalogIndex, parseListing, adoptable, verification} = require('./magi_listing');
@@ -94,7 +95,7 @@ function observe(state, rows, category, at) {
 }
 
 async function collect(state, {save, cards, planning, request = requestListing, clock = Date.now, wait = sleep,
-  runId, release = false, psa10 = false, psa10Only = false, mintoreObservedAt}) {
+  runId, release = false, psa10 = false, psa10Only = false, mintoreObservedAt, publishedDay}) {
   let now = clock();
   const date = dayAt(now);
   const pending = state.day?.attempts.at(-1);
@@ -121,8 +122,16 @@ async function collect(state, {save, cards, planning, request = requestListing, 
     state.day = {date, probe: !state.ready, categories, attempts: [], complete: false, stop: null};
   }
   const day = state.day;
+  if (day.stop || day.publicationBlocked) return;
+  // A previous run may have saved its GETs on the checkpoint branch but
+  // failed to publish them on main. Keep the block even if we publish them now.
+  if (day.attempts.length && publishedDay !== undefined && !isDeepStrictEqual(publicStatus(state).day, publishedDay)) {
+    day.publicationBlocked = true;
+    await save(state);
+    return;
+  }
   const withPsa10 = (psa10 || psa10Only) && !day.probe;
-  if (day.stop || psa10Only && (!withPsa10 || day.psa10?.complete)) return;
+  if (psa10Only && (!withPsa10 || day.psa10?.complete)) return;
   const rawRemaining = day.categories.slice(day.attempts.filter(a => !a.page).length, DAILY_LIMIT);
   const rawCategories = psa10Only ? [] : rawRemaining;
   let rawIndex, gradeIndex;
@@ -266,13 +275,13 @@ async function main() {
   if (state.version !== 1) throw Error('magi 台帳の版が不明です');
   await collect(state, {save, cards: read('data/pokemon-cards.json'), runId: process.env.GITHUB_RUN_ID,
     release: process.env.MAGI_RELEASE === 'true',
-    psa10: true, psa10Only, mintoreObservedAt: read('data/psa10-observation-receipt.json', {}).observedAt,
+    psa10: true, psa10Only, publishedDay: read(STATUS, {})?.day ?? null,
+    mintoreObservedAt: read('data/psa10-observation-receipt.json', {}).observedAt,
     planning: {deadlines: read('data/formal-freshness-deadlines.json', {}), digest: read('data/daily-digest.json', {}),
       refreshTargets: read(require('./user_refresh_targets').FILE, {}),
       shops: Object.fromEntries(['hareruya2', 'torecacamp'].map(source =>
         [source, read('data/' + source + '-stock-summary.json', {}).cards || {}]))}});
   const now = Date.now();
-  atomicWrite(path.join(ROOT, STATUS), publicStatus(state), 0);
   if (!psa10Only) atomicWrite(path.join(ROOT, SUMMARY), summary(state, now), 0);
   psa10Reference.write(ROOT, state.psa10Reference, now);
   if (psa10Only) {
@@ -285,11 +294,15 @@ async function main() {
       atomicWrite(path.join(ROOT, file), digest, 0);
     }
   }
+  // The status file marks that all of this run's public outputs were written.
+  atomicWrite(path.join(ROOT, STATUS), publicStatus(state), 0);
   if (state.firstProbe?.runId === process.env.GITHUB_RUN_ID) atomicWrite(path.join(ROOT, PROBE), state.firstProbe);
   const alerts = issues(state);
-  const message = alerts[0]?.reason || state.day?.stop?.reason;
+  const publicationBlocked = state.day?.date === dayAt(now) && state.day.publicationBlocked;
+  const message = alerts[0]?.reason || state.day?.stop?.reason ||
+    (publicationBlocked ? 'magi の日次台帳と main の公開記録が一致しなかったため、本日の取得を停止しました' : null);
   if (message) console.log('::warning::' + message.replace(/[\r\n]/g, ' '));
-  console.log(JSON.stringify({held: state.held, waiting: Boolean(state.day?.stop), reason: message || null,
+  console.log(JSON.stringify({held: state.held, waiting: Boolean(state.day?.stop || publicationBlocked), reason: message || null,
     ready: state.ready, date: state.day?.date, attempts: state.day?.attempts.length || 0}));
 }
 

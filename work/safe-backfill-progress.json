@@ -17,72 +17,75 @@
           "detectedAt": "2026-09-28T22:23:11.192Z"
         }
       },
-      "checkedAt": "2026-12-10T06:41:45.505Z",
+      "checkedAt": "2026-12-13T06:47:33.261Z",
       "batches": 0,
-      "durationMs": 4,
+      "durationMs": 3,
       "allocatedMs": 360000
     },
     "priceEvidence": {
       "status": "reviewed-with-unavailable",
+      "reason": null,
       "position": {
         "remaining": 0,
-        "inspected": 630,
-        "unavailable": 52,
+        "inspected": 617,
+        "unavailable": 47,
         "resumeCardId": null,
         "stopReason": null
       },
-      "checkedAt": "2026-12-10T06:41:45.508Z",
-      "batches": 0,
-      "durationMs": 2,
-      "allocatedMs": 719996
+      "checkedAt": "2026-12-13T06:47:48.532Z",
+      "batches": 2,
+      "failures": 0,
+      "retry": null,
+      "durationMs": 15271,
+      "allocatedMs": 719997
     },
     "psaLinkage": {
       "status": "queue-updated",
       "reason": null,
       "position": {
-        "unlinked": 1255,
+        "unlinked": 1257,
         "note": "候補整理のみ。PSA公式の認証取得とは別工程"
       },
-      "checkedAt": "2026-12-10T06:41:46.077Z",
+      "checkedAt": "2026-12-13T06:47:49.035Z",
       "batches": 1,
       "failures": 0,
       "retry": null,
-      "durationMs": 568,
+      "durationMs": 502,
       "allocatedMs": 60000
     },
     "torecacamp": {
       "status": "partial",
       "reason": null,
       "position": {
-        "sitemap": 5,
-        "productIndex": 346,
+        "sitemap": 2,
+        "productIndex": 0,
         "totalSitemaps": 46,
-        "visitedProducts": 47934,
-        "catalogCount": 7179,
+        "visitedProducts": 47962,
+        "catalogCount": 7183,
         "lastFailure": null,
         "sourceRetry": null,
         "retryQueue": 0,
         "failedSitemaps": 0,
         "maintenance": {
-          "sitemapIndex": 4,
-          "entryIndex": 346,
-          "cycles": 20,
-          "refreshed": 29410,
-          "newLinks": 208,
-          "checkedAt": "2026-12-10T06:53:13.147Z"
+          "sitemapIndex": 1,
+          "entryIndex": 0,
+          "cycles": 22,
+          "refreshed": 30719,
+          "newLinks": 209,
+          "checkedAt": "2026-12-13T06:59:03.970Z"
         },
         "firstPassCompletedAt": "2026-10-08T21:56:31.044Z"
       },
-      "checkedAt": "2026-12-10T06:53:13.645Z",
-      "batches": 18,
+      "checkedAt": "2026-12-13T06:59:04.360Z",
+      "batches": 53,
       "failures": 0,
       "retry": null,
-      "durationMs": 687598,
+      "durationMs": 675351,
       "allocatedMs": 720000
     }
   },
-  "startedAt": "2026-12-10T06:41:45.500Z",
+  "startedAt": "2026-12-13T06:47:33.257Z",
   "status": "partial-with-stop",
-  "endedAt": "2026-12-10T06:53:13.677Z",
-  "durationMs": 688177
+  "endedAt": "2026-12-13T06:59:04.387Z",
+  "durationMs": 691130
 }

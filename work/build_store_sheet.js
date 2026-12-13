@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 'use strict';
 // Store sheet (店頭用の上限早見表): for buying at a real shop, one line per card with the price to stay under.
 // Cards: today's candidates of the formal and owner's conditions already in the digest, including ones the
@@ -9,6 +10,9 @@ const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check wh
 // Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
 // under the cap (owner decision 2026-12-07). The rest are folded away, not removed.
 const REACH_PCT = 20;
+const PSA9_NEAR_PSA10_PCT = 90;
+const PSA9_JUMP_PCT = 30;
+const PSA10_JUMP_LIMIT_PCT = 10;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ'], ['express', 'XP']]);
 
@@ -28,16 +32,14 @@ const prefers = (source, previous) =>
 
 function compareRows(a, b) {
   const flagged = row => row.risks.some(risk => risk === 'サイト判定は見送り' || risk === '条件から外れかけ（境目）');
-  const roi = row => row.plans[0]?.roi ?? -Infinity;
-  const missingPrice = row => row.plans[0].buy == null;
+  const roi = row => row.plans[0]?.stressRoi ?? -Infinity;
   return Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
-    Number(missingPrice(a)) - Number(missingPrice(b)) ||
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
-function build(root, digest, profileLimits = new Map()) {
+function build(root, digest, profileLimits = new Map(), previousSheet) {
   if (!digest?.profiles?.length) return null;
-  const history = read(root, 'work/market_stability_history.json', {})?.cards || {};
+  const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
   const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
   const rateRef = read(root, 'data/psa10-rate-reference.json', null);
   const lookup = require('./psa10_rate_reference').lookup;
@@ -46,25 +48,33 @@ function build(root, digest, profileLimits = new Map()) {
   const plansById = new Map();
   const flags = new Map();
   const amount = value => Number.isFinite(value) && value > 0 ? value : null;
+  // A cap-less challenge appearance fills a missing card row without replacing a regular row.
+  const cappedIds = new Set(digest.profiles.flatMap(p =>
+    (p.candidates || []).concat(p.challenge?.candidates || []).filter(c => c?.cap > 0).map(c => c.id)));
   for (const profile of digest.profiles) {
     const lists = [profile.candidates, profile.challenge?.candidates];
     const own = /^user-/.test(profile.id || '');
     const from = own ? 'マイ条件' : '正式条件';
     const plan = submissionPlan(profile);
     for (const list of lists) for (const c of list || []) {
-      if (!c?.id || !(c.cap > 0)) continue;
+      const challenge = list === profile.challenge?.candidates;
+      if (!c?.id || (!(c.cap > 0) && (!challenge || cappedIds.has(c.id)))) continue;
+      const cap = amount(c.cap);
       // Risk facts that the collapsed details would otherwise hide (owner 2026-12-11: a quick look must not lead to a loss).
-      const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false };
-      if (list === profile.candidates) flag.regular = true; else flag.challenge = true;
+      const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false, skip: false };
+      if (!challenge) flag.regular = true;
+      flag.skip ||= c.verdict === '見送り';
       if (!c.boundary) flag.steady = true;
       if (c.verdict && c.verdict !== '見送り') flag.pass = true;
       flags.set(c.id, flag);
-      const online = !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
+      const online = cap != null && !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
       const economics = c.onlineEconomics ?? (Object.hasOwn(c, 'profitBuy') ? null : c);
       const limits = profileLimits.get(profile.id)?.[c.id];
-      const source = { plan, own, cap: c.cap, buy: online,
+      const source = { plan, own, cap, buy: online,
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
+        stressProfit: Number.isFinite(limits?.stressProfit) ? limits.stressProfit : null,
+        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
       };
       if (prefers(source, lineSources.get(c.id))) lineSources.set(c.id, source);
@@ -77,16 +87,29 @@ function build(root, digest, profileLimits = new Map()) {
       const prev = byId.get(c.id);
       if (prev) {
         // The same card under two conditions: keep the lower (stricter) cap.
-        if (c.cap < prev.cap) prev.cap = c.cap;
+        if (cap != null && cap < prev.cap) prev.cap = cap;
         if (online != null && (prev.buy == null || online < prev.buy)) { prev.buy = online; prev.store = c.store || null; }
         if (!prev.from.includes(from)) prev.from.push(from);
         continue;
       }
-      byId.set(c.id, { id: c.id, name: c.name, cap: c.cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
+      byId.set(c.id, { id: c.id, name: c.name, cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
     }
+  }
+  // Card images from the site's own image bucket, so the sheet shows which card it is at a glance (owner 2026-12-11).
+  const images = new Map(), cards = new Map();
+  const previousRows = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
+  const catalog = read(root, 'data/pokemon-cards.json', []);
+  for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) {
+    if (!byId.has(card?.id)) continue;
+    cards.set(card.id, card);
+    if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
   }
   const rows = [...byId.values()].map(r => {
     const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
+    // PSA10 change over about a week, from the same daily history (display only).
+    const weekAgo = last && last[2] > 0 ? [...history[r.id]].reverse().find(e => e[2] > 0 &&
+      Date.parse(last[0]) - Date.parse(e[0]) >= 7 * 86400e3) : null;
+    const psa10Change7 = weekAgo ? Math.round((last[2] / weekAgo[2] - 1) * 1000) / 1000 : null; // fraction, e.g. -0.031
     const rate = own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null;
     const primary = lineSources.get(r.id);
     const planGroups = plansById.get(r.id);
@@ -96,17 +119,29 @@ function build(root, digest, profileLimits = new Map()) {
     const plans = [planGroups.get(primary.plan), ...otherPlans].map(({ source, from }) => ({
       plan: source.plan, label: planLabels.get(source.plan) || 'プラン不明', from: [...from],
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
+      stressProfit: source.stressProfit, stressRoi: source.stressRoi,
     }));
     const flag = flags.get(r.id);
     const risks = [];
-    if (!flag.pass) risks.push('サイト判定は見送り');
+    if (!flag.pass && (r.cap != null || flag.skip)) risks.push('サイト判定は見送り');
     if (!flag.steady) risks.push('条件から外れかけ（境目）');
     if (!flag.regular) risks.push('挑戦枠のみ（ふつうの条件には届かない）');
-    return { ...r, limits: primary.limits, plans, risks, psa10: last?.[2] > 0 ? last[2] : null,
+    const card = cards.get(r.id);
+    const psa9 = amount(card?.snkPsa9Price), psa10 = last?.[2] > 0 ? last[2] : null;
+    const previous = previousRows.get(r.id);
+    const oldPsa9 = amount(previous?.psa9), oldPsa10 = amount(previous?.psa10);
+    const nearPsa10 = psa9 != null && psa10 != null && psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT;
+    const psa9Jump = psa9 != null && psa10 != null && oldPsa9 != null && oldPsa10 != null &&
+      psa9 * 100 > oldPsa9 * (100 + PSA9_JUMP_PCT) && psa10 * 100 < oldPsa10 * (100 + PSA10_JUMP_LIMIT_PCT);
+    return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
+      ...(nearPsa10 && { psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100) }),
+      ...(psa9Jump && { previousPsa9: oldPsa9 }),
+      ...((nearPsa10 || psa9Jump) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
+      psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does.
-      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
+      low: own && own[2] > 0 ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: r.cap == null ? null : Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
       // Discount from the online price needed to reach the cap (0 when already at or under it).
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the cap, or no online price to compare with.

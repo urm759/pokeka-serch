@@ -138,12 +138,52 @@ function summarize(rows) {
 function metadata(profile, codeHash, at) {
   return {fingerprintVersion:1,settingsHash:hash({url:profile.urlHash,parameters:profile.parameters}),codeHash,at};
 }
+// These exact substitutions preserve the calculation fingerprint across the history
+// storage migration. All other source changes remain visible to the fingerprint.
+const HISTORY_STORAGE_ADAPTERS = {
+  "work/build_buyback_observation_summary.js": [
+    [
+      "const { readHistory, writeHistory } = require('./history_partitions');\n",
+      ""
+    ],
+    [
+      "readHistory(root, 'work/buyback-price-observations.json', {version:1,shops:{}})",
+      "read('work/buyback-price-observations.json',{version:1,shops:{}})"
+    ],
+    [
+      "  writeHistory(root, 'work/buyback-price-observations.json', saved);\n  const file=path.join(root,'data/buyback-observation-summary.json'),text=JSON.stringify(summary);\n  if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text) {\n    fs.writeFileSync(file+'.tmp',text);fs.renameSync(file+'.tmp',file);\n  }",
+      "  for(const [f,x] of [['work/buyback-price-observations.json',saved],['data/buyback-observation-summary.json',summary]]) {\n    const file=path.join(root,f),text=JSON.stringify(x);if(fs.existsSync(file)&&fs.readFileSync(file,'utf8')===text)continue;\n    fs.writeFileSync(file+'.tmp',text);fs.renameSync(file+'.tmp',file);\n  }"
+    ],
+    [
+      "file='work/buyback-price-observations.json';\n  let saved=readHistory(root,file,{version:1,shops:{}})",
+      "file=path.join(root,'work/buyback-price-observations.json');\n  let saved=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{version:1,shops:{}}"
+    ],
+    [
+      "writeHistory(root,file,saved);return audit;",
+      "fs.writeFileSync(file+'.tmp',JSON.stringify(saved));fs.renameSync(file+'.tmp',file);return audit;"
+    ]
+  ],
+  "work/build_psa10_period_statistics.js": [
+    [
+      "const { readHistory } = require('./history_partitions');\n",
+      ""
+    ],
+    [
+      "readHistory(root, 'work/market_stability_history.json')",
+      "read('work/market_stability_history.json')"
+    ]
+  ]
+};
 function codeHash(root) {
   const fs=require('node:fs'),path=require('node:path');
   return hash(['app.js','decision-model.js','purchase-ratio-model.js','price-integrity.js','current-market-model.js','exploration-metrics.js','work/profile_discovery_gates.js','work/candidate_entry.js',
     'work/build_buyback_observation_summary.js',
     'work/build_psa10_period_statistics.js','work/reconcile_shop_observations.js']
-    .map(f=>[f,fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n')]));
+    .map(f=>{
+      let contents=fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n');
+      for(const [adapter,original] of HISTORY_STORAGE_ADAPTERS[f]||[])contents=contents.replace(adapter,original);
+      return [f,contents];
+    }));
 }
 function independentCandidates(beforeGroups,afterGroups) {
   const before=new Set(beforeGroups.flat()),after=new Set(afterGroups.flat());

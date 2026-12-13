@@ -1,9 +1,10 @@
+const { readHistory, writeHistory } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 const marketModel = require("../market-analysis.js");
 
 const ROOT = path.join(__dirname, "..");
-const HISTORY_PATH = path.join(__dirname, "market_stability_history.json");
+const HISTORY_PATH = 'work/market_stability_history.json';
 const SUMMARY_PATH = path.join(ROOT, "data", "market-stability-summary.json");
 // Keep a calendar year for long observation windows and return validation; never manufacture history.
 const HISTORY_DAYS = 365;
@@ -164,7 +165,7 @@ function main() {
   const hareruya2 = readJson(path.join(ROOT, "data", "hareruya2-stock-summary.json"), {}).cards || {};
   const yuyutei = readJson(path.join(ROOT, "data", "yuyutei-stock-summary.json"), {}).cards || {};
   const official = readJson(path.join(ROOT, "data", "psa-population-summary.json"), {}).cards || {};
-  const history = readJson(HISTORY_PATH, { dates: [], cards: {} });
+  const history = readHistory(ROOT, HISTORY_PATH, { dates: [], cards: {} });
   if (!history.cards || typeof history.cards !== "object") history.cards = {};
   seedHistory(history);
   const receipt = readJson(path.join(ROOT,'data','psa10-observation-receipt.json'),null);
@@ -244,8 +245,7 @@ function main() {
 
   const historyText = JSON.stringify(history);
   if (Buffer.byteLength(historyText) > 512 * 1024 * 1024) throw new Error("Domestic history exceeds 365-day storage safety budget; previous history retained");
-  fs.writeFileSync(HISTORY_PATH + '.tmp', historyText, "utf8");
-  fs.renameSync(HISTORY_PATH + '.tmp', HISTORY_PATH);
+  writeHistory(ROOT, HISTORY_PATH, history);
   fs.writeFileSync(SUMMARY_PATH, JSON.stringify({
     updatedAt,
     historyDays: history.dates.length > 1

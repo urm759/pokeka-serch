@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 const decisionModel = require("../decision-model.js");
@@ -548,7 +549,7 @@ function archivePausedHistory(history, pausedShops) {
   for (const [shopId, pausedFrom] of pausedShops) {
     const prices = history.shops[shopId];
     if (!prices || history.pausedShopSnapshots?.[shopId]) continue;
-    const observations = readJson(path.join(__dirname, 'buyback-price-observations.json'), {}).shops?.[shopId];
+    const observations = readHistory(ROOT, 'work/buyback-price-observations.json').shops?.[shopId];
     // The tracked history file is carried forward by scheduled runs, including
     // after these originals leave either rolling history.
     (history.pausedShopSnapshots ||= {})[shopId] = structuredClone({pausedFrom, dates:history.dates, prices,

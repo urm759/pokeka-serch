@@ -1,3 +1,4 @@
+const { readHistory, writeHistory } = require('./history_partitions');
 const fs=require('node:fs'),path=require('node:path');
 const ROOT=path.join(__dirname,'..'),periods=[7,30,75,200];
 const verifiedNames=require('./verified-buyback-names.json');
@@ -194,24 +195,25 @@ function aggregate(saved,source,cards,now=Date.now()) {
 function build(root=ROOT) {
   const read=(f,fallback)=>fs.existsSync(path.join(root,f))?JSON.parse(fs.readFileSync(path.join(root,f),'utf8')):fallback;
   const source=read('data/shop-buyback-summary.json',{}),cards=read('data/pokemon-cards.json',[]);
-  const {saved,audit}=capture(read('work/buyback-price-observations.json',{version:1,shops:{}}),read('work/shop_buyback_catalog.json',{}),source,cards);
+  const {saved,audit}=capture(readHistory(root, 'work/buyback-price-observations.json', {version:1,shops:{}}),read('work/shop_buyback_catalog.json',{}),source,cards);
   const summary=aggregate(saved,source,cards);summary.captureHolds=audit.holds;summary.captureAudit={accepted:audit.accepted,rejected:audit.rejected,reasons:audit.reasons};
-  for(const [f,x] of [['work/buyback-price-observations.json',saved],['data/buyback-observation-summary.json',summary]]) {
-    const file=path.join(root,f),text=JSON.stringify(x);if(fs.existsSync(file)&&fs.readFileSync(file,'utf8')===text)continue;
+  writeHistory(root, 'work/buyback-price-observations.json', saved);
+  const file=path.join(root,'data/buyback-observation-summary.json'),text=JSON.stringify(summary);
+  if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text) {
     fs.writeFileSync(file+'.tmp',text);fs.renameSync(file+'.tmp',file);
   }
   return {cards:Object.keys(summary.cards).length,...audit};
 }
 function recover(refs,root=ROOT) {
-  const cp=require('node:child_process'),file=path.join(root,'work/buyback-price-observations.json');
-  let saved=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{version:1,shops:{}};const audit=[];
+  const cp=require('node:child_process'),file='work/buyback-price-observations.json';
+  let saved=readHistory(root,file,{version:1,shops:{}});const audit=[];
   for(const ref of refs) {
     if(!/^[a-f0-9]{7,40}$/.test(ref))throw Error('Explicit commit hash required for proof recovery');
     const read=f=>JSON.parse(cp.execFileSync('git',['show',ref+':'+f],{cwd:root,maxBuffer:96e6}));
     const result=capture(saved,read('work/shop_buyback_catalog.json'),read('data/shop-buyback-summary.json'),read('data/pokemon-cards.json'));
     saved=result.saved;audit.push({ref,...result.audit});
   }
-  fs.writeFileSync(file+'.tmp',JSON.stringify(saved));fs.renameSync(file+'.tmp',file);return audit;
+  writeHistory(root,file,saved);return audit;
 }
 if(require.main===module) {
   if(process.argv.includes('--recover-proof'))console.log(JSON.stringify(recover(['6fd5331c','66712a2a'])));

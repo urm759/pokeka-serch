@@ -1,8 +1,16 @@
 name: Daily Fast Update
+run-name: >-
+  Daily Fast Update${{ github.event_name == 'schedule' && format(' [cron {0}]', github.event.schedule) ||
+    (inputs.slot != '' && format(' [slot {0}]', inputs.slot)) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      slot:
+        description: "Daily timer slot (morning or evening). Leave blank for a regular manual run."
+        type: string
+        required: false
+        default: ""
       magi_release:
         description: "Resume magi after normal access has been verified"
         type: boolean
@@ -22,7 +30,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  daily_slot:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.slot != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      acquire: ${{ steps.claim.outputs.acquire }}
+      attempt: ${{ steps.claim.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Claim Daily slot before source acquisition
+        id: claim
+        env:
+          DAILY_SCHEDULE: ${{ github.event.schedule }}
+          DAILY_SLOT: ${{ inputs.slot }}
+          GH_TOKEN: ${{ github.token }}
+        run: node work/claim_daily_slot.js
+
   update:
+    needs: daily_slot
+    # A failed-jobs rerun can reuse the prior gate job's output.
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.slot == '' && needs.daily_slot.result == 'skipped') ||
+      (needs.daily_slot.result == 'success' && needs.daily_slot.outputs.acquire == 'true' && needs.daily_slot.outputs.attempt == github.run_attempt)) }}
     runs-on: ubuntu-latest
     # Keep the existing source budgets and allow the five extra magi PSA10 pages.
     timeout-minutes: 34
@@ -41,22 +79,32 @@ jobs:
       - name: Run deterministic delta update
         id: delta
         env:
-          FAST_DEEP_SCAN: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 19 * * *') && '1' || '0' }}
+          FAST_DEEP_SCAN: ${{ (github.event.schedule == '30 19 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot != 'evening')) && '1' || '0' }}
           FAST_PARENT_FINALIZES: "daily"
         run: node work/daily_fast_update.js
       - name: Refresh independent sources and preserve individual failures
+        id: independent_sources
         env:
           SNKR_RAW_LIMIT: "100"
           SNKR_RAW_MAX_RUNTIME_MS: "360000"
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
-          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *') && '1' || '0' }}
+          MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           node work/audit_acquisition_progress.js --baseline
           node work/run_daily_sources.js
-          node work/test_daily_source_isolation.js
+      - name: Publish magi checkpoint immediately after acquisition
+        if: always() && steps.independent_sources.outcome != 'skipped' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
+        run: node work/publish_magi_checkpoint.js
+      - name: Verify independent source isolation
+        run: node work/test_daily_source_isolation.js
       - name: Retain the first magi cloud GET result
         if: always() && hashFiles('work/magi-cloud-probe.json') != ''
         uses: actions/upload-artifact@v7
@@ -260,6 +308,9 @@ jobs:
           git add work/fixed-price-reference.json work/priority-freshness-history.json
           git add work/completion-outcomes-baseline.json work/completion-outcomes-last.json work/completion-outcome-history work/card-completion-queue.json
           git add work/calendar-progress-history.json
+          for parts in work/market_stability_history-parts work/buyback-price-observations-parts work/calendar-progress-history-parts; do
+            if [ -d "$parts" ]; then git add -- "$parts"; fi
+          done
           git add work/update-validation-state.json
           git add -u -- data work
           if git diff --cached --quiet; then
@@ -327,7 +378,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish magi PSA10 reference after a failed delta
-        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * *')
+        if: failure() && steps.delta.outcome == 'failure' && github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}

@@ -122,6 +122,8 @@ jobs:
         run: node work/recover_failed_price_run.js --latest-monitor
       - name: Plan saved publication before optional acquisition
         id: catchup_plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node work/catchup_validation_mode.js
       - name: Fill missed price intervals with shared cooldown and access budgets
         if: steps.catchup_plan.outputs.mode == 'acquire'
@@ -312,6 +314,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data work/automatic-workflow-evidence.json work/verified-price-cadence-history.json work/calendar-progress-history.json work/priority-freshness-history.json work/priority-price-checkpoint.json
+          for parts in work/verified-price-cadence-history-parts work/calendar-progress-history-parts; do
+            if [ -d "$parts" ]; then git add -- "$parts"; fi
+          done
           node work/publish_data_checkpoint.js "Publish independent data health observation"
       - name: Report newly detected alerts
         run: node work/watch_update_health.js --report-alerts

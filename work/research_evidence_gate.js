@@ -1,3 +1,4 @@
+const { readHistory } = require('./history_partitions');
 const fs = require('node:fs'), path = require('node:path');
 const read = (root, file, fallback = {}) => { try { return JSON.parse(fs.readFileSync(path.join(root, file))); } catch { return fallback; } };
 const SUPPORT = ['grossBuybackRate', 'buybackShops', 'buybackPremiumPct', 'continuity30', 'continuityObservedDays'];
@@ -51,6 +52,6 @@ function load(root) {
     populationSpec[id] = shards.get(entry.sh).identities?.[id] || null;
   }
   return { cards: read(root, 'data/pokemon-cards.json', []), population, populationSpec,
-    buybacks: read(root, 'work/buyback-price-observations.json'), quarantines: read(root, 'data/shop-identity-quarantine.json').rows || [] };
+    buybacks: readHistory(root, 'work/buyback-price-observations.json'), quarantines: read(root, 'data/shop-identity-quarantine.json').rows || [] };
 }
 module.exports = { filter, load };

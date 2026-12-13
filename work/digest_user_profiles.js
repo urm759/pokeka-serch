@@ -9,7 +9,7 @@ const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
-const { digestPurchase, onlineEconomics } = require('./build_daily_digest');
+const { digestPurchase, onlineEconomics, storeSheetPlanLimits } = require('./build_daily_digest');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
@@ -92,7 +92,7 @@ function evaluate(root, profile, at, before) {
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
   const storeSheetLimits = Object.fromEntries([...new Set([...selected, ...challenge.keys()])]
-    .map(c => [c.id, api.threeLineLimits(c)]));
+    .map(c => [c.id, storeSheetPlanLimits(api, c)]));
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
