@@ -1,8 +1,16 @@
 name: Daily Fast Update
+run-name: >-
+  Daily Fast Update${{ github.event_name == 'schedule' && format(' [cron {0}]', github.event.schedule) ||
+    (inputs.slot != '' && format(' [slot {0}]', inputs.slot)) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      slot:
+        description: "Daily timer slot (morning or evening). Leave blank for a regular manual run."
+        type: string
+        required: false
+        default: ""
       magi_release:
         description: "Resume magi after normal access has been verified"
         type: boolean
@@ -22,7 +30,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  daily_slot:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.slot != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      acquire: ${{ steps.claim.outputs.acquire }}
+      attempt: ${{ steps.claim.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Claim Daily slot before source acquisition
+        id: claim
+        env:
+          DAILY_SCHEDULE: ${{ github.event.schedule }}
+          DAILY_SLOT: ${{ inputs.slot }}
+          GH_TOKEN: ${{ github.token }}
+        run: node work/claim_daily_slot.js
+
   update:
+    needs: daily_slot
+    # A failed-jobs rerun can reuse the prior gate job's output.
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.slot == '' && needs.daily_slot.result == 'skipped') ||
+      (needs.daily_slot.result == 'success' && needs.daily_slot.outputs.acquire == 'true' && needs.daily_slot.outputs.attempt == github.run_attempt)) }}
     runs-on: ubuntu-latest
     # Keep the existing source budgets and allow the five extra magi PSA10 pages.
     timeout-minutes: 34
@@ -41,7 +79,7 @@ jobs:
       - name: Run deterministic delta update
         id: delta
         env:
-          FAST_DEEP_SCAN: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 19 * * *') && '1' || '0' }}
+          FAST_DEEP_SCAN: ${{ (github.event.schedule == '30 19 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot != 'evening')) && '1' || '0' }}
           FAST_PARENT_FINALIZES: "daily"
         run: node work/daily_fast_update.js
       - name: Refresh independent sources and preserve individual failures

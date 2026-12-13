@@ -122,6 +122,8 @@ jobs:
         run: node work/recover_failed_price_run.js --latest-monitor
       - name: Plan saved publication before optional acquisition
         id: catchup_plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node work/catchup_validation_mode.js
       - name: Fill missed price intervals with shared cooldown and access budgets
         if: steps.catchup_plan.outputs.mode == 'acquire'
