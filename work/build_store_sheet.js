@@ -13,6 +13,9 @@ const REACH_PCT = 20;
 const PSA9_NEAR_PSA10_PCT = 90;
 const PSA9_JUMP_PCT = 30;
 const PSA10_JUMP_LIMIT_PCT = 10;
+// A card's own PSA official record under this share of PSA10 gets the "PSA10 rate is low" chip (display only;
+// the rate itself is already in the profit and limits). Owner 12-13: the rate shown follows the calculation.
+const OFFICIAL_SOURCE = 'このカードのPSA公式実績', OFFICIAL_LOW_RATE = 0.5;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ'], ['express', 'XP']]);
 
@@ -115,7 +118,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     // 12-13: show the PSA10 rate the caps and profits were calculated with (e.g. this card's PSA population),
     // not a separate GemRate/group figure; 25 of 42 rows differed, some by 30 points.
     const used = Number.isFinite(primary.hitRate) ? primary.hitRate : null;
-    const usedSource = used == null ? null : primary.hitRateSource === 'PSA公式取得率' ? 'このカードのPSA公式実績' : primary.hitRateSource || '計算の想定';
+    const usedSource = used == null ? null : primary.hitRateSource === 'PSA公式取得率' ? OFFICIAL_SOURCE : primary.hitRateSource || '計算の想定';
     const rate = used ?? (own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null);
     const planGroups = plansById.get(r.id);
     // The existing headline takes precedence when a formal-only plan has a lower cap.
@@ -145,8 +148,10 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: used != null ? usedSource : own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
-      // The card's own rate decides the caution when known; otherwise its era/kind group does.
-      low: used != null || (own && own[2] > 0) ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: r.cap == null ? null : Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
+      // The card's own rate decides the caution when known; otherwise its era/kind group does. PSA official
+      // records run lower than the GemRate-based group medians, so they get their own line (half or fewer PSA10).
+      low: used != null && usedSource === OFFICIAL_SOURCE ? rate < OFFICIAL_LOW_RATE
+        : used != null || (own && own[2] > 0) ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: r.cap == null ? null : Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
       // Discount from the online price needed to reach the cap (0 when already at or under it).
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the highest ギリギリライン of the card's plans (owner 12-13:

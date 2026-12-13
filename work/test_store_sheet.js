@@ -166,6 +166,10 @@ for (const cap of [9000, 5000]) {
   assert.equal(used.rate, 0.291);
   assert.equal(used.rateSource, 'このカードのPSA公式実績');
   assert.equal(used.low, true);
+  // PSA official records run lower than the GemRate-based 75% line: only half or fewer PSA10 gets the chip.
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.611, hitRateSource: 'PSA公式取得率'}).low, false);
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.499, hitRateSource: 'PSA公式取得率'}).low, true);
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.5, hitRateSource: 'PSA公式取得率'}).low, false);
   const fallback = reachOf(9000, {stress: 9000, hitRate: 0.8, hitRateSource: '自己実績約80%・利用者申告値（公式未取得の代用）'});
   assert.equal(fallback.rate, 0.8);
   assert.equal(fallback.rateSource, '自己実績約80%・利用者申告値（公式未取得の代用）');
