@@ -49,8 +49,10 @@ async function test() {
   // Owner 12-12 split, 12-13 B: each weekly card ties up cost x weeks out. Priority 52,980 x 14.43 = 764,425; value 20,500 x 22.43 = 459,786.
   // Value only: 4,050,000 / 459,786 -> 8. Two priority cards leave 2,521,149 -> 5 value cards.
   assert.match(html, /<b>提出の配分<\/b> 1週間に バリューだけ <b>8枚<\/b>／プライオリティ 2＋バリュー 5（合計 7枚）/);
-  assert.match(html, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週/);
-  assert.match(html, /<strong>混ぜるなら：プライオリティ 2枚＋バリュー 5枚<\/strong>（合計 7枚 \/ 週）/);
+  // Owner 12-13: the average purchase each count assumes is shown next to it.
+  assert.match(html, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週（仕入れ平均 ¥15,000）/);
+  assert.match(html, /<strong>混ぜるなら：プライオリティ 2枚＋バリュー 5枚<\/strong>（合計 7枚 \/ 週・プライオリティの仕入れ平均 ¥40,000）/);
+  assert.match(html, /バリューの平均仕入れ <input id="buy-user-value" class="plan-buy" [^>]*value="" placeholder="15000"> 円/);
   const combos = [...html.matchAll(/<li(?: class="key")?>プライオリティ (\d+)枚＋バリュー (\d+)枚/g)].map(m => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(combos, [[0, 8], [1, 7], [2, 5], [3, 3], [4, 2], [5, 0]]);
   assert.match(html, /<li class="key">プライオリティ 2枚＋バリュー 5枚/);
@@ -68,7 +70,7 @@ async function test() {
   const withProfit = { ...digest, profiles: digest.profiles.map(p => p.id === 'user-priority' ? { ...p, candidates: p.candidates.map(c => ({ ...c, profit: 20000 })) }
     : p.id === 'user-value' ? { ...p, candidates: [{ ...card(15000), profit: 10000 }] } : p) };
   const calc = await render(withProfit);
-  assert.match(calc, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週<span class="reason"> → 月の利益の見込み ¥347,000<\/span>/);
+  assert.match(calc, /<strong>バリューだけ：最大 8枚<\/strong> \/ 週（仕入れ平均 ¥15,000）<span class="reason"> → 月の利益の見込み ¥347,000<\/span>/);
   // 500,000 a month: value only ceil(500,000 / 43,333) = 12 a week; funds 12 x 459,786 / 0.9 = 6,130,476 -> 6,130,000.
   assert.match(calc, /月 ¥500,000 の利益に必要な枚数/);
   assert.match(calc, /バリューだけ：バリュー 12枚<\/strong> \/ 週 ・ 必要な資金 ¥6,130,000 ・ <span class="down">あと ¥1,630,000 足りない<\/span>/);
@@ -81,6 +83,15 @@ async function test() {
   assert.match(own, /月 ¥200,000 の利益に必要な枚数/);
   assert.match(own, /バリューだけ：バリュー 5枚<\/strong>/);
   assert.doesNotMatch(own, /混ぜるなら/);
+  // A typed average purchase (a dearer value mix) replaces today's candidates for counts and funds, not for profit.
+  // Value 30,000 + 5,500 = 35,500 x 22.43 weeks = 796,214; 4,050,000 / 796,214 -> 5 a week.
+  const typed = await renderWith(withProfit, { 'pokeka-digest-buy-user-value': '30000' });
+  assert.match(typed, /<strong>バリューだけ：最大 5枚<\/strong> \/ 週（仕入れ平均 ¥30,000（入力））/);
+  assert.match(typed, /1枚あたり <b>¥35,500<\/b>（仕入れ ¥30,000＋鑑定費 ¥5,500）/);
+  assert.match(typed, /仕入れ値は入力した平均（今日の候補の平均は ¥15,000）/);
+  assert.match(typed, /id="buy-user-value" [^>]*value="30000"/);
+  // Profit per card stays today's candidates: 5 x 10,000 x 52/12 = 216,667 -> 217,000.
+  assert.match(typed, /月の利益の見込み ¥217,000/);
   // Without profits the target lines say so instead of guessing.
   assert.match(html, /バリューだけ：算出不可（今日の候補の利益がない）/);
   // Without plan data (an older digest) the section is left out.
