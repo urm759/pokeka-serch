@@ -215,7 +215,10 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
 }
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
 function storeSheetPlanLimits(api, card) {
-  const limits = api.threeLineLimits(card);
+  // The PSA10 rate the limits were calculated with, so the store sheet shows the same rate (owner 12-13).
+  const assumed = card.buyLimits?.clean?.assumptions;
+  const rate = Number.isFinite(assumed?.hitRate) ? { hitRate: assumed.hitRate, hitRateSource: assumed.hitRateSource || null } : {};
+  const limits = { ...api.threeLineLimits(card), ...rate };
   if (!(limits.stress > 0)) return limits;
   // Use the same scenario and efficiency model as the online offer, with a manual buy price.
   const previous = api.state.efficiencyManualPrice;

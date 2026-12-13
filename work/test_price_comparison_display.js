@@ -73,14 +73,14 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   const card = { lines: { store: 20000, online: 18000, stress: 25000, stressPrice: 95000 }, currentStoreOffer: { value: 18500 } };
   const guide = { capState: 'available', cap: 26000, reasons: ['出口未取得'] };
   const html = goContext.note(card, { purchasePrice: 17500 }, guide);
-  assert.match(html, /店舗基準の上限<\/span><strong>¥20,000<\/strong>/);
+  // Owner 12-13: the store-based cap is no longer shown (the owner shops by the ギリギリライン).
+  assert.doesNotMatch(html, /店舗基準の上限|go-line-store|¥20,000/);
   assert.match(html, /通販基準の上限<\/span><strong>¥18,000<\/strong>/);
   assert.match(html, /計算買値 ¥17,500（中央値・参考価格）／通販基準より ¥500 安い/);
   assert.match(html, /今の最安 ¥18,500／通販基準より ¥500 高い/);
   assert.match(html, /ギリギリライン<\/span><strong>¥25,000<\/strong><small>相場が下がった想定（PSA10 ¥95,000）/);
   assert.match(html, /<details><summary>ふつうの上限・通販基準の決め方<\/summary><strong>¥26,000<\/strong>.*短縮:出口未取得.*2割増やして.*<\/details>/);
   // Readability (owner 2026-12-08): each line has its own colour, short one-line notes, price comparison as a coloured status row.
-  assert.match(html, /class="go-line go-line-store"><span>店舗基準の上限<\/span><strong>¥20,000<\/strong><small>店頭で状態を見て買うときの上限<\/small><\/div>/);
   assert.match(html, /<p class="go-compare-status"><span class="go-compare-price within">計算買値 ¥17,500/);
   assert.match(html, /<span class="go-compare-price over">今の最安 ¥18,500/);
   assert.doesNotMatch(html, /91日モデルの参考値/);
@@ -92,7 +92,7 @@ assert.match(css, /\.candidate-glance \.price-cell strong,\.price-comparison-gri
   assert.match(learned, /200日平均 ¥100,000 から学習した下げ幅 23%（仮・期間不足・0組）／底は今の値段から（下げ幅 20%・500組）／温度別は学習中/);
   assert.match(learned, /期間不一致.*154日.*91日予測.*購入GOは保留/);
   const missing = goContext.note({ lines: { store: 0, online: null, stress: 0 } }, null, null);
-  assert.equal([...missing.matchAll(/<strong>算出不可<\/strong>/g)].length, 4);
+  assert.equal([...missing.matchAll(/<strong>算出不可<\/strong>/g)].length, 3);
   assert.match(missing, /計算買値 未確認/);
   assert.match(missing, /今の最安 未確認/);
   assert.doesNotMatch(missing, /通販基準より|¥0/);

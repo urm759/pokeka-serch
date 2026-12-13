@@ -230,8 +230,8 @@ setImmediate(()=>{
   assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
   assert.match(foreground, /id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表/);
   assert.match(foreground, /資金の11%まで・1枚4%まで（バリュー／プライオリティ）/);
-  assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥9,600/);
-  assert.match(foreground, /PSA9の損が大きい.*店舗基準の上限/);
+  assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥10,000/);
+  assert.match(foreground, /PSA9の損が大きい.*ギリギリライン/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   assert.match(toc, /#headline.*#return-season.*#capacity.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
@@ -289,8 +289,11 @@ const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline
   Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
 });
 assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],[],new Map(),new Map()),/✗ 外れた/);
-const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy:5000,limits:{store:6000}}]}, []);
-assert.match(oldSheet, /旧カード.*店舗基準の上限.*¥6,000/);
+const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy:5000,limits:{store:6000,stress:6500}}]}, []);
+assert.match(oldSheet, /旧カード.*ギリギリライン.*¥6,500/);
+// Owner 12-13: the store-based cap is not shown; at a shop the owner looks for the ギリギリライン.
+assert.doesNotMatch(oldSheet, /店舗基準|店舗上限|¥6,000/);
+assert.match(oldSheet, /店頭ではギリギリライン以下なら仕入れ候補/);
 assert.doesNotMatch(oldSheet, /NaN|undefined|今の値段なし/);
 const limits = {store:6000,online:5000,stress:6500};
 const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy:5000,plans:[
