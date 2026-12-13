@@ -148,7 +148,28 @@ for (const cap of [9000, 5000]) {
   assert.deepEqual(ordered.rows.map(r => r.id), ['z-no-price', 'a-low', 'z-high', 'a-no-price', 'b-boundary', 'a-pass']);
   assert.equal(ordered.rows[0].buy, null);
   assert.equal(ordered.rows[0].plans[0].stressProfit, 3000);
-  assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, cap === 9000);
+  // Owner 12-13: reach is judged against the highest ギリギリライン (12,000 here), not the online cap.
+  assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, true);
+}
+{
+  // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.
+  const reachOf = (cap, lim) => sheet.build(root, {profiles: [{id: 'user-value', url: '/?psaPlan=value', candidates: [row('r', cap)]}]},
+    new Map([['user-value', {r: lim}]])).rows[0];
+  assert.equal(reachOf(5000, {stress: 9000}).reach, true);
+  assert.equal(reachOf(5000, {stress: 8000}).reach, false);
+  assert.equal(reachOf(9000, {}).reach, true);
+  assert.equal(reachOf(5000, {}).reach, false);
+  assert.match(reachOf(5000, {}).id, /^r$/);
+  // Owner 12-13: the PSA10 rate shown is the one the caps were calculated with (this card's PSA population here),
+  // and the low-rate warning follows it.
+  const used = reachOf(9000, {stress: 9000, hitRate: 0.291, hitRateSource: 'PSA公式取得率'});
+  assert.equal(used.rate, 0.291);
+  assert.equal(used.rateSource, 'このカードのPSA公式実績');
+  assert.equal(used.low, true);
+  const fallback = reachOf(9000, {stress: 9000, hitRate: 0.8, hitRateSource: '自己実績約80%・利用者申告値（公式未取得の代用）'});
+  assert.equal(fallback.rate, 0.8);
+  assert.equal(fallback.rateSource, '自己実績約80%・利用者申告値（公式未取得の代用）');
+  assert.equal(fallback.low, false);
 }
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
@@ -171,11 +192,11 @@ assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" widt
 // Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
 assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
-assert.match(page, /<span class="sheet-store">店舗 <strong>'\+yen\(p\.limits\.store\)/);
+assert.doesNotMatch(page, /sheet-store|店舗基準の上限|limits\.store\)/, 'owner 12-13: no store-based cap in the sheet');
 assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
 assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(p\.limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
-assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚（通販の最安が上限より'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
+assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
 assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);

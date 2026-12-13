@@ -1700,7 +1700,6 @@ function goLimitNoteHtml(card, view, guide) {
   const notes = guide ? [guide.noProfitMargin ? "利益余裕なし" : "", compactWarningText([...(guide.reasons || []), ...(guide.warnings || [])]), guide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""].filter(Boolean) : [];
   const guideNote = notes.length ? `<small class="reference-warning">${escapeHtml(notes.join("／"))}</small>` : "";
   return `<div class="go-compare">
-    <div class="go-line go-line-store"><span>店舗基準の上限</span><strong>${yen(store)}</strong><small>店頭で状態を見て買うときの上限</small></div>
     <div class="go-line go-line-online"><span>通販基準の上限</span><strong>${yen(online)}</strong><small>状態が見えないぶん低め（仮の値）</small></div>
     <div class="go-line go-line-stress"><span>ギリギリライン</span><strong>${yen(stress)}</strong><small>相場が下がった想定（PSA10 ${yen(stressPrice, "想定価格未取得")}）でも赤字にならない上限。超えたら買わない</small>${card.futurePriceForecast?.floorLearning ? `<small>${escapeHtml(floorDescription(card.futurePriceForecast))}</small>` : ""}</div>
     <p class="go-compare-status">${comparison("計算買値", buy, buyBasis)}${comparison("今の最安", card.currentStoreOffer?.value)}</p>
@@ -1756,8 +1755,9 @@ function compactStatsHtml(card, view, psa9Loss) {
   const highest = support.highestQuote, w75 = support.meanWindows?.[75];
   const keyLimits = threeLineLimits(card);
   const offer = card.currentStoreOffer?.value;
-  const comparable = offer > 0 && keyLimits.store > 0;
-  const gap = comparable ? keyLimits.store - offer : null;
+  // Owner 12-13: at a shop the owner looks for the ギリギリライン, so the price band compares with it (not the store cap).
+  const comparable = offer > 0 && keyLimits.stress > 0;
+  const gap = comparable ? keyLimits.stress - offer : null;
   const difference = gap == null ? '' : gap < 0
     ? `<strong class="negative">上限超え −${yen(-gap)}（${pct(gap / offer * 100)}）</strong>`
     : `<strong class="positive">あと ${gap > 0 ? '+' : ''}¥${fmt.format(gap)} / ${pct(gap / offer * 100)}</strong>`;
@@ -1769,7 +1769,7 @@ function compactStatsHtml(card, view, psa9Loss) {
   return {
     rate,
     profit: `<div class="headline-profit"><span>期待利益</span><strong class="${profit.className}" aria-label="期待利益 ${profit.text}">${profit.text}</strong><small class="${numericTone(roi)}">利益率 ${percent(roi)}</small></div>`,
-    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → 店舗基準の上限 <b>${yen(keyLimits.store)}</b> ${difference}${periodWarning ? ` <span class="card-fact" title="${escapeHtml(periodWarning)}">参考値</span>` : ""}</div>
+    overview: `<div class="card-price-band">今の最安 <b>${yen(offer)}</b> → ギリギリライン <b>${yen(keyLimits.stress)}</b> ${difference}${periodWarning ? ` <span class="card-fact" title="${escapeHtml(periodWarning)}">参考値</span>` : ""}</div>
       ${forecast?.floorLearning ? `<p class="helper">${escapeHtml(floorDescription(forecast))}</p>` : ""}`,
     stats: `<div class="card-stats" aria-label="仕入れの数字">
         ${cell("PSA10現在相場", yen(card.psa10), "stat-market")}
@@ -7738,7 +7738,6 @@ const lookWarningLabels = {
   formal: "正式条件のみ",
   period: "期間不一致・購入GO保留",
   single: "1店のみ・他店と未比較",
-  over: "店舗上限超え",
   onlineOver: "通販上限超え",
   stressOver: "ギリギリ超え・見送り",
   outside: "条件外・購入保留",
@@ -7824,7 +7823,7 @@ function lookLowRate(card, published) {
 
 function lookCardWarnings(card, {onBoundary, historyBoundary, margin, challengeOnly, published, diagnostic}) {
   const offer = card.currentStoreOffer?.value;
-  const {store, online, stress} = threeLineLimits(card);
+  const {online, stress} = threeLineLimits(card);
   const risks = published?.risks || [];
   return Object.entries({
     skip: card.purchaseDecision?.verdict === "見送り" || risks.includes("サイト判定は見送り"),
@@ -7835,7 +7834,6 @@ function lookCardWarnings(card, {onBoundary, historyBoundary, margin, challengeO
     formal: published?.from?.includes("正式条件") && !published.from.includes("マイ条件"),
     period: card.forecastPeriodMismatch,
     single: state.singleShopBuy && cardEfficiency(card)?.singleShop,
-    over: offer > 0 && Number.isFinite(store) && offer > store,
     onlineOver: offer > 0 && Number.isFinite(online) && offer > online,
     outside: diagnostic,
   }).filter(([, active]) => active).map(([key]) => key);
@@ -7903,7 +7901,7 @@ function renderBuyingOverview(cards, context) {
         <span class="look-pick-status" data-tone="${go ? "go" : checking ? "pending" : "neutral"}">${go ? "GO" : checking ? "確認中" : "候補"}</span>
         <h3><a href="${escapeHtml(url.href)}">${title}</a></h3>
         <dl><div><dt>今の最安</dt><dd>${lookMoney(card.currentStoreOffer?.value, "未確認")}</dd></div>
-        <div><dt>店舗上限</dt><dd>${lookMoney(threeLineLimits(card).store)}</dd></div>
+        <div><dt>ギリギリ</dt><dd>${lookMoney(threeLineLimits(card).stress)}</dd></div>
         <div><dt>期待利益</dt><dd class="${numericTone(profit)}">${signedExpectedMoney(profit).text}</dd></div></dl>
       </div>${lookWarningMarkup(warnings, card.id)}
     </article>`;
@@ -9088,7 +9086,6 @@ function renderContent() {
     const stockNote = soldBasis?.onlineUnavailable ? "通販在庫なし・店頭で確認" : stockWatchBadge(card);
     const compactMoney = [
       ["今の最安", lookMoney(card.currentStoreOffer?.value, "未確認")],
-      ["店舗上限", lookMoney(limits.store)],
       ["通販上限", lookMoney(limits.online)],
       ["ギリギリ", lookMoney(limits.stress)],
     ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
@@ -9133,7 +9130,7 @@ function renderContent() {
           </div>
           ${lookWarningMarkup(buyWarnings, card.id)}
           ${compact ? `<dl class="look-price-lines">${compactMoney}</dl>
-          <div class="look-conclusion" data-tone="${viewVerdict.tone}"><span>店舗上限 <b>${lookMoney(limits.store)}</b></span><span>期待利益 <b>${profit}</b></span><strong>${viewVerdict.label}</strong></div>` : ""}
+          <div class="look-conclusion" data-tone="${viewVerdict.tone}"><span>ギリギリ <b>${lookMoney(limits.stress)}</b></span><span>期待利益 <b>${profit}</b></span><strong>${viewVerdict.label}</strong></div>` : ""}
           ${compact?.stats || ""}
           ${margin ? `<p class="candidate-margin">条件まで <b>${margin.pct.toFixed(1)}%余裕</b>（${escapeHtml(margin.label)}）</p>` : ''}
           ${stockNote ? `<p class="look-stock-note">${escapeHtml(stockNote)}</p>` : ""}

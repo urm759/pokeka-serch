@@ -70,10 +70,9 @@ summary{cursor:pointer}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
 .sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
 .sheet-lines strong{white-space:nowrap}
-.sheet-lines .sheet-store{font-size:18px}
-.sheet-lines .sheet-stress{font-size:16px}
-.sheet-store strong{color:#8a5300}.sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
-@media (prefers-color-scheme: dark){.sheet-store strong{color:#fbbf24}.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
+.sheet-lines .sheet-stress{font-size:18px}
+.sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
+@media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
 #offline-banner{padding:8px;background:var(--warn-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
@@ -372,11 +371,10 @@ summary{cursor:pointer}
   function aiPurchaseLine(row){
     var plans=row.plans||[];
     var plan=plans.reduce(function(best,p){
-      return Number.isFinite(p.limits?.store)&&(!best||p.limits.store>best.limits.store)?p:best;
+      return Number.isFinite(p.limits?.stress)&&(!best||p.limits.stress>best.limits.stress)?p:best;
     },null);
     var limits=plan?.limits||row.limits||{};
-    return '<div class="row"><span class="sheet-store">店舗 <strong>'+yen(limits.store)+'</strong></span> ／ '+
-      '<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span> ・ '+sheetLink(row.id,'早見表で見る')+
+    return '<div class="row"><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span> ・ '+sheetLink(row.id,'早見表で見る')+
       (plans.length>1&&plan?'<span class="chip '+planClass(plan)+'">'+esc(plan.label)+'</span>':'')+'</div>';
   }
   function groupAiPicks(ai,sheetRows){
@@ -447,8 +445,7 @@ summary{cursor:pointer}
     function item(x){
       var online=x.cap===null?'':x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'今の最安 在庫なし';
       var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
-      var rate=x.rate!=null?'PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'）':'PSA10率 データなし';
-      var limits=x.limits||{}, name=shortName(x.name);
+      var rate=x.rate!=null?'PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'）':'PSA10率 データなし';      var limits=x.limits||{}, name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);
       var profile=owners.get(x.id)?.profile||challenge;
       var plans=x.plans||[];
@@ -456,7 +453,7 @@ summary{cursor:pointer}
       var risks=(x.risks||[]).concat(x.low?['PSA10取得率が低い']:[]);
       if(psa9Losses.has(x.id))risks.push('PSA9の損が大きい');
       if(challenge?.eye)risks.push('目利きしだい');
-      if(x.cap===null&&!plans.some(function(p){return p.limits.store>0;}))risks.push('店舗上限を算出できません');
+      if(x.cap===null&&!plans.some(function(p){return p.limits.stress>0;}))risks.push('ギリギリラインを算出できません');
       var isNew=gained?.has(x.id);
       var cheap=Number.isFinite(x.buy)&&Number.isFinite(x.caution)&&x.buy<x.caution;
       var psa9Chips=(x.psa9ToPsa10Pct!=null?'<span class="chip warn" title="PSA9 の集計値が PSA10 の'+esc(x.psa9ToPsa10Pct)+'%。件数の分からない集計値なので、PSA9 になったときの利益を割り引いて見る">⚠ PSA9≒PSA10</span>':'')+
@@ -474,9 +471,8 @@ summary{cursor:pointer}
         psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+'</div>':'';
       var lines=multi?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+
-          '<span class="sheet-store">店舗 <strong>'+yen(p.limits.store)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+
-          '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span>'+stressEconomics(p)+'</div>';
-      }).join(''):'<div class="sheet-lines"><span class="sheet-store">店舗基準の上限 <strong>'+yen(limits.store)+'</strong></span><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
+          '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+stressEconomics(p)+'</div>';
+      }).join(''):'<div class="sheet-lines"><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
         '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+stressEconomics(plans[0])+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
@@ -490,14 +486,14 @@ summary{cursor:pointer}
     // Older digests have no reach flag: then every card is in the main list.
     var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
-      '<p class="reason">店舗上限までは仕入れ候補、その先は状態しだい。ギリギリラインを超えたら見送り。</p>'+
+      '<p class="reason">店頭ではギリギリライン以下なら仕入れ候補（状態Aが前提）。超えたら見送り。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの利益率が高い順（見送り・境目は最後）</p>'+
       explanation('<p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新しく入ったものだけ</button>'+
       '<ul id="storeSheetList">'+near.map(item).join('')+'</ul>'+
-      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚（通販の最安が上限より'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.map(item).join('')+'</ul></details>':'')+
+      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.map(item).join('')+'</ul></details>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></section>';
   }
   function bindStoreSheet(){

@@ -119,7 +119,7 @@ async function verifyDropGuardRequestOrdering() {
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261212-site-search-mode',['app.js']],
+  ['20261213-stress-line',['app.js']],
   [candidateEntryVersion,['exploration-metrics.js']],
   ['20261210-floor-learning',['current-market-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],
