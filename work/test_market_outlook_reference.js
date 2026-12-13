@@ -16,6 +16,9 @@ assert.deepEqual(built.month.slice(0, 3), ['2026-12', '横ばい', '下げ止ま
 // JST month: 12-31 16:00Z is already January in Japan.
 assert.equal(outlook.build(repo, new Date('2026-12-31T16:00:00Z')).month[0], '2027-01');
 assert.equal(outlook.build(repo, new Date('2027-07-01T00:00:00Z')), null, 'an outlook past its end is not shown');
+// The digest builder passes Date.now() as a number (12-14: the outlook was missing in production).
+assert.equal(outlook.build(repo, Date.parse('2026-12-31T16:00:00Z')).month[0], '2027-01', 'a number timestamp works');
+assert.equal(outlook.build(repo, '2026-12-14T00:00:00Z').month[0], '2026-12', 'a date string works');
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'outlook-'));
 assert.equal(outlook.build(empty, now), null, 'no file, no outlook');
 
