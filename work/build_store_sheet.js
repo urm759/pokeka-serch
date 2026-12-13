@@ -5,6 +5,7 @@ const { readHistory } = require('./history_partitions');
 // online shops have no stock of or price above the cap (a shop sale can still be under the cap).
 // Display only: the cap is the site's own operational limit; nothing here changes caps, verdicts or conditions.
 const fs = require('node:fs'), path = require('node:path');
+const popModel = require('../gemrate-pop-model');
 
 const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check why it is cheap" (reference only)
 // Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
@@ -13,6 +14,10 @@ const REACH_PCT = 20;
 const PSA9_NEAR_PSA10_PCT = 90;
 const PSA9_JUMP_PCT = 30;
 const PSA10_JUMP_LIMIT_PCT = 10;
+// 2026-12-13: 90th percentile of 196 measurable stage 2 cards (4.9041%), rounded to 0.1 percentage points.
+const POP_SURGE_MEASURED_ON = '2026-12-13';
+const POP_SURGE_MIN_PCT = 4.9;
+const DAY = 86400000;
 // A card's own PSA official record under this share of PSA10 gets the "PSA10 rate is low" chip (display only;
 // the rate itself is already in the profit and limits). Owner 12-13: the rate shown follows the calculation.
 const OFFICIAL_SOURCE = 'このカードのPSA公式実績', OFFICIAL_LOW_RATE = 0.5;
@@ -40,10 +45,44 @@ function compareRows(a, b) {
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
+function addPopSurges(rows, gemrate, date) {
+  const candidates = [];
+  const referenceDay = popModel.day(date);
+  for (const row of rows) {
+    const pop = gemrate?.cards?.[row.id];
+    const summary = gemrate?.population?.cards?.[row.id];
+    const recent = popModel.compare(pop, summary, 30);
+    if (!recent.available || recent.span < 21 || recent.rate === null || recent.rate < POP_SURGE_MIN_PCT) continue;
+
+    const age = (referenceDay - popModel.day(pop[3])) / DAY;
+    // Match bottom watch's age limit and minimum span for the earlier interval.
+    if (referenceDay === null || age < 0 || age > 30) continue;
+    const w30 = summary[3][1], w75 = summary[3][2];
+    const earlierSpan = w75 ? (popModel.day(w30[0]) - popModel.day(w75[0])) / DAY : 0;
+    candidates.push({ row, signal: {
+      pct30: recent.rate, recentDaily: recent.daily,
+      earlierDaily: earlierSpan >= 7 ? (w30[1] - w75[1]) / earlierSpan : null,
+      asOf: pop[3],
+    } });
+  }
+
+  const maxMarked = Math.floor(rows.length / 5);
+  let thresholdPct = POP_SURGE_MIN_PCT;
+  if (candidates.length > maxMarked) {
+    const firstExcluded = candidates.sort((a, b) => b.signal.pct30 - a.signal.pct30)[maxMarked].signal.pct30;
+    // Raise the line to the next tenth of a point, including when several cards tie at the cutoff.
+    thresholdPct = (Math.floor(firstExcluded * 10) + 1) / 10;
+  }
+  for (const { row, signal } of candidates) {
+    if (signal.pct30 >= thresholdPct) row.popSurge = signal;
+  }
+  return { thresholdPct, measuredOn: POP_SURGE_MEASURED_ON };
+}
+
 function build(root, digest, profileLimits = new Map(), previousSheet) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
-  const gem = read(root, 'data/gemrate-reference-summary.json', {})?.cards || {};
+  const gemrate = read(root, 'data/gemrate-reference-summary.json', null);
   const rateRef = read(root, 'data/psa10-rate-reference.json', null);
   const lookup = require('./psa10_rate_reference').lookup;
   const byId = new Map();
@@ -109,7 +148,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
   }
   const rows = [...byId.values()].map(r => {
-    const last = history[r.id]?.at(-1), own = gem[r.id], ref = rateRef && lookup(rateRef, r.id);
+    const last = history[r.id]?.at(-1), own = gemrate?.cards?.[r.id], ref = rateRef && lookup(rateRef, r.id);
     // PSA10 change over about a week, from the same daily history (display only).
     const weekAgo = last && last[2] > 0 ? [...history[r.id]].reverse().find(e => e[2] > 0 &&
       Date.parse(last[0]) - Date.parse(e[0]) >= 7 * 86400e3) : null;
@@ -158,7 +197,8 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       // at a shop the owner looks for that line), or over the cap when no line exists, or no online price at all.
       reach: r.buy == null || r.buy <= (Math.max(0, ...plans.map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
   }).sort(compareRows);
-  return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows,
+  const popSurgeRule = addPopSurges(rows, gemrate, digest.date);
+  return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows, popSurgeRule,
     note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }

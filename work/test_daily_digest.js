@@ -203,7 +203,7 @@ vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
       challengeRules:{share:11,cardShare:4,plans:['value','priority']},
       magi:{held:true},
       market:{stale:true,periods:[{days:7}],candidates:{profiles:{}},groups:{}},
-      aiPicks:{picks:[{id:"trial",name:"注目カード",buy:8400,cap:9000,rate:0.8},{id:"no-sheet",name:"早見表外",buy:8000,cap:8000,rate:0.8}]},
+      aiPicks:{note:"言語モデルは使わず、候補から自動選定。",picks:[{id:"trial",name:"注目カード",buy:8400,cap:9000,rate:0.8},{id:"no-sheet",name:"早見表外",buy:8000,cap:8000,rate:0.8}]},
       storeSheet:{rows:[{id:'trial',name:'挑戦カード',cap:7000,risks:['挑戦枠のみ'],limits:{store:9600},plans:[{plan:'value',label:'バリュー',limits:{store:9600,stress:10000}},{plan:'priority',label:'プライオリティ',limits:{store:12000,stress:13000}}]},{id:'warn',name:'大きな損 SR[SM9 107/095]',limits:{store:13000,online:12000,stress:16500}},
         {id:stockWatch.id,name:'新着・遠い',reach:false,limits:{store:9000}}]},
       psa10RateRef:{cards:{warn:['SM・SR',0.63,20]}}
@@ -221,10 +221,11 @@ setImmediate(()=>{
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
-  assert.match(rendered,/バリュー 5月上旬（上がりやすい時期）／プライオリティ 3月上旬／XP 3月上旬/);
+  assert.match(rendered,/バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月上旬/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
-  assert.match(returns,/季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前/);
+  assert.match(returns,/<div class="name">プライオリティ・XP<\/div>/);
+  assert.match(returns,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">PSAは返却が遅れる場合があります。.*季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前/);
   assert.doesNotMatch(returns,/[%¥％]|\d円/);
   const foreground=rendered.slice(0,rendered.indexOf('<details class="digest-background">'));
   assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
@@ -244,6 +245,9 @@ setImmediate(()=>{
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
   assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
+  const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
+  assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);
+  assert.equal((ai.match(/言語モデルは使わず/g) || []).length, 1);
   assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下/);
   assert.doesNotMatch(foreground, /href="#sheet-trial">早見表で見る<\/a>/, 'an AI card above the sheet cap is not listed');
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
@@ -300,8 +304,8 @@ const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy
   {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
   {label:'XP',limits,buy:null,stressProfit:null,stressRoi:null},
 ]}, {id:'single',name:'単一プラン',limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
-assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても <span title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益<\/span> <b class="loss">−¥250<\/b>・期待利益率 <b class="loss">-2.5%<\/b>（下げの見通しなら ±0）/);
-assert.match(newSheet, /単一プラン.*期待利益<\/span> <b>¥200<\/b>・期待利益率 <b>2.0%<\/b>（下げの見通しなら ±0）.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
+assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても <span title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益<\/span> <b class="loss">−¥250<\/b>・期待利益率 <b class="loss">-2.5%<\/b><\/span>/);
+assert.match(newSheet, /単一プラン.*期待利益<\/span> <b>¥200<\/b>・期待利益率 <b>2.0%<\/b><\/span>.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
 assert.equal((newSheet.match(/で買っても <span title="[^"]*">期待利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
 assert.match(newSheet, /<summary>通販価格など<\/summary>.*今の最安 ¥5,000/);
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
