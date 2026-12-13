@@ -176,7 +176,9 @@ summary{cursor:pointer}
   // (mirror image for up). 7 and 30 days agreeing, or one leaning while the other is flat, gives that direction;
   // opposite leans, or no lean, give 横ばい.
   // Owner 12-13: the profit shown is after the PSA fee, selling fees and shipping/other costs (income tax not deducted).
-  var NET_PROFIT_NOTE='鑑定料・売るときの手数料・送料などを引いたあと（税金は引く前）';
+  // Owner 12-13: the profit is an expected value (PSA10 and PSA9 outcomes averaged by the card's PSA10 rate), not what
+  // one card is sure to leave, so it is labelled 期待利益／期待利益率.
+  var NET_PROFIT_NOTE='PSA10になる率で平均した1枚あたりの見込み。鑑定料・売るときの手数料・送料などを引いたあと（税金は引く前）';
   function marketLean(g){
     if(!g||!g.compared||!Number.isFinite(g.updatedMedianPct)||g.downPct==null||g.upPct==null)return null;
     if(g.updatedMedianPct<=-0.5&&g.downPct-g.upPct>=5)return 'down';
@@ -335,7 +337,7 @@ summary{cursor:pointer}
     return '<li class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+(warn||loss||singleShopHtml(c.singleShop))+condition+'</div><div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip warn">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
-      '<span class="key-num" title="'+NET_PROFIT_NOTE+'">純利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
+      '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
       (warn&&loss?loss:'')+(c.singleShop&&(warn||loss)?singleShopHtml(c.singleShop):'')+'</div>'+soldHtml+'</li>';
   }
   function gainedCards(own){
@@ -476,8 +478,8 @@ summary{cursor:pointer}
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
       var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
       var roi=p.stressRoi.toFixed(1)+'%';
-      return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても <span title="'+NET_PROFIT_NOTE+'">純利益</span> <b'+
-        (p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>・利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>（下げの見通しなら ±0）</span>';
+      return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても <span title="'+NET_PROFIT_NOTE+'">期待利益</span> <b'+
+        (p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>・期待利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>（下げの見通しなら ±0）</span>';
     }
     function item(x){
       var online=x.cap===null?'':x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'今の最安 在庫なし';
@@ -524,7 +526,7 @@ summary{cursor:pointer}
     var near=s.rows.filter(function(x){return x.reach!==false;}),far=s.rows.filter(function(x){return x.reach===false;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
       '<p class="reason">店頭ではギリギリライン以下なら仕入れ候補（状態Aが前提）。超えたら見送り。</p>'+
-      '<p class="reason">並び：ギリギリラインで買ったときの利益率が高い順（見送り・境目は最後）</p>'+
+      '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
       explanation('<p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
