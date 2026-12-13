@@ -164,6 +164,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::market trend not built: ' + error.message);
   }
+  // Outside market outlook (owner 12-13): provisional reference beside the measured market lines.
+  try {
+    const outlook = require('./market_outlook_reference').build(root, now);
+    if (outlook) digest.marketOutlook = outlook;
+  } catch (error) {
+    console.warn('::warning::market outlook reference not built: ' + error.message);
+  }
   // Bottom watch (4-J AE): reference only; a failure must not stop the candidate digest.
   try {
     const bottomWatch = require('./bottom_watch').build(root, now, personal);

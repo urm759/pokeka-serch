@@ -148,6 +148,11 @@ summary{cursor:pointer}
     var x=jun(date);
     return x.month===10||x.month===11||x.month===5||x.month===4&&x.label==='下旬';
   }
+  // Owner 12-13: the outside outlook (provisional) for the month a plan's cards go on sale.
+  function outlookFor(o,date){
+    var r=o&&o.months&&o.months.find(function(x){return x[0]===String(date).slice(0,7);});
+    return r?r[1]:null;
+  }
   function returnRows(d,profiles){
     var date=d.date||jstDay();
     return plannedProfiles(profiles).slice().sort(function(a,b){
@@ -155,14 +160,15 @@ summary{cursor:pointer}
     }).map(function(p){
       var sale=addDays(date,p.plan.lockDays);
       return {name:planName(p),returned:junLabel(jun(addDays(date,p.plan.lockDays-7))),
-        start:junLabel(jun(sale)),window:saleWindow(sale),good:seasonal(sale)};
+        start:junLabel(jun(sale)),window:saleWindow(sale),good:seasonal(sale),outlook:outlookFor(d.marketOutlook,sale)};
     });
   }
   function returnHtml(rows){
     if(!rows.length)return '';
     return '<section id="return-season"><h2>プランごとの返却予定</h2>'+backToToc()+'<ul>'+rows.map(function(r){
       return '<li><div class="name">'+esc(r.name)+'</div><div class="row"><span>返却 <b>'+r.returned+'</b></span><span>売り出し <b>'+r.window+
-        '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span></div></li>';
+        '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span>'+
+        (r.outlook?'<span class="chip muted">外の見通し（仮）'+esc(r.outlook)+'</span>':'')+'</div></li>';
     }).join('')+'</ul><p class="legend">PSAは返却が遅れる場合があります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期です。季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前。</p></section>';
   }
   // Owner 12-13: one overall word for the market (display only, from the existing 7-day and 30-day figures).
@@ -190,7 +196,36 @@ summary{cursor:pointer}
     return {dir:dir,label:word[dir]+'傾向',tone:dir,
       reason:leans.map(function(x){return x.days+'日 '+word[x.lean];}).join('・')};
   }
-  function marketHtml(m){
+  // Owner 12-13: an outside summary taken in provisionally (past index numbers the site never measured, and a
+  // month-by-month outlook). One line beside the measured lines; the rest folds into くわしく. Display only.
+  function outlookParts(o){
+    if(!o||!o.months)return null;
+    var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
+    var mon=function(ym){return Number(String(ym).slice(5))+'月';};
+    var now=o.month;
+    // The return months already show in 返却予定; the outside word for each sale month is added there, not here.
+    var line='<p class="market-quick outlook">外の見通し（仮）'+(now?mon(now[0])+' PSA10 '+esc(now[1])+'／素体 '+esc(now[2]):'今月の見通しなし')+'</p>';
+    var cell=function(v){return '<td>'+esc(v||'—')+'</td>';};
+    var pct=function(n){return (n>0?'+':'')+n+'%';};
+    var man=function(n){return (Math.round(n/100)/100)+'万';};
+    var detail='<h3>外のまとめ（仮・'+esc(day(o.asOf))+'時点）</h3>'+
+      (now?'<p class="row">今月 ・ 上げ材料：'+esc(now[3]||'—')+'／下げ材料：'+esc(now[4]||'—')+'</p>':'')+
+      '<div class="market-scroll"><table><caption>月ごとの見通し（外の人の予想）</caption><thead><tr><th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体</th></tr></thead><tbody>'+
+      o.months.map(function(r){return '<tr><th scope="row">'+mon(r[0])+'</th>'+cell(r[1])+cell(r[2])+'</tr>';}).join('')+'</tbody></table></div>'+
+      '<p class="row">返却の波：'+esc((o.returns||[]).map(function(r){return r[0]+' '+r[1];}).join('／'))+'</p>'+
+      '<p class="row">新商品：'+esc((o.events||[]).map(function(r){return day(r[0])+' '+r[1];}).join('／'))+'</p>'+
+      '<p class="row">見方を変える合図（外の指数）：'+esc((o.scenarios||[]).map(function(r){return r[0]+'＝'+r[1]+' → '+r[2];}).join('／'))+'</p>'+
+      '<h3>過去の数字（外の指数・仮）</h3>'+
+      (o.now?'<p class="row">'+esc(day(o.now.date))+' PSA10指数 '+yen(o.now.psa10)+'／素体指数 '+yen(o.now.raw)+' ・ PSA10は素体の'+o.now.ratio+'倍'+
+        (o.ratio?'（4年の平均'+o.ratio.average4y+'倍・幅'+o.ratio.low4y+'〜'+o.ratio.high4y+'倍）':'')+'</p>':'')+
+      '<div class="market-scroll"><table><caption>月末の指数（グラフの読み取り）</caption><thead><tr><th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体</th><th scope="col">倍率</th></tr></thead><tbody>'+
+      (o.monthEnd||[]).map(function(r){return '<tr><th scope="row">'+esc(r[0].replace('-','/'))+'</th><td>'+man(r[1])+'</td><td>'+man(r[2])+'</td><td>'+(Math.round(r[1]/r[2]*100)/100)+'倍</td></tr>';}).join('')+'</tbody></table></div>'+
+      '<p class="row">1月の動き（12月末→1月末・PSA10／素体）：'+esc((o.january||[]).map(function(r){return r[0]+'年 '+pct(r[1])+'／'+pct(r[2]);}).join('、'))+'</p>'+
+      '<p class="row">発売30日前→60日後（PSA10／素体）：'+esc((o.releases||[]).map(function(r){return r[0]+'（'+r[2]+'） '+pct(r[3])+'／'+pct(r[4]);}).join('、'))+'</p>'+
+      '<p><small>'+esc(o.provisional||'')+'。出典：'+esc(o.source||'')+'。答え合わせは、このページの実測（上の7日・30日の値動き）と月ごとに比べます。</small></p>';
+    return {line:line,detail:detail};
+  }
+  function marketHtml(m,outlook){
     if(!m)return '';
     var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
     var signed=function(n,unit){
@@ -257,8 +292,9 @@ summary{cursor:pointer}
     var quick=figures.map(function(value,i){
       return '<p class="market-quick">'+value+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
     }).join('');
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+
-      explanation(breadth+phase+words+extras+weekly+'<div class="market-scroll"><table>'+
+    var other=outlookParts(outlook);
+    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+(other?other.line:'')+
+      explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
   }
@@ -349,7 +385,8 @@ summary{cursor:pointer}
     var eye=challenges.filter(function(c){return c.eye;}).length;
     if(challenges.length)lines.push('<li class="key"><b>挑戦枠</b> '+(challenges.length-eye)+'件 ・ <b>目利きしだい</b> '+eye+'件</li>');
     if(returns.length)lines.push('<li class="key"><b>返却予定</b> '+returns.map(function(r){
-      return esc(r.name)+' '+r.start+(r.good?'（上がりやすい時期）':'');
+      var notes=(r.good?['上がりやすい時期']:[]).concat(r.outlook?['外の見通し '+r.outlook]:[]);
+      return esc(r.name)+' '+r.start+(notes.length?'（'+esc(notes.join('・'))+'）':'');
     }).join('／')+' に売り出し</li>');
     var warns=headlineWarnings(own);
     if(m&&m.stale)warns.push('相場の集計が更新遅れ');
@@ -749,7 +786,7 @@ summary{cursor:pointer}
       ['capacity','提出の配分',capacityHtml(d,profiles)],
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
       // Owner 12-12: the market overview sits right above the store sheet, not in the background.
-      ['market','全体相場',marketHtml(d.market)],
+      ['market','全体相場',marketHtml(d.market,d.marketOutlook)],
       ['store-sheet','店舗シート',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[
