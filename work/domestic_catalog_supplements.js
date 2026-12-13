@@ -7,9 +7,20 @@ function apply(cards,entries,previous=[],at=new Date().toISOString()) {
     if(!entry.officialSource?.startsWith('https://www.pokemon-card.com/') || entry.language!=='ja' || !entry.identityEvidence)throw Error('Unverified official supplement');
     const collision=cards.find(c=>c.id===entry.id);
     if(collision && key(collision)!==key(entry))throw Error('Supplement ID identity conflict: '+entry.id);
-    if(cards.some(c=>c.id===entry.id || key(c)===key(entry)))continue;
-    const old=previous.find(c=>c.id===entry.id);
     const identity=canonicalIdentity(entry);
+    const listed=collision||cards.find(c=>key(c)===key(entry));
+    if(listed) {
+      // 12-13: once a provider lists the same printed card, the provider row (which keeps the old id through its
+      // identityKey) can lack the rarity the official page proved. Fill only missing official fields, never
+      // overwrite, so the approved GemRate fingerprint (id, identityKey, name, rarity, ...) stays the same.
+      if(listed.identityKey===identity.key) {
+        for(const field of ['rarity','officialSource','identityEvidence','identityCheckedAt']) {
+          if((listed[field]==null||listed[field]==='')&&entry[field]!=null&&entry[field]!=='')listed[field]=entry[field];
+        }
+      }
+      continue;
+    }
+    const old=previous.find(c=>c.id===entry.id);
     if(identity.reviewRequired)throw Error('Supplement identity incomplete: '+entry.id);
     const card={price:null,snkPsa10Price:null,snkPsa9Price:null,priceObservedAt:null,psa9ObservedAt:null,tv7:null,tv30:null,p10tv7:null,p10tv30:null,img:null,snkUrl:null,
       ...old,...entry,identityKey:identity.key,cardNumber:identity.cardNumber,identityReviewRequired:false,firstSeenAt:old?.firstSeenAt||at,isNew:!old};
