@@ -498,6 +498,20 @@
     };
   }
 
+  const PSA9_MAX_PSA10_RATIO = 0.80; // 12-14 利用者承認
+
+  function capPsa9SalePrice(psa9Price, psa10Price, conditionFactor = 1) {
+    return Number.isFinite(Number(psa10Price)) && Number(psa10Price) > 0 && Number(psa9Price) > 0
+      ? Math.min(Number(psa9Price), Number(psa10Price) * PSA9_MAX_PSA10_RATIO * conditionFactor)
+      : psa9Price;
+  }
+
+  function lowerGradePriceAt(assumptions, psa10Price) {
+    const price = assumptions?.lowerGradePrice;
+    return assumptions?.psa9ConditionFactor == null ? price
+      : capPsa9SalePrice(price, psa10Price, assumptions.psa9ConditionFactor);
+  }
+
   function gradeAssumptions(input) {
     const conditionFactor = input.condition === "scratch" ? 0.55 : 1;
     const officialRate = Number(input.officialRate);
@@ -506,13 +520,16 @@
     const baseRate = hasOfficialRate ? officialRate / 100 : Number(input.fallbackRate || 0.8);
     const actualPsa9 = Number(input.psa9Price);
     const fallbackLowerGrade = Number(input.fallbackLowerGradePrice || 0);
+    const psa9ConditionFactor = input.condition === "scratch" ? 0.8 : 1;
+    // With no PSA10 price, retain the existing 5% discount against PSA9 itself.
     const lowerGradeBase = actualPsa9 > 0
-      ? Math.min(actualPsa9, Number(input.forecastPrice || actualPsa9) * 0.95)
+      ? input.forecastPrice ? capPsa9SalePrice(actualPsa9, input.forecastPrice) : actualPsa9 * 0.95
       : fallbackLowerGrade;
     return {
       hitRate: clamp(baseRate * conditionFactor, 0.01, 0.98),
       hitRateSource: hasOfficialRate ? "PSA公式取得率" : String(input.fallbackLabel || "設定取得率"),
-      lowerGradePrice: Math.max(0, lowerGradeBase * (input.condition === "scratch" ? 0.8 : 1)),
+      lowerGradePrice: Math.max(0, lowerGradeBase * psa9ConditionFactor),
+      ...(actualPsa9 > 0 && { psa9ConditionFactor }),
       lowerGradeSource: actualPsa9 > 0 ? String(input.psa9Source || "PSA9市場価格") : String(input.fallbackLowerGradeSource || "平均美品の75%推定"),
     };
   }
@@ -524,7 +541,7 @@
     const saleExtraCost = Math.max(0, Number(input.saleExtraCost || 0));
     const riskMultiplier = Math.max(0, 1 - Number(input.riskBufferPct || 0) / 100);
     const psa10Net = Number(input.forecastPrice || 0) * saleMultiplier - saleExtraCost;
-    const lowerGradeNet = Number(input.assumptions.lowerGradePrice || 0) * saleMultiplier - saleExtraCost;
+    const lowerGradeNet = Number(lowerGradePriceAt(input.assumptions, input.forecastPrice) || 0) * saleMultiplier - saleExtraCost;
     const expectedSaleBeforeRisk = input.assumptions.hitRate * psa10Net + (1 - input.assumptions.hitRate) * lowerGradeNet;
     const expectedSale = expectedSaleBeforeRisk * riskMultiplier;
     const expectedProfit = expectedSale - purchasePrice - fee;
@@ -666,9 +683,7 @@
     const stressPsa10Price = Math.max(0, Number(input.stressPsa10Price || 0));
     const deductionRate = clamp(Number(input.deductionRate ?? 3), 0, 5);
     const hitRate = clamp(Number(input.assumptions?.hitRate || 0), 0, 1);
-    const lowerGradePrice = Math.max(0, Number(input.assumptions?.lowerGradePrice || 0));
     const marketplaceMultiplier = Math.max(0, 1 - Number(input.saleFeeRate || 0) / 100);
-    const lowerGradeNet = lowerGradePrice * marketplaceMultiplier - Math.max(0, Number(input.saleExtraCost || 0));
     const fee = Math.max(0, Number(input.fee || 0));
     const targetProfit = Math.max(0, Number(input.minExpectedProfit || 0));
     const annualRequiredRoi = Number(input.lockDays) > 0
@@ -685,6 +700,8 @@
       const { priceRatio, grossPrice, deductionAmount, netPsa10 } = buybackScenarioProceeds({
         grossCurrent, currentPsa10Price, psa10Price, deductionRate, saleExtraCost: input.saleExtraCost, travelCost,
       });
+      const lowerGradePrice = Math.max(0, Number(lowerGradePriceAt(input.assumptions, psa10Price) || 0));
+      const lowerGradeNet = lowerGradePrice * marketplaceMultiplier - Math.max(0, Number(input.saleExtraCost || 0));
       const expectedSale = hitRate * netPsa10 + (1 - hitRate) * lowerGradeNet;
       const breakEvenRaw = expectedSale - fee;
       const profitCap = expectedSale - fee - targetProfit;
@@ -732,7 +749,7 @@
       deductionRate,
       deductionAmount: legacyScenario?.deductionAmount ?? null,
       netForecast: legacyScenario?.netPsa10 ?? null,
-      lowerGradeNet: Math.round(lowerGradeNet),
+      lowerGradeNet: legacyScenario?.lowerGradeNet ?? null,
       expectedSale: legacyScenario?.expectedSale ?? null,
       breakEvenMaxPrice: legacyScenario?.breakEvenMaxPrice ?? null,
       targetMaxPrice: legacyScenario?.targetMaxPrice ?? null,
@@ -905,7 +922,7 @@
       : null;
     const currentEconomics = expectedEconomics({ ...input, forecastPrice: currentPsa10Price, purchasePrice, riskBufferPct: 0 });
     const bearishEconomics = expectedEconomics({ ...input, forecastPrice: bearishPsa10Price, purchasePrice, riskBufferPct: 0 });
-    const lowerGradeNet = lowerGradePrice * saleMultiplier - saleExtraCost;
+    const lowerGradeNet = currentEconomics.lowerGradeNet;
     const psa9Profit = lowerGradeNet - purchasePrice - fee;
     const psa9NonLossMaxPrice = Math.max(0, lowerGradeNet - fee);
     // Keep the decision cap unchanged; retain the signed boundary for display.
@@ -1159,5 +1176,5 @@
     };
   }
 
-  return { MODEL_VERSION, hasBlockingDataAnomaly, comparablePriceEvidence, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, buybackScenarioProceeds, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
+  return { MODEL_VERSION, capPsa9SalePrice, lowerGradePriceAt, hasBlockingDataAnomaly, comparablePriceEvidence, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, buybackScenarioProceeds, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
 });

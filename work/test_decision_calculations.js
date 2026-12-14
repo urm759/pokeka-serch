@@ -40,6 +40,26 @@ assert.equal(economics.expectedSale, 70100);
 assert.equal(economics.expectedProfit, 27100);
 assert.ok(Math.abs(economics.expectedRoi - 63.0232558) < 0.0001);
 
+const gengar = { forecastPrice: 150000, purchasePrice: 90000, fee: 12375, saleFeeRate: 10, saleExtraCost: 450, lockDays: 91 };
+const gengarGrades = { forecastPrice: gengar.forecastPrice, psa9Price: 148000, officialRate: 83.616 };
+const cappedGrades = model.gradeAssumptions(gengarGrades);
+assert.equal(cappedGrades.lowerGradePrice, 120000);
+assert.equal(model.gradeAssumptions({...gengarGrades, psa9Price: 120000}).lowerGradePrice, 120000);
+assert.equal(model.gradeAssumptions({...gengarGrades, psa9Price: 119999}).lowerGradePrice, 119999);
+assert.equal(model.gradeAssumptions({...gengarGrades, forecastPrice: 0}).lowerGradePrice, 140600, 'existing 5% discount when PSA10 is missing');
+assert.equal(model.gradeAssumptions({...gengarGrades, psa9Price: null, fallbackLowerGradePrice: 130000}).lowerGradePrice, 130000);
+assert.equal(model.capPsa9SalePrice(148000, null), 148000);
+assert.equal(model.capPsa9SalePrice(undefined, 150000), undefined);
+const cappedProfit = model.expectedEconomics({...gengar, assumptions: cappedGrades}).expectedProfit;
+const previousProfit = model.expectedEconomics({...gengar, assumptions: {hitRate: cappedGrades.hitRate, lowerGradePrice: 142500}}).expectedProfit;
+assert.equal(Math.round(previousProfit - cappedProfit), 3318);
+const stress = model.expectedEconomics({...gengar, forecastPrice: 100000, assumptions: cappedGrades});
+assert.equal(stress.lowerGradeNet, 80000 * 0.9 - 450);
+const scratched = model.gradeAssumptions({...gengarGrades, condition: 'scratch'});
+assert.equal(scratched.lowerGradePrice, 96000);
+assert.equal(model.lowerGradePriceAt(scratched, 100000), 64000);
+
+
 const economicsWithOverseasReference = model.expectedEconomics({
   purchasePrice: 30000,
   forecastPrice: 100000,

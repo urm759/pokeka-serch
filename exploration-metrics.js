@@ -289,7 +289,8 @@
     if (observed.unverifiedDays !== 0) warnings.push(`参考・観測の取得根拠未確認 ${observed.unverifiedDays == null ? '日数未集計' : observed.unverifiedDays+'日'}。日時・仕様の証拠は捏造しない`);
     if (finite(card.psa10) && observed.mean > card.psa10) warnings.push('平均が現在相場より高い：下落局面では楽観的な試算になる可能性。平均への回帰・返却時売価の保証なし');
     warnings.push('PSA10は国内日次観測平均／非10は現在の国内PSA9価格で仮置き。実成約平均・買取平均ではない');
-    const expectedSale = reasons.length ? null : (view.assumedRate * observed.mean + (1-view.assumedRate)*view.lowerGradePrice)*(1-feeRate/100)-extra;
+    const lowerGradePrice = card.psa9Audit?.estimated === false ? decisionModel.capPsa9SalePrice(view.lowerGradePrice, observed.mean) : view.lowerGradePrice;
+    const expectedSale = reasons.length ? null : (view.assumedRate * observed.mean + (1-view.assumedRate)*lowerGradePrice)*(1-feeRate/100)-extra;
     return {expectedSale:finite(expectedSale) ? expectedSale : null,observed:{...observed,age},warnings,reasons};
   }
   function buybackObservationEconomics(summary,card,view,days,settings,now=Date.now()) {
