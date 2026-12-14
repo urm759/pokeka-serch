@@ -23,12 +23,15 @@ const s = sheet.build(root, digest, new Map([
 ]));
 const gengar = 'x-128212';
 fs.writeFileSync(path.join(root, 'data/pokemon-cards.json'), JSON.stringify([
-  {id:gengar,snkPsa9Price:148000,snkUrl:'https://snkrdunk.com/products/128212'}, {id:'lower',snkPsa9Price:96000}, {id:'exact',snkPsa9Price:130000,snkUrl:'https://snkrdunk.com.example.org/card'},
+  {id:gengar,snkPsa9Price:148000,snkUrl:'https://snkrdunk.com/products/128212'},
+  {id:'lower',snkPsa9Price:134999}, {id:'near-boundary',snkPsa9Price:135000},
+  {id:'exact',snkPsa9Price:130000,snkUrl:'https://snkrdunk.com.example.org/card'},
 ]));
 fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.stringify({cards:{
-  [gengar]:[['2026-12-10',10000,150000]], lower:[['2026-12-10',10000,150000]], exact:[['2026-12-10',10000,150000]],
+  [gengar]:[['2026-12-10',10000,150000]], lower:[['2026-12-10',10000,150000]],
+  'near-boundary':[['2026-12-10',10000,150000]], exact:[['2026-12-10',10000,150000]],
 }}));
-const warningDigest = {profiles:[{id:'user-value',candidates:[row(gengar,8000,{buy:10000}),row('lower',12000),row('exact',12000)]}]};
+const warningDigest = {profiles:[{id:'user-value',candidates:[row(gengar,8000,{buy:10000}),row('lower',12000),row('near-boundary',12000),row('exact',12000)]}]};
 const previousSheet = {rows:[{id:gengar,psa9:96250,psa10:150000},{id:'exact',psa9:100000,psa10:150000}]};
 const warningSheet = sheet.build(root,warningDigest,new Map(),previousSheet);
 const warningRow = (data,id=gengar) => data.rows.find(r=>r.id===id);
@@ -36,6 +39,7 @@ assert.equal(warningRow(warningSheet).psa9,148000);
 assert.equal(warningRow(warningSheet).psa9ToPsa10Pct,99);
 assert.equal(warningRow(warningSheet).previousPsa9,96250);
 assert.equal(warningRow(warningSheet,'lower').psa9ToPsa10Pct,undefined);
+assert.equal(warningRow(warningSheet,'near-boundary').psa9ToPsa10Pct,90);
 assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined);
 assert.equal(warningRow(warningSheet,'exact').snkUrl,undefined);
 assert.equal(warningRow(warningSheet,'exact').psa9ToPsa10Pct,undefined);
@@ -181,10 +185,10 @@ const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
 const storeSheetHtml = require('node:vm').runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
   'return storeSheetHtml;})()', {URL});
 const html = storeSheetHtml(warningSheet,warningDigest.profiles);
-const farHtml = html.slice(html.indexOf('id="storeSheetFarList"'));
-assert.match(farHtml, /PSA10 の99%。.*?>⚠ PSA9≒PSA10<\/span>/);
-assert.match(farHtml, /title="前回 ¥96,250 → 今回 ¥148,000">⚠ PSA9 が急に上がった<\/span>/);
-assert.match(farHtml, /href="https:\/\/snkrdunk\.com\/products\/128212" target="_blank" rel="noopener">PSA9 の出品を見る<\/a>/);
+const warningMain = html.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
+assert.match(warningMain, /PSA10 の99%。.*?>⚠ PSA9≒PSA10<\/span>/);
+assert.match(warningMain, /title="前回 ¥96,250 → 今回 ¥148,000">⚠ PSA9 が急に上がった<\/span>/);
+assert.match(warningMain, /href="https:\/\/snkrdunk\.com\/products\/128212" target="_blank" rel="noopener">PSA9 の出品を見る<\/a>/);
 assert.equal((html.match(/PSA9 の出品を見る/g)||[]).length,1,'one link for two warnings, none for untrusted URLs');
 for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/128212']) {
   assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
@@ -211,7 +215,7 @@ assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa1
 assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules,gained\)/);
 assert.match(page, /店頭用の上限早見表/);
-assert.match(page, /bindStoreSheet\(\)/);
+assert.match(page, /bindStoreSheet\(previous\)/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /store sheet not built/, 'a failure must not stop the daily article');
 // Owner 12-12 (ピカチュウ プロモ 200): cards with two plans label each plan line once, keep the lines beside the image,
@@ -234,6 +238,73 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
 }
+// A risk stays visible even when the row would otherwise be folded by its online price.
+{
+  const profile = {id:'user-value', url:'https://example.test/?psaPlan=value',
+    candidates:[{id:'loss', cap:10000, psa9Loss:'PSA9 なら 約−5,000円（買値の50%・国内集計値）'},
+      {id:'under', cap:10000, psa9Loss:'PSA9 なら 約−4,999円（買値の49.99%・国内集計値）'}]};
+  const farRow = (id, extra = {}) => ({id, name:id, cap:10000, buy:15000, reach:false, ...extra});
+  const marked = {pct30:5, recentDaily:10, earlierDaily:1};
+  const rendered = storeSheetHtml({rows:[farRow('loss'), farRow('under'), farRow('stock', {buy:null}),
+    farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
+  const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
+  const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['stock','今の最安 在庫なし'],
+    ['boundary','条件から外れかけ（境目）'], ['surge','⚠ PSA10が急に増加']]) {
+    const item = visible.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
+    assert.ok(item.split('<details')[0].includes(warning), warning);
+    assert.equal(folded.includes('id="sheet-' + id + '"'), false);
+  }
+  assert.match(folded, /id="sheet-under"/);
+  assert.doesNotMatch(folded, /PSA9の損が大きい/);
+}
+
+{
+  const plans = [['user-priority','priority',16000,19000], ['user-value','value',10000,12000],
+    ['user-xp','express',26000,30000]];
+  const profiles = plans.map(([id, plan]) => ({id,url:'https://example.test/?psaPlan='+plan,
+    candidates:[row('shared',15000), row(plan,15000)]}));
+  const limits = new Map(plans.map(([id,plan,online,stress]) =>
+    [id,{shared:{online,stress},[plan]:{online,stress}}]));
+  const result = sheet.build(root,{profiles},limits);
+  const shared = result.rows.find(r => r.id === 'shared');
+  assert.deepEqual(shared.plans.map(p => [p.plan,p.label,p.limits.online,p.limits.stress]), [
+    ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000], ['express','XP',26000,30000],
+  ]);
+  for (const [,plan] of plans) {
+    assert.deepEqual(result.rows.find(r => r.id === plan).plans.map(p => p.plan), [plan]);
+  }
+}
+
+// Check every published price against its own plan, including rows with more than one plan.
+{
+  const {storeSheet, profiles} = require('../data/daily-digest.json');
+  const rendered = storeSheetHtml(storeSheet, profiles);
+  const items = new Map(Array.from(rendered.matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
+    match => [match[1], match[0]]));
+  const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
+  assert.equal(items.size, storeSheet.rows.length);
+  for (const row of storeSheet.rows) {
+    const item = items.get(row.id);
+    assert.ok(item, row.id);
+    for (const [field, css] of [['stress','sheet-stress'], ['online','sheet-online']]) {
+      const values = Array.from(item.matchAll(new RegExp('<span class="' + css + '">[^<]*<strong>([^<]*)<\\/strong>', 'g')),
+        match => match[1]);
+      assert.deepEqual(values, row.plans.map(p => yen(p.limits[field])), row.id+' '+field);
+    }
+    const analysis = item.match(/class="analysis-link" href="([^"]+)"[^>]*>分析を見る<\/a>/);
+    assert.ok(analysis, row.id);
+    const url = new URL(analysis[1].replace(/&amp;/g, '&'));
+    assert.equal(url.searchParams.get('card'), row.id);
+    assert.equal(url.searchParams.get('psaPlan'), row.plans[0].plan);
+    url.searchParams.delete('card');
+    assert.ok(profiles.some(p => {
+      const source = url.searchParams.get('challenge') === '1' ? p.challenge : p;
+      return source?.url && new URL(source.url).href === url.href && source.candidates.some(c => c.id === row.id);
+    }), row.id+' analysis profile');
+  }
+}
+
 assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
 assert.match(page,/classList\.contains\('sheet-img'\)/);
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');

@@ -46,7 +46,7 @@ async function test() {
   assert.doesNotMatch(front, /資金は未入力|1枚あたりの利益は|最初の返却|組み合わせ（1週間）|プランごと|月の利益 ＝/);
   const [conditions, details] = folded.split('</details>');
   assert.match(conditions, /^<summary>条件を変える<\/summary>/);
-  assert.deepEqual(inputIds(conditions), ['mixp', 'buy-user-priority', 'buy-user-value', 'buy-user-xp']);
+  assert.deepEqual(inputIds(conditions), ['mixp', 'buy-user-priority', 'buy-user-value', 'buy-user-xp', 'own-rate']);
   assert.match(conditions, /資金は未入力のため450万円で計算/);
   assert.match(details, /<summary>組み合わせ・くわしく<\/summary>.*1枚あたりの利益は.*最初の返却.*組み合わせ（1週間）.*プランごと.*月の利益 ＝/);
   assert.match(html, /value="4500000"/);
