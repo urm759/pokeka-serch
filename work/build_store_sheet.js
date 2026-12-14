@@ -45,18 +45,22 @@ function compareRows(a, b) {
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
+function popSurgeComparison(pop, summary, referenceDay) {
+  const recent = popModel.compare(pop, summary, 30);
+  if (!recent.available || recent.span < 21 || recent.rate === null) return null;
+
+  const age = (referenceDay - popModel.day(pop[3])) / DAY;
+  return referenceDay !== null && age >= 0 && age <= 30 ? recent : null;
+}
+
 function addPopSurges(rows, gemrate, date) {
   const candidates = [];
   const referenceDay = popModel.day(date);
   for (const row of rows) {
     const pop = gemrate?.cards?.[row.id];
     const summary = gemrate?.population?.cards?.[row.id];
-    const recent = popModel.compare(pop, summary, 30);
-    if (!recent.available || recent.span < 21 || recent.rate === null || recent.rate < POP_SURGE_MIN_PCT) continue;
-
-    const age = (referenceDay - popModel.day(pop[3])) / DAY;
-    // Match bottom watch's age limit and minimum span for the earlier interval.
-    if (referenceDay === null || age < 0 || age > 30) continue;
+    const recent = popSurgeComparison(pop, summary, referenceDay);
+    if (!recent || recent.rate < POP_SURGE_MIN_PCT) continue;
     const w30 = summary[3][1], w75 = summary[3][2];
     const earlierSpan = w75 ? (popModel.day(w30[0]) - popModel.day(w75[0])) / DAY : 0;
     candidates.push({ row, signal: {
@@ -203,4 +207,4 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, CAUTION_RATIO, REACH_PCT };
+module.exports = { build, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison };

@@ -83,6 +83,7 @@ async function test() {
   const m = digest.market, history = read('data/market-trend.json');
   const at = date => history.days.find(row => row.date === date);
   assert.equal(history.days[0].date, '2026-08-16');
+  assert.equal(history.days[0].day, undefined);
   assert.equal(history.days.at(-1).date, end);
   assert.equal(at('2026-08-19').asOf, '2026-08-16');
   assert.equal(at('2026-08-19').stale, true);
@@ -92,7 +93,14 @@ async function test() {
   assert.equal(m.phase.key, 'rebound');
   assert.deepEqual(m.weekly.changes.map(phase => phase.key), ['slowing', 'rebound']);
   assert.equal(m.weekly.startingPhase.key, 'bottom');
+  assert.deepEqual(m.periods.map(o => o.days), [7, 30, 91]);
   assert.deepEqual(m.periods.map(o => o.compareDate), [start, '2026-10-31', '2026-08-31']);
+  assert.deepEqual([m.day.days, m.day.targetDate, m.day.compareDate], [1, '2026-11-29', '2026-11-25']);
+  assert.equal(m.day.groups.all.compared, 22);
+  assert.equal(m.day.groups.stage2.compared, 2);
+  for (const key of ['under6', 'under18', 'under72', 'atLeast72']) assert.equal(m.day.groups[key].compared, 1);
+  assert.deepEqual(['under10k', 'under30k', 'under100k', 'atLeast100k'].map(key => m.day.groups[key].compared), [1, 19, 1, 1]);
+  assert.deepEqual(read('data/daily-digest.json').market.day, m.day);
   const g = m.periods[0].groups;
   assert.equal(g.all.compared, 22);
   assert.equal(g.all.unchanged, 1);
@@ -112,6 +120,16 @@ async function test() {
     assert.deepEqual(privateLeaks(data), []);
   }
   const html = await render(digest);
+  const dayLine = /<p class="market-quick"><strong>1日（11\/25比） 値動き <span class="up">\+7\.5%<\/span><\/strong> ・ <span class="down">下がった 0%<\/span>／<span class="up">上がった 95\.5%<\/span><\/p>/;
+  assert.match(html, dayLine);
+  const first = await render({ ...digest, market: { ...history.days[0], groups: m.groups } });
+  assert.doesNotMatch(first, /<strong>1日（/);
+  const old = { ...digest, market: { ...m } };
+  delete old.market.day;
+  assert.equal(await render(old), html.replace(dayLine, ''));
+  assert.ok(html.search(dayLine) < html.indexOf('<strong>7日（'));
+  const noPairs = { ...m.day, groups: { ...m.day.groups, all: { compared: 0 } } };
+  assert.equal(await render({ ...digest, market: { ...m, day: noPairs } }), await render(old));
   assert.match(html, /1週間のまとめ（11\/23 → 11\/30）/);
   assert.match(html, /プライオリティ 追加1件・外れ1件/);
   assert.match(html, /次の新弾 12\/5・あと5日/);
@@ -149,6 +167,15 @@ async function test() {
   assert.equal(read('data/market-trend.json').days.find(row => row.date === start).phase.key, 'slowing');
   assert.equal(stale.market.stale, true);
   assert.match(await render(stale), /（11\/30 のデータ・更新遅れ）/);
+  assert.deepEqual(stale.market.day, m.day);
+
+  cards.c1.at(-1)[2] = 8000;
+  cards.c2.at(-1)[2] = 33000;
+  write('work/market_stability_history.json', { dates, cards });
+  const next = run('2026-12-01', []);
+  assert.equal(next.market.day.compareDate, end);
+  assert.equal(next.market.day.compareDate, next.market.day.targetDate);
+  assert.match(await render(next), /<strong>1日（11\/30比） 値動き <span class="down">-5%<\/span><\/strong> ・ <span class="down">下がった 4\.5%<\/span>／<span class="up">上がった 4\.5%<\/span>/);
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
