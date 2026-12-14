@@ -120,16 +120,11 @@ async function test() {
     assert.deepEqual(privateLeaks(data), []);
   }
   const html = await render(digest);
-  const dayLine = /<p class="market-quick"><strong>1日（11\/25比） 値動き <span class="up">\+7\.5%<\/span><\/strong> ・ <span class="down">下がった 0%<\/span>／<span class="up">上がった 95\.5%<\/span><\/p>/;
-  assert.match(html, dayLine);
-  const first = await render({ ...digest, market: { ...history.days[0], groups: m.groups } });
-  assert.doesNotMatch(first, /<strong>1日（/);
+  // Owner 12-15: the 1日 line is no longer shown; the data keeps market.day, and with or without it the page is the same.
+  assert.doesNotMatch(html, /<strong>1日（/);
   const old = { ...digest, market: { ...m } };
   delete old.market.day;
-  assert.equal(await render(old), html.replace(dayLine, ''));
-  assert.ok(html.search(dayLine) < html.indexOf('<strong>7日（'));
-  const noPairs = { ...m.day, groups: { ...m.day.groups, all: { compared: 0 } } };
-  assert.equal(await render({ ...digest, market: { ...m, day: noPairs } }), await render(old));
+  assert.equal(await render(old), html);
   assert.match(html, /1週間のまとめ（11\/23 → 11\/30）/);
   assert.match(html, /プライオリティ 追加1件・外れ1件/);
   assert.match(html, /次の新弾 12\/5・あと5日/);
@@ -186,8 +181,8 @@ async function test() {
   assert.equal(next.market.day.compareDate, end);
   assert.equal(next.market.day.compareDate, next.market.day.targetDate);
   const nextHtml = await render(next);
-  assert.match(nextHtml, /<strong>1日（11\/30比） 値動き <span class="down">-5%<\/span><\/strong> ・ <span class="down">下がった 4\.5%<\/span>／<span class="up">上がった 4\.5%<\/span>/);
-  // The observation just before is the day before, so it reads 前日; the 1日 line has no such figure.
+  assert.doesNotMatch(nextHtml, /<strong>1日（/);
+  // The observation just before is the day before, so it reads 前日.
   assert.equal(next.market.previous.asOf, end);
   assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日 <span[^>]*>[^<]+<\/span>） ・ /);
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');

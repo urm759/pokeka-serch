@@ -279,8 +279,7 @@ summary{cursor:pointer}
         ?'（'+(oneDay?'前日':day(m.previous.asOf)+'時点')+' <span class="'+tone(before.updatedMedianPct)+'">'+signed(before.updatedMedianPct,'%')+'</span>）':'';
       return '<strong>'+head+' '+moved+'</strong>'+prior+' ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
     };
-    var dayChange=m.day&&m.day.compareDate&&m.day.groups&&m.day.groups.all&&m.day.groups.all.compared
-      ?'<p class="market-quick">'+figure(m.day)+'</p>':'';
+    // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
     var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。</small></p>';
@@ -325,7 +324,7 @@ summary{cursor:pointer}
       return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
     }).join('');
     var other=outlookParts(outlook);
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+dayChange+quick+legend+(other?other.line:'')+
+    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+(other?other.line:'')+
       explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
