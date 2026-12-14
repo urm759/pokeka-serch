@@ -55,32 +55,48 @@ function previousIds(comments) {
   return null;
 }
 
+function jstDay(time) {
+  const ms = Date.parse(time);
+  return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 10) : null;
+}
+
+// gained/lost are counted against yesterday, so they grow during the day.
+// Within one JST day, only cards not in the previous notification are news.
+// The AI list is a current state, so it is compared with the previous notification on any day.
+function alreadySent(previous, day) {
+  const sameDay = Boolean(previous && day && (previous.day ?? jstDay(previous.at)) === day);
+  return Object.fromEntries(CATEGORIES.map(key =>
+    [key, new Set(previous && (sameDay || key === 'ai') ? previous[key] : [])]));
+}
+
 function makeNotification(digest, comments = [], now = new Date()) {
   const cards = collect(digest);
   const ids = Object.fromEntries(CATEGORIES.map(key => [key, cards[key].map(card => card.id).sort()]));
   if (CATEGORIES.every(key => !ids[key].length)) return null;
 
-  const previous = previousIds(comments);
-  if (previous && CATEGORIES.every(key => JSON.stringify(ids[key]) === JSON.stringify([...new Set(previous[key])].sort()))) {
-    return null;
-  }
+  const day = jstDay(digest.generatedAt);
+  const sent = alreadySent(previousIds(comments), day);
+  const fresh = Object.fromEntries(CATEGORIES.map(key => [key, cards[key].filter(card => !sent[key].has(card.id))]));
+  if (CATEGORIES.every(key => !fresh[key].length)) return null;
 
   const jst = new Date(Date.parse(digest.generatedAt) + 9 * 3600000).toISOString();
   const yen = value => Number.isFinite(value) ? '¥' + value.toLocaleString('ja-JP') : '—';
   const lines = ['@urm759 日報 ' + jst.slice(5, 10) + ' ' + jst.slice(11, 16)];
-  function addLine(label, rows, format = shortName) {
+  function addLine(key, label, total, format = shortName) {
+    const rows = fresh[key];
     if (!rows.length) return;
     const names = rows.slice(0, 5).map(format).join('、');
     const more = rows.length > 5 ? '、ほか ' + (rows.length - 5) + '枚' : '';
-    lines.push(label + ' ' + rows.length + '枚：' + names + more);
+    const sum = cards[key].length > rows.length ? '（' + total + ' ' + cards[key].length + '枚）' : '';
+    lines.push(label + ' ' + rows.length + '枚：' + names + more + sum);
   }
-  addLine('✓ 新しく入った', cards.gained);
-  addLine('✗ 外れた', cards.lost);
-  addLine('AI おすすめ 上限以下', cards.ai, card =>
+  addLine('gained', '✓ 新しく入った', '今日の合計');
+  addLine('lost', '✗ 外れた', '今日の合計');
+  addLine('ai', 'AI おすすめ 上限以下', 'いま', card =>
     shortName(card) + '（' + yen(card.buy) + '／条件の上限 ' + yen(card.conditionLimit) +
       (Object.hasOwn(card, 'stressLimit') ? '・ギリギリ ' + yen(card.stressLimit) : '') + '）');
   lines.push(URL);
-  const state = JSON.stringify({ at: now.toISOString(), ...ids }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  const state = JSON.stringify({ at: now.toISOString(), day, ...ids }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
   return lines.join('  \n') + '\n\n<!-- digest-notify: ' + state + ' -->';
 }
 
@@ -116,8 +132,9 @@ function run(digest, issues, now = new Date()) {
   const preview = makeNotification(digest, [], now);
   if (!preview) return false;
   const number = issues.findOpen();
-  if (number && !makeNotification(digest, issues.comments(number), now)) return false;
-  issues.comment(number ?? issues.create(), preview);
+  const body = number ? makeNotification(digest, issues.comments(number), now) : preview;
+  if (!body) return false;
+  issues.comment(number ?? issues.create(), body);
   return true;
 }
 

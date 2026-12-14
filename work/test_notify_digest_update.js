@@ -54,9 +54,10 @@ assert.match(body, /<!-- digest-notify: /);
 assert.doesNotMatch(body, /上限超過|比較不可|正式条件のみ/);
 const state = JSON.parse(body.match(/<!-- digest-notify: (.+) -->/)[1]);
 assert.deepEqual(state, {
-  at: now.toISOString(), gained: ['new-0', 'new-1', 'new-2', 'new-3', 'new-4', 'new-5', 'pika'],
+  at: now.toISOString(), day: '2026-12-12', gained: ['new-0', 'new-1', 'new-2', 'new-3', 'new-4', 'new-5', 'pika'],
   lost: ['victini'], ai: ['fallback', 'promoted'],
 });
+assert.doesNotMatch(body, /今日の合計|いま \d/);
 assert.equal(run(digest, issues, now), false);
 const reordered = {
   ...digest,
@@ -68,11 +69,48 @@ assert.equal(run(reordered, issues, now), false);
 assert.equal(run({ ...date, profiles: [] }, issues, now), false);
 assert.equal(posted.length, 1);
 
+// Cards dropping out later the same day are not news: nothing new was added.
 const changed = { ...digest, profiles: [{ id: 'user-one', lost: [victini] }] };
 const userComment = { user: { login: 'reader' }, body: makeNotification(changed, [], now) };
-assert.ok(makeNotification(changed, [...posted, userComment], now));
-assert.equal(run(changed, issues, now), true);
-assert.equal(run(digest, issues, now), true);
-assert.equal(posted.length, 3);
+assert.equal(makeNotification(changed, [...posted, userComment], now), null);
+assert.equal(run(changed, issues, now), false);
+assert.equal(posted.length, 1);
+
+// Same JST day: only cards not in the previous notification are listed, with the day's total.
+const mew = { id: 'mew', name: 'ミュウ SAR 205/165' };
+const zeraora = { id: 'zeraora', name: 'ゼラオラ RR 040/100' };
+const later = {
+  ...digest,
+  profiles: [{ id: 'user-one', gained: [...gained, mew], lost: [victini, zeraora] }],
+};
+assert.equal(run(later, issues, now), true);
+assert.equal(posted.length, 2);
+const laterBody = posted[1].body;
+assert.match(laterBody, /✓ 新しく入った 1枚：ミュウ SAR 205\/165（今日の合計 8枚）/);
+assert.match(laterBody, /✗ 外れた 1枚：ゼラオラ RR 040\/100（今日の合計 2枚）/);
+assert.doesNotMatch(laterBody, /ピカチュウ|ビクティニ|AI おすすめ/);
+assert.deepEqual(JSON.parse(laterBody.match(/<!-- digest-notify: (.+) -->/)[1]).gained,
+  ['mew', 'new-0', 'new-1', 'new-2', 'new-3', 'new-4', 'new-5', 'pika']);
+assert.equal(run(later, issues, now), false);
+
+// A new AI card is listed alone, with how many are below the cap now.
+const cheap = { id: 'cheap', name: 'リザードン AR 185/165', cap: 30000, buy: 25000 };
+const moreAi = { ...later, aiPicks: { ...digest.aiPicks, picks: [...digest.aiPicks.picks, cheap] } };
+assert.equal(run(moreAi, issues, now), true);
+assert.match(posted[2].body, /AI おすすめ 上限以下 1枚：リザードン AR 185\/165（¥25,000／条件の上限 ¥30,000）（いま 3枚）/);
+assert.doesNotMatch(posted[2].body, /新しく入った|外れた/);
+
+// Next JST day: gained/lost restart from yesterday, so the whole list is news again.
+// The unchanged AI list is not repeated.
+const nextDay = { ...moreAi, generatedAt: '2026-12-13T01:00:00Z' };
+assert.equal(run(nextDay, issues, new Date('2026-12-13T01:05:00Z')), true);
+assert.match(posted[3].body, /^@urm759 日報 12-13 10:00/);
+assert.match(posted[3].body, /✓ 新しく入った 8枚：/);
+assert.doesNotMatch(posted[3].body, /今日の合計|AI おすすめ/);
+
+// Older markers without "day" fall back to the JST date of "at".
+const oldMarker = { user: { login: 'github-actions[bot]' },
+  body: '<!-- digest-notify: {"at":"2026-12-12T11:50:00Z","gained":["pika"],"lost":[],"ai":[]} -->' };
+assert.match(makeNotification(digest, [oldMarker], now), /✓ 新しく入った 6枚：カード 1、.*（今日の合計 7枚）/);
 assert.equal(creates, 1);
 console.log('Digest notification tests passed (offline).');
