@@ -196,8 +196,10 @@ let scrolled;
 const target = (id, parent) => ({closest:()=>parent, scrollIntoView(){scrolled={id,open:parent?.open};}});
 const listen = id => ({addEventListener(type, handler){listeners[id+type]=handler;}});
 const elements = {meta:{}, list:listen('list'), 'plan-user-value':target('plan-user-value',background), 'digest-toc':target('digest-toc',null),
-  storeSheetFilter:{...listen('search'),value:''}, storeSheetNew:{...listen('new'),setAttribute(k,v){this[k]=v;}},
+  storeSheetFilter:{...listen('search'),value:''}, storeSheetNew:{...listen('new'),setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];}},
   storeSheetFar:{open:false}, storeSheetNone:{hidden:true}};
+elements['sheet-'+stockWatch.id]={closest:selector=>selector==='#storeSheetFar'?elements.storeSheetFar:null,
+  scrollIntoView(){scrolled={id:'sheet-'+stockWatch.id,open:elements.storeSheetFar.open};}};
 const rows = [['通常',false,'storeSheetList'],['新着・遠い',true,'storeSheetFarList']].map(([name,newlyAdded,id])=>({
   parentNode:{id}, getAttribute:()=>name, hasAttribute:()=>newlyAdded, hidden:false,
 }));
@@ -217,7 +219,7 @@ vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
     return {ok:true,json:async()=>({
-      date:'2026-12-08',baseline:{date:'2026-12-07'},
+      date:'2026-12-08',generatedAt:'2026-12-08T01:00:00Z',baseline:{date:'2026-12-07'},
       profiles:[profile,{id:'user-priority',name:'マイ条件・プライオリティ',count:0,plan:{lockDays:91}},
         {id:'user-xp',name:'マイ条件・XP（エクスプレス）',count:0,plan:{lockDays:91}}],
       challengeRules:{share:11,cardShare:4,plans:['value','priority']},
@@ -280,7 +282,12 @@ setImmediate(()=>{
   assert.ok(outLinks.length > 3, 'digest renders outbound links');
   for (const a of outLinks) assert.match(a, /target="_blank" rel="noopener"/, a);
   assert.doesNotMatch(rendered, /<a [^>]*href="#[^>]*target="_blank"/);
-  const jump = hash => {let prevented=false; listeners.listclick({target:{closest:()=>({hash})},preventDefault(){prevented=true;}}); assert.ok(prevented);};
+  const jump = (hash, sheetJump = false) => {
+    let prevented=false;
+    const link={hash,classList:{contains:className=>sheetJump&&className==='sheet-jump'}};
+    elements.list.onclick({target:{closest:()=>link},preventDefault(){prevented=true;}});
+    assert.ok(prevented);
+  };
   jump('#plan-user-value');
   assert.deepEqual(scrolled,{id:'plan-user-value',open:true},'background opens before the jump');
   assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
@@ -301,6 +308,8 @@ setImmediate(()=>{
   elements.storeSheetFilter.value='';
   listeners.searchinput();
   assert.deepEqual(rows.map(row=>row.hidden),[false,false]);
+  jump('#sheet-'+stockWatch.id,true);
+  assert.deepEqual(scrolled,{id:'sheet-'+stockWatch.id,open:true},'a sheet jump opens its folded group');
   assert.equal(replacedUrl,'/digest.html?test=1');
   assert.doesNotMatch(rendered,/採点 0件/);
   assert.doesNotMatch(rendered,/古い/);
@@ -323,9 +332,10 @@ const limits = {store:6000,online:5000,stress:6500};
 const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy:5000,plans:[
   {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
   {label:'XP',limits,buy:null,stressProfit:null,stressRoi:null},
-]}, {id:'single',name:'単一プラン',limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
+]}, {id:'single',name:'単一プラン',cap:5000,limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
 assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても <span title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益<\/span> <b class="loss">−¥250<\/b>・期待利益率 <b class="loss">-2.5%<\/b><\/span>/);
-assert.match(newSheet, /単一プラン.*期待利益<\/span> <b>¥200<\/b>・期待利益率 <b>2.0%<\/b><\/span>.*<summary>通販価格など<\/summary>.*今の最安 在庫なし/);
+const single = newSheet.match(/<li id="sheet-single"[\s\S]*?<\/li>/)[0].split('<details')[0];
+assert.match(single, /期待利益<\/span> <b>¥200<\/b>・期待利益率 <b>2.0%<\/b><\/span>.*今の最安 在庫なし/);
 assert.equal((newSheet.match(/で買っても <span title="[^"]*">期待利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
 assert.match(newSheet, /<summary>通販価格など<\/summary>.*今の最安 ¥5,000/);
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);

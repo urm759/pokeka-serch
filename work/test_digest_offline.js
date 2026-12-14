@@ -1,0 +1,137 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const pageUrl = 'https://example.test/pokeka-serch/digest.html';
+const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
+const old = {generatedAt:'2026-12-13T23:38:20.663Z', profiles:[]};
+const latest = {generatedAt:'2026-12-14T02:20:36.444Z', profiles:[]};
+const worker = new Map(), cachesByName = new Map(), requests = [];
+let offline = false, storageUnavailable = false, digest = latest;
+const cachedAt = {'X-Digest-Saved-At':old.generatedAt};
+
+const caches = {
+  async keys() { return [...cachesByName.keys()]; },
+  async delete(name) { return cachesByName.delete(name); },
+  async open(name) {
+    if (storageUnavailable) throw new Error('storage unavailable');
+    if (!cachesByName.has(name)) cachesByName.set(name, new Map());
+    const entries = cachesByName.get(name);
+    return {
+      async match(key) { return entries.get(key)?.clone(); },
+      async put(key, response) { entries.set(key, response.clone()); },
+      async add(request) { await this.put(request.url, await network(request)); },
+    };
+  },
+};
+
+async function network(request, init) {
+  requests.push([request.url, init?.cache || request.cache]);
+  if (offline) throw new Error('offline');
+  return new URL(request.url).pathname.endsWith('/digest.html') ? new Response('current HTML') : Response.json(digest);
+}
+
+const self = {
+  registration:{scope:pageUrl}, skipWaiting:async () => {}, clients:{claim:async () => {}},
+  addEventListener(type, callback) { worker.set(type, callback); },
+};
+vm.runInNewContext(fs.readFileSync(path.join(root, 'digest-sw.js'), 'utf8'),
+  {URL, Request, Response, fetch:network, caches, self});
+
+function workerEvent(type, options = {}) {
+  let response;
+  const capture = promise => { response = promise; };
+  worker.get(type)({...options, respondWith:capture, waitUntil:capture});
+  return response;
+}
+
+function fetchDigest(url) {
+  return workerEvent('fetch', {request:{url:new URL(url, pageUrl).href, method:'GET', mode:'same-origin'}});
+}
+
+async function run() {
+  const legacy = await caches.open('pokeka-digest-v1');
+  await legacy.put(pageUrl, new Response('previous HTML'));
+  await legacy.put(dataUrl, Response.json(old,{headers:cachedAt}));
+  await caches.open('other-service');
+  await workerEvent('install');
+  await workerEvent('activate');
+
+  offline = true;
+  assert.deepEqual(await (await fetchDigest(dataUrl+'?ts=1')).json(), old, 'older saved data survives a worker install');
+  offline = false;
+  assert.deepEqual(await (await fetchDigest(dataUrl+'?ts=2')).json(), latest);
+  assert.deepEqual(await caches.keys(), ['other-service','pokeka-digest-v2']);
+  const navigation = await workerEvent('fetch', {request:{url:pageUrl+'?open=1', method:'GET', mode:'navigate'}});
+  assert.equal(await navigation.text(), 'current HTML');
+  assert.deepEqual(requests.at(-1), [pageUrl+'?open=1','no-cache']);
+  assert.equal(workerEvent('fetch', {request:{url:pageUrl, method:'GET', mode:'same-origin'}}), undefined);
+
+  digest = old;
+  const stale = await fetchDigest(dataUrl+'?ts=3');
+  assert.deepEqual(await stale.json(), latest, 'a successful older response cannot replace the latest saved digest');
+  assert.ok(stale.headers.get('X-Digest-Saved-At'));
+  assert.deepEqual(requests.at(-1), [dataUrl+'?ts=3','no-store']);
+  await workerEvent('message', {source:{url:pageUrl},data:{type:'save-digest',digest:old}});
+  digest = {profiles:[]};
+  assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'invalid JSON payload falls back to saved data');
+  offline = true;
+  assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'offline uses the most recently saved version');
+  assert.equal(await (await workerEvent('fetch', {request:{url:pageUrl, method:'GET', mode:'navigate'}})).text(), 'current HTML');
+  offline = false;
+  storageUnavailable = true;
+  digest = latest;
+  assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'storage failure leaves online data readable');
+  storageUnavailable = false;
+
+  const script = fs.readFileSync(path.join(root, 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+  const pageEvents = new Map();
+  const elements = {meta:{}, list:{}, 'offline-banner':{hidden:true}};
+  const document = {visibilityState:'visible', getElementById:id => elements[id],
+    addEventListener(type, callback) { pageEvents.set(type, callback); }};
+  const window = {addEventListener:document.addEventListener};
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  let response = () => Response.json(old,{headers:cachedAt}), pageFetches = 0;
+  vm.runInNewContext(script, {URL, document, window, fetch:async (url, options) => {
+    pageFetches++;
+    assert.match(url, /^\.\/data\/daily-digest\.json\?ts=/);
+    assert.equal(options.cache, 'no-store');
+    return response();
+  }});
+  await settle();
+  assert.match(elements.meta.textContent, /08:38/);
+  assert.equal(elements['offline-banner'].hidden, false);
+  document.visibilityState = 'hidden';
+  pageEvents.get('visibilitychange')();
+  assert.equal(pageFetches, 1);
+  response = () => fetchDigest(dataUrl);
+  document.visibilityState = 'visible';
+  pageEvents.get('visibilitychange')();
+  pageEvents.get('focus')();
+  pageEvents.get('pageshow')({persisted:true});
+  await settle();
+  assert.equal(pageFetches, 2, 'resume events share a pending fetch');
+  assert.match(elements.meta.textContent, /11:20/);
+  assert.equal(elements['offline-banner'].hidden, true);
+  response = () => Response.json(old);
+  await pageEvents.get('online')();
+  assert.match(elements.meta.textContent, /11:20/);
+  response = () => { throw Error('offline without a worker'); };
+  await pageEvents.get('online')();
+  assert.match(elements.meta.textContent, /11:20/);
+  offline = true;
+  response = () => fetchDigest(dataUrl);
+  pageEvents.get('pageshow')({persisted:true});
+  await settle();
+  assert.equal(elements['offline-banner'].hidden, false);
+  offline = false;
+  await pageEvents.get('online')();
+  assert.equal(elements['offline-banner'].hidden, true, 'online revalidation clears the banner even for the same digest');
+  console.log('PASS digest offline cache, version ordering, and foreground revalidation');
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

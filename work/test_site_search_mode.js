@@ -7,9 +7,9 @@ const searchIndex = require('../search-index-model');
 const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const {profiles} = require('../data/daily-digest.json');
-const planUrl = profiles.find(profile => profile.id === 'user-value').url;
-const individualUrl = new URL(planUrl);
-individualUrl.searchParams.set('card', 'other');
+const digestScript = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+const analysisUrl = vm.runInNewContext(digestScript.slice(0, digestScript.indexOf('  prepareOffline().then')) +
+  'return analysisUrl;})()', {URL});
 const lookupUrl = 'https://example.test/index.html';
 
 const cards = [
@@ -120,15 +120,20 @@ async function run() {
   assert.equal(lookup.ui.result().phase, 'ready');
   assert.deepEqual(Array.from(lookup.ui.result().ids), candidates.map(card => card.id));
 
-  const plan = fixture(planUrl);
-  plan.ui.boot();
-  assert.equal(plan.ui.result().phase, 'ready');
-  assert.deepEqual(Array.from(plan.ui.result().ids), candidates.map(card => card.id));
+  for (const [id, psaPlan] of [['user-priority','priority'], ['user-value','value'], ['user-xp','express']]) {
+    const profile = profiles.find(profile => profile.id === id);
+    const plan = fixture(profile.url);
+    plan.ui.boot();
+    assert.equal(plan.ui.result().phase, 'ready', id);
+    assert.deepEqual(Array.from(plan.ui.result().ids), candidates.map(card => card.id), id);
 
-  const individual = fixture(individualUrl);
-  individual.ui.boot();
-  assert.equal(individual.ui.result().phase, 'ready');
-  assert.deepEqual(Array.from(individual.ui.result().ids), ['other']);
+    const target = new URL(analysisUrl(cards.find(card => card.id === 'other'), profile));
+    assert.equal(target.searchParams.get('psaPlan'), psaPlan);
+    const individual = fixture(target);
+    individual.ui.boot();
+    assert.equal(individual.ui.result().phase, 'ready', id);
+    assert.deepEqual(Array.from(individual.ui.result().ids), ['other'], id);
+  }
   console.log('PASS empty search, debounce, name/number/set lookup, 50-card cap, all cards, daily digest plan and individual URLs');
 }
 
