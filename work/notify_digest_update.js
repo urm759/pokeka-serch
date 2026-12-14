@@ -29,7 +29,7 @@ function collect(digest) {
     const row = sheet.get(card.id);
     const cap = row ? row.cap : card.cap;
     if (Number.isFinite(card.buy) && Number.isFinite(cap) && card.buy <= cap) {
-      ai.push({ ...card, cap });
+      ai.push({ ...card, conditionLimit: row ? row.limits?.store : cap, ...(row && { stressLimit: row.limits?.stress }) });
     }
   }
   return { gained, lost, ai: uniqueCards(ai) };
@@ -66,7 +66,7 @@ function makeNotification(digest, comments = [], now = new Date()) {
   }
 
   const jst = new Date(Date.parse(digest.generatedAt) + 9 * 3600000).toISOString();
-  const yen = value => '¥' + value.toLocaleString('ja-JP');
+  const yen = value => Number.isFinite(value) ? '¥' + value.toLocaleString('ja-JP') : '—';
   const lines = ['@urm759 日報 ' + jst.slice(5, 10) + ' ' + jst.slice(11, 16)];
   function addLine(label, rows, format = shortName) {
     if (!rows.length) return;
@@ -77,7 +77,8 @@ function makeNotification(digest, comments = [], now = new Date()) {
   addLine('✓ 新しく入った', cards.gained);
   addLine('✗ 外れた', cards.lost);
   addLine('AI おすすめ 上限以下', cards.ai, card =>
-    shortName(card) + '（' + yen(card.buy) + '／上限 ' + yen(card.cap) + '）');
+    shortName(card) + '（' + yen(card.buy) + '／条件の上限 ' + yen(card.conditionLimit) +
+      (Object.hasOwn(card, 'stressLimit') ? '・ギリギリ ' + yen(card.stressLimit) : '') + '）');
   lines.push(URL);
   const state = JSON.stringify({ at: now.toISOString(), ...ids }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
   return lines.join('  \n') + '\n\n<!-- digest-notify: ' + state + ' -->';

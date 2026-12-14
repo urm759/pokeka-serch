@@ -65,7 +65,10 @@ assert.equal(d.llmCalls, 0); assert.equal(d.sourceRequests, 0);
 assert(fs.statSync(path.join(root, 'data/daily-digest.json')).size < 100000, 'stays small');
 // Old four-profile digests have no personal baseline. A missing listing can later explain a departure.
 const personal = rows => () => [{id:'user-value', reportName:'マイ条件・バリュー', rows}];
-let user = buildDigest(root, Date.parse('2026-11-25T09:30:00Z'), personal([row('pk-9', true)])).profiles.at(-1);
+const ownRateEconomics = {hitRate:0.6, lowerGradeNet:20000, riskMultiplier:1, buy:20000, fee:6000, marketplacePsa10Net:40000};
+let user = buildDigest(root, Date.parse('2026-11-25T09:30:00Z'), personal([row('pk-9', true, {ownRateEconomics})])).profiles.at(-1);
+assert.deepEqual(user.candidates[0].ownRateEconomics,ownRateEconomics);
+assert.equal(user.candidates[0].profit,6000);
 assert.equal(user.previousCount, null);
 user = buildDigest(root, Date.parse('2026-11-25T16:00:00Z'), personal([
   row('pk-9', false, {reasons:['みんトレ掲載PSA10出品数・上限超過']}), row('pk-6', true, {

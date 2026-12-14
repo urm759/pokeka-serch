@@ -19,7 +19,11 @@ const digest = {
     { id: 'formal-one', gained: [{ id: 'formal', name: '正式条件のみ' }], lost: [{ id: 'formal-lost' }] },
   ],
   aiPicks: { picks: [blocked, fallback, fallback, noCap], waits: [promoted] },
-  storeSheet: { rows: [{ id: 'blocked', cap: 7000 }, { id: 'promoted', cap: 7000 }, { id: 'no-cap', cap: null }] },
+  storeSheet: { rows: [
+    { id: 'blocked', cap: 7000, limits: { store: 9500, stress: 11000 } },
+    { id: 'promoted', cap: 7000, limits: { store: 8000, stress: 10000 } },
+    { id: 'no-cap', cap: null },
+  ] },
 };
 
 const posted = [];
@@ -42,7 +46,9 @@ const { body } = posted[0];
 assert.match(body, /^@urm759 日報 12-12 20:44/);
 assert.match(body, /✓ 新しく入った 7枚：ピカチュウ 200、カード 1、カード 2、カード 3、カード 4、ほか 2枚/);
 assert.match(body, /✗ 外れた 1枚：ビクティニ P 288/);
-assert.match(body, /AI おすすめ 上限以下 2枚：シートなし（¥21,000／上限 ¥22,000）、上限と同額（¥7,000／上限 ¥7,000）/);
+assert.match(body, /AI おすすめ 上限以下 2枚：シートなし（¥21,000／条件の上限 ¥22,000）、上限と同額（¥7,000／条件の上限 ¥8,000・ギリギリ ¥10,000）/);
+const incompleteSheet = { ...digest, storeSheet: { rows: [{ id: 'fallback', cap: 22000 }] } };
+assert.match(makeNotification(incompleteSheet, [], now), /シートなし（¥21,000／条件の上限 —・ギリギリ —）/);
 assert.match(body, /https:\/\/urm759\.github\.io\/pokeka-serch\/digest\.html/);
 assert.match(body, /<!-- digest-notify: /);
 assert.doesNotMatch(body, /上限超過|比較不可|正式条件のみ/);
