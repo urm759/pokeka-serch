@@ -97,7 +97,7 @@
       economics, psa9Profit, exitLabel, psa10Net, marketplaceFallback,
       psa10Profit: economics ? psa10Net - purchasePrice - fee : null,
       assumedRate: finite(assumptions?.hitRate),
-      lowerGradePrice: finite(assumptions?.lowerGradePrice),
+      lowerGradePrice: finite(model.lowerGradePriceAt(assumptions, marketPrice)),
       psa9UpdatedAt,
       rateSource: assumptions?.hitRateSource || '未取得', psa9Type: card.psa9Audit?.estimated !== false ? '推定値' : card.psa9Audit?.measurementType === 'actual' ? '実成約' : '集計値',
       psa10Roi: economics && purchasePrice + fee > 0 ? (psa10Net - purchasePrice - fee) / (purchasePrice + fee) * 100 : null,

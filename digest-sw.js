@@ -5,6 +5,7 @@ const cacheVersion = 2;
 const cacheName = cachePrefix + 'v' + cacheVersion;
 const pageUrl = new URL('digest.html', self.registration.scope).href;
 const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
+let pendingSave = Promise.resolve();
 const digestCacheVersion = name => {
   const version = name.startsWith(cachePrefix) && name.slice(cachePrefix.length).match(/^v(\d+)$/);
   return version ? Number(version[1]) : null;
@@ -46,11 +47,21 @@ async function deleteOlderCaches(cache) {
   await Promise.all(old.map(name => caches.delete(name)));
 }
 
-async function saveDigest(digest) {
-  if (!Array.isArray(digest?.profiles)) throw new Error('日報の形式が不正');
+function validDigest(digest) {
+  return Array.isArray(digest?.profiles) && Number.isFinite(Date.parse(digest.generatedAt));
+}
+
+function saveDigest(digest) {
+  const next = pendingSave.then(() => cacheDigest(digest));
+  pendingSave = next.catch(() => {});
+  return next;
+}
+
+async function cacheDigest(digest) {
+  if (!validDigest(digest)) throw new Error('日報の形式が不正');
   const cache = await caches.open(cacheName);
   const previous = await cache.match(dataUrl);
-  if (previous && (await previous.json()).generatedAt > digest.generatedAt) return;
+  if (previous && Date.parse((await previous.clone().json()).generatedAt) > Date.parse(digest.generatedAt)) return previous;
   await cache.put(dataUrl, new Response(JSON.stringify(digest), { headers: {
     'Content-Type': 'application/json; charset=utf-8',
     'X-Digest-Saved-At': new Date().toISOString(),
@@ -60,16 +71,17 @@ async function saveDigest(digest) {
 
 async function networkFirst(request, key) {
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: key === dataUrl ? 'no-store' : 'no-cache' });
     if (!response.ok) throw new Error('日報の取得に失敗');
+    if (key === dataUrl) {
+      const digest = await response.clone().json();
+      if (!validDigest(digest)) throw new Error('日報の形式が不正');
+      return (await saveDigest(digest).catch(() => null)) || response;
+    }
     try {
-      if (key === dataUrl) {
-        await saveDigest(await response.clone().json());
-      } else {
-        const cache = await caches.open(cacheName);
-        await cache.put(key, response.clone());
-        await deleteOlderCaches(cache);
-      }
+      const cache = await caches.open(cacheName);
+      await cache.put(key, response.clone());
+      await deleteOlderCaches(cache);
     } catch (error) {
       // 保存領域が使えない端末でも、通信で取得できた日報は表示する。
     }

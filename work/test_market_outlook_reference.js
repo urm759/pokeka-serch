@@ -16,6 +16,9 @@ assert.deepEqual(built.month.slice(0, 3), ['2026-12', '横ばい', '下げ止ま
 // JST month: 12-31 16:00Z is already January in Japan.
 assert.equal(outlook.build(repo, new Date('2026-12-31T16:00:00Z')).month[0], '2027-01');
 assert.equal(outlook.build(repo, new Date('2027-07-01T00:00:00Z')), null, 'an outlook past its end is not shown');
+// The digest builder passes Date.now() as a number (12-14: the outlook was missing in production).
+assert.equal(outlook.build(repo, Date.parse('2026-12-31T16:00:00Z')).month[0], '2027-01', 'a number timestamp works');
+assert.equal(outlook.build(repo, '2026-12-14T00:00:00Z').month[0], '2026-12', 'a date string works');
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'outlook-'));
 assert.equal(outlook.build(empty, now), null, 'no file, no outlook');
 
@@ -41,13 +44,16 @@ async function render(digest) {
   const plan = (id, name, lockDays) => ({ id, name, count: 0, candidates: [], plan: { lockDays, fee: 5375 } });
   const profiles = [plan('user-priority', 'マイ条件・プライオリティ', 91), plan('user-value', 'マイ条件・バリュー', 147),
     plan('user-xp', 'マイ条件・XP（エクスプレス）', 91)];
-  const html = await render({ generatedAt: now.toISOString(), market, marketOutlook: built, profiles });
+  const html = await render({ date: '2026-12-13', generatedAt: now.toISOString(), market, marketOutlook: built, profiles });
   const line = html.match(/<p class="market-quick outlook">(.*?)<\/p>/)[1];
   assert.equal(line, '外の見通し（仮）12月 PSA10 横ばい／素体 下げ止まりを探す');
   // The return months already in 返却予定 carry the outside word of their sale month:
   // value sold from about 5-09 (May), priority and XP from about 3-14 (March).
-  assert.match(html, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期・外の見通し 持ち直し）／プライオリティ 3月中旬（外の見通し 底の候補）／XP 3月中旬（外の見通し 底の候補） に売り出し/);
+  assert.match(html, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月中旬 に売り出し/);
   assert.match(html, /売り出し <b>5月上旬〜中旬<\/b><\/span><span class="chip good">上がりやすい時期<\/span><span class="chip muted">外の見通し（仮）持ち直し<\/span>/);
+  const returns = html.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
+  assert.match(returns, /プライオリティ・XP<\/div>.*売り出し <b>3月中旬〜下旬<\/b>.*外の見通し（仮）底の候補/);
+  assert.equal((returns.match(/外の見通し（仮）底の候補/g) || []).length, 1);
   assert.match(html, /外のまとめ（仮・12\/12時点）/);
   assert.match(html, /<th scope="row">2026\/09<\/th><td>10\.9万<\/td><td>4\.73万<\/td><td>2\.3倍<\/td>/);
   assert.match(html, /2026年 \+10%／\+12%/);
@@ -56,8 +62,8 @@ async function render(digest) {
   const front = html.slice(html.indexOf('<section id="market"')).split('<details')[0];
   assert.ok(front.includes('market-quick outlook') && !front.includes('外のまとめ'));
   // Without the reference the market section is unchanged.
-  const plain = await render({ generatedAt: now.toISOString(), market, profiles });
+  const plain = await render({ date: '2026-12-13', generatedAt: now.toISOString(), market, profiles });
   assert.ok(!plain.includes('外の見通し'));
-  assert.match(plain, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期）／プライオリティ 3月中旬／XP 3月中旬 に売り出し/);
+  assert.match(plain, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月中旬 に売り出し/);
   console.log('PASS market outlook reference: provisional, one line in front, return months by plan, display only');
 })().catch(error => { console.error(error); process.exit(1); });

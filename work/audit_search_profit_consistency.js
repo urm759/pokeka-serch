@@ -23,7 +23,7 @@ function load(appSource, at, options = {}) {
   let prefix = fs.readFileSync(path.join(__dirname, 'build_purchase_limit_audit.js'), 'utf8').split('const calculated = prepareCalculatedCards(state.cards);')[0];
   prefix = prefix.replace('const source = fs.readFileSync(path.join(root, "app.js"), "utf8");', `window.location={href:specifiedUrl};
     window.ReleaseYearFilter=require('../release-year-filter.js');window.CandidateVisibility=require('../candidate-visibility.js');window.PurchaseRatioModel=require('../purchase-ratio-model.js');window.ChallengeTier=require('../challenge-tier-model.js');
-    window.DropGuardRecovery=require('../drop-guard-recovery.js');
+    window.DropGuardRecovery=require('../drop-guard-recovery.js');window.PurchaseMemoModel=require('../purchase-memo-model.js');
     const source=appSource;`);
   prefix = prefix.replace('getElementById: () => null', "getElementById: id => {if(!inputElements.has(id)) inputElements.set(id,{value:'',checked:false,classList:{toggle(){}},dataset:{}});return inputElements.get(id);}");
   prefix = prefix.replace(/  console,\r?\n/, '  Date:FixedDate,\n  console,\n');
@@ -38,6 +38,7 @@ function load(appSource, at, options = {}) {
     context.searchApi.psa9LossReference = vm.runInContext("typeof psa9LossReference==='function' ? psa9LossReference : null",context);
     context.searchApi.threeLineLimits = vm.runInContext("typeof threeLineLimits==='function' ? threeLineLimits : null",context);
     vm.runInContext("Object.assign(searchApi,{candidateSoldOutBasis:typeof candidateSoldOutBasis==='function'?candidateSoldOutBasis:null,candidateConditionMargin:typeof candidateConditionMargin==='function'?candidateConditionMargin:null,candidateEntryView:typeof candidateEntryView==='function'?candidateEntryView:null});",context);
+    context.searchApi.buildReturnPeriodTrial = vm.runInContext("typeof buildReturnPeriodTrial === 'function' ? buildReturnPeriodTrial : null",context);
     return context.searchApi;`;
   prefix=prefix.replace('state.psaPopulation = sourceFiles.psa.cards || {};',`state.psaPopulation = sourceFiles.psa.cards || {};
     state.psaSpecificationHeld=sourceFiles.psa.specificationHeld || {};

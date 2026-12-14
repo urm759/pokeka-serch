@@ -118,4 +118,18 @@ assert.ok(stressCap > 0);
 const downside = decision.expectedEconomics({...input, purchasePrice: stressCap});
 assert.ok(Math.abs(downside.expectedProfit) <= 500, `downside profit ${downside.expectedProfit}`);
 
+// The 12-14 Cynthia Value inputs put the capped PSA9 price below the observed aggregate in the stress scenario.
+const cynthiaInput = {
+  currentPsa10Price: 56000, stressPsa10Price: 43533.8596, deductionRate: 5, saleFeeRate: 8, fee: 5375,
+  rows: ['a','b'].map(shopId => ({shopId, buybackPrice:51000, valid:true, fulfilment:'mail'})),
+  buybackStoreMode: 'all',
+  assumptions: decision.gradeAssumptions({condition:'clean', officialRate:77.53895754970447, psa9Price:38500}),
+};
+const cynthiaExit = decision.conservativeBuybackExit(cynthiaInput);
+assert.equal(cynthiaExit.scenarios.stress.lowerGradeNet, 32041);
+const cynthiaStress = decision.exitPolicyCaps({
+  policy:'both', buyback:cynthiaExit, marketplaceStressBreakEvenCap:32500,
+}).stressBreakEvenCap;
+assert.equal(context.evaluate({buyLimits:{clean:{stressBreakEvenMaxPrice:cynthiaStress}}}).stress, 31000);
+
 console.log('PASS three lines: display cap sources, miss-rate adjustment, cap ratio, rounding, per-card cache, protected functions');

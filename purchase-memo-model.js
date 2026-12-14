@@ -23,7 +23,7 @@
       rows[name] = policy === "buyback" ? shop : policy === "both" ? (shop ? (shop.expectedProfit < market.expectedProfit ? shop : market) : null) : market;
     }
     return { available: true, purchasePrice: args.purchasePrice, fee: args.fee, lockDays: args.lockDays, exitPolicy: policy, rows, forecastHorizonDays, periodMatched, forecastReferenceOnly: Boolean(input.forecastReferenceOnly),
-      lowerGradeProfit: Number(limit.assumptions.lowerGradePrice) * Math.max(0, 1 - Number(args.saleFeeRate || 0) / 100) - Number(args.saleExtraCost || 0) - args.purchasePrice - args.fee,
+      lowerGradeProfit: Number(model.lowerGradePriceAt(limit.assumptions, input.currentPrice)) * Math.max(0, 1 - Number(args.saleFeeRate || 0) / 100) - Number(args.saleExtraCost || 0) - args.purchasePrice - args.fee,
       lowerGradeSource: limit.assumptions.lowerGradeSource,
       warning: `期待黒字は損失保証ではありません。現相場・PSA9損益は現在価格が続く仮定で、返却時の予測ではありません。${input.forecastUnavailable ? `返却${input.lockDays}日の履歴不足・算出不可。中央・ストレス損益を推定で埋めません。` : periodMatched ? `予測期間と返却目安は${forecastHorizonDays}日。${input.forecastReferenceOnly ? '期間検証不足の参考試算・仕入れ判定へ未適用。' : ''}` : `期間不一致・返却時試算不可（予測${forecastHorizonDays}日／返却${input.lockDays}日）。中央・ストレス損益は表示しません。`}一覧の計算式・上限は変更しません。` };
   }

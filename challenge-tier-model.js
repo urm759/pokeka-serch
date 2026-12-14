@@ -31,7 +31,7 @@
     if (!(psa10 > 0)) return null;
     const market = decision.expectedEconomics({
       forecastPrice: psa10, ...basis,
-      assumptions: { hitRate: basis.hitRate, lowerGradePrice: basis.lowerGradePrice },
+      assumptions: { hitRate: basis.hitRate, lowerGradePrice: basis.lowerGradePrice, psa9ConditionFactor: basis.psa9ConditionFactor },
     });
     const marketSale = result === true ? market.psa10Net : market.expectedSale;
     if (result === false) return { expectedSale: market.lowerGradeNet, travel: 0 };

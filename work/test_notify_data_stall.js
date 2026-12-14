@@ -53,7 +53,7 @@ assert.equal(posted[1][0], 256);
 // Workflow: hourly + after Priority/Daily, GitHub API only, shares the digest-notify lock.
 const yml = fs.readFileSync(path.join(__dirname, '../.github/workflows/notify-data-stall.yml'), 'utf8');
 assert.match(yml, /cron: '41 \* \* \* \*'/);
-assert.match(yml, /- Daily Fast Update\n\s+- Priority Purchase Price Refresh/);
+assert.match(yml, /- Daily Fast Update\r?\n\s+- Priority Purchase Price Refresh/);
 assert.match(yml, /group: digest-notify-issue/);
 assert.match(yml, /issues: write/);
 assert.match(yml, /run: node work\/notify_data_stall\.js/);

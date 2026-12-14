@@ -7,13 +7,15 @@ const fs = require('node:fs'), path = require('node:path');
 
 // Kept under work/: it is embedded in the digest, so it is not a published data file of its own.
 const FILE = 'work/market-outlook-reference.json';
-const jstMonth = now => new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 7);
+// The digest builder passes Date.now() (a number); accept a Date, a number or a date string.
+const jstShift = now => new Date(new Date(now).getTime() + 9 * 3600e3).toISOString();
+const jstMonth = now => jstShift(now).slice(0, 7);
 
 function build(root, now = new Date()) {
   let ref;
   try { ref = JSON.parse(fs.readFileSync(path.join(root, FILE), 'utf8')); } catch { return null; }
   if (!ref || !Array.isArray(ref.months) || !ref.months.length) return null;
-  const today = new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const today = jstShift(now).slice(0, 10);
   // An outlook past its end is history, not a view of what comes next.
   if (ref.validUntil && today > ref.validUntil) return null;
   const month = jstMonth(now);

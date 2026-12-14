@@ -88,7 +88,9 @@ async function test() {
   assert.equal(zero.cards[0].referenceBuy, 3000);
   const html = await render({ generatedAt: new Date(now).toISOString(), profiles: [], bottomWatch: result });
   assert.match(html, /底値圏ウォッチ（参考）/);
-  assert.match(html, /<b>底値圏ウォッチ<\/b> 1枚（印4つ以上 1枚）/);
+  assert.doesNotMatch(html.match(/<section id="headline"[\s\S]*?<\/section>/)[0], /底値圏ウォッチ/);
+  assert.match(html, /<a href="#bottom-watch">底値圏<\/a>/);
+  assert.match(html, /<details class="digest-background"><summary>背景（毎日見なくてよい）<\/summary>.*<section id="bottom-watch"/);
   assert.match(html, /印 5\/5<\/span>A/);
   assert.match(html, /上限まで あと 4,000円/);
   assert.match(html, /候補から外れている理由：単体年換算資金効率条件 \/ 仕入れ余裕率条件/);

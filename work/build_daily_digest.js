@@ -1,6 +1,7 @@
 // Daily buying digest: a few KB summary of the formal search URLs for a phone page and later
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
 const fs = require('node:fs'), path = require('node:path');
+const decisionModel = require('../decision-model');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const { buildChallengeHistory } = require('./digest_challenge_history');
 const marketTrend = require('./build_market_trend');
@@ -29,6 +30,33 @@ function onlineEconomics(api, card, efficiency) {
   const { purchasePrice, profit, roi } = api.cardEfficiency(card, undefined, undefined, undefined, 'store');
   return { buy: purchasePrice, profit, roi };
 }
+// Personal P/V use current-market efficiency. Keep each exit's exact proceeds so
+// the calculator can apply the same conservative exit choice at a different rate.
+function ownRateEconomics(api, card, efficiency) {
+  const { efficiencyScenario, exitPolicy, fee, saleFeeRate, saleExtraCost } = api.state;
+  if (efficiencyScenario !== 'current' || !Number.isFinite(efficiency.profit)) return;
+  const { assumedRate: hitRate, lowerGradePrice, marketplaceFallback } = api.currentMarketView(card, true);
+  if (![hitRate, lowerGradePrice].every(Number.isFinite)) return;
+  // The current-market model already caps the lower-grade price and uses no second risk discount.
+  const riskBufferPct = 0;
+  const { psa10Net, lowerGradeNet } = decisionModel.expectedEconomics({
+    assumptions: { hitRate, lowerGradePrice }, forecastPrice: card.psa10,
+    saleFeeRate, saleExtraCost, riskBufferPct,
+  });
+  const data = { hitRate, lowerGradeNet, riskMultiplier: 1 - riskBufferPct / 100, buy: efficiency.purchasePrice, fee };
+  if (exitPolicy !== 'buyback' || marketplaceFallback) data.marketplacePsa10Net = psa10Net;
+  if (exitPolicy !== 'marketplace' && !marketplaceFallback) {
+    const exit = card.buyLimits?.clean?.buybackExit;
+    if (!exit?.usable) return;
+    const grossCurrent = decisionModel.median(exit.trustedRows.map(row => row.conservativePrice));
+    // The published scenario's net is rounded. Derive the unrounded net before weighting by grade.
+    data.buybackPsa10Net = decisionModel.buybackScenarioProceeds({
+      grossCurrent, currentPsa10Price: card.psa10, psa10Price: card.psa10,
+      deductionRate: exit.scenarios.current.deductionRate, saleExtraCost, travelCost: exit.travelCost,
+    }).netPsa10;
+  }
+  return Object.values(data).every(Number.isFinite) ? data : undefined;
+}
 function card(row) {
   const m = row.metrics || {}, p = m.purchase || {};
   const stockWatch = row.stockWatch === true;
@@ -44,6 +72,7 @@ function card(row) {
     ...(row.onlineEconomics?.buy === buy && buy != null ? {onlineEconomics: row.onlineEconomics} : {}),
     ...(row.buy !== buy && {profitBuy: row.buy ?? null}),
     profit: Number.isFinite(row.profit) ? Math.round(row.profit) : null, annual: Number.isFinite(row.annual) ? Math.round(row.annual * 10) / 10 : null,
+    ...(row.ownRateEconomics && {ownRateEconomics: row.ownRateEconomics}),
     verdict: row.baselineRetained ? null : row.go || m.decision?.verdict || null,
     ...(row.conditionMargin && {conditionMargin:row.conditionMargin}),
     ...(row.soldOutBasis && {soldOutBasis:row.soldOutBasis}),
@@ -238,4 +267,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, digestPurchase, onlineEconomics, storeSheetPlanLimits };
+module.exports = { build, jstDate, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits };
