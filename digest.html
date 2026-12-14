@@ -272,7 +272,12 @@ summary{cursor:pointer}
       var tone=function(n){return n<0?'down':n>0?'up':'';};
       // Owner 12-13: shorter, plainer words; the note under the lines says what each number is.
       var moved=Number.isFinite(g.updatedMedianPct)?'値動き <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'値動きなし';
-      return '<strong>'+head+' '+moved+'</strong> ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
+      // Owner 12-14: the same figure one observation earlier (normally yesterday), to see how it changed.
+      var before=m.previous&&m.asOf&&(m.previous.periods||[]).filter(function(row){return row.days===p.days;})[0];
+      var oneDay=before&&Date.parse(m.asOf)-Date.parse(m.previous.asOf)===86400000;
+      var prior=before&&Number.isFinite(before.updatedMedianPct)
+        ?'（'+(oneDay?'前日':day(m.previous.asOf)+'時点')+' <span class="'+tone(before.updatedMedianPct)+'">'+signed(before.updatedMedianPct,'%')+'</span>）':'';
+      return '<strong>'+head+' '+moved+'</strong>'+prior+' ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
     };
     var dayChange=m.day&&m.day.compareDate&&m.day.groups&&m.day.groups.all&&m.day.groups.all.compared
       ?'<p class="market-quick">'+figure(m.day)+'</p>':'';

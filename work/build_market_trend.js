@@ -333,7 +333,15 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   const output = { version: 1, date, groups: GROUPS, days };
   const file = path.join(root, FILE);
   if (JSON.stringify(archived) !== JSON.stringify(output)) atomicWrite(file, output, 0);
-  return { groups: GROUPS, ...days.at(-1) };
+  // Owner 12-14: next to "7日（12/7比） -0.6%", show the same figure from the previous observation
+  // (12/13 vs 12/6) so the change from yesterday is visible. Only the digest gets it; the archive stays as is.
+  const last = days.at(-1), previousAsOf = last?.asOf && dates.findLast(value => value < last.asOf);
+  const before = previousAsOf && markets.get(previousAsOf);
+  const previous = before ? { asOf: previousAsOf, periods: before.periods.map(row => ({
+    days: row.days, compareDate: row.compareDate ?? null,
+    updatedMedianPct: row.groups?.all?.compared ? row.groups.all.updatedMedianPct ?? null : null,
+  })) } : null;
+  return { groups: GROUPS, ...last, ...(previous && { previous }) };
 }
 
 if (require.main === module) {

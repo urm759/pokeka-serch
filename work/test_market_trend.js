@@ -138,7 +138,17 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong> ・ <span class="down">下がった ' + all.downPct + '%</span>／<span class="up">上がった ' + all.upPct + '%</span>'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25時点 <span class="[a-z]*">[-+]?[0-9.]+%</span>） ・ <span class="down">下がった ' + all.downPct + '%</span>／<span class="up">上がった ' + all.upPct + '%</span>'));
+  // Owner 12-14: each period also shows the same figure from the previous observation (here 11/25, not the day before).
+  assert.equal(m.previous.asOf, '2026-11-25');
+  assert.deepEqual(m.previous.periods.map(row => row.days), [7, 30, 91]);
+  assert.equal(history.days.at(-1).previous, undefined);
+  assert.deepEqual(read('data/daily-digest.json').market.previous, m.previous);
+  const shown = m.previous.periods[0].updatedMedianPct, shownText = (shown > 0 ? '+' : '') + Math.round(shown * 10) / 10 + '%';
+  assert.ok(html.includes('（11/25時点 <span class="' + (shown < 0 ? 'down' : shown > 0 ? 'up' : '') + '">' + shownText + '</span>）'));
+  const noPrevious = { ...digest, market: { ...m } };
+  delete noPrevious.market.previous;
+  assert.doesNotMatch(await render(noPrevious), /時点 <span|（前日 /);
   assert.match(html, /<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。/);
   assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
@@ -175,7 +185,11 @@ async function test() {
   const next = run('2026-12-01', []);
   assert.equal(next.market.day.compareDate, end);
   assert.equal(next.market.day.compareDate, next.market.day.targetDate);
-  assert.match(await render(next), /<strong>1日（11\/30比） 値動き <span class="down">-5%<\/span><\/strong> ・ <span class="down">下がった 4\.5%<\/span>／<span class="up">上がった 4\.5%<\/span>/);
+  const nextHtml = await render(next);
+  assert.match(nextHtml, /<strong>1日（11\/30比） 値動き <span class="down">-5%<\/span><\/strong> ・ <span class="down">下がった 4\.5%<\/span>／<span class="up">上がった 4\.5%<\/span>/);
+  // The observation just before is the day before, so it reads 前日; the 1日 line has no such figure.
+  assert.equal(next.market.previous.asOf, end);
+  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日 <span[^>]*>[^<]+<\/span>） ・ /);
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
