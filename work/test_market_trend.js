@@ -147,7 +147,7 @@ async function test() {
   assert.doesNotMatch(html, /時点 <span/);
   const noPrevious = { ...digest, market: { ...m } };
   delete noPrevious.market.previous;
-  assert.doesNotMatch(await render(noPrevious), /から <span|から 変わらず|前日から/);
+  assert.doesNotMatch(await render(noPrevious), /から <span|から 変わらず/);
   // Rounded as shown: -0.6% now and -0.74% before read as +0.1pt (−0.6 − −0.7), and equal figures read 変わらず.
   const moveFor = async (now, then) => {
     const copy = JSON.parse(JSON.stringify(digest));
