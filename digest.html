@@ -272,17 +272,21 @@ summary{cursor:pointer}
       var tone=function(n){return n<0?'down':n>0?'up':'';};
       // Owner 12-13: shorter, plainer words; the note under the lines says what each number is.
       var moved=Number.isFinite(g.updatedMedianPct)?'値動き <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'値動きなし';
-      // Owner 12-14: the same figure one observation earlier (normally yesterday), to see how it changed.
+      // Owner 12-15: how much the figure moved since one observation earlier (normally yesterday), in points.
+      // Both sides are rounded as shown first, so the change matches the numbers on screen.
       var before=m.previous&&m.asOf&&(m.previous.periods||[]).filter(function(row){return row.days===p.days;})[0];
       var oneDay=before&&Date.parse(m.asOf)-Date.parse(m.previous.asOf)===86400000;
-      var prior=before&&Number.isFinite(before.updatedMedianPct)
-        ?'（'+(oneDay?'前日':day(m.previous.asOf)+'時点')+' <span class="'+tone(before.updatedMedianPct)+'">'+signed(before.updatedMedianPct,'%')+'</span>）':'';
+      var tenth=function(n){return Math.round(n*10)/10;};
+      var shift=before&&Number.isFinite(before.updatedMedianPct)&&Number.isFinite(g.updatedMedianPct)
+        ?tenth(tenth(g.updatedMedianPct)-tenth(before.updatedMedianPct)):null;
+      var since=oneDay?'前日から':before?day(m.previous.asOf)+'から':'';
+      var prior=shift===null?'':'（'+since+' '+(shift===0?'変わらず':'<span class="'+tone(shift)+'">'+signed(shift,'pt')+'</span>')+'）';
       return '<strong>'+head+' '+moved+'</strong>'+prior+' ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
     };
     // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。</small></p>';
+    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。前日から＝前日の値動きとの差（pt は % どうしの差）。</small></p>';
     var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
