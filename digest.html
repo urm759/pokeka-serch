@@ -552,10 +552,12 @@ summary{cursor:pointer}
         '<div>'+need+(x.low?'<span class="chip warn">⚠ PSA10取得率が低い</span>':'')+'</div>','通販価格など'))+'</div></li>';
       var hasRisk=risks.length||cheap||psa9Chips||popChip||outOfStock||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
-      return {html:html,folded:x.reach===false&&!hasRisk};
+      // Owner 12-14: cards far above the line are folded even with warnings; the warnings travel with the card
+      // inside the fold and the fold title counts them. Out of stock (no price to judge) and "too cheap" stay in front.
+      return {html:html,folded:x.reach===false&&!outOfStock&&!cheap,risk:!!hasRisk};
     }
-    var near=[],far=[];
-    s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);});
+    var near=[],far=[],farRisk=0;
+    s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
       '<p class="reason">店頭ではギリギリライン以下なら仕入れ候補（状態Aが前提）。超えたら見送り。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
@@ -564,7 +566,7 @@ summary{cursor:pointer}
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新しく入ったものだけ</button>'+
       '<ul id="storeSheetList">'+near.join('')+'</ul>'+
-      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
+      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip warn">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></section>';
   }
   function bindStoreSheet(previous){
