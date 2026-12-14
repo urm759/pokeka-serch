@@ -305,7 +305,12 @@ function build(root = ROOT, now = Date.now(), profileStates) {
       const lastPhase = days.at(-1)?.phase;
       const key = phaseFor(week, prior?.periods?.[0], supply);
       const phase = key ? { key, label: PHASES[key][0], since: lastPhase?.key === key ? lastPhase.since : asOf } : null;
-      markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups) });
+      const previousObservation = dates.findLast(value => value < asOf);
+      const dayChange = previousObservation ? {
+        days: 1, targetDate: shift(asOf, -1), compareDate: previousObservation,
+        ...marketWindow(byDate.get(previousObservation), current, currentListings, releases, asOf),
+      } : null;
+      markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups), ...(dayChange && { day: dayChange }) });
     }
     const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
       (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
