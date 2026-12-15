@@ -113,6 +113,35 @@ fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.strin
 }));
 assert.deepEqual(build(root, Date.parse(trackedAudit.at)).profiles[0].lost[0].shortReasons,
   ['PSA9の比率','在庫切れ','別の理由']);
+// 4-J AU: the saved before/after inputs say how far PSA9 / PSA10 moved (display only).
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}],
+  transitionLog:[{id:'pk-15',profile:'B',e:'out',at:departedAt,reasons:['国内PSA9比率']}],
+  pendingDepartures:[{id:'pk-15',profile:'B',firstObservedAt:departedAt,
+    before:{psa10:68000,psa9:{price:18850,measurementType:'aggregate'}},
+    after:{psa10:48500,psa9:{price:18149,measurementType:'aggregate'},exclusions:['国内PSA9比率']}}],
+}));
+const moved = build(root, Date.parse(trackedAudit.at)).profiles[0].entry.recentDepartures[0];
+assert.deepEqual(moved.psa9Move, {before:18850, after:18149, pct:-3.7, aggregate:true, narrow:true});
+assert.deepEqual(moved.psa10Move, {before:68000, after:48500, pct:-28.7});
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}],
+  transitionLog:[{id:'pk-15',profile:'B',e:'out',at:departedAt}],
+  pendingDepartures:[{id:'pk-15',profile:'B',firstObservedAt:departedAt,
+    before:{psa10:68000,psa9:{price:18850,measurementType:'aggregate'}},
+    after:{psa10:68000,psa9:{price:18149,measurementType:'aggregate'},exclusions:['国内PSA9比率','利益条件']}}],
+}));
+assert.deepEqual(build(root, Date.parse(trackedAudit.at)).profiles[0].entry.recentDepartures[0].psa9Move,
+  {before:18850, after:18149, pct:-3.7, aggregate:true}, 'not "narrow" when another condition also failed');
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}],
+  transitionLog:[{id:'pk-15',profile:'B',e:'out',at:departedAt,reasons:['利益条件']}],
+  pendingDepartures:[{id:'pk-15',profile:'B',firstObservedAt:departedAt,
+    before:{psa10:68000,psa9:{price:18850}},after:{psa10:66000,psa9:{price:15000},exclusions:['利益条件']}}],
+}));
+const quiet = build(root, Date.parse(trackedAudit.at)).profiles[0].entry.recentDepartures[0];
+assert.equal(quiet.psa9Move, undefined, 'PSA9 moves are shown only when the PSA9 ratio was a reason');
+assert.equal(quiet.psa10Move, undefined, 'PSA10 moves under 10% are not shown');
 
 // A missing audit fails loudly (the builder hook only warns, never blocks the formal audit).
 fs.rmSync(path.join(root, 'data/priority-search-profile-audit.json'));
@@ -211,7 +240,8 @@ let replacedUrl;
 const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan:{lockDays:147},
   gained:[...user.gained,user.gained[0]],
   lost:[{id:'departed',name:'外れたカード',shortReasons:['PSA9の比率']}],
-  entry:{recentDepartures:[{id:'departed',name:'外れたカード',reasons:['国内PSA9比率']}],pendingCount:0},
+  entry:{recentDepartures:[{id:'departed',name:'外れたカード',reasons:['国内PSA9比率'],
+    psa9Move:{before:18850,after:18149,pct:-3.7,aggregate:true,narrow:true},psa10Move:{before:68000,after:48500,pct:-28.7}}],pendingCount:0},
   candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
     {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）'}],
   challenge:{count:2,url:'https://example.com/?psaPlan=value&challenge=1',candidates:[{id:'trial',eye:true,required:0.8},{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
@@ -242,6 +272,8 @@ setImmediate(()=>{
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
   assert.match(rendered,/⚠ PSA9の損が大きい/);
+  assert.match(rendered,/<span class="chip warn">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
+  assert.match(rendered,/ぎりぎり＝PSA9 の値が5%以内動いただけで/);
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
@@ -268,7 +300,7 @@ setImmediate(()=>{
   assert.doesNotMatch(gainedLine, /class="sheet-jump"[^>]*target=/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
-  assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率）<\/span><\/li>/);
+  assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
   const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
   assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);

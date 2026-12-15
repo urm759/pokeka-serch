@@ -15,6 +15,21 @@ const DEPARTURE_REASON_LABELS = [
   [/上限算出不可/, '上限が出せない'],
 ];
 const {history:entryHistory} = require('./candidate_entry');
+// Display only (4-J AU, 12-15): how far the saved PSA9 / PSA10 inputs moved when a card left.
+// Kept here, not in candidate_entry.js, because that file is part of the departure code hash.
+const priceMove = (before, after) => Number.isFinite(before) && Number.isFinite(after) && before > 0 && before !== after
+  ? {before, after, pct: Math.round((after - before) / before * 1000) / 10} : null;
+function departureMoves(row, detail) {
+  if (!detail) return row;
+  const psa9 = (row.reasons || []).includes('国内PSA9比率') && priceMove(detail.before?.psa9?.price, detail.after?.psa9?.price);
+  const aggregate = [detail.before?.psa9?.measurementType, detail.after?.psa9?.measurementType].includes('aggregate');
+  const psa10 = priceMove(detail.before?.psa10, detail.after?.psa10);
+  // "Narrow" only when the PSA9 ratio was the sole reason; another failing condition would have removed it anyway.
+  const narrow = psa9 && Math.abs(psa9.pct) <= 5 && row.reasons.length === 1;
+  return {...row,
+    ...(psa9 && {psa9Move: {...psa9, ...(aggregate && {aggregate: true}), ...(narrow && {narrow: true})}}),
+    ...(psa10 && Math.abs(psa10.pct) >= 10 && {psa10Move: psa10})};
+}
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
 function digestPurchase(row) {
@@ -124,10 +139,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     const history = tracked ? entryHistory(transitionLog, u.id, audit.at, entryTargets.pendingDepartures || []) : {};
     const ids = qualified.map(r => r.id), idSet = new Set(ids);
     const boundary = new Set(history.boundaryIds || []);
+    const details = new Map((entryTargets.pendingDepartures || []).filter(d => d.profile === u.id).map(d => [d.id, d]));
     const boundaryCard = row => ({...card(row), ...(boundary.has(row.id) && {boundary:true})});
     const entry = tracked && {urlHash:u.urlHash, effectiveUrl:u.effectiveUrl, pendingCount:Object.keys(tracked.entryPending).length,
       boundaryIds:history.boundaryIds, boundaryUntil:history.boundaryUntil, baselineRetained:u.baselineRetained || [],
-      recentDepartures:history.recentDepartures.filter(row => !idSet.has(row.id) && !Object.hasOwn(tracked.entryPending,row.id))};
+      recentDepartures:history.recentDepartures.filter(row => !idSet.has(row.id) && !Object.hasOwn(tracked.entryPending,row.id))
+        .map(row => departureMoves(row, details.get(row.id)))};
     return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids, entry,
       candidates: qualified.map(boundaryCard), byId, plan: u.plan, pendingIds:Object.keys(tracked?.entryPending || {}) };
   });
