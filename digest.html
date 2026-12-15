@@ -43,6 +43,10 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
+.chip.phase-decline{background:var(--warn-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
+.chip.phase-slowing{background:#fff1cc;color:#7a5200}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
+@media (prefers-color-scheme: dark){.chip.phase-slowing{background:#3d3112;color:#f5c860}}
+.lead .chip.phase,.market-quick .chip.phase{margin:0}
 .store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity .calc-inputs{gap:2px 6px;align-items:center;flex-wrap:nowrap}
@@ -66,7 +70,11 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 .back-toc{position:absolute;right:10px;top:9px;font-size:12px;padding:2px 0}
 .report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
 summary{cursor:pointer}
-.market .market-quick{margin:2px 0}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
+.market .market-quick{margin:8px 0 2px}
+:root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
+.spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
+.spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
+.spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
 .store-sheet button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
 .store-sheet button[aria-pressed="true"]{background:var(--good-bg);color:var(--up);border-color:currentColor}
 .store-sheet .sheet-lines{display:flex;flex-wrap:wrap;gap:3px 12px;margin:2px 0}
@@ -202,6 +210,13 @@ summary{cursor:pointer}
   // Owner 12-13: the profit is an expected value (PSA10 and PSA9 outcomes averaged by the card's PSA10 rate), not what
   // one card is sure to leave, so it is labelled 期待利益／期待利益率.
   var NET_PROFIT_NOTE='PSA10になる率で平均した1枚あたりの見込み。鑑定料・売るときの手数料・送料などを引いたあと（税金は引く前）';
+  // Owner 12-15: the market phase is an important sign, so each phase has its own colour wherever its name is shown.
+  // 下げ続き red, 下げが鈍化 amber, 下げ止まりの印 blue (outlined, to stand out), 反発 green; the name stays as words.
+  function phaseChip(phase){
+    if(!phase)return '';
+    var known={decline:1,slowing:1,bottom:1,rebound:1};
+    return '<span class="chip phase'+(known[phase.key]?' phase-'+phase.key:'')+'">'+esc(phase.label)+'</span>';
+  }
   function marketLean(g){
     if(!g||!g.compared||!Number.isFinite(g.updatedMedianPct)||g.downPct==null||g.upPct==null)return null;
     if(g.updatedMedianPct<=-0.5&&g.downPct-g.upPct>=5)return 'down';
@@ -272,19 +287,34 @@ summary{cursor:pointer}
       var tone=function(n){return n<0?'down':n>0?'up':'';};
       // Owner 12-13: shorter, plainer words; the note under the lines says what each number is.
       var moved=Number.isFinite(g.updatedMedianPct)?'値動き <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'値動きなし';
-      // Owner 12-14: the same figure one observation earlier (normally yesterday), to see how it changed.
+      // Owner 12-15: how much the figure moved since one observation earlier (normally yesterday), in points.
+      // Both sides are rounded as shown first, so the change matches the numbers on screen.
       var before=m.previous&&m.asOf&&(m.previous.periods||[]).filter(function(row){return row.days===p.days;})[0];
       var oneDay=before&&Date.parse(m.asOf)-Date.parse(m.previous.asOf)===86400000;
-      var prior=before&&Number.isFinite(before.updatedMedianPct)
-        ?'（'+(oneDay?'前日':day(m.previous.asOf)+'時点')+' <span class="'+tone(before.updatedMedianPct)+'">'+signed(before.updatedMedianPct,'%')+'</span>）':'';
-      return '<strong>'+head+' '+moved+'</strong>'+prior+' ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
+      var tenth=function(n){return Math.round(n*10)/10;};
+      var shift=before&&Number.isFinite(before.updatedMedianPct)&&Number.isFinite(g.updatedMedianPct)
+        ?tenth(tenth(g.updatedMedianPct)-tenth(before.updatedMedianPct)):null;
+      var since=oneDay?'前日から':before?day(m.previous.asOf)+'から':'';
+      var prior=shift===null?'':'（'+since+' '+(shift===0?'変わらず':'<span class="'+tone(shift)+'">'+signed(shift,'pt')+'</span>')+'）';
+      return '<strong>'+head+' '+moved+'</strong>'+prior;
     };
-    var dayChange=m.day&&m.day.compareDate&&m.day.groups&&m.day.groups.all&&m.day.groups.all.compared
-      ?'<p class="market-quick">'+figure(m.day)+'</p>':'';
+    // Owner 12-15: the fall/flat/rise shares as one coloured bar, readable at a glance; whole-number words stay under it
+    // so colour is never the only signal. 横ばい is the rest (moved under 2% or not at all).
+    var spread=function(p){
+      var g=p.groups&&p.groups.all;
+      if(!g||!g.compared||!Number.isFinite(g.downPct)||!Number.isFinite(g.upPct))return '';
+      var down=Math.round(g.downPct),up=Math.round(g.upPct),flat=Math.max(0,100-down-up);
+      var title='2%以上 下がった '+g.downPct+'%／ほぼ横ばい '+flat+'%／2%以上 上がった '+g.upPct+'%（'+g.compared+'件）';
+      return '<div class="spread" title="'+esc(title)+'"><div class="spread-bar" aria-hidden="true">'+
+        '<i class="fall" style="width:'+g.downPct+'%"></i><i class="flat" style="width:'+Math.max(0,100-g.downPct-g.upPct)+'%"></i>'+
+        '<i class="rise" style="width:'+g.upPct+'%"></i></div>'+
+        '<div class="spread-words"><span class="down">下がった '+down+'%</span><span>横ばい '+flat+'%</span><span class="up">上がった '+up+'%</span></div></div>';
+    };
+    // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。</small></p>';
-    var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
+    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。前日から＝前日の値動きとの差（pt は % どうしの差）。棒＝比べた全カードのうち、2%以上 下がった（赤）・ほぼ横ばい（灰）・2%以上 上がった（緑）の割合。</small></p>';
+    var phase=m.phase?'<p>'+phaseChip(m.phase)+'<strong>（'+esc(day(m.phase.since))+'〜）</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
     var counts=Object.values(m.candidates.profiles).map(function(p){
@@ -322,10 +352,10 @@ summary{cursor:pointer}
       return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
     }).join('');
     var quick=m.periods.map(function(p,i){
-      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
+      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' '+phaseChip(m.phase):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
     }).join('');
     var other=outlookParts(outlook);
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+dayChange+quick+legend+(other?other.line:'')+
+    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+(other?other.line:'')+
       explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
@@ -387,7 +417,7 @@ summary{cursor:pointer}
       var verdict=marketVerdict(m);
       lines.push('<li class="key"><b>相場</b> '+(verdict?'<span class="'+verdict.tone+'">'+verdict.label+'</span>・':'')+
         (pct==null?'':'7日の値動き <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>・')+
-        esc(m.phase?m.phase.label:'局面の記録なし')+'</li>');
+        (m.phase?phaseChip(m.phase):'局面の記録なし')+'</li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;

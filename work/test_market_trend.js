@@ -120,16 +120,11 @@ async function test() {
     assert.deepEqual(privateLeaks(data), []);
   }
   const html = await render(digest);
-  const dayLine = /<p class="market-quick"><strong>1日（11\/25比） 値動き <span class="up">\+7\.5%<\/span><\/strong> ・ <span class="down">下がった 0%<\/span>／<span class="up">上がった 95\.5%<\/span><\/p>/;
-  assert.match(html, dayLine);
-  const first = await render({ ...digest, market: { ...history.days[0], groups: m.groups } });
-  assert.doesNotMatch(first, /<strong>1日（/);
+  // Owner 12-15: the 1日 line is no longer shown; the data keeps market.day, and with or without it the page is the same.
+  assert.doesNotMatch(html, /<strong>1日（/);
   const old = { ...digest, market: { ...m } };
   delete old.market.day;
-  assert.equal(await render(old), html.replace(dayLine, ''));
-  assert.ok(html.search(dayLine) < html.indexOf('<strong>7日（'));
-  const noPairs = { ...m.day, groups: { ...m.day.groups, all: { compared: 0 } } };
-  assert.equal(await render({ ...digest, market: { ...m, day: noPairs } }), await render(old));
+  assert.equal(await render(old), html);
   assert.match(html, /1週間のまとめ（11\/23 → 11\/30）/);
   assert.match(html, /プライオリティ 追加1件・外れ1件/);
   assert.match(html, /次の新弾 12\/5・あと5日/);
@@ -138,17 +133,61 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25時点 <span class="[a-z]*">[-+]?[0-9.]+%</span>） ・ <span class="down">下がった ' + all.downPct + '%</span>／<span class="up">上がった ' + all.upPct + '%</span>'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
+  // Owner 12-15: the phase name is a coloured chip on the 7日 line, in the headline and in the details.
+  assert.equal(m.phase.key, 'rebound');
+  const chip = '<span class="chip phase phase-rebound">反発</span>';
+  assert.ok(html.includes('<p class="market-quick"><strong>7日') && html.match(/<p class="market-quick"><strong>7日[\s\S]*?<\/p>/)[0].includes(chip));
+  assert.ok(html.match(/<li class="key"><b>相場<\/b>[\s\S]*?<\/li>/)[0].includes(chip));
+  assert.ok(html.includes('<p>' + chip + '<strong>（11/30〜）</strong> '));
+  const phaseChipFor = async (key, label) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    copy.market.phase = { ...copy.market.phase, key, label };
+    return (await render(copy)).match(/<li class="key"><b>相場<\/b>[\s\S]*?(<span class="chip phase[^"]*">[^<]*<\/span>)/)[1];
+  };
+  assert.equal(await phaseChipFor('bottom', '下げ止まりの印'), '<span class="chip phase phase-bottom">下げ止まりの印</span>');
+  assert.equal(await phaseChipFor('slowing', '下げが鈍化'), '<span class="chip phase phase-slowing">下げが鈍化</span>');
+  assert.equal(await phaseChipFor('decline', '下げ続き'), '<span class="chip phase phase-decline">下げ続き</span>');
+  assert.equal(await phaseChipFor('later', '<新しい局面>'), '<span class="chip phase">&lt;新しい局面&gt;</span>');
+  // Owner 12-15: the fall/flat/rise shares are one coloured bar with whole-number words under it (colour is never the only signal).
+  const down = Math.round(all.downPct), up = Math.round(all.upPct), flat = 100 - down - up;
+  assert.ok(html.includes('<i class="fall" style="width:' + all.downPct + '%"></i><i class="flat" style="width:' + Math.max(0, 100 - all.downPct - all.upPct) + '%"></i><i class="rise" style="width:' + all.upPct + '%"></i>'));
+  assert.ok(html.includes('<div class="spread-words"><span class="down">下がった ' + down + '%</span><span>横ばい ' + flat + '%</span><span class="up">上がった ' + up + '%</span></div>'));
+  assert.equal(html.match(/<div class="spread"/g).length, m.periods.length);
+  // The quick line itself no longer repeats the shares in words; they sit under the bar.
+  assert.doesNotMatch(html.match(/<p class="market-quick"><strong>7日[\s\S]*?<\/p>/)[0], /下がった|上がった/);
+  // Words round to whole numbers and add up to 100 (here 18.3 / 12.6 → 18 / 69 / 13).
+  const spreadFor = async (downPct, upPct) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    Object.assign(copy.market.periods[0].groups.all, { downPct, upPct });
+    return (await render(copy)).match(/<div class="spread-words">([\s\S]*?)<\/div>/)[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  assert.equal(await spreadFor(18.3, 12.6), '下がった 18% 横ばい 69% 上がった 13%');
+  assert.equal(await spreadFor(53.9, 27.9), '下がった 54% 横ばい 18% 上がった 28%');
   // Owner 12-14: each period also shows the same figure from the previous observation (here 11/25, not the day before).
   assert.equal(m.previous.asOf, '2026-11-25');
   assert.deepEqual(m.previous.periods.map(row => row.days), [7, 30, 91]);
   assert.equal(history.days.at(-1).previous, undefined);
   assert.deepEqual(read('data/daily-digest.json').market.previous, m.previous);
-  const shown = m.previous.periods[0].updatedMedianPct, shownText = (shown > 0 ? '+' : '') + Math.round(shown * 10) / 10 + '%';
-  assert.ok(html.includes('（11/25時点 <span class="' + (shown < 0 ? 'down' : shown > 0 ? 'up' : '') + '">' + shownText + '</span>）'));
+  // Owner 12-15: the change since then in points, from the rounded figures as shown (not the earlier figure itself).
+  const tenth = n => Math.round(n * 10) / 10;
+  const shift = tenth(tenth(all.updatedMedianPct) - tenth(m.previous.periods[0].updatedMedianPct));
+  const shiftText = shift === 0 ? '変わらず' : '<span class="' + (shift < 0 ? 'down' : 'up') + '">' + (shift > 0 ? '+' : '') + shift + 'pt</span>';
+  assert.ok(html.includes('（11/25から ' + shiftText + '）'), shiftText);
+  assert.doesNotMatch(html, /時点 <span/);
   const noPrevious = { ...digest, market: { ...m } };
   delete noPrevious.market.previous;
-  assert.doesNotMatch(await render(noPrevious), /時点 <span|（前日 /);
+  assert.doesNotMatch(await render(noPrevious), /から <span|から 変わらず/);
+  // Rounded as shown: -0.6% now and -0.74% before read as +0.1pt (−0.6 − −0.7), and equal figures read 変わらず.
+  const moveFor = async (now, then) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    copy.market.periods[0].groups.all.updatedMedianPct = now;
+    copy.market.previous.periods[0].updatedMedianPct = then;
+    return (await render(copy)).match(/<p class="market-quick"><strong>7日[\s\S]*?<\/strong>(（[^）]*）)/)[1].replace(/<[^>]+>/g, '');
+  };
+  assert.equal(await moveFor(-0.6, -0.74), '（11/25から +0.1pt）');
+  assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
+  assert.equal(await moveFor(-1.04, 0.3), '（11/25から -1.3pt）');
   assert.match(html, /<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。/);
   assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
@@ -186,10 +225,10 @@ async function test() {
   assert.equal(next.market.day.compareDate, end);
   assert.equal(next.market.day.compareDate, next.market.day.targetDate);
   const nextHtml = await render(next);
-  assert.match(nextHtml, /<strong>1日（11\/30比） 値動き <span class="down">-5%<\/span><\/strong> ・ <span class="down">下がった 4\.5%<\/span>／<span class="up">上がった 4\.5%<\/span>/);
-  // The observation just before is the day before, so it reads 前日; the 1日 line has no such figure.
+  assert.doesNotMatch(nextHtml, /<strong>1日（/);
+  // The observation just before is the day before, so it reads 前日から.
   assert.equal(next.market.previous.asOf, end);
-  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日 <span[^>]*>[^<]+<\/span>） ・ /);
+  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） <span class="chip phase/);
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
