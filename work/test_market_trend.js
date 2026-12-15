@@ -133,7 +133,22 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)） ・ <span class="down">下がった ' + all.downPct + '%</span>／<span class="up">上がった ' + all.upPct + '%</span>'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( ・ [^<]+)?</p><div class="spread"'));
+  // Owner 12-15: the fall/flat/rise shares are one coloured bar with whole-number words under it (colour is never the only signal).
+  const down = Math.round(all.downPct), up = Math.round(all.upPct), flat = 100 - down - up;
+  assert.ok(html.includes('<i class="fall" style="width:' + all.downPct + '%"></i><i class="flat" style="width:' + Math.max(0, 100 - all.downPct - all.upPct) + '%"></i><i class="rise" style="width:' + all.upPct + '%"></i>'));
+  assert.ok(html.includes('<div class="spread-words"><span class="down">下がった ' + down + '%</span><span>横ばい ' + flat + '%</span><span class="up">上がった ' + up + '%</span></div>'));
+  assert.equal(html.match(/<div class="spread"/g).length, m.periods.length);
+  // The quick line itself no longer repeats the shares in words; they sit under the bar.
+  assert.doesNotMatch(html.match(/<p class="market-quick"><strong>7日[\s\S]*?<\/p>/)[0], /下がった|上がった/);
+  // Words round to whole numbers and add up to 100 (here 18.3 / 12.6 → 18 / 69 / 13).
+  const spreadFor = async (downPct, upPct) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    Object.assign(copy.market.periods[0].groups.all, { downPct, upPct });
+    return (await render(copy)).match(/<div class="spread-words">([\s\S]*?)<\/div>/)[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  assert.equal(await spreadFor(18.3, 12.6), '下がった 18% 横ばい 69% 上がった 13%');
+  assert.equal(await spreadFor(53.9, 27.9), '下がった 54% 横ばい 18% 上がった 28%');
   // Owner 12-14: each period also shows the same figure from the previous observation (here 11/25, not the day before).
   assert.equal(m.previous.asOf, '2026-11-25');
   assert.deepEqual(m.previous.periods.map(row => row.days), [7, 30, 91]);

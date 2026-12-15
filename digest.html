@@ -66,7 +66,11 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 .back-toc{position:absolute;right:10px;top:9px;font-size:12px;padding:2px 0}
 .report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
 summary{cursor:pointer}
-.market .market-quick{margin:2px 0}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
+.market .market-quick{margin:8px 0 2px}
+:root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
+.spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
+.spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
+.spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
 .store-sheet button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
 .store-sheet button[aria-pressed="true"]{background:var(--good-bg);color:var(--up);border-color:currentColor}
 .store-sheet .sheet-lines{display:flex;flex-wrap:wrap;gap:3px 12px;margin:2px 0}
@@ -281,12 +285,24 @@ summary{cursor:pointer}
         ?tenth(tenth(g.updatedMedianPct)-tenth(before.updatedMedianPct)):null;
       var since=oneDay?'前日から':before?day(m.previous.asOf)+'から':'';
       var prior=shift===null?'':'（'+since+' '+(shift===0?'変わらず':'<span class="'+tone(shift)+'">'+signed(shift,'pt')+'</span>')+'）';
-      return '<strong>'+head+' '+moved+'</strong>'+prior+' ・ <span class="down">下がった '+percent(g.downPct)+'</span>／<span class="up">上がった '+percent(g.upPct)+'</span>';
+      return '<strong>'+head+' '+moved+'</strong>'+prior;
+    };
+    // Owner 12-15: the fall/flat/rise shares as one coloured bar, readable at a glance; whole-number words stay under it
+    // so colour is never the only signal. 横ばい is the rest (moved under 2% or not at all).
+    var spread=function(p){
+      var g=p.groups&&p.groups.all;
+      if(!g||!g.compared||!Number.isFinite(g.downPct)||!Number.isFinite(g.upPct))return '';
+      var down=Math.round(g.downPct),up=Math.round(g.upPct),flat=Math.max(0,100-down-up);
+      var title='2%以上 下がった '+g.downPct+'%／ほぼ横ばい '+flat+'%／2%以上 上がった '+g.upPct+'%（'+g.compared+'件）';
+      return '<div class="spread" title="'+esc(title)+'"><div class="spread-bar" aria-hidden="true">'+
+        '<i class="fall" style="width:'+g.downPct+'%"></i><i class="flat" style="width:'+Math.max(0,100-g.downPct-g.upPct)+'%"></i>'+
+        '<i class="rise" style="width:'+g.upPct+'%"></i></div>'+
+        '<div class="spread-words"><span class="down">下がった '+down+'%</span><span>横ばい '+flat+'%</span><span class="up">上がった '+up+'%</span></div></div>';
     };
     // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。下がった・上がった＝比べた全カードのうち2%以上動いた割合。前日から＝前日の値動きとの差（pt は % どうしの差）。</small></p>';
+    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。前日から＝前日の値動きとの差（pt は % どうしの差）。棒＝比べた全カードのうち、2%以上 下がった（赤）・ほぼ横ばい（灰）・2%以上 上がった（緑）の割合。</small></p>';
     var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
@@ -325,7 +341,7 @@ summary{cursor:pointer}
       return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
     }).join('');
     var quick=m.periods.map(function(p,i){
-      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>';
+      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
     }).join('');
     var other=outlookParts(outlook);
     return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+(other?other.line:'')+
