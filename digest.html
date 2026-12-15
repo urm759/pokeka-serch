@@ -43,6 +43,10 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
+.chip.phase-decline{background:var(--warn-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
+.chip.phase-slowing{background:#fff1cc;color:#7a5200}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
+@media (prefers-color-scheme: dark){.chip.phase-slowing{background:#3d3112;color:#f5c860}}
+.lead .chip.phase,.market-quick .chip.phase{margin:0}
 .store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity .calc-inputs{gap:2px 6px;align-items:center;flex-wrap:nowrap}
@@ -206,6 +210,13 @@ summary{cursor:pointer}
   // Owner 12-13: the profit is an expected value (PSA10 and PSA9 outcomes averaged by the card's PSA10 rate), not what
   // one card is sure to leave, so it is labelled 期待利益／期待利益率.
   var NET_PROFIT_NOTE='PSA10になる率で平均した1枚あたりの見込み。鑑定料・売るときの手数料・送料などを引いたあと（税金は引く前）';
+  // Owner 12-15: the market phase is an important sign, so each phase has its own colour wherever its name is shown.
+  // 下げ続き red, 下げが鈍化 amber, 下げ止まりの印 blue (outlined, to stand out), 反発 green; the name stays as words.
+  function phaseChip(phase){
+    if(!phase)return '';
+    var known={decline:1,slowing:1,bottom:1,rebound:1};
+    return '<span class="chip phase'+(known[phase.key]?' phase-'+phase.key:'')+'">'+esc(phase.label)+'</span>';
+  }
   function marketLean(g){
     if(!g||!g.compared||!Number.isFinite(g.updatedMedianPct)||g.downPct==null||g.upPct==null)return null;
     if(g.updatedMedianPct<=-0.5&&g.downPct-g.upPct>=5)return 'down';
@@ -303,7 +314,7 @@ summary{cursor:pointer}
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
     var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。前日から＝前日の値動きとの差（pt は % どうしの差）。棒＝比べた全カードのうち、2%以上 下がった（赤）・ほぼ横ばい（灰）・2%以上 上がった（緑）の割合。</small></p>';
-    var phase=m.phase?'<p><strong>'+esc(phaseTitle(m.phase))+'</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
+    var phase=m.phase?'<p>'+phaseChip(m.phase)+'<strong>（'+esc(day(m.phase.since))+'〜）</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
     var counts=Object.values(m.candidates.profiles).map(function(p){
@@ -341,7 +352,7 @@ summary{cursor:pointer}
       return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
     }).join('');
     var quick=m.periods.map(function(p,i){
-      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' ・ '+esc(m.phase.label):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
+      return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' '+phaseChip(m.phase):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
     }).join('');
     var other=outlookParts(outlook);
     return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+(other?other.line:'')+
@@ -406,7 +417,7 @@ summary{cursor:pointer}
       var verdict=marketVerdict(m);
       lines.push('<li class="key"><b>相場</b> '+(verdict?'<span class="'+verdict.tone+'">'+verdict.label+'</span>・':'')+
         (pct==null?'':'7日の値動き <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>・')+
-        esc(m.phase?m.phase.label:'局面の記録なし')+'</li>');
+        (m.phase?phaseChip(m.phase):'局面の記録なし')+'</li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;

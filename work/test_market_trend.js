@@ -133,7 +133,22 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( ・ [^<]+)?</p><div class="spread"'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
+  // Owner 12-15: the phase name is a coloured chip on the 7日 line, in the headline and in the details.
+  assert.equal(m.phase.key, 'rebound');
+  const chip = '<span class="chip phase phase-rebound">反発</span>';
+  assert.ok(html.includes('<p class="market-quick"><strong>7日') && html.match(/<p class="market-quick"><strong>7日[\s\S]*?<\/p>/)[0].includes(chip));
+  assert.ok(html.match(/<li class="key"><b>相場<\/b>[\s\S]*?<\/li>/)[0].includes(chip));
+  assert.ok(html.includes('<p>' + chip + '<strong>（11/30〜）</strong> '));
+  const phaseChipFor = async (key, label) => {
+    const copy = JSON.parse(JSON.stringify(digest));
+    copy.market.phase = { ...copy.market.phase, key, label };
+    return (await render(copy)).match(/<li class="key"><b>相場<\/b>[\s\S]*?(<span class="chip phase[^"]*">[^<]*<\/span>)/)[1];
+  };
+  assert.equal(await phaseChipFor('bottom', '下げ止まりの印'), '<span class="chip phase phase-bottom">下げ止まりの印</span>');
+  assert.equal(await phaseChipFor('slowing', '下げが鈍化'), '<span class="chip phase phase-slowing">下げが鈍化</span>');
+  assert.equal(await phaseChipFor('decline', '下げ続き'), '<span class="chip phase phase-decline">下げ続き</span>');
+  assert.equal(await phaseChipFor('later', '<新しい局面>'), '<span class="chip phase">&lt;新しい局面&gt;</span>');
   // Owner 12-15: the fall/flat/rise shares are one coloured bar with whole-number words under it (colour is never the only signal).
   const down = Math.round(all.downPct), up = Math.round(all.upPct), flat = 100 - down - up;
   assert.ok(html.includes('<i class="fall" style="width:' + all.downPct + '%"></i><i class="flat" style="width:' + Math.max(0, 100 - all.downPct - all.upPct) + '%"></i><i class="rise" style="width:' + all.upPct + '%"></i>'));
@@ -213,7 +228,7 @@ async function test() {
   assert.doesNotMatch(nextHtml, /<strong>1日（/);
   // The observation just before is the day before, so it reads 前日から.
   assert.equal(next.market.previous.asOf, end);
-  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） ・ /);
+  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） <span class="chip phase/);
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
