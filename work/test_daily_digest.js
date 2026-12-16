@@ -188,6 +188,18 @@ const builder = fs.readFileSync(path.join(__dirname, 'build_priority_search_targ
 assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.parse\(at\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
+// Owner 12-16: red (chip warn / li warn) is only for things that can end in a loss; everything else is a grey "check".
+{
+  const redTexts = [...page.matchAll(/class="chip warn"[^>]*>([^<']*)/g)].map(m => m[1].trim());
+  assert(redTexts.length >= 6, 'loss warnings are still red');
+  for (const text of redTexts) assert.match(text, /損|PSA10取得率が低い|PSA9|申告|利益なし/, 'red is only for loss risks: ' + text);
+  for (const text of ['正式条件のみ', '挑戦枠', '境目', 'ぎりぎり', '在庫なし', '価格が古い', '上限まで あと', '安すぎ', 'PSA10が急に増加', '下がりやすい組'])
+    assert(!redTexts.some(red => red.includes(text)), text + ' is not red');
+  assert.match(page, /--down:#8a5a00;--loss:#b3261e/, 'falling prices are yellow (caution), not red');
+  assert.match(page, /\.chip\.check\{background:var\(--caution-bg\);color:var\(--down\)\}\.chip\.info\{background:var\(--line\)/);
+  for (const text of ['正式条件のみ', '挑戦枠']) assert.match(page, new RegExp('<span class="chip info"[^>]*>' + text), text + ' is grey information');
+  assert.match(page, /var LOSS_RISKS=\/サイト判定は見送り\|PSA10取得率が低い\|PSA9の損\/;/);
+}
 // Owner 12-16: a card that left a my-condition list but is still a formal candidate says so (display only).
 {
   const body = page.slice(page.indexOf('var FORMAL_IDS'), page.indexOf('function profileSection'));
@@ -263,7 +275,7 @@ assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
   assert.match(page, /t\.eye\?'PSA10率 '\+\(Number\.isFinite\(t\.nowRate\)\?'今 '/);
   // Daily report layout (owner request 2026-12-05, 4-J AF/AI): name, newspaper order, and colors that always carry a word or mark.
   assert.match(page, /<h1>ポケカ日報<\/h1><div class="sub">今日の相場と仕入れ<\/div>/);
-  assert.match(page, /chip warn stale">⚠ 価格が古い/);
+  assert.match(page, /chip check stale">価格が古い/);
   assert.match(page, /chip good">✓ 上限以下/);
   assert.match(page, /var LARGE_PSA9_LOSS_PCT=50;/);
 }
@@ -319,9 +331,9 @@ setImmediate(()=>{
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
   assert.match(rendered,/⚠ PSA9の損が大きい/);
-  assert.match(rendered,/<span class="chip warn">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
+  assert.match(rendered,/<span class="chip check">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
   assert.match(rendered,/ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで/);
-  assert.match(rendered,/外れたカード2<\/a> ・ 利益条件 ・ <span class="chip warn">ぎりぎり<\/span>買取の中央 ¥34,750→¥33,500（-3\.6%） ・ 素体の最安 ¥20,800（magi）→¥27,000（晴れる屋2）（\+29\.8%） ・ 値動きが不安定（価格安定性30点未満）/);
+  assert.match(rendered,/外れたカード2<\/a> ・ 利益条件 ・ <span class="chip check">ぎりぎり<\/span>買取の中央 ¥34,750→¥33,500（-3\.6%） ・ 素体の最安 ¥20,800（magi）→¥27,000（晴れる屋2）（\+29\.8%） ・ 値動きが不安定（価格安定性30点未満）/);
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
@@ -429,8 +441,8 @@ const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
     {name:'目安なし',buy:1000,caution:null}]}, []);
 assert.match(cautions, /<details class="report-explanation"><summary>説明<\/summary>.*上限の6\.5割より安いものは、傷・偽物・別の版/);
 assert.doesNotMatch(cautions, /上限の7割|未満は安い理由を確認/);
-assert.match(cautions, /下回る<\/div><div class="sheet-plan-chips"><span class="chip warn" title="目安 ¥6,500 未満">⚠ 安すぎ・理由を確認/);
-assert.equal((cautions.match(/⚠ 安すぎ・理由を確認/g)||[]).length,1);
+assert.match(cautions, /下回る<\/div><div class="sheet-plan-chips"><span class="chip check" title="目安 ¥6,500 未満">安すぎ・理由を確認/);
+assert.equal((cautions.match(/安すぎ・理由を確認/g)||[]).length,1);
 assert.equal(helpers.jstDay(),'2026-12-08');
 for(const date of ['2026-04-21','2026-11-30'])assert.equal(helpers.seasonal(date),true);
 for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date),false);

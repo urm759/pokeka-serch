@@ -8,8 +8,9 @@
 <link rel="apple-touch-icon" href="./assets/digest-touch-icon.png">
 <title>ポケカ日報｜今日の相場と仕入れ</title>
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#b3261e;--accent:#2b5fab}
-@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#ffffff;--line:#34342f;--up:#5cc584;--down:#f08a80;--accent:#8ab4f8}}
+/* Owner 12-16: red = can end in a loss, yellow = caution (falling prices included), grey = information. */
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--loss:#b3261e;--accent:#2b5fab;--caution-bg:#fff1cc}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#ffffff;--line:#34342f;--up:#5cc584;--down:#f5c860;--loss:#f08a80;--accent:#8ab4f8;--caution-bg:#3d3112}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 main{max-width:720px;margin:0 auto;padding:12px 16px 40px}h1{font-size:19px;margin:8px 0 2px}.meta{color:var(--muted);font-size:13px;margin-bottom:12px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
@@ -18,7 +19,7 @@ h2{font-size:16px;margin:0 0 6px;display:flex;justify-content:space-between;gap:
 h3{font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:600}
 ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
 .name{font-weight:600;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.row b{color:var(--text);font-weight:600}a{color:var(--accent)}.stale{color:var(--down)}.reason{font-size:13px;color:var(--muted)}
+.row b{color:var(--text);font-weight:600}a{color:var(--accent)}.stale{color:var(--down)}.loss{color:var(--loss)}.reason{font-size:13px;color:var(--muted)}
 .empty{color:var(--muted);font-size:13px}.full{font-size:13px}
 .badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin-right:6px;background:#e3eefc;color:#1d4f91}
 .badge.eye{background:#7c3aed;color:#fff;font-size:13px;padding:1px 8px;box-shadow:0 0 0 1px rgba(196,181,253,.7)}
@@ -28,24 +29,24 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .market th,.market td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;text-align:left;vertical-align:top}
 .market td{white-space:nowrap}.market th[scope=row]{min-width:95px}.market caption{text-align:left;margin:5px 0;color:var(--muted)}
-/* Daily report: buy-decision numbers in blue, good news in green, warnings in red. Every color also has a word or mark. */
+/* Daily report: buy-decision numbers in blue, good news in green, loss warnings in red, cautions in yellow, information in grey. Every color also has a word or mark. */
 :root{--good-bg:#e7f4ec;--warn-bg:#fdecea;--key-bg:#e8effa}
 @media (prefers-color-scheme: dark){:root{--good-bg:#173524;--warn-bg:#3d1d1a;--key-bg:#1c2a40}}
 .masthead{border-bottom:3px double var(--line);margin-bottom:4px}.masthead h1{font-size:22px;letter-spacing:.08em;margin:8px 0 0}
 .masthead .sub{font-size:13px;color:var(--muted);font-weight:600}
 .digest-background{margin:12px 0}.digest-background>summary{font-weight:600}
 .headline{border-width:2px}.headline h2{font-size:17px}.lead li{padding:6px 0 6px 8px;border-left:4px solid var(--line);margin:4px 0;border-top:0}
-.lead li.good{border-left-color:var(--up);background:var(--good-bg)}.lead li.warn{border-left-color:var(--down);background:var(--warn-bg)}
+.lead li.good{border-left-color:var(--up);background:var(--good-bg)}.lead li.warn{border-left-color:var(--loss);background:var(--warn-bg)}.lead li.check{border-left-color:var(--down);background:var(--caution-bg)}
 .lead li.key{border-left-color:var(--accent);background:var(--key-bg)}
 .key-num{display:inline-block;background:var(--key-bg);border-radius:5px;padding:0 5px}.row .key-num b{font-size:15px}
 .chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin:2px 6px 0 0}
-.chip.warn{background:var(--warn-bg);color:var(--down)}.chip.good{background:var(--good-bg);color:var(--up)}
-h3.good{color:var(--up)}h3.warn{color:var(--down)}.reason.warn{color:var(--down)}
+.chip.warn{background:var(--warn-bg);color:var(--loss)}.chip.good{background:var(--good-bg);color:var(--up)}
+.chip.check{background:var(--caution-bg);color:var(--down)}.chip.info{background:var(--line);color:var(--text)}
+h3.good{color:var(--up)}h3.warn{color:var(--loss)}.reason.warn{color:var(--loss)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
-.chip.phase-decline{background:var(--warn-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
-.chip.phase-slowing{background:#fff1cc;color:#7a5200}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
-@media (prefers-color-scheme: dark){.chip.phase-slowing{background:#3d3112;color:#f5c860}}
+.chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
+.chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase,.market-quick .chip.phase{margin:0}
 .store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
@@ -81,19 +82,19 @@ summary{cursor:pointer}
 .store-sheet .sheet-plan-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .store-sheet .sheet-plan-lines{gap:3px 8px;margin:4px 0}
 .sheet-plan-lines span:not(.sheet-economics){white-space:nowrap}
-.chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#fde2ef;color:#a3215f}.chip.plan-express{background:#ebe5ff;color:#5b3cc4}
-@media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#f472b6;color:#3b0a22}.chip.plan-express{background:#a78bfa;color:#1c0f3d}}
+.chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#dbeefe;color:#0b5c8f}.chip.plan-express{background:#ebe5ff;color:#5b3cc4}
+@media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#38bdf8;color:#062a3f}.chip.plan-express{background:#a78bfa;color:#1c0f3d}}
 .sheet-plan-lines strong.chip{font-size:12px;margin:0}
 .store-sheet li:not([hidden]){display:flow-root}.sheet-img{float:left;width:60px;height:84px;object-fit:cover;margin:2px 10px 4px 0;border-radius:4px;background:var(--line);cursor:zoom-in}
 .sheet-body{overflow:hidden}
 #img-zoom{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);cursor:zoom-out}#img-zoom[hidden]{display:none}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
-.sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--down)}
+.sheet-economics{flex-basis:100%}.sheet-economics .loss{color:var(--loss)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-lines .sheet-stress{font-size:18px}
 .sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
 @media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
-#offline-banner{padding:8px;background:var(--warn-bg);color:var(--down);font-weight:600}
+#offline-banner{padding:8px;background:var(--caution-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
 .digest-card .row .key-num b{font-size:inherit}
@@ -389,14 +390,14 @@ summary{cursor:pointer}
     var reference=isReference(c);
     var url=reference?null:safeUrl(c.url),gap=Number.isFinite(c.buy)&&Number.isFinite(c.cap)?c.buy-c.cap:null;
     var buy=yen(c.buy)+(!reference&&c.store?'（'+esc(c.store.replace(/状態A$/,''))+'）':'');
-    var warn=c.stockWatch?'<span class="chip warn">在庫なし</span>':isStale(c)?'<span class="chip warn stale">⚠ 価格が古い ・ '+jst(c.priceAt)+'</span>':'';
-    var condition=(c.boundary?'<span class="chip warn">境目</span>':'')+(c.conditionMargin?'<span class="chip">条件まで '+c.conditionMargin.pct.toFixed(1)+'%余裕（'+esc(c.conditionMargin.label)+'）</span>':'');
+    var warn=c.stockWatch?'<span class="chip check">在庫なし</span>':isStale(c)?'<span class="chip check stale">価格が古い ・ '+jst(c.priceAt)+'</span>':'';
+    var condition=(c.boundary?'<span class="chip check">境目</span>':'')+(c.conditionMargin?'<span class="chip">条件まで '+c.conditionMargin.pct.toFixed(1)+'%余裕（'+esc(c.conditionMargin.label)+'）</span>':'');
     var sold=c.soldOutBasis,soldRows=sold?.rows||[];
     var soldHtml=soldRows.length?'<details class="digest-sold"><summary>売り切れの値段を含む相場'+(sold.onlineUnavailable?'・通販在庫なし・店頭で'+(Number.isFinite(sold.storeCap)?'上限'+yen(sold.storeCap)+'まで':'上限算出不可'):'')+'</summary>'+soldRows.map(function(r){return '<div>'+esc(r.source)+' '+yen(r.price)+'（'+esc(jst(r.observedAt))+'）</div>';}).join('')+'</details>':'';
     var loss=largeLoss(c)?'<span class="chip warn" title="'+esc(c.psa9Loss)+'">⚠ PSA9の損が大きい</span>':'';
     return '<li class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+(warn||loss||singleShopHtml(c.singleShop))+condition+'</div><div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
-      '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip warn">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
+      '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip check">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
       (warn&&loss?loss:'')+(c.singleShop&&(warn||loss)?singleShopHtml(c.singleShop):'')+'</div>'+soldHtml+'</li>';
   }
@@ -458,7 +459,11 @@ summary{cursor:pointer}
     var capLine=capacityLine(own);if(capLine)lines.push(capLine);
     var ai=d.aiPicks&&aiGroups.picks;
     if(ai)lines.push('<li class="good"><b>AIおすすめ</b> '+(ai.length?ai.length+'枚 ・ '+ai.map(function(entry){var x=entry.card,name=shortName(x.name);return sheetRows.has(x.id)?sheetLink(x.id,name):esc(name);}).join('、'):'今日はなし')+'</li>');
-    lines.push(warns.length?'<li class="warn"><b>⚠ 注意</b> '+esc(warns.join('／'))+'</li>':'<li><b>注意</b> なし</li>');
+    // Owner 12-16: only loss risks are red; stale prices, stock and late data are things to check.
+    var lossWarns=warns.filter(function(w){return /損/.test(w);}),checks=warns.filter(function(w){return !/損/.test(w);});
+    if(lossWarns.length)lines.push('<li class="warn"><b>⚠ 赤字の注意</b> '+esc(lossWarns.join('／'))+'</li>');
+    if(checks.length)lines.push('<li class="check"><b>確認</b> '+esc(checks.join('／'))+'</li>');
+    if(!warns.length)lines.push('<li><b>注意</b> なし</li>');
     return '<section id="headline" class="headline"><h2>今日の見出し</h2>'+backToToc()+'<ul class="lead">'+lines.join('')+'</ul>'+
       explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝注意</p>')+'</section>';
   }
@@ -490,8 +495,8 @@ summary{cursor:pointer}
     var x=entry.card,sheetRow=entry.sheetRow,gap=entry.gap;
     var url=safeUrl(x.url);
     var buy=yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):'');
-    var trend=x.group==='down'?'<span class="chip good">✓ '+esc(x.groupLabel)+'（戻りやすい組）</span>':x.group==='up'?'<span class="chip warn">⚠ '+esc(x.groupLabel)+'（下がりやすい組）</span>':'<span class="chip muted">'+esc(x.groupLabel)+'</span>';
-    var capChip=gap==null?'<span class="chip warn">上限との比較不可</span>':gap>0?'<span class="chip warn">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
+    var trend=x.group==='down'?'<span class="chip good">✓ '+esc(x.groupLabel)+'（戻りやすい組）</span>':x.group==='up'?'<span class="chip check">'+esc(x.groupLabel)+'（下がりやすい組）</span>':'<span class="chip muted">'+esc(x.groupLabel)+'</span>';
+    var capChip=gap==null?'<span class="chip check">上限との比較不可</span>':gap>0?'<span class="chip check">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
     var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
     return '<li'+formalTitle+'><div class="name">'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return p.name===x.profile;}))+'</div><div class="row">'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+(sheetRow?'':'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+capChip+'</div>'+
@@ -562,8 +567,8 @@ summary{cursor:pointer}
       var psa9Chips=(x.psa9ToPsa10Pct!=null?'<span class="chip warn" title="PSA9 の集計値が PSA10 の'+esc(x.psa9ToPsa10Pct)+'%。件数の分からない集計値なので、PSA9 になったときの利益を割り引いて見る">⚠ PSA9≒PSA10</span>':'')+
         (x.previousPsa9!=null?'<span class="chip warn" title="前回 '+yen(x.previousPsa9)+' → 今回 '+yen(x.psa9)+'">⚠ PSA9 が急に上がった</span>':'');
       var pop=x.popSurge;
-      var popChip=pop?'<span class="chip warn" title="'+esc('30日で PSA10 が +'+pop.pct30.toFixed(1)+'%（1日あたり 直近 '+pop.recentDaily.toFixed(1)+'枚／その前 '+
-        (pop.earlierDaily==null?'データなし':pop.earlierDaily.toFixed(1)+'枚')+'）。出回る PSA10 が増えると値段が上がりにくい（参考）')+'">⚠ PSA10が急に増加</span>':'';
+      var popChip=pop?'<span class="chip check" title="'+esc('30日で PSA10 が +'+pop.pct30.toFixed(1)+'%（1日あたり 直近 '+pop.recentDaily.toFixed(1)+'枚／その前 '+
+        (pop.earlierDaily==null?'データなし':pop.earlierDaily.toFixed(1)+'枚')+'）。出回る PSA10 が増えると値段が上がりにくい（参考）')+'">PSA10が急に増加</span>':'';
       var snkUrl=psa9Chips&&typeof x.snkUrl==='string'&&x.snkUrl.startsWith('https://snkrdunk.com/')&&safeUrl(x.snkUrl);
       // Value plan: PSA10 above the declared-value limit may cost PSA extra (owner keeps 8-10万 cards; not in the calculation).
       var overDeclared=function(p){return p&&p.plan==='value'&&Number.isFinite(x.psa10)&&x.psa10>VALUE_DECLARED_LIMIT?'<span class="chip warn" title="PSA10 '+yen(x.psa10)+' はバリューの申告上限 '+yen(VALUE_DECLARED_LIMIT)+' を超えます。PSA の追加料金がかかることがあります（計算には入れていません）">申告'+Math.round(VALUE_DECLARED_LIMIT/10000)+'万円超</span>':'';};
@@ -571,10 +576,10 @@ summary{cursor:pointer}
       // Cards with several plans label each plan line, so the plan chips are not repeated at the top.
       var chips=((!multi&&plans.length)||formalOnly||risks.length||challenge||isNew||cheap||psa9Chips||popChip)?'<div class="sheet-plan-chips">'+(multi?'':plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>'+overDeclared(p);}).join(''))+
         (isNew?'<span class="chip good">✓ 新しく入った</span>':'')+
-        (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip warn">挑戦枠</span>':'')+
-        (formalOnly?'<span class="chip warn" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
-        (cheap?'<span class="chip warn" title="目安 '+yen(x.caution)+' 未満">⚠ 安すぎ・理由を確認</span>':'')+
-        psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+risks.map(function(r){return '<span class="chip warn">'+esc(r)+'</span>';}).join('')+popChip+'</div>':'';
+        (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip info">挑戦枠</span>':'')+
+        (formalOnly?'<span class="chip info" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
+        (cheap?'<span class="chip check" title="目安 '+yen(x.caution)+' 未満">安すぎ・理由を確認</span>':'')+
+        psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+risks.map(function(r){return '<span class="chip '+(LOSS_RISKS.test(r)?'warn':/^挑戦枠のみ/.test(r)?'info':'check')+'">'+esc(r)+'</span>';}).join('')+popChip+'</div>':'';
       var lines=multi?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+
           '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+stressEconomics(p)+'</div>';
@@ -604,7 +609,7 @@ summary{cursor:pointer}
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新しく入ったものだけ</button>'+
       '<ul id="storeSheetList">'+near.join('')+'</ul>'+
-      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip warn">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
+      (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip check">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></section>';
   }
   function bindStoreSheet(previous){
@@ -645,7 +650,7 @@ summary{cursor:pointer}
       BOTTOM_SIGNALS.forEach(function(label,i){var v=marks.charAt(i);if(v==='1')chips+='<span class="chip good">✓ '+label+'</span>';else if(v!=='0')missing.push(label);});
       if(missing.length)chips+='<span class="chip muted">データ不足：'+esc(missing.join('・'))+'</span>';
       var price=x.buy!=null?x.buy:x.referenceBuy,gap=Number.isFinite(price)&&Number.isFinite(x.cap)?price-x.cap:null;
-      var capChip=x.cap==null?'<span class="chip warn">上限が出ない（今の計算では利益なし）</span>':gap==null?'':gap>0?'<span class="chip warn">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
+      var capChip=x.cap==null?'<span class="chip warn">上限が出ない（今の計算では利益なし）</span>':gap==null?'':gap>0?'<span class="chip check">上限まで あと '+gap.toLocaleString('ja-JP')+'円</span>':'<span class="chip good">✓ 上限以下</span>';
       var status=x.candidate?'<div class="reason">今の候補に入っています</div>':'<div class="reason">候補から外れている理由：'+esc((x.reasons||[]).join(' / ')||'サイトで確認')+'</div>';
       return '<li><div class="name"><span class="badge">印 '+x.count+'/5</span>'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return /^user-/.test(p.id)&&planName(p)===x.plan;}))+'</div><div class="row"><span>'+esc(x.plan)+'</span><span>PSA10 <b>'+yen(x.psa10)+'</b></span>'+
         (x.dropPct!=null?'<span>91日の高値から <b>-'+x.dropPct+'%</b></span>':'')+
@@ -756,7 +761,7 @@ summary{cursor:pointer}
         var short=need.funds-funds;
         needs.push(label+' '+(need.p?split(need.p,need.v):need.v+'枚')+(short>0?'（資金 あと'+(short<5000?'1万未満':man(short))+'）':''));
       }
-      var profit=m==null?'—':'<span'+(m<0?' class="down"':'')+'>約'+(m<0?'−':'')+man(m)+'</span>';
+      var profit=m==null?'—':'<span'+(m<0?' class="loss"':'')+'>約'+(m<0?'−':'')+man(m)+'</span>';
       return '<tr><th scope="row">'+label+'</th><td>'+(vc==null?'—':(pc?split(pc,vc):vc+'枚'))+'</td><td>'+profit+'</td><td>'+goal+'</td></tr>';
     };
     var mixed=a.p&&mixWanted>0;
@@ -795,7 +800,7 @@ summary{cursor:pointer}
       return '<li'+(a.mix&&c.p===a.mix.p?' class="key"':'')+'>プライオリティ '+c.p+'枚＋バリュー '+c.v+'枚（合計 '+(c.p+c.v)+'枚）'+month(c.p,c.v)+'</li>';
     }).join('')+'</ul>':'';
     var body=rows.map(function(r){
-      return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで'+(r.limited?' <span class="chip warn">同時3枚まで（出し直し中を含む）</span>':'')+'</div>'+
+      return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで'+(r.limited?' <span class="chip muted">同時3枚まで（出し直し中を含む）</span>':'')+'</div>'+
         '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定費 '+yen(r.fee)+'）</span><span>寝かせる '+r.outDays+'日（PSA '+r.lockDays+'日＋売る'+SALE_DAYS+'日＋入金'+PAYOUT_DAYS+'日・'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
         '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
     }).join('');
@@ -842,7 +847,7 @@ summary{cursor:pointer}
     var items=[],mg=d.magi;
     if(d.magiPsa10)items.push('<strong>みんトレ停止中</strong>・magi の PSA10 販売価格（参考）'+esc(d.magiPsa10.count)+'枚分をカード詳細に表示（確認 '+esc(jst(d.magiPsa10.observedAt))+'）。');
     if(mg&&(mg.held||mg.lastStop))items.push('magi の取得が止まっています'+(mg.lastStop?'（'+esc(typeof mg.lastStop==='string'?mg.lastStop:JSON.stringify(mg.lastStop))+'）':'')+'。前の正常な値を使っています。');
-    return items.length?'<section id="notices" class="notices"><h2>お知らせ</h2>'+backToToc()+'<ul class="lead">'+items.map(function(t){return '<li class="warn">⚠ '+t+'</li>';}).join('')+'</ul></section>':'';
+    return items.length?'<section id="notices" class="notices"><h2>お知らせ</h2>'+backToToc()+'<ul class="lead">'+items.map(function(t){return '<li class="check">'+t+'</li>';}).join('')+'</ul></section>':'';
   }
   function challengeHtml(c){
     if(!c)return '';
@@ -890,15 +895,17 @@ summary{cursor:pointer}
   }
   function departureMoves(c){
     var m=c.psa9Move,t=c.psa10Move,out=[];
-    if(m)out.push((m.narrow?'<span class="chip warn">ぎりぎり</span>':'')+'PSA9'+(m.aggregate?'（集計値）':'')+' '+yen(m.before)+'→'+yen(m.after)+'（'+signedPct(m.pct)+'）');
+    if(m)out.push((m.narrow?'<span class="chip check">ぎりぎり</span>':'')+'PSA9'+(m.aggregate?'（集計値）':'')+' '+yen(m.before)+'→'+yen(m.after)+'（'+signedPct(m.pct)+'）');
     if(t)out.push('PSA10 '+yen(t.before)+'→'+yen(t.after)+'（'+signedPct(t.pct)+'）');
     (c.causes||[]).forEach(function(x,i){
-      out.push((i===0&&c.narrow&&!m?'<span class="chip warn">ぎりぎり</span>':'')+esc(causeText(x)));
+      out.push((i===0&&c.narrow&&!m?'<span class="chip check">ぎりぎり</span>':'')+esc(causeText(x)));
     });
     return out.length?' ・ '+out.join(' ・ '):'';
   }
   // Owner 12-16: a card that left a my-condition list may still be a candidate under a formal condition (display only).
   var FORMAL_IDS=new Set();
+  // Owner 12-16: store-sheet risks that can end in a loss stay red; the rest are things to check.
+  var LOSS_RISKS=/サイト判定は見送り|PSA10取得率が低い|PSA9の損/;
   function formalMark(id,p){return p&&/^user-/.test(p.id||'')&&FORMAL_IDS.has(id)?'正式条件では候補':'';}
   function profileSection(p){
     var rows=new Map(),marks=new Map();
@@ -916,7 +923,7 @@ summary{cursor:pointer}
     var recentIds=new Set(recent.map(function(c){return c.id;}));
     lost=lost.filter(function(c){return !recentIds.has(c.id);});
     var waiting=entry?'<p class="legend">入り確認中 '+entry.pendingCount+'件（次の更新で確定）</p>':'';
-    var formalNote=function(c){var m=formalMark(c.id,p);return m?' ・ <span class="chip">'+m+'</span>':'';};
+    var formalNote=function(c){var m=formalMark(c.id,p);return m?' ・ <span class="chip info">'+m+'</span>':'';};
     var recentHtml=recent.length?'<div class="digest-recent"><h3>直近まで候補</h3><ul>'+recent.map(function(c){return '<li>'+nameHtml(c,p)+' ・ '+esc(departureReason(c.reasons||[]))+departureMoves(c)+formalNote(c)+'</li>';}).join('')+'</ul>'+
       (recent.some(function(c){return c.psa9Move?.narrow||c.narrow;})?'<p class="legend">ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで線をまたいだ。すぐ戻ることもある（PSA9 の集計値は件数が分からない）</p>':'')+'</div>':'';
     return '<section id="plan-'+esc(p.id)+'"><h2><span>'+esc(p.name)+' '+p.count+'件'+(diff==null?'':' <span class="'+cls+'">('+(diff>0?'+':'')+diff+')</span>')+'</span></h2>'+backToToc()+full+waiting+
