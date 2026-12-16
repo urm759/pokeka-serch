@@ -38,7 +38,10 @@ function dueForFormalEvidence(record, requests, now, config) {
 // instead of missing the whole publication (12-01 run 46540487649 had 60 s left and timed out in git).
 // 12-01: 14 min was not enough when main moved during the run. The git publication then reconciles the
 // generated files (runs 46558727891 and 46561913373 timed out there with ~4 min left), so keep 18 min.
-const PUBLICATION_RESERVE_MS = 18 * 60000;
+// 12-16: run 49787681246 needed ~19 min after sources (finalize 517 s + regression verify 278 s after a code
+// merge + publication) and was stopped in git. The deadline moved from 30 to 35 min and this reserve from 18 to
+// 23 min together, so source acquisition keeps the same time and requests; only the time after it grows.
+const PUBLICATION_RESERVE_MS = 23 * 60000;
 const MIN_SOURCE_MS = 60000;
 const SOURCE_LIMIT_KEYS = ['DAILY_RUNTIME_LIMIT_MS', 'TRACKED_TIMEOUT_MS', 'TORECACAMP_RUNTIME_LIMIT_MS', 'CANDIDATE_SHOP_TIME_MS'];
 function sourceTimeBudget(script, env = {}, now = Date.now(), deadlineSeconds = process.env.PRIORITY_PUBLICATION_DEADLINE) {
