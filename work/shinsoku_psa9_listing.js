@@ -14,7 +14,9 @@ function parseListPage(html) {
     const title = decode(((block.match(/<span class="goods_name">([\s\S]*?)<\/span>/) || [])[1] || '').trim());
     const price = Number(((block.match(/<span class="figure">([\d,]+)/) || [])[1] || '').replace(/,/g, '')) || null;
     const stockText = ((block.match(/<p class="stock">([\s\S]*?)<\/p>/) || [])[1] || '').replace(/<[^>]+>/g, '').trim();
-    const stock = /売り?切れ|在庫なし|SOLD/i.test(stockText) ? 0 : Number((stockText.match(/(\d+)\s*点/) || [])[1]) || null;
+    // 「在庫数 N点」（N≥1）と書かれたものだけを在庫ありとする。売り切れ・品切れ・表示なし・見慣れない書き方は 0（使わない）。
+    const count = Number((stockText.match(/在庫数\s*(\d+)\s*点/) || [])[1]);
+    const stock = Number.isSafeInteger(count) && count > 0 && !/売り?切|品切|在庫なし|SOLD/i.test(stockText) ? count : 0;
     return { productId, title, price, stockText, stock };
   }).filter(item => item.productId && item.title);
 }

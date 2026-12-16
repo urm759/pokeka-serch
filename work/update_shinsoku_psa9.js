@@ -55,7 +55,7 @@ function build(pages, cards, now) {
     items++;
     const result = listing.matchItem(item, cards, index);
     if (result.status !== 'matched') { held[result.reason] = (held[result.reason] || 0) + 1; continue; }
-    if (!(item.price > 0) || item.stock === 0) { held['在庫なし・値段なし'] = (held['在庫なし・値段なし'] || 0) + 1; continue; }
+    if (!(item.price > 0) || !(item.stock > 0)) { held['在庫なし・値段なし'] = (held['在庫なし・値段なし'] || 0) + 1; continue; }
     matched++;
     const offer = {price: item.price, stock: item.stock, url: `https://www.cardshop-shinsoku.jp/product/${item.productId}`, title: item.title, observedAt: new Date(now).toISOString()};
     const previous = out[result.cardId];

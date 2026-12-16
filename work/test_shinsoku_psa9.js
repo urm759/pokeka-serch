@@ -19,6 +19,16 @@ const cards = [
   {id: 'pk-9999', name: 'ピカチュウ C [SM1M 014/055](拡張パック「コレクション ムーン」)', rarity: 'C', snkPsa9Price: 3000},
 ];
 
+// 在庫は「在庫数 N点」（N≥1）のときだけ。売り切れ・品切れ・表示なし・見慣れない書き方は使わない。
+{
+  const stockOf = stock => listing.parseListPage(page([block(1, '【状態A-/PSA9鑑定済】マオ《SR》{055/050}[その他]', 26500, stock)]))[0].stock;
+  assert.equal(stockOf('在庫数 1点'), 1);
+  assert.equal(stockOf('在庫数 2点'), 2);
+  for (const text of ['売り切れ', '売切れ', '品切れ', 'SOLD OUT', '在庫なし', '在庫数 0点', '', '入荷待ち']) assert.equal(stockOf(text), 0, text);
+  const noStockTag = page([block(1, '【状態A-/PSA9鑑定済】マオ《SR》{055/050}[その他]', 26500).replace(/<p class="stock">[^<]*<\/p>/, '')]);
+  assert.equal(listing.parseListPage(noStockTag)[0].stock, 0, 'no stock line means not usable');
+}
+
 // 題名の読み分けと照合。あやしいものは使わない。
 {
   const index = listing.buildIndex(cards);
