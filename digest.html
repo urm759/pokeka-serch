@@ -746,16 +746,18 @@ summary{cursor:pointer}
     if(!a)return '';
     var man=function(n){return Math.round(Math.abs(n)/10000).toLocaleString('ja-JP')+'万';};
     var split=function(pc,vc){return 'P'+pc+'＋V'+vc;};
+    // Owner 12-16: the row answers "how many fit in the funds and how far that gets"; what the target
+    // would need (count and missing funds) is a quiet line under the table, not the headline answer.
+    var needs=[];
     var row=function(label,pc,vc,targetP){
       var m=vc==null?null:monthly(a,pc,vc),need=needFor(a,target,targetP);
-      var goal='算出不可';
-      if(need){
+      var goal=m==null||!(target>0)?'—':m>=target?'<span class="up">目標OK</span>':'<span>目標の'+Math.max(0,Math.floor(m/target*100))+'%</span>';
+      if(need&&!(m>=target)){
         var short=need.funds-funds;
-        var status=short>0?'<span class="down">あと'+(short<5000?'1万未満':man(short))+'</span>':'<span class="up">資金OK</span>';
-        goal='<span>'+(need.p?split(need.p,need.v):need.v+'枚')+'・</span>'+status;
+        needs.push(label+' '+(need.p?split(need.p,need.v):need.v+'枚')+(short>0?'（資金 あと'+(short<5000?'1万未満':man(short))+'）':''));
       }
       var profit=m==null?'—':'<span'+(m<0?' class="down"':'')+'>約'+(m<0?'−':'')+man(m)+'</span>';
-      return '<tr><th scope="row">'+label+'</th><td>'+(vc==null?'—':(pc+vc)+'枚')+'</td><td>'+profit+'</td><td>'+goal+'</td></tr>';
+      return '<tr><th scope="row">'+label+'</th><td>'+(vc==null?'—':(pc?split(pc,vc):vc+'枚'))+'</td><td>'+profit+'</td><td>'+goal+'</td></tr>';
     };
     var mixed=a.p&&mixWanted>0;
     var source=function(r){return r.typed?'（入力）':r.count?'（今日の候補）':'（価格帯の中央）';};
@@ -764,10 +766,9 @@ summary{cursor:pointer}
       (a.p?'・P '+yen(a.p.avg)+source(a.p):'');
     var rateMark=ownRate!=null&&(a.profitP?.value!=null||a.profitV?.value!=null)?'<span class="chip muted">自分の率 '+ownRate+'%で計算</span>':'';
     var awaitingData=a.profitP?.value===null||a.profitV?.value===null;
-    return '<div class="market-scroll"><table><thead><tr><th scope="col">出し方</th><th scope="col">毎週</th><th scope="col">月の利益</th><th scope="col">目標に必要</th></tr></thead><tbody>'+
-      row('バリューだけ',0,a.valueOnly,0)+
-      (mixed?row(a.mix?split(a.mix.p,a.mix.v):'P'+mixWanted+'＋V',a.mix?.p,a.mix?.v,mixWanted):'')+
-      '</tbody></table></div><p class="legend"><span>仕入れ平均 '+averages+'</span>'+
+    var rowsHtml=row('バリューだけ',0,a.valueOnly,0)+(mixed?row('混ぜる',a.mix?.p,a.mix?.v,mixWanted):'');
+    return '<div class="market-scroll"><table><thead><tr><th scope="col">出し方</th><th scope="col">資金内で毎週</th><th scope="col">月の利益</th><th scope="col">目標まで</th></tr></thead><tbody>'+
+      rowsHtml+'</tbody></table></div>'+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
       (a.p?' <span>P＝プライオリティ、V＝バリュー</span>':' <span>V＝バリュー</span>')+' '+rateMark+
       (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+'</p>';
   }
