@@ -208,6 +208,26 @@ assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
   assert.equal(formalMark.formalMark('pk-23008', {id: 'user-value'}), '正式条件では候補');
   assert.equal(formalMark.formalMark('pk-1', {id: 'user-value'}), '', 'not a formal candidate');
   assert.equal(formalMark.formalMark('pk-23008', {id: 'V-median-main-20261111'}), '', 'formal lists need no mark');
+// シンソクの PSA9 売値で割ると120%を超える候補だけに印。3日より古い値・値のないカードは使わない（12-17・表示だけ）。
+{
+  const {markShinsokuPsa9} = require('./build_daily_digest');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-shinsoku-'));
+  fs.mkdirSync(path.join(root, 'data'));
+  const now = Date.parse('2026-12-17T01:00:00Z');
+  const write = observedAt => fs.writeFileSync(path.join(root, 'data/shinsoku-psa9-reference.json'),
+    JSON.stringify({observedAt, cards: {'pk-1446': {price: 26500}, 'x-110938': {price: 7300}}}));
+  const digestOf = () => ({profiles: [{id: 'user-value', candidates: [{id: 'pk-1446', buy: 35000}, {id: 'x-110938', buy: 7980}, {id: 'pk-none', buy: 9000}],
+    challenge: {candidates: [{id: 'pk-1446', buy: 33000}]}}]});
+  write('2026-12-16T20:19:05Z');
+  let d = digestOf(); markShinsokuPsa9(root, d, now);
+  assert.deepEqual(d.profiles[0].candidates[0].shinsokuPsa9, {price: 26500, pct: 132.1});
+  assert.equal(d.profiles[0].candidates[1].shinsokuPsa9, undefined, '109% is inside the ratio line');
+  assert.equal(d.profiles[0].candidates[2].shinsokuPsa9, undefined, 'no shop price, no mark');
+  assert.deepEqual(d.profiles[0].challenge.candidates[0].shinsokuPsa9, {price: 26500, pct: 124.5});
+  write('2026-12-13T20:00:00Z');
+  d = digestOf(); markShinsokuPsa9(root, d, now);
+  assert.equal(d.profiles[0].candidates[0].shinsokuPsa9, undefined, 'older than 3 days is not used');
+}
   assert.match(page, /if\(!\/\^user-\/\.test\(e\[0\]\)&&Array\.isArray\(e\[1\]\)\)e\[1\]\.forEach/, 'formal ids come from the full current lists, not the 30-card excerpt');
 }
 // Bookmark and home-screen icons: linked from the page and present as local PNG files.
@@ -302,7 +322,7 @@ const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan
     {id:'departed2',name:'外れたカード2',reasons:['利益条件'],narrow:true,causes:[{kind:'exit',before:34750,after:33500,pct:-3.6},
       {kind:'buy',before:20800,after:27000,pct:29.8,from:'magi',to:'晴れる屋2'},{kind:'decision',label:'値動きが不安定',detail:'価格安定性30点未満'}]}],pendingCount:0},
   candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
-    {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）'}],
+    {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）',shinsokuPsa9:{price:9000,pct:133.3}}],
   challenge:{count:2,url:'https://example.com/?psaPlan=value&challenge=1',candidates:[{id:'trial',eye:true,required:0.8},{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
 vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
   URL,
@@ -331,6 +351,7 @@ setImmediate(()=>{
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
   assert.match(rendered,/⚠ PSA9の損が大きい/);
+  assert.match(rendered,/<span class="chip check">店のPSA9が安い（シンソク 9,000円・比率 133%）<\/span>/,'shop PSA9 below the ratio line is a yellow check');
   assert.match(rendered,/<span class="chip check">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
   assert.match(rendered,/ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで/);
   assert.match(rendered,/外れたカード2<\/a> ・ 利益条件 ・ <span class="chip check">ぎりぎり<\/span>買取の中央 ¥34,750→¥33,500（-3\.6%） ・ 素体の最安 ¥20,800（magi）→¥27,000（晴れる屋2）（\+29\.8%） ・ 値動きが不安定（価格安定性30点未満）/);

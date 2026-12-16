@@ -130,6 +130,24 @@ function card(row) {
     ...(row.singleShop && {singleShop: row.singleShop}),
     ...(row.psa9Loss && {psa9Loss: row.psa9Loss}) };
 }
+// シンソクの PSA9 売値で割ると国内PSA9比率の上限（今はどの条件も 120%）を超える候補に、確認の印を付ける（12-17）。
+// 表示だけ。計算・条件・判定は変えない。シンソクの値は3日より古ければ使わない。
+const SHINSOKU_RATIO_MAX = 120, SHINSOKU_MAX_AGE = 3 * DAY;
+function markShinsokuPsa9(root, digest, now) {
+  const ref = readJson(path.join(root, 'data/shinsoku-psa9-reference.json'), null);
+  const at = Date.parse(ref?.observedAt);
+  if (!ref?.cards || !Number.isFinite(at) || now - at > SHINSOKU_MAX_AGE) return;
+  const mark = row => {
+    const price = ref.cards[row?.id]?.price, buy = row?.buy;
+    if (!(price > 0) || !(buy > 0)) return;
+    const pct = Math.round(buy / price * 1000) / 10;
+    if (pct > SHINSOKU_RATIO_MAX) row.shinsokuPsa9 = {price, pct};
+  };
+  for (const profile of digest.profiles || []) {
+    (profile.candidates || []).forEach(mark);
+    (profile.challenge?.candidates || []).forEach(mark);
+  }
+}
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
 function writeUserRefreshTargets(root, personal, now, formalIds) {
@@ -297,6 +315,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     console.warn('::warning::AI picks not built: ' + error.message);
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
+  markShinsokuPsa9(root, digest, now);
   try {
     const profileLimits = new Map([...limits, ...personalWithEntries.map(p => [p.id, p.storeSheetLimits])]);
     const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits, previous?.storeSheet);
@@ -334,4 +353,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits };
