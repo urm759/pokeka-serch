@@ -17,6 +17,14 @@ const cards = [
   {id: 'pk-834', name: 'ダイゴ: プロモ[XY-P 121/XY-P](プロモーションカード「XY-P」)', rarity: 'P', snkPsa9Price: 40000},
   {id: 'pk-2881', name: 'ピカチュウ C [SM9a 014/055](強化拡張パック「ナイトユニゾン」)', rarity: 'C', snkPsa9Price: 4930},
   {id: 'pk-9999', name: 'ピカチュウ C [SM1M 014/055](拡張パック「コレクション ムーン」)', rarity: 'C', snkPsa9Price: 3000},
+  // 12-17 照合の見直し用（店の題名の書き方の違い）
+  {id: 'x-91292', name: 'コイキング&ホエルオーGX SR: SA[SM9 099/095](拡張パック「タッグボルト」)', rarity: 'SR'},
+  {id: 'x-104561', name: 'アルセウス&ディアルガ&パルキアGX SR[SM12 099/095](拡張パック「オルタージェネシス」)', rarity: 'SR'},
+  {id: 'pk-20971', name: 'ピカチュウ [PtS 007/012](コレクションパック「シェイミLV.X」)'},
+  {id: 'x-109178', name: 'ワタッコ R: ミラー :1ED [L1-H 008/070](拡張パック「ハートゴールドコレクション」)', rarity: 'R'},
+  {id: 'x-556736', name: 'ワタッコ ★ :1ED [L1-H 008/070](拡張パック「ハートゴールドコレクション」)'},
+  {id: 'x-408743', name: 'フーパ P (開封済) [XY-P 155](プロモーションカード「フーパのおでまし～！アルバムセット 映画公開記念」)', rarity: 'P'},
+  {id: 'x-449057', name: 'ヨノワール ★ :1ED [DP6 041/092](拡張パック「破空の激闘」)'},
 ];
 
 // 在庫は「在庫数 N点」（N≥1）のときだけ。売り切れ・品切れ・表示なし・見慣れない書き方は使わない。
@@ -42,6 +50,17 @@ const cards = [
   assert.equal(match('【状態A-/PSA9鑑定済】ゲッコウガex(SAR仕様/英語版) 132《-》{132}[-]').reason, 'ポケカ日本語版以外の疑い');
   assert.equal(match('【PSA9鑑定済】シリアル　モンキー・D・ルフィ《-》{ST01-001}').status, 'held');
   assert.equal(match('【状態A-/PSA9鑑定済】マオ SR 055/050').reason, '題名の形が違う');
+  // 12-17：＆・名前に混ざった番号・1ED の書き方・「開封済」の登録を同じとみなす。
+  assert.deepEqual(match('【状態A-/PSA9鑑定済】コイキング＆ホエルオーGX(SA)《-》{099/095}[-]'), {status: 'matched', cardId: 'x-91292'});
+  assert.deepEqual(match('【状態A-/PSA9鑑定済】ピカチュウ 007/012（CPs）《-》{007/012}[CPs]'), {status: 'matched', cardId: 'pk-20971'});
+  assert.deepEqual(match('【PSA9鑑定済】ワタッコ 1ED《-》{008/070}[-]'), {status: 'matched', cardId: 'x-109178'}, '★ is a different card');
+  assert.equal(match('【PSA9鑑定済】ワタッコ《-》{008/070}[-]').reason, '一致なし', 'unlimited must not match the 1ED card');
+  assert.deepEqual(match('【状態A-/PSA9鑑定済】フーパ《P》{155/XY-P}[-]'), {status: 'matched', cardId: 'x-408743'});
+  assert.equal(match('【状態A-/PSA9鑑定済】ヨノワール LV.48《-》{041/092}[-]').reason, '一致なし', 'LV.48 is not the ★ card');
+  // 遊戯王・ワンピースの番号はポケカ以外として数える。
+  for (const t of ['【状態A-/PSA9鑑定済】混沌の三幻魔《OFプリズマティック》{CORI-JP029}', '【状態A-/PSA9鑑定済】トニートニー・チョッパー《R》{EB02-003}',
+    '【PSA9鑑定済】シャーロット・リンリン (パラレル)《SR》{OP17-112}', '【状態A-/PSA9鑑定済】ブラックマジシャンガール《ウルトラ》{MVP1-EN056}'])
+    assert.equal(match(t).reason, 'ポケカ日本語版以外の疑い', t);
 }
 
 const okResponse = html => ({status: 200, text: async () => html});
@@ -92,14 +111,18 @@ const tmpRoot = () => {
   {
     const root = tmpRoot(), now = Date.parse('2026-12-17T00:30:00Z');
     const html = page([block(1, '【状態A-/PSA9鑑定済】マオ《SR》{055/050}[その他]', 26500), block(2, '【PSA9鑑定済】マオ《SR》{055/050}[-]', 25000, '売り切れ'),
-      block(3, '【状態A-/PSA9鑑定済】マオ《SR》{055/050}[-]', 28000), block(4, '【状態A-/PSA9鑑定済】ルザミーネ《SR》{055/050}[その他]', 83000)], 1);
+      block(3, '【状態A-/PSA9鑑定済】マオ《SR》{055/050}[-]', 28000), block(4, '【状態A-/PSA9鑑定済】ルザミーネ《SR》{055/050}[その他]', 83000),
+      block(5, '【状態A-/PSA9鑑定済】ヨノワール LV.48《-》{041/092}[-]', 9000), block(6, '【状態A-/PSA9鑑定済】シャワーズ《-》{旧裏}[-]', 5000, '売り切れ')], 1);
     const result = await updater.run({root, now, wait: async () => {}, fetchImpl: async () => okResponse(html)});
     assert.equal(result.status, 'success'); assert.equal(result.requests, 1);
     const saved = JSON.parse(fs.readFileSync(path.join(root, updater.FILE), 'utf8'));
     assert.deepEqual(Object.keys(saved.cards).sort(), ['pk-1446', 'pk-1629']);
     assert.equal(saved.cards['pk-1446'].price, 26500, 'sold-out 25,000 is not used');
     assert.equal(saved.cards['pk-1446'].url, 'https://www.cardshop-shinsoku.jp/product/1');
-    assert.equal(saved.held['在庫なし・値段なし'], 1);
+    // 在庫を先に見る：売り切れは照合せず「在庫なし」だけに数える。保留の内訳は在庫ありのものだけ。
+    assert.deepEqual(saved.held, {'在庫なし・値段なし': 2, '一致なし': 1});
+    assert.equal(saved.items, 6); assert.equal(saved.inStock, 4); assert.equal(saved.matched, 3);
+    assert.deepEqual(saved.heldSamples, ['一致なし｜【状態A-/PSA9鑑定済】ヨノワール LV.48《-》{041/092}[-]']);
     const history = JSON.parse(fs.readFileSync(path.join(root, updater.HISTORY), 'utf8'));
     assert.deepEqual(history.days['2026-12-17']['pk-1446'], [26500, 44000]);
   }

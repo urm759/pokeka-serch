@@ -49,19 +49,26 @@ async function fetchPages({fetchImpl = fetch, wait = ms => new Promise(r => setT
 
 // 読めた商品をカードにひも付ける。同じカードに複数あれば、在庫ありの最安を使う。
 function build(pages, cards, now) {
-  const index = listing.buildIndex(cards), held = {}, out = {};
-  let items = 0, matched = 0;
+  const index = listing.buildIndex(cards), held = {}, out = {}, heldSamples = [];
+  let items = 0, matched = 0, inStock = 0;
   for (const {items: rows} of pages) for (const item of rows) {
     items++;
-    const result = listing.matchItem(item, cards, index);
-    if (result.status !== 'matched') { held[result.reason] = (held[result.reason] || 0) + 1; continue; }
+    // 在庫を先に見る。保留の内訳は「在庫ありなのにひも付かなかったもの」だけを数える。
     if (!(item.price > 0) || !(item.stock > 0)) { held['在庫なし・値段なし'] = (held['在庫なし・値段なし'] || 0) + 1; continue; }
+    inStock++;
+    const result = listing.matchItem(item, cards, index);
+    if (result.status !== 'matched') {
+      held[result.reason] = (held[result.reason] || 0) + 1;
+      // 照合を直すための手がかり（ポケカの外れだけ・最大40件）。通信は増えない。
+      if (/一致なし|同じ番号・名前が複数|レアリティ不一致/.test(result.reason) && heldSamples.length < 40) heldSamples.push(`${result.reason}｜${item.title}`);
+      continue;
+    }
     matched++;
     const offer = {price: item.price, stock: item.stock, url: `https://www.cardshop-shinsoku.jp/product/${item.productId}`, title: item.title, observedAt: new Date(now).toISOString()};
     const previous = out[result.cardId];
     if (!previous || offer.price < previous.price) out[result.cardId] = offer;
   }
-  return {items, matched, held, cards: out};
+  return {items, inStock, matched, held, heldSamples, cards: out};
 }
 
 // みんトレの PSA9 と並べた日ごとの記録（答え合わせ用・60日分）。
@@ -89,8 +96,8 @@ async function run({root = ROOT, now = Date.now(), fetchImpl, wait, force = fals
   }
   const built = build(fetched.pages, cards, now);
   const reference = {version: 1, source: 'シンソクONLINE PSA9 売り場', url: listing.LIST_URL, observedAt: attemptAt, lastAttemptAt: attemptAt,
-    pages: fetched.pages.length, lastPage: fetched.lastPage, requests: fetched.requests, items: built.items, matched: built.matched,
-    held: built.held, lastStop: null, cards: built.cards};
+    pages: fetched.pages.length, lastPage: fetched.lastPage, requests: fetched.requests, items: built.items, inStock: built.inStock, matched: built.matched,
+    held: built.held, heldSamples: built.heldSamples, lastStop: null, cards: built.cards};
   atomicWrite(path.join(root, FILE), reference, 0);
   writeHistory(root, reference, cards, now);
   return {status: 'success', pages: reference.pages, requests: reference.requests, items: built.items, cards: Object.keys(built.cards).length};
