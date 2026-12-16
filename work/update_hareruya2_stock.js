@@ -186,6 +186,23 @@ async function fetchJson(url, options = {}) {
   throw new Error("HTTP retry exhausted");
 }
 
+// 12-17 利用者承認：商品ページが消えて（HTTP 404）手動確認待ちのまま止まったカードのうち、2017年以降・仕入れの価格帯
+// （素体 3,000〜80,000円で PSA10 の値段あり）のものだけを、検索の順番待ちに戻す。1回の検索件数（HARERUYA2_SEARCH_BATCH）は
+// 変えないので通信は増えない。一覧巡回（コレクション）には戻さない。見つかれば新しい商品ページに付け替わる。
+const RELINK_SET = /^(?:sm|s\d|s[a-z]|sv|m\d|m[a-z])/i;
+function deadLinkSearchIds(cards, manualWait) {
+  const ids = new Set();
+  for (const card of cards || []) {
+    const wait = manualWait?.[card.id];
+    if (!wait || !/404/.test(String(wait.reason || "")) || !card.hareruya2Url || wait.url !== card.hareruya2Url) continue;
+    if (!RELINK_SET.test(extractCardSignature(card).setCode || "")) continue;
+    const psa10 = Number(card.psa10Price ?? card.snkPsa10Price);
+    if (!(card.price >= 3000 && card.price <= 80000 && psa10 > 0)) continue;
+    ids.add(card.id);
+  }
+  return ids;
+}
+
 function searchEraPriority(card) {
   const setCode = extractCardSignature(card).setCode.toUpperCase();
   if (/^(?:SV|S\d|S-P|SM|SM-P)/.test(setCode)) return 4;
@@ -503,8 +520,9 @@ async function main() {
   // card-number search, while retaining attempts so daily refreshes stay small.
   const forceSearch = process.env.HARERUYA2_SEARCH_RECHECK_ALL === "1";
   const requestedSearchBatch = Number(process.env.HARERUYA2_SEARCH_BATCH || 40);
+  const relinkIds = deadLinkSearchIds(cards, safeReadJson(path.join(__dirname, "candidate-shop-refresh.json"), {})?.checkpoints?.hareruya2?.manualWait);
   const searchCandidates = cards
-    .filter((card) => !catalogById.has(card.id))
+    .filter((card) => !catalogById.has(card.id) || relinkIds.has(card.id))
     .filter((card) => {
       const signature = extractCardSignature(card);
       const signatureKey = [signature.setCode, signature.cardNo, signature.base, signature.finish].join("|");
@@ -641,5 +659,5 @@ if (require.main === module) main().catch((error) => {
   console.error(error);
   process.exit(1);
 });
-module.exports = { writeSummary, extractCardSignature, extractProductSignature, productMatchesCard, stateFromTitle, parseProductPage,
+module.exports = { writeSummary, deadLinkSearchIds, extractCardSignature, extractProductSignature, productMatchesCard, stateFromTitle, parseProductPage,
   fetchAllCollections, fetchCollectionProducts, findCollectionForPack, chooseProduct, productPrice, isAvailable };
