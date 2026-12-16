@@ -34,8 +34,12 @@ function parseTitle(title) {
 }
 
 const NON_POKEMON = /英語|海外|韓国|中国|中文|English|Korean|Chinese|ルフィ|ゾロ|ナミ|チョッパー|サンジ|ウタ|ヤマト|シャンクス|クリボー|ブラック・マジシャン|ドラゴンボール|悟空/i;
-const baseName = s => half(s).replace(/\s+/g, '').replace(/[（(][^）)]*[）)]/g, '').replace(/LV\.?\d+|LV\.X/gi, '')
-  .replace(/1ED|アンリミ|☆/gi, '').replace(/[＆&]/g, '&').replace(/[・･]/g, '').toLowerCase();
+// 名前の比べ方：かっこ・Lv・1ED・名前に混ざった番号（007/012）・「開封済」・＆と・は見ない。★は別カードなので残す。
+const baseName = s => half(s).replace(/\s+/g, '').replace(/[（(][^）)]*[）)]/g, '').replace(/\d+\/\d+/g, '')
+  .replace(/LV\.?\d+|LV\.X/gi, '').replace(/1ED|アンリミ|☆|開封済/gi, '').replace(/[＆&・･]/g, '').toLowerCase();
+// 遊戯王・ワンピースなどの番号の形（LOCH-JP002・OP05-119・EB02-003 など）。
+const OTHER_GAME_NUMBER = /-(JP|EN|KR)[A-Z]?\d+$|^(OP|EB|ST|PRB)\d+-\d+$/i;
+const isFirstEdition = row => row.sig.finish === 'first' || /1ED/i.test(row.card.name || '');
 const plainNumber = s => String(s).split('/').map(n => /^\d+$/.test(n) ? String(Number(n)) : n.toLowerCase()).join('/');
 
 // 店の番号を、カードの署名（setCode・cardNo）の形にそろえる。プロモは「121/XY-P」→ xy-p と 121。
@@ -52,12 +56,13 @@ function matchItem(item, cards, index = buildIndex(cards)) {
   const parsed = parseTitle(item.title);
   if (!parsed) return { status: 'held', reason: '題名の形が違う' };
   if (!/PSA9鑑定済/.test(parsed.head) || /PSA10/.test(parsed.head)) return { status: 'held', reason: 'PSA9 以外' };
-  if (NON_POKEMON.test(item.title)) return { status: 'held', reason: 'ポケカ日本語版以外の疑い' };
+  if (NON_POKEMON.test(item.title) || OTHER_GAME_NUMBER.test(half(parsed.number).replace(/\s/g, '')))
+    return { status: 'held', reason: 'ポケカ日本語版以外の疑い' };
   const key = productKey(parsed);
   if (!key) return { status: 'held', reason: '番号で一意にできない' };
   const name = baseName(parsed.name), first = /1ED/i.test(parsed.name);
   const pool = (index.get(key.cardNo) || []).filter(row => (!key.setCode || row.sig.setCode === key.setCode));
-  const hits = pool.filter(row => row.base === name && (row.sig.finish === 'first') === first);
+  const hits = pool.filter(row => row.base === name && isFirstEdition(row) === first);
   if (hits.length !== 1) return { status: 'held', reason: hits.length ? '同じ番号・名前が複数' : '一致なし' };
   const rarity = parsed.rarity.replace(/^-/, '').toUpperCase();
   const cardRarity = String(hits[0].card.rarity || '').toUpperCase();
