@@ -52,6 +52,24 @@ recordFailure(failures,'broken',new Error('timeout'),now);
 assert.equal(failures.collectionRetries.broken.held,false,'two transient errors do not force manual waiting');
 recordFailure(failures,'access',new Error('HTTP 403'),now);
 assert.equal(failures.sourceRetry.held,true,'access restriction stops this source without bypass');
+// 12-17 利用者承認：404 で止まった晴れる屋2のリンクは、2017年以降・仕入れ価格帯だけ検索の順番待ちに戻す（検索件数は変えない）。
+{
+  const h2=require('./update_hareruya2_stock');
+  const dead='https://www.hareruya2.com/products/1';
+  const card=(id,extra)=>({id,name:'マリィ SR[S1H 068/060](拡張パック「シールド」)',hareruya2Url:dead,price:29000,psa10Price:88999,...extra});
+  const wait={reason:'HTTP 404',url:dead};
+  const ids=h2.deadLinkSearchIds([
+    card('ok'),
+    card('old',{name:'ワタッコ R: ミラー :1ED [L1-H 008/070](拡張パック「ハートゴールドコレクション」)'}),
+    card('cheap',{price:2500}),card('dear',{price:90000}),card('noPsa10',{psa10Price:null}),
+    card('notFound'),card('relinked',{hareruya2Url:'https://www.hareruya2.com/products/2'}),card('noWait'),
+  ],{ok:wait,old:wait,cheap:wait,dear:wait,noPsa10:wait,notFound:{reason:'同一カード・番号・セット・レアリティ・仕様の一致を確認できない',url:dead},relinked:wait});
+  assert.deepEqual([...ids],['ok'],'only 2017+ cards in the buying band whose current link is the dead one');
+  const src=fs.readFileSync(path.join(__dirname,'update_hareruya2_stock.js'),'utf8');
+  assert.match(src,/filter\(\(card\) => !catalogById\.has\(card\.id\) \|\| relinkIds\.has\(card\.id\)\)/,'dead links rejoin the search queue');
+  assert.match(src,/for \(const card of cards\.filter\(\(row\) => !catalogById\.has\(row\.id\)\)\)/,'collection crawl stays as before (no extra requests)');
+  assert.match(src,/HARERUYA2_SEARCH_BATCH \|\| 40/,'search batch size unchanged');
+}
 const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
 assert(app.includes("state.openCardDetails.has(String(card.id)) ? `"));
 console.log('Independent raw backup, broken JSON preservation, exact URL matching and lazy detail regressions passed');
