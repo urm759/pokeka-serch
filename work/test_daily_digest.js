@@ -188,6 +188,16 @@ const builder = fs.readFileSync(path.join(__dirname, 'build_priority_search_targ
 assert.match(builder, /try\{require\('\.\/build_daily_digest'\)\.build\(root,Date\.parse\(at\),undefined,storeSheetLimits\);\}catch\(error\)\{console\.warn/);
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
+// Owner 12-16: a card that left a my-condition list but is still a formal candidate says so (display only).
+{
+  const body = page.slice(page.indexOf('var FORMAL_IDS'), page.indexOf('function profileSection'));
+  const formalMark = new Function(body + 'return {formalMark, set:v=>{FORMAL_IDS=v;}};')();
+  formalMark.set(new Set(['pk-23008']));
+  assert.equal(formalMark.formalMark('pk-23008', {id: 'user-value'}), '正式条件では候補');
+  assert.equal(formalMark.formalMark('pk-1', {id: 'user-value'}), '', 'not a formal candidate');
+  assert.equal(formalMark.formalMark('pk-23008', {id: 'V-median-main-20261111'}), '', 'formal lists need no mark');
+  assert.match(page, /if\(!\/\^user-\/\.test\(e\[0\]\)&&Array\.isArray\(e\[1\]\)\)e\[1\]\.forEach/, 'formal ids come from the full current lists, not the 30-card excerpt');
+}
 // Bookmark and home-screen icons: linked from the page and present as local PNG files.
 for (const [rel, file] of [['icon', 'digest-icon-32.png'], ['apple-touch-icon', 'digest-touch-icon.png']]) {
   assert.match(page, new RegExp(`<link rel="${rel}" href="\\./assets/${file.replace('.', '\\.')}"`), `${rel} link`);
