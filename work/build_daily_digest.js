@@ -19,16 +19,52 @@ const {history:entryHistory} = require('./candidate_entry');
 // Kept here, not in candidate_entry.js, because that file is part of the departure code hash.
 const priceMove = (before, after) => Number.isFinite(before) && Number.isFinite(after) && before > 0 && before !== after
   ? {before, after, pct: Math.round((after - before) / before * 1000) / 10} : null;
+const medianPrice = values => {
+  const sorted = values.filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b), mid = sorted.length >> 1;
+  return sorted.length ? Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) : null;
+};
+const shopName = source => String(source || '').replace(/状態[A-Z]$/, '') || null;
+const DECISION_CAUSES = [[/価格安定性/, '値動きが不安定'], [/価格の?対立/, '店ごとの値段が割れている'], [/銘柄品質/, '銘柄の点数が下がった']];
+// Display only (owner 12-16): which saved input moved when a card left, so the owner can judge
+// whether it may come back and whether a card already bought is still worth submitting.
+function departureCauses(detail) {
+  const before = detail?.before, after = detail?.after;
+  if (!before || !after) return [];
+  const causes = [];
+  const buy = priceMove(before.purchase?.price, after.purchase?.price);
+  if (buy && buy.pct >= 3) {
+    const from = shopName(before.purchase?.source), to = shopName(after.purchase?.source);
+    causes.push({kind: 'buy', ...buy, ...(from && to && from !== to && {from, to})});
+  }
+  const exitPrice = side => medianPrice((side.buyback || []).filter(row => row?.adoptable).map(row => row.price));
+  const exit = priceMove(exitPrice(before), exitPrice(after));
+  if (exit && exit.pct <= -3) causes.push({kind: 'exit', ...exit});
+  const psa10 = priceMove(before.psa10, after.psa10);
+  if (psa10 && psa10.pct <= -5) causes.push({kind: 'psa10', ...psa10});
+  const old = new Set(before.decision?.reasons || []);
+  for (const reason of after.decision?.reasons || []) {
+    const label = !old.has(reason) && DECISION_CAUSES.find(([pattern]) => pattern.test(reason))?.[1];
+    if (label && !causes.some(c => c.label === label)) causes.push({kind: 'decision', label, detail: String(reason)});
+  }
+  return causes;
+}
+// "Narrow" for the profit line: it was the only reason and every moved price stayed within 5%.
+const profitNarrow = (reasons, causes) => reasons?.length === 1 && reasons[0] === '利益条件' && causes.length > 0
+  && causes.every(c => Number.isFinite(c.pct) && Math.abs(c.pct) <= 5);
 function departureMoves(row, detail) {
   if (!detail) return row;
   const psa9 = (row.reasons || []).includes('国内PSA9比率') && priceMove(detail.before?.psa9?.price, detail.after?.psa9?.price);
   const aggregate = [detail.before?.psa9?.measurementType, detail.after?.psa9?.measurementType].includes('aggregate');
   const psa10 = priceMove(detail.before?.psa10, detail.after?.psa10);
+  const psa10Move = psa10 && Math.abs(psa10.pct) >= 10 ? psa10 : null;
   // "Narrow" only when the PSA9 ratio was the sole reason; another failing condition would have removed it anyway.
   const narrow = psa9 && Math.abs(psa9.pct) <= 5 && row.reasons.length === 1;
+  const allCauses = departureCauses(detail), causes = allCauses.filter(c => !(psa10Move && c.kind === 'psa10'));
   return {...row,
     ...(psa9 && {psa9Move: {...psa9, ...(aggregate && {aggregate: true}), ...(narrow && {narrow: true})}}),
-    ...(psa10 && Math.abs(psa10.pct) >= 10 && {psa10Move: psa10})};
+    ...(psa10Move && {psa10Move}),
+    ...(causes.length && {causes}),
+    ...(profitNarrow(row.reasons, allCauses) && {narrow: true})};
 }
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
@@ -121,6 +157,15 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   const entryTargets = readJson(path.join(root, 'work/search-profile-targets.json'), {});
   const transitionLog = Array.isArray(entryTargets.transitionLog) ? entryTargets.transitionLog : [];
+  const savedDepartures = (entryTargets.pendingDepartures || []).filter(d => d?.before && d?.after);
+  const entryDetails = new Map(savedDepartures.map(d => [`${d.profile}|${d.id}`, d]));
+  // Newest record per card within 3 days, for conditions that keep no departure record of their own.
+  const cardDepartures = new Map();
+  for (const d of savedDepartures) {
+    const at = Date.parse(d.firstObservedAt);
+    if (!(now - at <= 3 * 86400000) || Date.parse(cardDepartures.get(d.id)?.firstObservedAt) >= at) continue;
+    cardDepartures.set(d.id, d);
+  }
   const audited = audit.profiles.filter(p => !p.entryOnly).map(p => p.urlOnly).filter(Boolean);
   const personalWithEntries = personal.map(p => {
     const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly.id === p.id && row.urlOnly.originalUrl === p.originalUrl)?.urlOnly;
@@ -173,7 +218,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
           const recentReasons = (recentById.get(id)?.reasons || []).filter(Boolean).map(String);
           const shortReasons = [...new Set(recentReasons.map(reason =>
             DEPARTURE_REASON_LABELS.find(([pattern]) => pattern.test(reason))?.[1] || reason))];
-          return { ...(shortReasons.length && {shortReasons}), id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String) };
+          // Shop and market prices are per card, so another condition's record of the same departure can explain it.
+          const recent = recentById.get(id);
+          const causes = recent?.causes || departureCauses(entryDetails.get(`${p.id}|${id}`) || cardDepartures.get(id));
+          const narrow = recent ? recent.narrow === true : profitNarrow(reasons.map(String), causes);
+          return { ...(shortReasons.length && {shortReasons}), id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String),
+            ...(causes.length && {causes}), ...(narrow && {narrow: true}) };
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
         ...(p.plan && {plan: p.plan}),
