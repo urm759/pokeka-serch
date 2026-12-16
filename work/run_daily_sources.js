@@ -28,7 +28,9 @@ const tasks=[{source:'psaJapan',args:['work/run_tracked_update.js','psaJapan','w
   {source:'shopBuyback',args:['work/run_tracked_update.js','shopBuyback','work/update_shop_buybacks.js']},
   {source:'snkrRaw',args:['work/run_tracked_update.js','snkrRaw','work/update_snkr_raw_flip.js']},
   ...['cardrush','hareruya2'].map(source=>({source,args:['work/refresh_candidate_shops.js',source]})),
-  ...(process.env.MAGI_DAILY === '1' ? [{source:'magi',args:['work/update_magi_stock.js','--actions']}] : [])];
+  ...(process.env.MAGI_DAILY === '1' ? [{source:'magi',args:['work/update_magi_stock.js','--actions']}] : []),
+  // 12-16 承認：シンソクの PSA9 売り場を1日1回（最大19ページ・参考表示だけ）。同じ日の2回目は読まない。
+  ...(process.env.SHINSOKU_PSA9_DAILY === '1' ? [{source:'shinsokuPsa9',args:['work/update_shinsoku_psa9.js']}] : [])];
 if(require.main===module){
   if(process.argv.includes('--report-failures')) {const d=JSON.parse(fs.readFileSync(path.join(ROOT,'data/daily-source-isolation.json')));if(d.sources.some(r=>r.status==='failed')){console.error('Independent acquisition failures retained: '+d.sources.filter(r=>r.status==='failed').map(r=>r.source).join(','));process.exitCode=1;}}
   else console.log(JSON.stringify(run(tasks, task => {

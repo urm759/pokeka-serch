@@ -4090,7 +4090,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
-  const optionalMagiReference = !affectsCalculation && original === "data/magi-psa10-reference.json";
+  const optionalMagiReference = !affectsCalculation && ["data/magi-psa10-reference.json", "data/shinsoku-psa9-reference.json"].includes(original);
   const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
@@ -7386,6 +7386,27 @@ async function renderMagiPsa10Reference(details, card) {
   const html = data?.version === 1 ? magiPsa10ReferenceLine(card, data.cards?.[card.id]) : '';
   window.KeyedCardRenderer.replaceContent(line, html);
   line.hidden = !html;
+  void renderShinsokuPsa9Reference(details, card);
+}
+
+// 12-16 承認：シンソクの PSA9 売値を、みんトレの PSA9 と並べる参考表示だけ。計算・条件・GO には使わない。
+function shinsokuPsa9ReferenceLine(card, offer, now = Date.now()) {
+  const observedAt = Date.parse(offer?.observedAt);
+  if (!Number.isSafeInteger(offer?.price) || offer.price <= 0 || !Number.isFinite(observedAt) || observedAt > now
+    || now - observedAt > 3 * 86400000 || !/^https:\/\/www\.cardshop-shinsoku\.jp\/product\/\d+$/.test(offer.url)) return '';
+  const link = `<a href="${escapeHtml(offer.url)}" target="_blank" rel="noreferrer">${fmt.format(offer.price)}円</a>`;
+  const mintore = Number(card.snkPsa9Price);
+  const diff = mintore > 0 ? `／みんトレ PSA9 ${fmt.format(mintore)}円（店より ${mintore >= offer.price ? '+' : '−'}${Math.round(Math.abs(mintore / offer.price - 1) * 100)}%）` : '';
+  return `シンソクの PSA9 販売価格（参考）${link}${diff}・確認 ${escapeHtml(formatJstTimestamp(offer.observedAt))}`;
+}
+
+async function renderShinsokuPsa9Reference(details, card) {
+  const line = details.querySelector('[data-shinsoku-psa9-reference]');
+  if (!card || !line) return;
+  const data = await fetchJsonMaybe('./data/shinsoku-psa9-reference.json', {detail: true, affectsCalculation: false});
+  const html = data?.version === 1 ? shinsokuPsa9ReferenceLine(card, data.cards?.[card.id]) : '';
+  window.KeyedCardRenderer.replaceContent(line, html);
+  line.hidden = !html;
 }
 
 const boundPsaHistoryDetails=new WeakSet();
@@ -9187,6 +9208,7 @@ function renderContent() {
               <div class="candidate-warning">${escapeHtml(criticalWarnings.join('／'))}</div>
               <section class="detail-price-comparison">${priceComparisonCells(card,limitDisplay,marketConfirmedAt,Date.now(),currentTrial)}</section>
               <p data-magi-psa10-reference hidden></p>
+              <p data-shinsoku-psa9-reference hidden></p>
               <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id)?'open':''}><summary>美品・単品未開封の参考集計（中央値とは別）</summary><div>開くと保存済み要約を確認します。</div></details>
               ${searchProfitPanel(chosenProfit)}${saleReferenceShell(card)}${medianPurchaseComparisonHtml(card)}${cardEfficiencyBody(card)}${tradeDemandReferenceHtml(card)}
               <div data-gemrate-pop-growth="${escapeHtml(card.id)}">${gemRateGrowthPanel(card)}</div>
