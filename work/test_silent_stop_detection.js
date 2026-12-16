@@ -96,3 +96,26 @@ const yml = fs.readFileSync(path.join(ROOT, '.github/workflows/weekly-full-tests
 assert.match(yml, /node work\/run_weekly_suite\.js/);
 assert.match(yml, /if: success\(\) \|\| failure\(\)/);
 console.log('PASS silent-stop detection: weekly result/stale, buyback observation stall, run-to-end weekly runner, post-publication invariants');
+
+// A dropped GitHub API connection is retried once; HTTP replies and timeouts are not retried.
+(async () => {
+  const { fetchGithubOnce } = require('./watch_update_health');
+  const dropped = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } });
+  let calls = 0;
+  const flaky = async () => { calls++; if (calls === 1) throw dropped(); return { ok: true, status: 200 }; };
+  assert.equal((await fetchGithubOnce('u', () => ({}), flaky, 0)).status, 200);
+  assert.equal(calls, 2);
+  calls = 0;
+  const down = async () => { calls++; throw dropped(); };
+  await assert.rejects(fetchGithubOnce('u', () => ({}), down, 0), /fetch failed（UND_ERR_SOCKET）・再試行後も失敗/);
+  assert.equal(calls, 2);
+  calls = 0;
+  const reply = async () => { calls++; return { ok: false, status: 403 }; };
+  assert.equal((await fetchGithubOnce('u', () => ({}), reply, 0)).status, 403);
+  assert.equal(calls, 1);
+  calls = 0;
+  const timeout = async () => { calls++; throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); };
+  await assert.rejects(fetchGithubOnce('u', () => ({}), timeout, 0), /aborted/);
+  assert.equal(calls, 1);
+  console.log('PASS monitor GitHub API: one retry only for a dropped connection, none for HTTP replies or timeouts');
+})().catch(error => { console.error(error); process.exitCode = 1; });
