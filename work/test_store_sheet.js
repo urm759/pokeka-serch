@@ -205,7 +205,7 @@ assert.doesNotMatch(page, /sheet-store|店舗基準の上限|limits\.store\)/, '
 assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
 assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(p\.limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
-assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip warn">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
+assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
 assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
@@ -251,7 +251,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
-  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','⚠ PSA10が急に増加']]) {
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10が急に増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
     assert.ok(item.split('<details')[0].includes(warning), warning + ' stays on the folded card, outside its details');
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
@@ -260,7 +260,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.ok(stock.includes('今の最安 在庫なし'));
   assert.equal(folded.includes('id="sheet-stock"'), false);
   assert.match(folded, /id="sheet-under"/);
-  assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip warn">うち注意つき 3枚<\/span>（/);
+  assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip check">うち注意つき 3枚<\/span>（/);
   const plain = storeSheetHtml({rows:[farRow('under')]}, [profile]);
   assert.match(plain, /<summary>上限から遠いカード 1枚（/);
 }

@@ -82,7 +82,7 @@ async function test() {
   assert.match(rich, /value="10000000"/);
   assert.doesNotMatch(rich, /未入力のため/);
   assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>11枚<\/b>/);
-  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip warn">同時3枚まで（出し直し中を含む）<\/span>/);
+  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip muted">同時3枚まで（出し直し中を含む）<\/span>/);
   // Owner 12-13 calculator: monthly profit and what a monthly target needs (expected profit of today's candidates).
   // Priority profit 20,000, value 10,000; a month is 52/12 weeks. Value only 8 a week -> 346,667 -> shown as 347,000.
   const withProfit = { ...digest, profiles: digest.profiles.map(p => p.id === 'user-priority' ? { ...p, candidates: p.candidates.map(c => ({ ...c, profit: 20000 })) }
