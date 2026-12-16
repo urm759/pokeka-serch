@@ -142,6 +142,41 @@ fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.strin
 const quiet = build(root, Date.parse(trackedAudit.at)).profiles[0].entry.recentDepartures[0];
 assert.equal(quiet.psa9Move, undefined, 'PSA9 moves are shown only when the PSA9 ratio was a reason');
 assert.equal(quiet.psa10Move, undefined, 'PSA10 moves under 10% are not shown');
+// Owner 12-16: say which shop / market price moved, so a temporary drop-out can be told apart.
+const shopSide = (price, source, buyback, reasons) => ({psa10:39499, purchase:{price, source},
+  buyback:buyback.map(p => ({price:p, adoptable:true})).concat({price:99999, adoptable:false}), decision:{reasons}});
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}],
+  transitionLog:[{id:'pk-15',profile:'B',e:'out',at:departedAt,reasons:['利益条件']}],
+  pendingDepartures:[{id:'pk-15',profile:'B',firstObservedAt:departedAt,
+    before:shopSide(14800,'トレカキャンプ状態A',[35000,34500],['¥13,000以下なら再判定']),
+    after:{...shopSide(14800,'トレカキャンプ状態A',[33000,34000],['¥12,000以下なら再判定']),exclusions:['利益条件']}}],
+}));
+const profitOut = build(root, Date.parse(trackedAudit.at)).profiles[0];
+assert.deepEqual(profitOut.entry.recentDepartures[0].causes, [{kind:'exit', before:34750, after:33500, pct:-3.6}]);
+assert.equal(profitOut.entry.recentDepartures[0].narrow, true, 'profit was the only reason and the buyback moved under 5%');
+assert.deepEqual(profitOut.lost[0].causes, profitOut.entry.recentDepartures[0].causes);
+assert.equal(profitOut.lost[0].narrow, true);
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}],
+  transitionLog:[{id:'pk-15',profile:'B',e:'out',at:departedAt,reasons:['利益条件','国内PSA9比率']}],
+  pendingDepartures:[{id:'pk-15',profile:'B',firstObservedAt:departedAt,
+    before:shopSide(20800,'magi状態A',[35000],['運用上限の平滑値を反映']),
+    after:{...shopSide(27000,'晴れる屋2状態A',[35000],['運用上限の平滑値を反映','価格安定性30点未満']),exclusions:['利益条件','国内PSA9比率']}}],
+}));
+const shopOut = build(root, Date.parse(trackedAudit.at)).profiles[0].entry.recentDepartures[0];
+assert.deepEqual(shopOut.causes, [{kind:'buy', before:20800, after:27000, pct:29.8, from:'magi', to:'晴れる屋2'},
+  {kind:'decision', label:'値動きが不安定', detail:'価格安定性30点未満'}]);
+assert.equal(shopOut.narrow, undefined);
+// A condition with no departure record of its own borrows the same card's record from another condition.
+fs.writeFileSync(path.join(root, 'work/search-profile-targets.json'), JSON.stringify({at:trackedAudit.at,
+  profiles:[{id:'B',urlHash:'tracked',entryPending:{}}], transitionLog:[],
+  pendingDepartures:[{id:'pk-15',profile:'other',firstObservedAt:departedAt,
+    before:shopSide(14800,'トレカキャンプ状態A',[35000,34500],[]),
+    after:shopSide(14800,'トレカキャンプ状態A',[33000,34000],[])}],
+}));
+assert.deepEqual(build(root, Date.parse(trackedAudit.at)).profiles[0].lost[0].causes, [{kind:'exit', before:34750, after:33500, pct:-3.6}]);
+assert.equal(build(root, Date.parse(trackedAudit.at) + 4 * 86400000).profiles[0].lost[0]?.causes, undefined, 'old records are not borrowed');
 
 // A missing audit fails loudly (the builder hook only warns, never blocks the formal audit).
 fs.rmSync(path.join(root, 'data/priority-search-profile-audit.json'));
@@ -239,9 +274,11 @@ const location = {hash:'#store-sheet',pathname:'/digest.html',search:'?test=1'};
 let replacedUrl;
 const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan:{lockDays:147},
   gained:[...user.gained,user.gained[0]],
-  lost:[{id:'departed',name:'外れたカード',shortReasons:['PSA9の比率']}],
+  lost:[{id:'departed',name:'外れたカード',shortReasons:['PSA9の比率']},{id:'departed3',name:'外れたカード3',reasons:['利益条件'],narrow:true,causes:[{kind:'exit',before:34750,after:33500,pct:-3.6}]}],
   entry:{recentDepartures:[{id:'departed',name:'外れたカード',reasons:['国内PSA9比率'],
-    psa9Move:{before:18850,after:18149,pct:-3.7,aggregate:true,narrow:true},psa10Move:{before:68000,after:48500,pct:-28.7}}],pendingCount:0},
+    psa9Move:{before:18850,after:18149,pct:-3.7,aggregate:true,narrow:true},psa10Move:{before:68000,after:48500,pct:-28.7}},
+    {id:'departed2',name:'外れたカード2',reasons:['利益条件'],narrow:true,causes:[{kind:'exit',before:34750,after:33500,pct:-3.6},
+      {kind:'buy',before:20800,after:27000,pct:29.8,from:'magi',to:'晴れる屋2'},{kind:'decision',label:'値動きが不安定',detail:'価格安定性30点未満'}]}],pendingCount:0},
   candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
     {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）'}],
   challenge:{count:2,url:'https://example.com/?psaPlan=value&challenge=1',candidates:[{id:'trial',eye:true,required:0.8},{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
@@ -273,7 +310,8 @@ setImmediate(()=>{
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
   assert.match(rendered,/⚠ PSA9の損が大きい/);
   assert.match(rendered,/<span class="chip warn">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
-  assert.match(rendered,/ぎりぎり＝PSA9 の値が5%以内動いただけで/);
+  assert.match(rendered,/ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで/);
+  assert.match(rendered,/外れたカード2<\/a> ・ 利益条件 ・ <span class="chip warn">ぎりぎり<\/span>買取の中央 ¥34,750→¥33,500（-3\.6%） ・ 素体の最安 ¥20,800（magi）→¥27,000（晴れる屋2）（\+29\.8%） ・ 値動きが不安定（価格安定性30点未満）/);
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
@@ -300,7 +338,7 @@ setImmediate(()=>{
   assert.doesNotMatch(gainedLine, /class="sheet-jump"[^>]*target=/);
   assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
-  assert.match(foreground, /<li><b>✗ 外れた<\/b> 1枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span><\/li>/);
+  assert.match(foreground, /<li><b>✗ 外れた<\/b> 2枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span>、<a [^>]*card=departed3[^>]*>外れたカード3<\/a><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
   const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
   assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);

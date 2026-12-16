@@ -432,14 +432,17 @@ summary{cursor:pointer}
     own.forEach(function(p){
       var recent=new Map((p.entry?.recentDepartures||[]).map(function(c){return [c.id,c];}));
       (p.lost||[]).forEach(function(c){
-        var reasons=c.shortReasons||recent.get(c.id)?.reasons||[];
-        if(!lost.has(c.id)||(!lost.get(c.id).reasons.length&&reasons.length))lost.set(c.id,{card:c,profile:p,reasons:reasons,narrow:recent.get(c.id)?.psa9Move?.narrow===true});
+        var r=recent.get(c.id),reasons=c.shortReasons||r?.reasons||c.reasons||[];
+        if(!lost.has(c.id)||(!lost.get(c.id).reasons.length&&reasons.length))lost.set(c.id,{card:c,profile:p,reasons:reasons,
+          causes:c.causes||r?.causes||[],narrow:r?.psa9Move?.narrow===true||r?.narrow===true||c.narrow===true});
       });
     });
     if(lost.size){
       var departed=Array.from(lost.values()).slice(0,5).map(function(entry){
-        var short=headlineReasons(entry.reasons)+(entry.narrow?'・ぎりぎり':'');
-        return headName(entry.card,entry.profile)+(short?'<span title="'+esc(entry.reasons.join('／'))+'">（'+esc(short)+'）</span>':'');
+        // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
+        var short=[headlineReasons(entry.reasons),entry.causes[0]&&causeShort(entry.causes[0]),entry.narrow&&'ぎりぎり'].filter(Boolean).join('・');
+        var title=entry.reasons.concat(entry.causes.map(causeText)).join('／');
+        return headName(entry.card,entry.profile)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'');
       });
       lines.push('<li><b>✗ 外れた</b> '+lost.size+'枚 ・ '+departed.join('、')+(lost.size>5?' ほか '+(lost.size-5)+'枚':'')+'</li>');
     }
@@ -873,11 +876,24 @@ summary{cursor:pointer}
     return first.split(/[・／]/)[0];
   }
   // 4-J AU: how far the saved PSA9 / PSA10 inputs moved when the card left (display only).
+  function signedPct(v){return (v>0?'+':'')+v.toFixed(1)+'%';}
+  // Owner 12-16: which saved price moved when the card left (display only; built in build_daily_digest.js).
+  function causeShort(c){
+    var p=Math.round(Math.abs(c.pct||0));
+    return c.kind==='buy'?'素体↑'+p+'%':c.kind==='exit'?'買取↓'+p+'%':c.kind==='psa10'?'PSA10↓'+p+'%':c.label||'';
+  }
+  function causeText(c){
+    if(c.kind==='decision')return c.label+'（'+c.detail+'）';
+    var label={buy:'素体の最安',exit:'買取の中央',psa10:'PSA10'}[c.kind]||'';
+    return label+' '+yen(c.before)+(c.from?'（'+c.from+'）':'')+'→'+yen(c.after)+(c.to?'（'+c.to+'）':'')+'（'+signedPct(c.pct)+'）';
+  }
   function departureMoves(c){
     var m=c.psa9Move,t=c.psa10Move,out=[];
-    var pct=function(v){return (v>0?'+':'')+v.toFixed(1)+'%';};
-    if(m)out.push((m.narrow?'<span class="chip warn">ぎりぎり</span>':'')+'PSA9'+(m.aggregate?'（集計値）':'')+' '+yen(m.before)+'→'+yen(m.after)+'（'+pct(m.pct)+'）');
-    if(t)out.push('PSA10 '+yen(t.before)+'→'+yen(t.after)+'（'+pct(t.pct)+'）');
+    if(m)out.push((m.narrow?'<span class="chip warn">ぎりぎり</span>':'')+'PSA9'+(m.aggregate?'（集計値）':'')+' '+yen(m.before)+'→'+yen(m.after)+'（'+signedPct(m.pct)+'）');
+    if(t)out.push('PSA10 '+yen(t.before)+'→'+yen(t.after)+'（'+signedPct(t.pct)+'）');
+    (c.causes||[]).forEach(function(x,i){
+      out.push((i===0&&c.narrow&&!m?'<span class="chip warn">ぎりぎり</span>':'')+esc(causeText(x)));
+    });
     return out.length?' ・ '+out.join(' ・ '):'';
   }
   function profileSection(p){
@@ -897,13 +913,13 @@ summary{cursor:pointer}
     lost=lost.filter(function(c){return !recentIds.has(c.id);});
     var waiting=entry?'<p class="legend">入り確認中 '+entry.pendingCount+'件（次の更新で確定）</p>':'';
     var recentHtml=recent.length?'<div class="digest-recent"><h3>直近まで候補</h3><ul>'+recent.map(function(c){return '<li>'+nameHtml(c,p)+' ・ '+esc(departureReason(c.reasons||[]))+departureMoves(c)+'</li>';}).join('')+'</ul>'+
-      (recent.some(function(c){return c.psa9Move?.narrow;})?'<p class="legend">ぎりぎり＝PSA9 の値が5%以内動いただけで PSA9 の比率の線をまたいだ。集計値は件数が分からず、すぐ戻ることもある</p>':'')+'</div>':'';
+      (recent.some(function(c){return c.psa9Move?.narrow||c.narrow;})?'<p class="legend">ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで線をまたいだ。すぐ戻ることもある（PSA9 の集計値は件数が分からない）</p>':'')+'</div>':'';
     return '<section id="plan-'+esc(p.id)+'"><h2><span>'+esc(p.name)+' '+p.count+'件'+(diff==null?'':' <span class="'+cls+'">('+(diff>0?'+':'')+diff+')</span>')+'</span></h2>'+backToToc()+full+waiting+
       (rows.size?'<ul>'+Array.from(rows.values(),function(c){return cardHtml(c,p,marks.get(c.id));}).join('')+'</ul>':'')+
       (low?'<p class="legend">この中で PSA10 になりにくい種類 '+low+'枚</p>':'')+
       (lost.length?explanation('<ul>'+lost.map(function(c){
         var reasons=c.reasons||[];
-        return '<li title="'+esc(reasons.join('／'))+'">'+nameHtml(c,p)+' ・ '+esc(departureReason(reasons))+'</li>';
+        return '<li title="'+esc(reasons.join('／'))+'">'+nameHtml(c,p)+' ・ '+esc(departureReason(reasons))+departureMoves(c)+'</li>';
       }).join('')+'</ul>','外れた '+lost.length+'枚'):'')+recentHtml+history+'</section>';
   }
   function renderDigest(d){
