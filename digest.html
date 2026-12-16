@@ -526,7 +526,7 @@ summary{cursor:pointer}
     var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
     var popRule=s.popSurgeRule;
     var popNote=popRule?'<p>⚠ PSA10が急に増加＝このカードの PSA10 が30日で '+esc(popRule.thresholdPct)+'%以上増えた印（'+esc(popRule.measuredOn)+' の実測が基準・参考）。</p>':'';
-    var owners=new Map(),challengeOwners=new Map(),psa9Losses=new Set();
+    var owners=new Map(),challengeOwners=new Map(),psa9Losses=new Set(),shinsokuLow=new Map();
     profiles.forEach(function(p){
       var own=/^user-/.test(p.id||'');
       (p.challenge?.candidates||[]).forEach(function(c){
@@ -535,6 +535,7 @@ summary{cursor:pointer}
       });
       (p.candidates||[]).concat(p.challenge?.candidates||[]).forEach(function(c){
         if(largeLoss(c))psa9Losses.add(c.id);
+        if(c.shinsokuPsa9&&!shinsokuLow.has(c.id))shinsokuLow.set(c.id,c.shinsokuPsa9);
         if(!c.id||!(c.cap>0))return;
         var previous=owners.get(c.id);
         if(!previous||(own===previous.own?c.cap<previous.cap:own)){
@@ -560,6 +561,9 @@ summary{cursor:pointer}
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10取得率が低い']:[]);
       if(psa9Losses.has(x.id))risks.push('PSA9の損が大きい');
+      // 店（シンソク）の PSA9 売値で割ると比率の上限を超える。表示だけ・計算は変えない（12-17）。
+      var sk=shinsokuLow.get(x.id);
+      if(sk)risks.push('店のPSA9が安い（シンソク '+Number(sk.price).toLocaleString('ja-JP')+'円・比率 '+Math.round(sk.pct)+'%）');
       if(challenge?.eye)risks.push('目利きしだい');
       if(x.cap===null&&!plans.some(function(p){return p.limits.stress>0;}))risks.push('ギリギリラインを算出できません');
       var isNew=gained?.has(x.id);
