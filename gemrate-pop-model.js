@@ -1,4 +1,4 @@
-// Display-only, same-source observations. Never supplies financial or search inputs.
+// Same-source observations. Display, plus the PSA10 supply windows app.js uses when PSA official POP is stale (12-17). Never a search input.
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.GemRatePopModel=api;})(typeof window!=='undefined'?window:this,function(){
   const DAYS=[7,30,75,200],DAY=86400000;
   function day(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
