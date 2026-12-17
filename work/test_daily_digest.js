@@ -374,14 +374,14 @@ setImmediate(()=>{
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   assert.match(toc, /#headline.*#return-season.*#capacity.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
-  assert.match(foreground, /<b>✓ 新しく入った<\/b> 2枚/);
+  assert.match(foreground, /<b>追加 2枚<\/b><div class="change-line good"><b>✓ 新しく入った<\/b>/);
   // Owner 12-13: a headline card that is on the store sheet jumps there (same page, no new tab); others open the analysis.
   const gainedLine=foreground.match(/<b>✓ 新しく入った<\/b>.*?<\/li>/)[0];
   assert.match(gainedLine, new RegExp('<a class="sheet-jump" href="#sheet-'+stockWatch.id+'">'));
   assert.doesNotMatch(gainedLine, /class="sheet-jump"[^>]*target=/);
-  assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
+  assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った バリュー<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
-  assert.match(foreground, /<li><b>✗ 外れた<\/b> 2枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span>、<a [^>]*card=departed3[^>]*>外れたカード3<\/a><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/li>/);
+  assert.match(foreground, /<li><b>✗ 外れた<\/b> 2枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a> <small>バリュー<\/small><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span>、<a [^>]*card=departed3[^>]*>外れたカード3<\/a> <small>バリュー<\/small><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/li>/);
   assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
   const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
   assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);
@@ -434,10 +434,33 @@ setImmediate(()=>{
 
 const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
 const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
-  'return {seasonal,jstDay,saleWindow,storeSheetHtml,headlineHtml};})()',{
+  'return {seasonal,jstDay,saleWindow,storeSheetHtml,headlineHtml,gainedCards};})()',{
   Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
 });
 assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],[],new Map(),new Map()),/✗ 外れた/);
+{
+  const sylveon={id:'pk-23008',name:'ニンフィアVMAX CSR'}, pika={id:'pk-14592',name:'ピカチュウV SR'};
+  const own=[
+    {id:'user-value',name:'マイ条件・バリュー',gained:[sylveon],candidates:[sylveon,pika]},
+    {id:'user-priority',name:'マイ条件・プライオリティ',gained:[pika],candidates:[pika]},
+    {id:'user-xp',name:'マイ条件・XP（エクスプレス）',gained:[sylveon],lost:[pika]},
+  ];
+  const state=(day,value,priority=[],xp=[])=>({date:'2026-12-'+day,ids:{'user-value':value,'user-priority':priority,'user-xp':xp}});
+  const digest={date:'2026-12-18',marketCandidateHistory:[
+    state(18,[pika.id,sylveon.id],[pika.id],[sylveon.id]),state(17,[pika.id],[],[pika.id]),
+    state(11,[sylveon.id,pika.id],[],[sylveon.id]),state(15,[sylveon.id,pika.id]),state(10,[],[pika.id]),
+  ]};
+  const gained=helpers.gainedCards(digest,own);
+  const headline=helpers.headlineHtml(digest,own,[],gained,new Map());
+  assert.match(headline,/<b>追加 2枚<\/b>/,'one card gained in two plans still counts once');
+  assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
+  assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small>、ニンフィアVMAX CSR（12\/11まで載っていた） <small>XP<\/small><\/div>/);
+  assert.match(headline,/✗ 外れた<\/b> 1枚 ・ ピカチュウV SR <small>XP（バリューには前から）<\/small>/);
+  const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
+  assert.match(sheet,/<span class="chip info">↩ 戻った（12\/15まで載っていた） バリュー<\/span>/);
+  assert.match(sheet,/<span class="chip good">✓ 新しく入った プライオリティ<\/span>/);
+  assert.equal((sheet.match(/ data-gained/g)||[]).length,2);
+}
 const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy:5000,limits:{store:6000,stress:6500}}]}, []);
 assert.match(oldSheet, /旧カード.*ギリギリライン.*¥6,500/);
 // Owner 12-13: the store-based cap is not shown; at a shop the owner looks for the ギリギリライン.
