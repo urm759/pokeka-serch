@@ -119,7 +119,8 @@ async function verifyDropGuardRequestOrdering() {
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
   ['20261217-gemrate-supply',['app.js']],
-  ['20261214-psa9-cap',['decision-model.js','exploration-metrics.js','current-market-model.js','purchase-ratio-model.js','challenge-tier-model.js']],
+  ['20261217-buyback-none',['exploration-metrics.js']],
+  ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js','challenge-tier-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],
   ['20261202-psa-bulk',['psa-plan-model.js']],
   ['20261101-guide80-stock',['limit-display-model.js']],
