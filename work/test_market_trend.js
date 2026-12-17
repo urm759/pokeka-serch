@@ -232,6 +232,41 @@ async function test() {
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
+// 12-17: 全体の鑑定ペース（GemRate の同じ印刷の実測を合計・参考表示のみ）
+(function gradingPaceTest() {
+  const trend = require('./build_market_trend');
+  const model = require('../gemrate-pop-model.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grading-pace-'));
+  try {
+    const cards = {}, population = {};
+    // 120 cards: +70 PSA10 over the last 7 days, +210 over 30 days (weekly average 49) → pace about +43%.
+    for (let i = 0; i < 120; i++) {
+      const id = 'c' + i, row = ['k' + i, 1280, 1500, '2026-12-14', 'u'];
+      cards[id] = row;
+      population[id] = model.summarize(row, [['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
+    }
+    // A corrected (decreasing) card and a stale-only window are not counted.
+    cards.fix = ['kf', 90, 120, '2026-12-14', 'u'];
+    population.fix = model.summarize(cards.fix, [['2026-11-14', 100, 130], ['2026-12-07', 95, 125], ['2026-12-14', 90, 120]]);
+    fs.mkdirSync(path.join(dir, 'data'));
+    fs.writeFileSync(path.join(dir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards, population: { cards: population } }));
+    const pace = trend.gradingPace(dir, Date.parse('2026-12-17T00:00:00Z'));
+    assert.equal(pace.cards, 120);
+    assert.equal(pace.week, 120 * 70);
+    assert.equal(pace.monthWeek, 120 * 49);
+    assert.equal(pace.pacePct, 42.9);
+    assert.equal(pace.asOf, '2026-12-14');
+    assert.equal(trend.gradingPace(dir, Date.parse('2026-12-30T00:00:00Z')), null, 'stale GemRate observations are not summed');
+    assert.equal(trend.gradingRead(pace, 'decline'), '鑑定が増えて相場は下げ：供給に押されている');
+    assert.equal(trend.gradingRead(pace, 'rebound'), '鑑定が増えても相場は保っている：需要が強い');
+    assert.equal(trend.gradingRead({ pacePct: -12 }, 'bottom'), '鑑定が減って下げが落ち着いている：底の印を後押し');
+    assert.equal(trend.gradingRead({ pacePct: -12 }, 'decline'), '鑑定も値段も弱い：需要が弱っている');
+    assert.equal(trend.gradingRead({ pacePct: -9 }, 'bottom'), 'いつもの鑑定ペース');
+    assert.equal(trend.gradingPace(fs.mkdtempSync(path.join(os.tmpdir(), 'grading-none-')), Date.now()), null, 'no GemRate file, no line');
+    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /PSA10の鑑定ペース 直近7日/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+})();
+
 test().finally(() => fs.rmSync(root, { recursive: true, force: true })).catch(error => {
   console.error(error);
   process.exitCode = 1;
