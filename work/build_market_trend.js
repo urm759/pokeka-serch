@@ -271,21 +271,26 @@ function gradingPace(root, now) {
   if (!data?.population?.cards || data.source !== 'GemRate') return null;
   const model = require('../gemrate-pop-model.js');
   let cards = 0, week = 0, monthWeek = 0, base = 0, asOf = null, total = 0, totalMonth = 0;
-  // 12-17 利用者「中期ぐらいで増加・減少・横ばいの評価も」: 30日の1週平均を、75日窓（記録が75日に満たない間は
-  // 記録の始まりから・40日以上）の1週平均と比べる。7日の窓とは別の、両方そろうカードだけで合計する。
-  const mid = { cards: 0, month: 0, long: 0, totalMonth: 0, totalLong: 0, starts: [], spans: [] };
+  // 12-17 利用者「中期ぐらいで増加・減少・横ばいの評価も」「価格と同じで短中長期の三つは？」:
+  // 短期＝7日÷30日、中期＝30日÷75日窓、長期＝75日窓÷200日窓の1週平均。長い窓は記録が足りない間は記録の始まりから
+  // （中期 40日以上・長期 120日以上）。それぞれ両方の窓がそろうカードだけで合計する（対象が増えても割合はずれない）。
+  const acc = Object.fromEntries(Object.keys(GRADING_TERMS).map(key => [key, { cards: 0, recent: 0, long: 0, totalRecent: 0, totalLong: 0, starts: [], spans: [] }]));
+  const firsts = [];
   for (const [id, row] of Object.entries(data.cards || {})) {
     const summary = data.population.cards[id];
     const a = model.compare(row, summary, 7, now), b = model.compare(row, summary, 30, now);
-    const c = model.compare(row, summary, 75, now);
-    if (b.available && c.available && !b.stale && !c.stale && !b.correction && !c.correction && b.span >= 21 && c.span >= MID_MIN_SPAN) {
-      mid.cards++;
-      mid.month += b.delta * 7 / b.span;
-      mid.long += c.delta * 7 / c.span;
-      mid.totalMonth += (row[2] - summary[3][1][2]) * 7 / b.span;
-      mid.totalLong += (row[2] - summary[3][2][2]) * 7 / c.span;
-      mid.starts.push(c.start);
-      mid.spans.push(c.span);
+    if (summary?.[1]) firsts.push(summary[1]);
+    for (const [key, [recentDays, longDays, recentMin, longMin]] of Object.entries(GRADING_TERMS)) {
+      const r = model.compare(row, summary, recentDays, now), l = model.compare(row, summary, longDays, now);
+      if (!r.available || !l.available || r.stale || l.stale || r.correction || l.correction || r.span < recentMin || l.span < longMin) continue;
+      const m = acc[key], ri = model.DAYS.indexOf(recentDays), li = model.DAYS.indexOf(longDays);
+      m.cards++;
+      m.recent += r.delta * 7 / r.span;
+      m.long += l.delta * 7 / l.span;
+      m.totalRecent += (row[2] - summary[3][ri][2]) * 7 / r.span;
+      m.totalLong += (row[2] - summary[3][li][2]) * 7 / l.span;
+      m.starts.push(l.start);
+      m.spans.push(l.span);
     }
     if (!a.available || !b.available || a.stale || b.stale || a.correction || b.correction || a.span < 5 || b.span < 21) continue;
     cards++;
@@ -305,33 +310,42 @@ function gradingPace(root, now) {
     gemRate: { week: round(week * 100 / total), month: round(monthWeek * 100 / totalMonth) },
     trend: { short: trendLabels(round((total / totalMonth - 1) * 100), round((week / monthWeek - 1) * 100),
       round(week * 100 / total) - round(monthWeek * 100 / totalMonth)) },
-    ...(midTerm(mid) && { mid: midTerm(mid) }) };
+    ...(periodTerm(acc.mid) && { mid: periodTerm(acc.mid) }),
+    ...(periodTerm(acc.long) ? { long: periodTerm(acc.long) } : { longReadyFrom: readyFrom(firsts, GRADING_TERMS.long[3]) }) };
 }
 
-const MID_MIN_SPAN = 40;
+// [近い窓, 長い窓, 近い窓の最小日数, 長い窓の最小日数]
+const GRADING_TERMS = { mid: [30, 75, 21, 40], long: [75, 200, 60, 120] };
+// 長期が出せる見込みの日：100枚目に古い記録の始まり＋最小日数。
+function readyFrom(firsts, minDays) {
+  if (firsts.length < 100) return null;
+  const start = [...firsts].sort()[99];
+  return new Date(Date.parse(start + 'T00:00:00Z') + minDays * 86400000).toISOString().slice(0, 10);
+}
 // 増加・減少・横ばい：枚数は ±10%（短期の「いつもの鑑定ペース」と同じ幅）、PSA10率は ±2pt。
 function trendLabels(submittedPct, psa10Pct, gemRateDiff) {
   const count = pct => pct == null ? null : pct >= 10 ? '増加' : pct <= -10 ? '減少' : '横ばい';
   const rate = diff => !Number.isFinite(diff) ? null : diff >= 2 ? '上昇' : diff <= -2 ? '低下' : '横ばい';
   return { submitted: count(submittedPct), psa10: count(psa10Pct), gemRate: rate(Math.round(gemRateDiff * 10) / 10) };
 }
-function midTerm(m) {
-  if (m.cards < 100 || !(m.long > 0) || !(m.totalLong > 0) || !(m.totalMonth > 0)) return null;
+function periodTerm(m) {
+  if (m.cards < 100 || !(m.long > 0) || !(m.totalLong > 0) || !(m.totalRecent > 0)) return null;
   const middle = list => [...list].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))[Math.floor(list.length / 2)];
-  const submittedPct = round((m.totalMonth / m.totalLong - 1) * 100), psa10Pct = round((m.month / m.long - 1) * 100);
-  const gemRate = { month: round(m.month * 100 / m.totalMonth), long: round(m.long * 100 / m.totalLong) };
+  const submittedPct = round((m.totalRecent / m.totalLong - 1) * 100), psa10Pct = round((m.recent / m.long - 1) * 100);
+  const gemRate = { recent: round(m.recent * 100 / m.totalRecent), long: round(m.long * 100 / m.totalLong) };
   return { cards: m.cards, since: middle(m.starts), days: Math.round(middle(m.spans)),
-    submitted: { monthWeek: Math.round(m.totalMonth), longWeek: Math.round(m.totalLong), pacePct: submittedPct },
-    psa10: { monthWeek: Math.round(m.month), longWeek: Math.round(m.long), pacePct: psa10Pct }, gemRate,
-    labels: trendLabels(submittedPct, psa10Pct, gemRate.month - gemRate.long) };
+    submitted: { recentWeek: Math.round(m.totalRecent), longWeek: Math.round(m.totalLong), pacePct: submittedPct },
+    psa10: { recentWeek: Math.round(m.recent), longWeek: Math.round(m.long), pacePct: psa10Pct }, gemRate,
+    labels: trendLabels(submittedPct, psa10Pct, gemRate.recent - gemRate.long) };
 }
 
-// 中期の読み（参考）：PSA10 の増え方が中期で強まった／弱まった。
+// 中期・長期の読み（参考）：PSA10 の増え方が強まった／弱まった。長期が出ていればそれも並べる。
 function midRead(pace) {
-  const label = pace?.mid?.labels?.psa10;
-  return label === '増加' ? '中期で PSA10 の増え方が強まっている：数か月先の供給が増えやすい'
-    : label === '減少' ? '中期で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）'
-    : label === '横ばい' ? '中期の PSA10 の増え方はいつもどおり' : null;
+  const words = (term, label) => label === '増加' ? term + 'で PSA10 の増え方が強まっている：数か月先の供給が増えやすい'
+    : label === '減少' ? term + 'で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）'
+    : label === '横ばい' ? term + 'の PSA10 の増え方はいつもどおり' : null;
+  const parts = [words('中期', pace?.mid?.labels?.psa10), words('長期', pace?.long?.labels?.psa10)].filter(Boolean);
+  return parts.length ? parts.join('。') : null;
 }
 
 // 新しく鑑定された分の PSA10 の割合が、30日平均から2pt 以上動いたときだけ一言（参考）。
