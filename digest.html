@@ -73,7 +73,7 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 summary{cursor:pointer}
 .market .market-quick{margin:8px 0 2px}
 :root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
-.grade-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 4px}.grade-table th,.grade-table td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.grade-table thead th{color:var(--muted);font-weight:600;font-size:12px}.grade-table .t{color:var(--accent);font-weight:700}.grade-table .wait{color:var(--muted);font-size:12px}.grade-table .prov{color:var(--muted);font-size:10px;margin-left:2px}.grade-table th small.now{display:block;font-weight:400;font-size:11px;color:var(--muted)}.grade-table .flow{padding-right:0}.grade-table .flow span{display:inline-flex;align-items:flex-end;gap:2px;height:24px}.grade-table .flow i{display:block;width:8px;border-radius:1px;background:var(--accent);opacity:.4}.grade-table .flow i.now{opacity:1}
+.grade-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 4px}.grade-table th,.grade-table td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.grade-table thead th{color:var(--muted);font-weight:600;font-size:12px}.grade-table .t{display:inline-block;min-width:17px;height:17px;line-height:17px;margin-right:2px;border-radius:4px;text-align:center;font-weight:700;font-size:12px}.grade-table td.up{color:var(--up)}.grade-table td.down{color:var(--down)}.grade-table td.flat{color:var(--muted)}.grade-table td.up,.grade-table td.down{font-weight:600}.grade-table td.up .t{background:var(--up);color:var(--bg)}.grade-table td.down .t{background:var(--down);color:var(--bg)}.grade-table td.flat .t{background:var(--flat);color:var(--text)}.grade-table .wait{color:var(--muted);font-size:12px}.grade-table .prov{color:var(--muted);font-size:10px;margin-left:2px}.grade-table th small.now{display:block;font-weight:400;font-size:11px;color:var(--muted)}.grade-table .flow{padding-right:0}.grade-table .flow span{display:inline-flex;align-items:flex-end;gap:2px;height:24px}.grade-table .flow i{display:block;width:8px;border-radius:1px;background:var(--accent);opacity:.4}.grade-table .flow i.now{opacity:1}
 .spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
 .spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
 .spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
@@ -315,7 +315,7 @@ summary{cursor:pointer}
     // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend='<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。前日から＝前日の値動きとの差（pt は % どうしの差）。棒＝比べた全カードのうち、2%以上 下がった（赤）・ほぼ横ばい（灰）・2%以上 上がった（緑）の割合。</small></p>';
+    var legend='<p class="market-legend"><small>値動き＝真ん中の変化率。棒＝2%以上 下がった・横ばい・上がったカードの割合。</small></p>';
     var phase=m.phase?'<p>'+phaseChip(m.phase)+'<strong>（'+esc(day(m.phase.since))+'〜）</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
@@ -334,12 +334,16 @@ summary{cursor:pointer}
     // 利用者 12-17「グラフの見方がよくわからない、直感で見れるように」→ 細い棒をやめ、各行の右に「流れ」の小さな柱
     // （左から古い順・高さ＝1週あたりの鑑定ペース。右に向かって低くなれば減っている）。期間ごとに対象のカードが違うので、
     // 枚数は 30日＝100 にそろえて各期間の割合からつなぐ。率はそのまま。
+    // 利用者 12-17「言葉が長い」「鑑定枚数の推移の矢印を色分けできない？」→ 説明は1行に縮め、矢印と数字を値動きと同じ向きの色に
+    // （増加・上昇＝緑、減少・低下＝黄土、横ばい＝灰）。赤は使わない（赤は赤字の注意だけ）。
+    // 利用者 12-17「矢印にも色ついてる？もっとわかりやすく」→ 矢印は色を塗った小さな四角の印（緑・黄土・灰）にする。
     var gradingBlock=function(gr,prev){
       if(!gr)return '';
       var count=function(n){return Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';};
       var arrow={'増加':'↑','上昇':'↑','減少':'↓','低下':'↓','横ばい':'→'};
       var cell=function(label,value,unit,title){
-        return label?'<td title="'+esc(title||'')+'"><span class="t">'+arrow[label]+'</span> '+signed(value,unit)+'</td>':'<td>—</td>';
+        var tone=label==='増加'||label==='上昇'?'up':label==='減少'||label==='低下'?'down':'flat';
+        return label?'<td class="'+tone+'" title="'+esc(title||'')+'"><span class="t">'+arrow[label]+'</span> '+signed(value,unit)+'</td>':'<td>—</td>';
       };
       var wait=function(from){return '<td class="wait">'+(from?day(from)+'〜':'記録待ち')+'</td>';};
       var short=gr.trend&&gr.trend.short||{},md=gr.mid,lg=gr.long,s=gr.submitted,g=gr.gemRate;
@@ -375,16 +379,17 @@ summary{cursor:pointer}
         return '<tr><th scope="row">'+name+'<small class="now">7日 '+now+'</small></th>'+shortCell+term(md,key,null)+term(lg,key,gr.longReadyFrom)+flow(key)+'</tr>';
       };
       // 対象のカードが増えると枚数そのものは増える（割合は同じカードどうしなのでずれない）。
-      var widened=prev&&Number.isFinite(prev.cards)&&prev.cards!==gr.cards?'・対象が増えたので枚数は前回と比べない':'';
-      var read=[gr.read,gr.gemRead,gr.midRead].filter(Boolean).map(esc).join('。');
-      return '<p class="market-quick"><strong>鑑定</strong> <small>GemRate・世界全体・'+gr.cards+'枚・'+day(gr.asOf)+'まで'+widened+'</small></p>'+
+      var widened=prev&&Number.isFinite(prev.cards)&&prev.cards!==gr.cards?'（対象増）':'';
+      // 「いつもの鑑定ペース」は短期の →横ばい と同じなので出さない。
+      var read=[gr.read!=='いつもの鑑定ペース'&&gr.read,gr.gemRead,gr.midRead].filter(Boolean).map(esc).join('。');
+      return '<p class="market-quick"><strong>鑑定</strong> <small>世界・GemRate '+gr.cards+'枚'+widened+'・'+day(gr.asOf)+'まで</small></p>'+
         '<table class="grade-table"><thead><tr><th></th><th scope="col">短期</th><th scope="col">中期</th><th scope="col">長期</th><th scope="col">流れ</th></tr></thead><tbody>'+
         (s?row('提出','+'+count(s.week),cell(short.submitted,s.pacePct,'%',count(s.week)+'枚 と 30日平均の1週 '+count(s.monthWeek)+'枚'),'submitted'):'')+
         row('PSA10','+'+count(gr.week),cell(short.psa10,gr.pacePct,'%',count(gr.week)+'枚 と 30日平均の1週 '+count(gr.monthWeek)+'枚'),'psa10')+
         (g?row('PSA10率',g.week+'%',cell(short.gemRate,Math.round((g.week-g.month)*10)/10,'pt',g.week+'% と 30日 '+g.month+'%'),'gemRate'):'')+
         '</tbody></table>'+
         (read?'<p class="row">参考：'+read+'</p>':'')+
-        '<p class="market-legend"><small>↑増加 →横ばい ↓減少（枚数 ±10%・率 ±2pt）。短期＝7日÷30日、中期＝30日÷75日'+(md&&md.days<75?'（今は'+md.days+'日分）':'')+'、長期＝75日÷200日'+(lg&&lg.provisional?'（仮＝記録が足りない間は直近30日÷それより前 '+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。流れ＝左が古く右が直近7日（右下がり＝減っている）。提出＝全等級。</small></p>';
+        '<p class="market-legend"><small>短期 7日÷30日・中期 30日÷75日・長期 75日÷200日'+(lg&&lg.provisional?'（仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。±10%（率 ±2pt）を超えたら↑↓。流れ＝左が古い。</small></p>';
     };
     var grading=gradingBlock(m.grading,m.previousGrading);
     var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+

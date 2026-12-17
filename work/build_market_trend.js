@@ -367,9 +367,9 @@ function periodTerm(m) {
 
 // 中期・長期の読み（参考）：PSA10 の増え方が強まった／弱まった。長期が出ていればそれも並べる。
 function midRead(pace) {
-  const words = (term, label) => label === '増加' ? term + 'で PSA10 の増え方が強まっている：数か月先の供給が増えやすい'
-    : label === '減少' ? term + 'で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）'
-    : label === '横ばい' ? term + 'の PSA10 の増え方はいつもどおり' : null;
+  // 12-17 利用者「言葉が長い」→ 短く。横ばいは表の → で足りるので出さない。
+  const words = (term, label) => label === '増加' ? term + 'で PSA10 の伸びが加速（先の供給増に注意）'
+    : label === '減少' ? term + 'で PSA10 の伸びが鈍化（底の印の材料）' : null;
   const mid = pace?.mid?.labels?.psa10, long = pace?.long?.labels?.psa10;
   if (mid && mid === long) return words('中期・長期', mid);
   const parts = [words('中期', mid), words('長期', long)].filter(Boolean);
