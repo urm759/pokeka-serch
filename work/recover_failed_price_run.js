@@ -252,15 +252,28 @@ async function main({root=ROOT,env=process.env,args=process.argv,request=fetch,e
     if(!safe){result.triggerCommit=run.head_sha;result.acquisitionCheckoutCommit=acquisitionBase;result.checkoutProof=checkoutProof;
       fs.writeFileSync(path.join(root,'work/recovery-applied-'+id+'.json'),JSON.stringify(result));}
     return result;
-  }catch(error){return retainSourceHold(root,{...run,acquisitionCheckoutCommit:acquisitionBase},artifact,error);}
+  }catch(error){
+    // 12-17: a Daily checkpoint the safe ZIP reader refuses can never be restored. Record it once
+    // (nothing applied, archive and original failure kept) so later scheduled scans do not stop on it.
+    if(dailyScan&&UNREADABLE_ARCHIVE.test(error.message)){
+      const result={status:'daily-source-checkpoint-unreadable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
+        checkedAt:new Date().toISOString(),artifactId:artifact.id,artifactBytes:artifact.size_in_bytes,reason:error.message,
+        archive:recoveryArchiveName(id,artifact.id),originalRetained:true,recoveryApplied:false,normalUpdatesMayContinue:true,sourceRequests:0};
+      require('./acquisition_retry').atomicWrite(path.join(root,'work/recovery-inspected-'+id+'.json'),result,0);
+      console.warn('::warning::Daily の未公開原票 '+id+' は安全な読み取りの範囲外（'+error.message+'）。戻さずに記録し、定時の補完を続けます。');
+      return result;
+    }
+    return retainSourceHold(root,{...run,acquisitionCheckoutCommit:acquisitionBase},artifact,error);
+  }
 }
+const UNREADABLE_ARCHIVE=/^(Unsafe\/unsupported ZIP entry|ZIP64\/count unsupported|ZIP end\/disk unsupported|ZIP central header invalid)$/;
 if(require.main===module){
   if(process.argv.includes('--hold-status')){
     const rows=activeSourceHolds();if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,'pending='+Boolean(rows.length)+'\n');
     if(rows.length)console.warn('::warning::原票照合保留 '+rows.length+'実行。回収完了・新規分析可能には数えません。');
     console.log(JSON.stringify({pending:Boolean(rows.length),runIds:rows.map(r=>r.runId),recoveryApplied:false}));
   }else main().then(r=>{
-    if(r.status==='daily-trusted-source-base-unavailable'&&process.env.GITHUB_OUTPUT){
+    if(['daily-trusted-source-base-unavailable','daily-source-checkpoint-unreadable'].includes(r.status)&&process.env.GITHUB_OUTPUT){
       fs.appendFileSync(process.env.GITHUB_OUTPUT,'inspection_run_id='+r.runId+'\n');
     }
     console.log(JSON.stringify(r));
