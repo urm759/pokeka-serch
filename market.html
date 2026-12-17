@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./assets/digest-icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="./assets/digest-touch-icon.png">
+<title>ポケカ日報｜全体相場の推移</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--accent:#2b5fab;--flat:#cfcfc8;--key-bg:#e8effa}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--down:#f5c860;--accent:#8ab4f8;--flat:#5c5c56;--key-bg:#1c2a40}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px 10px 40px}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 10px}
+.sub a{color:var(--accent)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+h2{font-size:16px;margin:0 0 4px}
+.note{color:var(--muted);font-size:12px;margin:4px 0 0}
+.now{font-size:13px;margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
+.chips button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin:0 0 4px}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.legend i.box{height:10px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.chart text{font-size:10px;fill:var(--muted)}
+.readout{min-height:1.4em;font-size:12px;font-variant-numeric:tabular-nums;margin:2px 0 0}
+.readout b{font-weight:600}
+.band{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--card)}
+.band i{display:block;height:100%}
+.band-dates{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.wait{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>全体相場の推移</h1>
+<p class="sub"><a href="./digest.html">← 日報に戻る</a>　<span id="meta">読み込み中…</span></p>
+<div id="list"></div>
+</main>
+<script>
+(function(){
+  // 12-17 利用者「全体相場を出たページで作って、細かくグラフまで載せて推移が見れるように」。
+  // 日報の全体相場と同じ data/market-trend.json だけを読む（店・取得元への通信はしない）。表示だけで計算は変えない。
+  // 色：上がった＝緑、下がった＝黄土、横ばい＝灰（日報と同じ）。赤は赤字の注意だけなので使わない。
+  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var signed=function(n,unit){return Number.isFinite(n)?(n>0?'+':'')+(Math.round(n*10)/10)+(unit||''):'—';};
+  var day=function(d){return d?Number(d.slice(5,7))+'/'+Number(d.slice(8,10)):'';};
+  var count=function(n){return Number.isFinite(n)?Math.round(n).toLocaleString('ja-JP'):'—';};
+  var css=function(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim();};
+  var PHASE={decline:['下げ続き','--down',1],slowing:['下げが鈍化','--down',.4],rebound:['反発','--up',1],bottom:['下げ止まりの印','--accent',1]};
+
+  // 折れ線：dates は日付の列、series は {label, color, values}（日付と同じ長さ、値がない日は null）。
+  // 横軸は実際の日付の間隔（記録が抜けた日は線を切る）。指でなぞると、その日の値を下に出す。
+  function lineChart(dates,series,opts){
+    opts=opts||{};
+    var W=340,H=opts.height||150,L=34,R=8,T=8,B=18;
+    var times=dates.map(function(d){return Date.parse(d+'T00:00:00Z');});
+    var t0=times[0],t1=times[times.length-1]||t0+1;
+    var vals=[];series.forEach(function(s){s.values.forEach(function(v){if(Number.isFinite(v))vals.push(v);});});
+    if(!vals.length)return '<p class="wait">まだ記録がありません。</p>';
+    var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
+    if(opts.zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}
+    if(hi===lo){hi+=1;lo-=1;}
+    var pad=(hi-lo)*0.08;hi+=pad;if(!(opts.zero&&lo===0)&&!opts.floor0)lo-=pad;if(opts.floor0)lo=Math.max(0,lo);
+    var x=function(t){return L+(t-t0)/Math.max(1,t1-t0)*(W-L-R);};
+    var y=function(v){return T+(hi-v)/(hi-lo)*(H-T-B);};
+    var out='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(opts.label||'')+'">';
+    [hi-pad,(hi+lo)/2,lo+(opts.floor0||opts.zero&&lo===0?0:pad)].forEach(function(v){
+      out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'+
+        '<text x="'+(L-4)+'" y="'+(y(v)+3).toFixed(1)+'" text-anchor="end">'+esc(signedAxis(v,opts))+'</text>';
+    });
+    if(opts.zero&&lo<0&&hi>0)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
+    [0,Math.floor((dates.length-1)/2),dates.length-1].forEach(function(i,k){
+      out+='<text x="'+x(times[i]).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'+(k===0?'start':k===2?'end':'middle')+'">'+day(dates[i])+'</text>';
+    });
+    series.forEach(function(s){
+      var d='',gap=true;
+      s.values.forEach(function(v,i){
+        if(!Number.isFinite(v)){gap=true;return;}
+        // 3日より長く記録が空いたら線を切る。
+        if(i>0&&times[i]-times[i-1]>3*86400000)gap=true;
+        d+=(gap?'M':'L')+x(times[i]).toFixed(1)+' '+y(v).toFixed(1);gap=false;
+      });
+      out+='<path d="'+d+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.width||2)+'" stroke-linejoin="round" stroke-linecap="round"/>';
+    });
+    out+='<line class="cursor" x1="0" x2="0" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>';
+    out+='</svg>';
+    var id='c'+(++chartId);
+    charts[id]={dates:dates,times:times,series:series,x:x,W:W,unit:opts.unit||'',plain:opts.plain};
+    return '<div class="chart" data-chart="'+id+'">'+out+'</div><div class="readout" id="'+id+'-read"></div>';
+  }
+  function signedAxis(v,opts){
+    var r=Math.abs(v)>=100?Math.round(v):Math.round(v*10)/10;
+    if(opts.plain)return Math.abs(v)>=10000?Math.round(v/1000)+'千':r.toLocaleString('ja-JP');
+    return (opts.zero&&r>0?'+':'')+r+(opts.unit||'');
+  }
+  var charts={},chartId=0;
+  function readout(id,i){
+    var c=charts[id];if(!c)return;
+    var el=document.getElementById(id+'-read');
+    el.innerHTML='<b>'+day(c.dates[i])+'</b>　'+c.series.map(function(s){
+      var v=s.values[i];
+      return '<span style="color:'+s.color+'">'+esc(s.label)+'</span> '+(c.plain?count(v)+(c.unit||''):signed(v,c.unit));
+    }).join('　');
+    var line=document.querySelector('[data-chart="'+id+'"] .cursor');
+    var px=c.x(c.times[i]);line.setAttribute('x1',px);line.setAttribute('x2',px);line.setAttribute('visibility','visible');
+  }
+  function bindCharts(){
+    document.querySelectorAll('[data-chart]').forEach(function(box){
+      var id=box.getAttribute('data-chart'),c=charts[id];
+      var move=function(ev){
+        var svg=box.querySelector('svg'),r=svg.getBoundingClientRect();
+        var px=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width*c.W;
+        var best=0,dist=Infinity;
+        c.times.forEach(function(t,i){var d=Math.abs(c.x(t)-px);if(d<dist&&c.series.some(function(s){return Number.isFinite(s.values[i]);})){dist=d;best=i;}});
+        readout(id,best);
+      };
+      box.addEventListener('pointermove',move);box.addEventListener('pointerdown',move);box.addEventListener('touchmove',move,{passive:true});
+      // 最初は一番新しい日の値を出す。
+      for(var i=c.dates.length-1;i>=0;i--){if(c.series.some(function(s){return Number.isFinite(s.values[i]);})){readout(id,i);break;}}
+    });
+  }
+
+  var data,group='all';
+  var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
+
+  function render(){
+    var days=data.days.filter(function(d){return d.periods;}).sort(function(a,b){return a.date<b.date?-1:1;});
+    var dates=days.map(function(d){return d.date;});
+    var last=days[days.length-1];
+    var g=function(d,i){var p=d.periods&&d.periods[i];return p&&p.compareDate&&p.groups&&p.groups[group]||null;};
+    var html='';
+
+    // 1. 局面
+    var phase=last.phase;
+    html+='<section><h2>局面</h2><p class="now">今：<b>'+esc(phase?phase.label:'判定なし')+'</b>'+(phase&&phase.since?'（'+day(phase.since)+'から）':'')+'</p>'+
+      '<div class="band" aria-hidden="true">'+days.map(function(d){
+        var k=d.phase&&d.phase.key,p=PHASE[k];
+        return '<i title="'+esc(day(d.date)+' '+(d.phase?d.phase.label:'判定なし'))+'" style="flex:1;background:'+(p?'var('+p[1]+');opacity:'+p[2]:'var(--line)')+'"></i>';
+      }).join('')+'</div><div class="band-dates"><span>'+day(dates[0])+'</span><span>'+day(dates[dates.length-1])+'</span></div>'+
+      '<div class="legend" style="margin-top:4px">'+Object.keys(PHASE).map(function(k){return '<span><i class="box" style="background:var('+PHASE[k][1]+');opacity:'+PHASE[k][2]+'"></i>'+PHASE[k][0]+'</span>';}).join('')+'<span><i class="box" style="background:var(--line)"></i>判定なし</span></div></section>';
+
+    // 2. 値動き（グループを選べる）
+    var labels=data.groups||{};
+    html+='<section><h2>値動きの推移</h2><div class="chips" role="group" aria-label="対象">'+GROUP_ORDER.filter(function(k){return labels[k];}).map(function(k){
+      return '<button type="button" data-group="'+k+'" aria-pressed="'+(k===group)+'">'+esc(labels[k])+'</button>';}).join('')+'</div>'+
+      '<div class="legend"><span><i style="background:var(--accent)"></i>7日</span><span><i style="background:var(--down)"></i>30日</span><span><i style="background:var(--muted)"></i>91日</span></div>'+
+      lineChart(dates,[
+        {label:'7日',color:'var(--accent)',values:days.map(function(d){var x=g(d,0);return x?x.updatedMedianPct:null;})},
+        {label:'30日',color:'var(--down)',values:days.map(function(d){var x=g(d,1);return x?x.updatedMedianPct:null;})},
+        {label:'91日',color:'var(--muted)',values:days.map(function(d){var x=g(d,2);return x?x.updatedMedianPct:null;})}
+      ],{unit:'%',zero:true,label:'値動きの推移'})+
+      '<p class="note">値動き＝値段が変わったカードの真ん中の変化率（その日から7日・30日・91日前と比べて）。0 より上なら上げ、下なら下げ。</p></section>';
+
+    // 3. 上がった・下がったの割合（7日）
+    html+='<section><h2>上がった・下がったカードの割合（7日）</h2>'+
+      '<div class="legend"><span><i style="background:var(--up)"></i>上がった</span><span><i style="background:var(--down)"></i>下がった</span></div>'+
+      lineChart(dates,[
+        {label:'上がった',color:'var(--up)',values:days.map(function(d){var x=g(d,0);return x?x.upPct:null;})},
+        {label:'下がった',color:'var(--down)',values:days.map(function(d){var x=g(d,0);return x?x.downPct:null;})}
+      ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+
+      '<p class="note">2%以上 動いたカードの割合（'+esc(labels[group]||'全体')+'）。緑が黄土より上なら上がるカードのほうが多い。</p></section>';
+
+    // 4. 出品数
+    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
+    if(supplyDays.length>1){
+      html+='<section><h2>出品数の推移</h2>'+lineChart(dates,[
+        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
+      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">同じカードどうしで比べた出品の数（'+day(supplyDays[0].date)+'から）。減っていれば売り物が細っている（底の印の材料）。</p></section>';
+    }
+
+    // 5. 買取
+    var bbDays=days.filter(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct);});
+    if(bbDays.length>1){
+      html+='<section><h2>買取の値動き（7日）</h2>'+lineChart(dates,[
+        {label:'買取',color:'var(--up)',values:days.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
+      ],{unit:'%',zero:true,label:'買取の値動き'})+'<p class="note">買取店の買い値の、7日前からの変化（真ん中）。</p></section>';
+    }
+
+    // 6. マイ条件の候補数
+    var prof=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)'],['user-xp','XP','var(--down)']];
+    var candDays=days.filter(function(d){return d.candidates&&d.candidates.profiles;});
+    if(candDays.length>1){
+      html+='<section><h2>マイ条件の候補数</h2><div class="legend">'+prof.map(function(p){return '<span><i style="background:'+p[2]+'"></i>'+p[1]+'</span>';}).join('')+'</div>'+
+        lineChart(dates,prof.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;})};}),
+          {plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
+    }
+
+    // 7. 鑑定（GemRate）
+    var grDays=days.filter(function(d){return d.grading&&Number.isFinite(d.grading.pacePct);});
+    html+='<section><h2>鑑定の推移（世界・GemRate）</h2>';
+    if(grDays.length>1){
+      html+='<div class="legend"><span><i style="background:var(--accent)"></i>提出 週比</span><span><i style="background:var(--down)"></i>PSA10 週比</span></div>'+
+        lineChart(dates,[
+          {label:'提出',color:'var(--accent)',values:days.map(function(d){return d.grading&&d.grading.submitted?d.grading.submitted.pacePct:null;})},
+          {label:'PSA10',color:'var(--down)',values:days.map(function(d){return d.grading?d.grading.pacePct:null;})}
+        ],{unit:'%',zero:true,label:'鑑定の週比'})+'<p class="note">直近7日の鑑定枚数と30日平均の1週分の差。下がっていれば新しい PSA10 の供給が細っている（値段の上げ要因）。</p>';
+    }else{
+      html+='<p class="wait">鑑定の毎日の記録は 12/17 から始まったばかりです。GemRate の過去の記録（10/22〜）をさかのぼって足す準備をしています。</p>';
+    }
+    html+='</section>';
+
+    document.getElementById('list').innerHTML=html;
+    document.getElementById('meta').textContent=day(last.date)+' 更新・'+day(dates[0])+'〜の記録';
+    document.querySelectorAll('[data-group]').forEach(function(b){b.addEventListener('click',function(){group=b.getAttribute('data-group');charts={};chartId=0;render();});});
+    bindCharts();
+  }
+
+  fetch('./data/market-trend.json?ts='+Date.now(),{cache:'no-store'}).then(function(r){
+    if(!r.ok)throw new Error('記録を読めませんでした');return r.json();
+  }).then(function(d){
+    if(!d||!Array.isArray(d.days)||!d.days.length)throw new Error('記録の形が不正です');
+    data=d;render();
+  }).catch(function(e){document.getElementById('meta').textContent=e.message;});
+})();
+</script>
+</body>
+</html>
