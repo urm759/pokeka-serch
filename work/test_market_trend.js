@@ -236,16 +236,21 @@ async function test() {
     trend: { short: { submitted: '横ばい', psa10: '横ばい', gemRate: '横ばい' } },
     mid: { cards: 675, since: '2026-10-31', days: 44, submitted: { recentWeek: 10802, longWeek: 12178, pacePct: -11.3 },
       psa10: { recentWeek: 8656, longWeek: 9722, pacePct: -11 }, gemRate: { recent: 80.1, long: 79.8 },
-      labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } }, longReadyFrom: '2027-02-27', midRead: '中期で PSA10 の増え方が弱まっている' },
+      labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } }, long: { cards: 526, since: '2026-10-31', until: '2026-11-14', days: 14, provisional: true,
+      submitted: { recentWeek: 8806, longWeek: 12448, pacePct: -29.3 }, psa10: { recentWeek: 7336, longWeek: 10232, pacePct: -28.3 },
+      gemRate: { recent: 83.3, long: 82.2 }, labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } },
+    longReadyFrom: '2027-02-27', midRead: '中期で PSA10 の増え方が弱まっている' },
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
   // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
   assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで・対象が増えたので枚数は前回と比べない<\/small>/);
-  assert.match(gradingHtml, /<tr><th scope="row">提出<\/th><td><b>\+16,686<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="wait">2\/27〜<\/td><\/tr>/);
-  assert.match(gradingHtml, /<tr><th scope="row">PSA10<\/th><td><b>\+13,498<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
-  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<\/th><td><b>80\.9%<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>/);
+  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">提出<\/th><td><b>\+16,686<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><\/tr><tr class="bar-row">/);
+  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">PSA10<\/th><td><b>\+13,498<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
+  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">PSA10率<\/th><td><b>80\.9%<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>/);
   assert.match(gradingHtml, /参考：いつもの鑑定ペース。中期で PSA10 の増え方が弱まっている/);
-  assert.match(gradingHtml, /短期＝7日÷30日、中期＝30日÷75日（今は44日分）、長期＝75日÷200日/);
-  assert.doesNotMatch(gradingHtml, /pace-bar|trend-chips/);
+  assert.match(gradingHtml, /短期＝7日÷30日、中期＝30日÷75日（今は44日分）、長期＝75日÷200日（仮＝記録が足りない間は直近30日÷それより前 10\/31〜11\/14）。棒の青＝7日、縦線＝30日平均/);
+  assert.equal((gradingHtml.match(/class="pace-bar"/g) || []).length, 3);
+  assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
+  assert.doesNotMatch(gradingHtml, /trend-chips/);
   const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
   assert.doesNotMatch(sameDate, /対象が増えたので/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
@@ -297,10 +302,13 @@ async function test() {
       assert.deepEqual(withMid.mid, { cards: 120, since: '2026-10-20', days: 55,
         submitted: { recentWeek: 6160, longWeek: 6415, pacePct: -4 }, psa10: { recentWeek: 5880, longWeek: 5804, pacePct: 1.3 },
         gemRate: { recent: 95.5, long: 90.5 }, labels: { submitted: '横ばい', psa10: '横ばい', gemRate: '上昇' } });
-      assert.equal(trend.midRead(withMid), '中期の PSA10 の増え方はいつもどおり');
-      // 長期は 200日窓が120日たまるまで出さず、出せる見込みの日（100枚目に古い記録の始まり＋120日）を返す。
-      assert.equal(withMid.long, undefined);
+      // 12-17 利用者「長期はデータ足りないなら今の時点でわかる量で」：200日窓が120日たまるまでは仮の長期
+      // ＝直近30日の1週 と それより前（10/20〜11/14・25日）の1週。PSA10 170枚×7/25×120枚＝5,712。
+      assert.deepEqual(withMid.long, { cards: 120, since: '2026-10-20', days: 25,
+        submitted: { recentWeek: 6160, longWeek: 6720, pacePct: -8.3 }, psa10: { recentWeek: 5880, longWeek: 5712, pacePct: 2.9 },
+        gemRate: { recent: 95.5, long: 85 }, labels: { submitted: '横ばい', psa10: '横ばい', gemRate: '上昇' }, provisional: true, until: '2026-11-14' });
       assert.equal(withMid.longReadyFrom, '2027-02-17');
+      assert.equal(trend.midRead(withMid), '中期・長期の PSA10 の増え方はいつもどおり');
       for (const [id, row] of Object.entries(midCards)) midPopulation[id] = model.summarize(row, [['2026-07-01', 500, 600], ['2026-10-01', 800, 960],
         ['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
       fs.writeFileSync(path.join(midDir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards: midCards, population: { cards: midPopulation } }));

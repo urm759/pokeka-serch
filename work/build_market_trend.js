@@ -276,10 +276,27 @@ function gradingPace(root, now) {
   // （中期 40日以上・長期 120日以上）。それぞれ両方の窓がそろうカードだけで合計する（対象が増えても割合はずれない）。
   const acc = Object.fromEntries(Object.keys(GRADING_TERMS).map(key => [key, { cards: 0, recent: 0, long: 0, totalRecent: 0, totalLong: 0, starts: [], spans: [] }]));
   const firsts = [];
+  // 12-17 利用者「長期はデータ足りないなら今の時点でわかる量の長期で」: 200日窓が120日たまるまでは仮の長期として、
+  // 重ならない2区間（記録の始まり〜30日前 と 直近30日）の1週平均を比べる。前の区間は14日以上のカードだけ。
+  const early = { cards: 0, recent: 0, long: 0, totalRecent: 0, totalLong: 0, starts: [], spans: [], untils: [] };
   for (const [id, row] of Object.entries(data.cards || {})) {
     const summary = data.population.cards[id];
     const a = model.compare(row, summary, 7, now), b = model.compare(row, summary, 30, now);
     if (summary?.[1]) firsts.push(summary[1]);
+    const c = model.compare(row, summary, 75, now);
+    if (b.available && c.available && !b.stale && !c.stale && !b.correction && !c.correction && b.span >= 21 && c.span - b.span >= 14) {
+      const w30 = summary[3][1], w75 = summary[3][2], gap = c.span - b.span;
+      if (w30[1] >= w75[1] && w30[2] >= w75[2]) {
+        early.cards++;
+        early.recent += b.delta * 7 / b.span;
+        early.long += (w30[1] - w75[1]) * 7 / gap;
+        early.totalRecent += (row[2] - w30[2]) * 7 / b.span;
+        early.totalLong += (w30[2] - w75[2]) * 7 / gap;
+        early.starts.push(c.start);
+        early.untils.push(b.start);
+        early.spans.push(gap);
+      }
+    }
     for (const [key, [recentDays, longDays, recentMin, longMin]] of Object.entries(GRADING_TERMS)) {
       const r = model.compare(row, summary, recentDays, now), l = model.compare(row, summary, longDays, now);
       if (!r.available || !l.available || r.stale || l.stale || r.correction || l.correction || r.span < recentMin || l.span < longMin) continue;
@@ -311,7 +328,16 @@ function gradingPace(root, now) {
     trend: { short: trendLabels(round((total / totalMonth - 1) * 100), round((week / monthWeek - 1) * 100),
       round(week * 100 / total) - round(monthWeek * 100 / totalMonth)) },
     ...(periodTerm(acc.mid) && { mid: periodTerm(acc.mid) }),
-    ...(periodTerm(acc.long) ? { long: periodTerm(acc.long) } : { longReadyFrom: readyFrom(firsts, GRADING_TERMS.long[3]) }) };
+    ...(periodTerm(acc.long) ? { long: periodTerm(acc.long) }
+      : { ...(provisionalLong(early) && { long: provisionalLong(early) }), longReadyFrom: readyFrom(firsts, GRADING_TERMS.long[3]) }) };
+}
+
+// 仮の長期：直近30日と、それより前の記録（記録の始まり〜30日前）の1週平均。区間の日付は真ん中のカードのもの。
+function provisionalLong(m) {
+  const term = periodTerm(m);
+  if (!term) return null;
+  const middle = list => [...list].sort()[Math.floor(list.length / 2)];
+  return { ...term, provisional: true, until: middle(m.untils) };
 }
 
 // [近い窓, 長い窓, 近い窓の最小日数, 長い窓の最小日数]
@@ -344,7 +370,9 @@ function midRead(pace) {
   const words = (term, label) => label === '増加' ? term + 'で PSA10 の増え方が強まっている：数か月先の供給が増えやすい'
     : label === '減少' ? term + 'で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）'
     : label === '横ばい' ? term + 'の PSA10 の増え方はいつもどおり' : null;
-  const parts = [words('中期', pace?.mid?.labels?.psa10), words('長期', pace?.long?.labels?.psa10)].filter(Boolean);
+  const mid = pace?.mid?.labels?.psa10, long = pace?.long?.labels?.psa10;
+  if (mid && mid === long) return words('中期・長期', mid);
+  const parts = [words('中期', mid), words('長期', long)].filter(Boolean);
   return parts.length ? parts.join('。') : null;
 }
 
