@@ -8,6 +8,10 @@
 <link rel="apple-touch-icon" href="./assets/digest-touch-icon.png">
 <title>ポケカ日報｜今日の相場と仕入れ</title>
 <style>
+.page-switch{display:flex;flex-wrap:wrap;align-items:center;gap:2px;order:-5;padding:2px 0;border-bottom:1px solid var(--line);font:13px/1.5 system-ui,sans-serif}
+.page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
+.page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
+.page-switch a:hover{text-decoration:underline}
 /* Owner 12-16: red = can end in a loss, yellow = caution (falling prices included), grey = information. */
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--loss:#b3261e;--accent:#2b5fab;--caution-bg:#fff1cc}
 @media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#ffffff;--line:#34342f;--up:#5cc584;--down:#f5c860;--loss:#f08a80;--accent:#8ab4f8;--caution-bg:#3d3112}}
@@ -110,6 +114,7 @@ summary{cursor:pointer}
 </head>
 <body>
 <main>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html" aria-current="page">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a></nav>
 <header class="masthead"><h1>ポケカ日報</h1><div class="sub">今日の相場と仕入れ</div></header>
 <p id="offline-banner" role="status" hidden></p>
 <div class="meta" id="meta">読み込み中…</div>
