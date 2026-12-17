@@ -342,7 +342,9 @@ summary{cursor:pointer}
       var count=function(n){return Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';};
       var arrow={'増加':'↑','上昇':'↑','減少':'↓','低下':'↓','横ばい':'→'};
       var cell=function(label,value,unit,title){
-        var tone=label==='増加'||label==='上昇'?'up':label==='減少'||label==='低下'?'down':'flat';
+        // 利用者 12-17「鑑定枚数は減ったら上がる要因じゃない？価格とは逆の関係」→ 色は PSA10 の値段への向き。
+        // 提出・PSA10 が減る／PSA10率が下がる＝新しい PSA10 の供給が細る＝上げ要因（緑）。増える・上がる＝下げ要因（黄土）。矢印の向きは数字のまま。
+        var tone=label==='減少'||label==='低下'?'up':label==='増加'||label==='上昇'?'down':'flat';
         return label?'<td class="'+tone+'" title="'+esc(title||'')+'"><span class="t">'+arrow[label]+'</span> '+signed(value,unit)+'</td>':'<td>—</td>';
       };
       var wait=function(from){return '<td class="wait">'+(from?day(from)+'〜':'記録待ち')+'</td>';};
@@ -389,7 +391,7 @@ summary{cursor:pointer}
         (g?row('PSA10率',g.week+'%',cell(short.gemRate,Math.round((g.week-g.month)*10)/10,'pt',g.week+'% と 30日 '+g.month+'%'),'gemRate'):'')+
         '</tbody></table>'+
         (read?'<p class="row">参考：'+read+'</p>':'')+
-        '<p class="market-legend"><small>短期 7日÷30日・中期 30日÷75日・長期 75日÷200日'+(lg&&lg.provisional?'（仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。±10%（率 ±2pt）を超えたら↑↓。流れ＝左が古い。</small></p>';
+        '<p class="market-legend"><small>短期 7日÷30日・中期 30日÷75日・長期 75日÷200日'+(lg&&lg.provisional?'（仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。</small></p>';
     };
     var grading=gradingBlock(m.grading,m.previousGrading);
     var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
