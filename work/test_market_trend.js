@@ -256,6 +256,12 @@ async function test() {
     assert.equal(pace.monthWeek, 120 * 49);
     assert.equal(pace.pacePct, 42.9);
     assert.equal(pace.asOf, '2026-12-14');
+    // All grades: +80 over 7 days, +220 over 30 days (weekly 51.3). PSA10 share of new grades 87.5% vs 95.5%.
+    assert.deepEqual(pace.submitted, { week: 120 * 80, monthWeek: 6160, pacePct: 55.8 });
+    assert.deepEqual(pace.gemRate, { week: 87.5, month: 95.5 });
+    assert.equal(trend.gemRateRead(pace), 'PSA10 が取りにくくなっている：PSA10 の供給は増えにくい');
+    assert.equal(trend.gemRateRead({ gemRate: { week: 81, month: 80 } }), null);
+    assert.equal(trend.gemRateRead({ gemRate: { week: 83, month: 80 } }), 'PSA10 が取りやすくなっている：PSA10 の供給が増えやすい');
     assert.equal(trend.gradingPace(dir, Date.parse('2026-12-30T00:00:00Z')), null, 'stale GemRate observations are not summed');
     assert.equal(trend.gradingRead(pace, 'decline'), '鑑定が増えて相場は下げ：供給に押されている');
     assert.equal(trend.gradingRead(pace, 'rebound'), '鑑定が増えても相場は保っている：需要が強い');
@@ -263,7 +269,7 @@ async function test() {
     assert.equal(trend.gradingRead({ pacePct: -12 }, 'decline'), '鑑定も値段も弱い：需要が弱っている');
     assert.equal(trend.gradingRead({ pacePct: -9 }, 'bottom'), 'いつもの鑑定ペース');
     assert.equal(trend.gradingPace(fs.mkdtempSync(path.join(os.tmpdir(), 'grading-none-')), Date.now()), null, 'no GemRate file, no line');
-    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /PSA10の鑑定ペース 直近7日/);
+    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /鑑定（GemRate・世界全体・'\+m\.grading\.cards[\s\S]+提出 \+[\s\S]+PSA10率 /);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })();
 

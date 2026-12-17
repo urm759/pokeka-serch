@@ -330,7 +330,12 @@ summary{cursor:pointer}
       (b&&b.compared?'<p class="row">PSA10買取 '+signed(b.medianPct,'%')+'（'+compared(b)+'・同じ店とカード'+b.compared+'組）'+delayed(b.asOf)+'</p>':'<p class="row">PSA10買取の比較データなし</p>')+
       (s?'<p class="row">出品数 '+s.from.toLocaleString('ja-JP')+'→'+s.to.toLocaleString('ja-JP')+'件（'+compared(s)+'・同じカードと区分の確定件数）</p>':'')+
       // 12-17: 全体の鑑定ペース（GemRate・世界全体の PSA10）と局面を並べた読み。参考。
-      (m.grading?'<p class="row">PSA10の鑑定ペース 直近7日 +'+m.grading.week.toLocaleString('ja-JP')+'枚／30日平均の週 +'+m.grading.monthWeek.toLocaleString('ja-JP')+'枚（'+signed(m.grading.pacePct,'%')+'・'+m.grading.cards+'枚・GemRate '+day(m.grading.asOf)+'まで）'+(m.grading.read?' ・ 参考：'+esc(m.grading.read):'')+'</p>':'')+
+      // 12-17 利用者: 全等級の提出枚数（提出人口の目安）と PSA10 の取りやすさ（新しく鑑定された分の PSA10 率）も同じ1行に。
+      (m.grading?'<p class="row">鑑定（GemRate・世界全体・'+m.grading.cards+'枚・'+day(m.grading.asOf)+'まで）直近7日 '+
+        (m.grading.submitted?'提出 +'+m.grading.submitted.week.toLocaleString('ja-JP')+'枚（30日平均の週比 '+signed(m.grading.submitted.pacePct,'%')+'）／うち ':'')+
+        'PSA10 +'+m.grading.week.toLocaleString('ja-JP')+'枚（'+signed(m.grading.pacePct,'%')+'）'+
+        (m.grading.gemRate?'・PSA10率 '+m.grading.gemRate.week+'%（30日 '+m.grading.gemRate.month+'%）':'')+
+        (m.grading.read?' ・ 参考：'+esc(m.grading.read)+(m.grading.gemRead?'。'+esc(m.grading.gemRead):''):'')+'</p>':'')+
       (m.nextRelease?'<p class="row">次の新弾 '+day(m.nextRelease.date)+'・あと'+m.nextRelease.daysAway+'日</p>':'');
     var weekly='';
     if(m.weekly){
