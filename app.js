@@ -207,6 +207,7 @@ const state = {
   actualResults: Object.create(null),
   gradeObservations: Object.create(null),
   psaPopulation: Object.create(null),
+  gemrateSupply: Object.create(null),
   psaSpecificationHeld: Object.create(null),
   psaHistoryCache: Object.create(null),
   snkrListingSummary: Object.create(null),
@@ -2949,7 +2950,10 @@ function buildSupplyPipeline(card) {
   }
   const normalInput = buildScenarioInput(card, "clean");
   const economics = decisionModel.expectedEconomics({ ...normalInput, purchasePrice: card.price });
-  const official = sourceAgeDays(card.official?.f) <= 2 ? card.official : null;
+  const fresh = sourceAgeDays(card.official?.f) <= 2 ? card.official : null;
+  // 12-17 承認: PSA公式が古いときは、同じ印刷の GemRate 実測（週1・7日以内）の増え方で供給圧力比を出す。
+  const gemrate = fresh ? null : state.gemrateSupply?.[card.id] || null;
+  const official = fresh || gemrate;
   const demandLabel = card.buybackAnalysis?.absoluteStrongEligible ? "強い" : card.buybackAnalysis?.label;
   const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock]
     .map((entry) => Number(entry?.stock))
@@ -2958,7 +2962,7 @@ function buildSupplyPipeline(card) {
   const listingTrendPct = card.snkrListing?.status === "判定可" && previousListings30 > 0
     ? Number(card.snkrListing.change30) / previousListings30 * 100
     : null;
-  return marketModel.evaluateSupplyPipeline({
+  const pipeline = marketModel.evaluateSupplyPipeline({
     psaIncrease7: official?.w7?.d10,
     psaIncrease30: official?.w30?.d10,
     psaDays7: official?.w7?.days,
@@ -2984,6 +2988,31 @@ function buildSupplyPipeline(card) {
     buybackRatio: card.buybackAnalysis?.ratioMedian,
     buybackTrendPct: card.buybackAnalysis?.priceTrendPct,
   });
+  if (gemrate && pipeline.sourceWindowDays) {
+    pipeline.psaSource = "GemRate";
+    pipeline.evidence = pipeline.evidence.map((text) => /供給圧力比/.test(text) ? `${text}（GemRate ${gemrate.date}まで）` : text);
+  }
+  return pipeline;
+}
+
+// GemRate の同じ印刷の実測から、7日・30日の PSA10 増加を期間の日数にそろえて出す。
+// 古い（7日超）・減った（訂正）・期間が短いものは使わない。
+function gemRateSupplyWindows(data, now = Date.now()) {
+  const model = window.GemRatePopModel, result = Object.create(null);
+  if (!model || data?.source !== "GemRate" || data?.grader !== "PSA"
+    || data?.population?.rule !== "same-source-exact-print-dated-v1") return result;
+  for (const [id, row] of Object.entries(data.cards || {})) {
+    const summary = data.population.cards?.[id];
+    if (!model.valid(row, summary)) continue;
+    const entry = { date: row[3], source: "GemRate" };
+    for (const days of [7, 30]) {
+      const change = model.compare(row, summary, days, now);
+      if (!change.available || change.stale || change.correction || !(change.span > 0)) continue;
+      entry[`w${days}`] = { d10: Math.round(change.delta * days / change.span), days: change.span, partial: false };
+    }
+    if (entry.w7 || entry.w30) result[id] = entry;
+  }
+  return result;
 }
 
 function buildSupplyStress(card) {
@@ -8940,7 +8969,7 @@ function renderContent() {
         <div class="supply-pipeline-grid">
           <div><span>流動性需要</span><strong>${escapeHtml(supply.liquidityDemand || "蓄積中")}</strong><small>売買件数・買取掲載・店舗数による売りやすさ</small></div>
           <div><span>供給</span><strong>${escapeHtml(supply.supplyLevel || "蓄積中")}</strong><small>POP・出品・ショップ在庫の増減</small></div>
-          <div><span>供給圧力比</span><strong>${pressureRatioText}</strong><small>PSA10増加数 ÷ PSA10取引数</small></div>
+          <div><span>供給圧力比</span><strong>${pressureRatioText}</strong><small>PSA10増加数 ÷ PSA10取引数${supply.psaSource === "GemRate" ? "（増加は GemRate・世界全体、取引は国内）" : ""}</small></div>
           <div><span>供給吸収率</span><strong>${absorptionRateText}</strong><small>PSA10取引数 ÷ PSA10増加数</small></div>
           <div><span>価格吸収力</span><strong>${escapeHtml(supply.absorptionLabel || "蓄積中")}</strong><small>${escapeHtml(supply.priceConclusion || "供給履歴を蓄積中")}</small></div>
           <div><span>採用期間</span><strong>${supply.sourceWindowDays ? `${fmt.format(supply.sourceWindowDays)}日${supply.status === "暫定" ? "・暫定" : ""}` : "蓄積中"}</strong></div>
@@ -9696,6 +9725,8 @@ async function init() {
     state.psaPopulation = psaData?.cards || Object.create(null);
     state.psaSpecificationHeld = psaData?.specificationHeld || Object.create(null);
     attachBundlePopulations(state.psaPopulation);
+    // 供給圧力比の入力（PSA公式が古いときの代わり）。表示用の読み込みと同じ取得を共有する。
+    state.gemrateSupply = gemRateSupplyWindows(await fetchJsonMaybe("./data/gemrate-reference-summary.json"));
     if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
     // Apply the scope selected while initial data was loading. Query chunks are
     // scheduled by syncFromUI once the initial card snapshot is installed.
