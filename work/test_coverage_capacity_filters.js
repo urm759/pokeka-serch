@@ -17,6 +17,11 @@ assert(m.buybackSearch(value,{buyback7RatioMin:.9,buybackRatioReference:true,buy
 assert(m.buybackSearch({...value,meanWindows:{7:{mean:1,days:7,stale:true}}},{buyback7RatioMin:0}).reasons.length);
 assert(m.buybackSearch({},{buyback30RatioMin:0}).reasons.length,'missing is not zero');
 assert.equal(m.buybackSearch({},{buybackRatioDaysMin:3}).reasons.length,0,'days alone does not activate a price filter');
+// 12-07 4-J (b): no shop has listed the card at all → say so (still excluded); a listed card with missing data keeps the generic text.
+const none={rows:[],mean:null,meanWindows:{75:{mean:null,days:0}},coverage:{target:5,listed:0,comparable:0}};
+assert.deepEqual(m.buybackSearch(none,{buyback75RatioMin:1}).reasons,['75日買取倍率・取得中の買取店に掲載なし']);
+assert.deepEqual(m.buybackSearch({...none,coverage:{target:5,listed:1,comparable:0}},{buyback75RatioMin:1}).reasons,['75日買取倍率・未取得／古値／比較根拠不足']);
+assert.deepEqual(m.buybackSearch({...none,meanWindows:{75:{status:'recalculation-pending'}}},{buyback75RatioMin:1}).reasons,['75日買取倍率・日次再集計待ち']);
 const {load}=require('./audit_search_profit_consistency'),app=fs.readFileSync('app.js','utf8');
 const api=load(app,at,{url:'https://urm759.github.io/pokeka-serch/?bbMeanMin=1.05&bbRatio7Min=0&bbRatio30Min=0.9&bbRatio75Min=1.02&bbRatioDays=5&bbRatioRef=1'});
 for(const [key,field,val]of [['bbMeanMin','buybackMeanMin',1.05],['bbRatio7Min','buyback7RatioMin',0],['bbRatio30Min','buyback30RatioMin',.9],['bbRatio75Min','buyback75RatioMin',1.02],['bbRatioDays','buybackRatioDaysMin',5]]){assert.equal(api.state[field],val);assert.equal(api.buildShareUrl().searchParams.get(key),String(val));}
