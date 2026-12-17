@@ -130,14 +130,25 @@ function freshnessDeadline(cards, now) {
   }
   return deadline;
 }
-function calculatedCardsForSearch(cards, {force=false,now=Date.now()} = {}) {
+function calculatedCardsForSearch(cards, {force=false,now=Date.now(),lookupOnly=false} = {}) {
   const key = computationKey();
-  const sources = computationSources.map(name=>state[name]);
-  calculationCacheHit = !force && calculatedCardCache?.cards === cards
+  const sources = [...computationSources.map(name=>state[name]),state.buybackObservationSummary];
+  const matches = lookupOnly ? siteLookupMatches(cards) : null;
+  const reusable = !force && calculatedCardCache?.cards === cards
     && calculatedCardCache.length === cards.length && calculatedCardCache.key === key
     && now < calculatedCardCache.expires && sources.every((source,i)=>source === calculatedCardCache.sources[i]);
+  calculationCacheHit = reusable && (!calculatedCardCache.matches || Boolean(matches) && matches.length === calculatedCardCache.matches.length
+    && matches.every((card,i) => card === calculatedCardCache.matches[i]));
   if (calculationCacheHit) return calculatedCardCache.value;
   currentMarketViewCache = new WeakMap();
+  if (matches && matches.length < cards.length) {
+    const lookup = reusable ? calculatedCardCache.lookup : buildLookupPeers(cards,now);
+    const value = lookup && calculateLookupMatches(matches,lookup);
+    if (value && Date.now() < lookup.expires) {
+      calculatedCardCache = {cards,length:cards.length,key,sources,matches,lookup,value,expires:lookup.expires};
+      return value;
+    }
+  }
   const value = prepareCalculatedCards(cards);
   calculatedCardCache = {cards,length:cards.length,key,sources,value,expires:freshnessDeadline(value,now)};
   return value;
@@ -5448,7 +5459,7 @@ function renderEfficiencySummary(target) {
   let html = '<summary>資金効率の算出状況（開くと集計）</summary>';
   if (target.open) {
     const pool = state.efficiencyMin == null ? efficiencyAuditFiltered
-      : efficiencyAuditCards.filter(c => !cardSearchExclusions(c, {efficiency:false}).length);
+      : (efficiencyAuditCards ?? calculatedCardsForSearch(state.cards)).filter(c => !cardSearchExclusions(c, {efficiency:false}).length);
     const counts = efficiencySummary(pool);
     const reasonList = Object.entries(counts.categories||{}).map(([reason,count]) => `${reason} ${count}枚`).join('／')+'。個別理由：'+Object.entries(counts.reasons).map(([reason,count]) => `${reason} ${count}枚`).join('／');
     const referenceList = Object.entries(counts.referenceReasons).map(([reason,count]) => `${reason} ${count}枚`).join('／')+`。資金効率参考値 ${state.efficiencyIncludeReference ? 'ON' : 'OFF'}／参考平均 ${state.observationIncludeReference ? 'ON' : 'OFF'}（欠測平均の検索・順位採用は両方ONが必要）`;
@@ -8086,6 +8097,131 @@ function lookBreakdown(card, view, verdict, profit) {
 }
 
 let openedIndividualCard = false;
+// calc and prepareCalculatedCards are pinned by the financial-model fingerprints.
+// Project only their cross-card inputs here. The lookup never publishes a projected row.
+const lookupShopPrices = [
+  ['cardrushStock','cardrushPrice'], ['hareruya2Stock','hareruya2Price'],
+  ['yuyuteiStock','yuyuteiPrice'], ['torecacampStock','torecacampPrice'],
+];
+function lookupPeerRoi(card, psa10, magi) {
+  const held = rawReferenceSameAsPsa10Min(card);
+  const evidence = state.priceEvidence?.cards?.[card.id]?.status;
+  const reference = held ? 0 : Number(card.price);
+  const entries = [{
+    value: card.rawReferenceHeldPrice ?? reference, kind: evidence === 'backed' ? '成約相場' : '参考価格',
+    valid: !held && !card.rawReferenceHoldReason && evidence !== 'unbacked',
+    updatedAt: Object.hasOwn(card,'priceObservedAt') ? card.priceObservedAt : state.sourceUpdates.toreca || meta.updatedAt,
+  }];
+  for (const [source,field] of lookupShopPrices) {
+    const row = state[source][card.id];
+    if (Number(row?.[field]) > 0) entries.push({value:Number(row[field]), kind:'販売価格',
+      conditionAccepted:row.conditionAccepted !== false, updatedAt:decisionModel.shopObservation(row).priceAt,
+      valid:!decisionModel.isSuspectedCardMismatch(row) && !(source === 'torecacampStock' && row.priceQuarantined === true)});
+  }
+  if (magi) entries.push({value:magi.magiPrice,kind:'販売価格',updatedAt:decisionModel.shopObservation(magi).priceAt});
+  const asOfDate = meta.updatedAt || meta.generatedAt;
+  if (priceIntegrityModel?.audit(reference,entries,{asOfDate,now:Date.now()}).disputed) return null;
+  const price = Math.round(decisionModel.aggregatePrices(entries,{asOfDate,staleAfterDays:14,excludeAfterDays:45,
+    minRatio:0.55,maxRatio:1.8,clusterRatio:1.35,divergencePct:35}).value);
+  if (!(price > 0 && psa10 > price && price + state.fee > 0)) return null;
+  const net = psa10 * Math.max(0,1-state.saleFeeRate/100) - state.saleExtraCost;
+  const roi = (net - price - state.fee) / (price + state.fee) * 100;
+  return Number.isFinite(roi) && roi >= -50 && roi <= 300 ? roi : null;
+}
+
+function buildLookupPeers(cards, now) {
+  const peers = [];
+  const peerByCard = new Map();
+  const bands = new Map();
+  let expires = freshnessDeadline([],now);
+  // Eligibility for an expiring store offer depends on its detailed price audit.
+  // If it could set the next deadline, let the full path resolve it exactly.
+  let possibleShopExpiry = Infinity;
+  const checkShopDate = date => {
+    const end = decisionModel.observationTime(date) + 48*3600000 + 1;
+    if (end > now) possibleShopExpiry = Math.min(possibleShopExpiry,end);
+  };
+  for (const card of cards) {
+    const psa10Audit = buildPsa10Audit(card,Number(card.snkPsa10Price));
+    const psa10 = Number(psa10Audit.adoptedPrice);
+    const shops = Object.entries(state.shopBuybacks[card.id]?.shops || {})
+      .filter(([id,shop]) => state.buybackStoreMode === 'selected' ? state.selectedBuybackStores.includes(id)
+        : state.buybackStoreMode === 'all' || (shop.fulfilment || state.buybackShops[id]?.fulfilment) !== 'store')
+      .map(([shopId,shop]) => ({...shop,shopId,sourceName:state.buybackShops[shopId]?.name || shopId}));
+    const demand = shops.length ? buildBuybackAnalysis(card,shops,psa10) : {trustedCount:0};
+    const magiRow = state.magiStock[card.id];
+    const magi = magiRow && [magiRow,...(magiRow.alternates || [])].find(row =>
+      row.state === 'A' && row.identityVerified === true && row.conditionAccepted === true
+      && explorationMetrics.offerPrice({value:row.magiPrice,updatedAt:row.priceObservedAt,
+        inventoryAt:row.inventoryObservedAt,available:row.available,fresh:true}) != null);
+    for (const [source] of lookupShopPrices) {
+      const row = state[source][card.id];
+      if (!row) continue;
+      const observed = decisionModel.shopObservation(row);
+      checkShopDate(observed.priceAt);
+      checkShopDate(observed.inventoryAt);
+    }
+    if (magi) checkShopDate(decisionModel.shopObservation(magi).priceAt);
+    expires = Math.min(expires,freshnessDeadline([{id:card.id,psa10ObservedAt:card.psa10ObservedAt,
+      official:state.psaPopulation[card.id],psa10Audit,psa9Audit:buildPsa9Audit(card,0,psa10),
+      magiStock:magi || card.magiStock,buybackAnalysis:demand}],now));
+    const bandKey = psaPriceBand(psa10).key;
+    if (!bands.has(bandKey)) bands.set(bandKey,{transactions:[],rois:[]});
+    const band = bands.get(bandKey);
+    const tx = Number(card.p10tv30 || 0);
+    if (Number.isFinite(tx) && tx > 0) band.transactions.push(tx);
+    const roi = tx >= 5 && Number(card.tv30 || 0) >= 3 && psa10 > 0 ? lookupPeerRoi(card,psa10,magi) : null;
+    if (roi !== null) band.rois.push(roi);
+    const {trustedCount,score,absoluteStrongEligible} = demand;
+    const peer = {id:card.id,psa10,roi,band,buybackAnalysis:{trustedCount,score,absoluteStrongEligible}};
+    peers.push(peer);
+    peerByCard.set(card,peer);
+  }
+  if (possibleShopExpiry < expires || Date.now() >= expires) return null;
+  marketModel.applyStoreDemandRelativeRanking(peers,{strongShare:0.3});
+  for (const band of bands.values()) {
+    band.txMedian = band.transactions.length ? median(band.transactions) : null;
+    band.roiMedian = band.rois.length ? median(band.rois) : null;
+  }
+  return {peerByCard,expires};
+}
+
+function calculateLookupMatches(matches, lookup) {
+  const value = [];
+  for (const raw of matches) {
+    const peer = lookup.peerByCard.get(raw);
+    if (!peer) return null;
+    if (peer.calculated) {
+      value.push(peer.calculated);
+      continue;
+    }
+    const card = calc(raw);
+    const {psa10,roi,band,buybackAnalysis} = peer;
+    const eligible = card.psaTx30d >= 5 && card.saleTx30d >= 3 && card.price > 0 && card.psa10 > card.price
+      && Number.isFinite(card.roi) && card.roi >= -50 && card.roi <= 300;
+    if (!Object.is(psa10,card.psa10) || roi !== (eligible ? card.roi : null)
+      || buybackAnalysis.trustedCount !== card.buybackAnalysis.trustedCount) return null;
+    if (buybackAnalysis.trustedCount > 0) {
+      if (buybackAnalysis.score !== card.buybackAnalysis.score
+        || buybackAnalysis.absoluteStrongEligible !== card.buybackAnalysis.absoluteStrongEligible) return null;
+      card.buybackAnalysis.label = buybackAnalysis.label;
+      card.buybackAnalysis.relativePercentile = buybackAnalysis.relativePercentile;
+    }
+    card.catalogCompletion = state.catalogCompletion?.cards?.[card.id] || null;
+    card.psaTxPeerMedian = band.txMedian;
+    card.roiPeerCount = band.rois.length;
+    card.roiPeerMedian = band.roiMedian;
+    card.overallAssessment = buildOverallAssessment(card,card.official,
+      combineShopStock(state.cardrushStock[card.id],state.hareruya2Stock[card.id],state.yuyuteiStock[card.id]));
+    finalizeCardDecision(card);
+    applyGoConfidence(card);
+    Object.defineProperty(card,'searchDiagnosticReasons',{enumerable:true,configurable:true,get(){return computedSearchDiagnosticReasons(card);}});
+    peer.calculated = card;
+    value.push(card);
+  }
+  return value;
+}
+
 function siteLookupMatches(cards) {
   const query = compactSearch(state.q);
   if (!query) return [];
@@ -8163,6 +8299,14 @@ function siteLookupView(calculated) {
   return {strict, enriched: strict, boundary: new Set(), activeChallenge: false, challengeRows: null};
 }
 
+function canCalculateLookupOnly(entryView) {
+  if (!siteLookupMode || !state.q || entryView || new URL(window.location.href).searchParams.has('card')) return false;
+  if ([els.limitModelAudit,els.shopRateSummary,els.operationalConcentrationStat].some(auditIsOpen)
+    || document.getElementById('challengeRecords')?.open) return false;
+  return !(state.buybackObservationSummary?.support?.compact
+    && [state.buyback7RatioMin,state.buyback30RatioMin,state.buyback75RatioMin].some(value => value != null));
+}
+
 function renderContent() {
   commitCardRows ||= window.KeyedCardRenderer.create();
   const renderStarted = performance.now();
@@ -8170,7 +8314,9 @@ function renderContent() {
   const compactQuery = compactSearch(state.q);
   const entryView = currentCandidateEntry();
   state.formalCandidateStockWatch = entryView ? Boolean(entryView.confirmed) : undefined;
-  const calculated = calculatedCardsForSearch(state.cards,{force:forceNextSearchCalculation});
+  const lookupOnly = canCalculateLookupOnly(entryView);
+  const calculated = calculatedCardsForSearch(state.cards,{force:forceNextSearchCalculation,lookupOnly});
+  const partialLookup = Boolean(calculatedCardCache.matches);
   forceNextSearchCalculation = false;
   const calculationMs = performance.now() - renderStarted;
   renderMemo = searchMemoFor(calculated);
@@ -8194,7 +8340,7 @@ function renderContent() {
   const {strict, boundary, enriched, activeChallenge, challengeRows} = siteLookupMode
     ? siteLookupView(calculated) : candidateListView(calculated, entryView, normalizedQuery);
   renderChallengeRecords(calculated);
-  efficiencyAuditCards = calculated;
+  efficiencyAuditCards = partialLookup ? null : calculated;
   efficiencyAuditFiltered = strict;
   const lookupTotal = Math.max(enriched.length, state.searchRankById.size);
   searchRuntime.count = siteLookupMode ? lookupTotal : enriched.length;
@@ -8300,7 +8446,7 @@ function renderContent() {
   }
   if (els.dataShortageCountStat) els.dataShortageCountStat.textContent = fmt.format(enriched.filter((card) => card.dataQuality?.dataShortage).length);
   if (els.outlierExcludedCountStat) els.outlierExcludedCountStat.textContent = fmt.format(enriched.filter((card) => card.dataQuality?.outlierExcluded).length);
-  if (els.operationalConcentrationStat) {
+  if (els.operationalConcentrationStat && !partialLookup) {
     const concentration = decisionModel.operationalCapConcentration(calculated.map((card) => card.buyLimits?.clean?.finalMaxPrice));
     const factorLabels = {
       capital: "資金上限",
@@ -9770,7 +9916,10 @@ async function init() {
 // Browser event bindings start here; the audit runner evaluates the same model above this line.
 const challengeRecordsPanel = document.getElementById('challengeRecords');
 const challengeRecordStatus = document.getElementById('challengeRecordStatus');
-const refreshChallengeRecords = () => renderChallengeRecords(calculatedCardCache?.value || []);
+const refreshChallengeRecords = () => {
+  if (challengeRecordsPanel.open) renderChallengeRecords(calculatedCardCache?.matches
+    ? calculatedCardsForSearch(state.cards) : calculatedCardCache?.value || []);
+};
 challengeRecordsPanel.addEventListener('toggle', refreshChallengeRecords);
 challengeRecordsPanel.addEventListener('click', event => {
   const button = event.target.closest('[data-challenge-grade]');
@@ -9877,6 +10026,11 @@ document.getElementById("benchmarkSearchButton")?.addEventListener("click",async
 document.getElementById("currentMarketSearchKindInput")?.addEventListener("change",syncFromUI);
 document.getElementById("dropGuardInput")?.addEventListener("change",syncFromUI);
 bindPsa9RatioCoverage();
+// Recompute the whole-set statistic if either enclosing disclosure is opened after a lookup.
+document.addEventListener('toggle',event => {
+  if (siteLookupMode && state.q && event.target.open && event.target.contains(els.operationalConcentrationStat)
+    && auditIsOpen(els.operationalConcentrationStat)) render();
+},true);
 document.getElementById('shopRateSummaryPanel')?.addEventListener('toggle',async event=>{
   if(!event.target.open)return;
   await loadDeferredAudits(els.shopRateSummary);
