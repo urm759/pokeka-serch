@@ -263,6 +263,42 @@ function commentary(phase, groups) {
   return { summary, movement, buying };
 }
 
+// 12-17 利用者「全体の鑑定枚数の増え方がわかれば…全体の相場が上がるか下がるかで需要がわかる」。
+// GemRate の同じ印刷の実測（世界全体の PSA10）を、7日と30日の両方が使えるカードだけで合計する。
+// 参考表示のみ。計算・上限・条件には使わない。過去の日はその日に記録した値をそのまま残す。
+function gradingPace(root, now) {
+  const data = read(root, 'data/gemrate-reference-summary.json');
+  if (!data?.population?.cards || data.source !== 'GemRate') return null;
+  const model = require('../gemrate-pop-model.js');
+  let cards = 0, week = 0, monthWeek = 0, base = 0, asOf = null;
+  for (const [id, row] of Object.entries(data.cards || {})) {
+    const summary = data.population.cards[id];
+    const a = model.compare(row, summary, 7, now), b = model.compare(row, summary, 30, now);
+    if (!a.available || !b.available || a.stale || b.stale || a.correction || b.correction || a.span < 5 || b.span < 21) continue;
+    cards++;
+    week += a.delta * 7 / a.span;
+    monthWeek += b.delta * 7 / b.span;
+    base += row[1] - b.delta;
+    if (!asOf || row[3] > asOf) asOf = row[3];
+  }
+  if (cards < 100 || !(monthWeek > 0) || !(base > 0)) return null;
+  return { asOf, cards, week: Math.round(week), monthWeek: Math.round(monthWeek),
+    pacePct: round((week / monthWeek - 1) * 100), monthGrowthPct: round(monthWeek * 30 / 7 * 100 / base) };
+}
+
+// 鑑定ペースと相場の局面を並べた読み（参考）。±10% 以内は「いつもの」。
+function gradingRead(pace, phaseKey) {
+  if (!pace || pace.pacePct == null) return null;
+  const faster = pace.pacePct >= 10, slower = pace.pacePct <= -10;
+  if (faster) return phaseKey === 'decline' ? '鑑定が増えて相場は下げ：供給に押されている'
+    : phaseKey === 'rebound' || phaseKey === 'bottom' ? '鑑定が増えても相場は保っている：需要が強い'
+    : '鑑定が増えている：下げが戻らないか注意';
+  if (slower) return phaseKey === 'decline' ? '鑑定も値段も弱い：需要が弱っている'
+    : phaseKey === 'rebound' ? '鑑定が減って値段が上向き：供給が細っている'
+    : '鑑定が減って下げが落ち着いている：底の印を後押し';
+  return 'いつもの鑑定ペース';
+}
+
 function build(root = ROOT, now = Date.now(), profileStates) {
   const date = calendarDay(new Date(now).toISOString());
   const history = readHistory(root, 'work/market_stability_history.json', null);
@@ -315,11 +351,14 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
       (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
     const latestBuyback = buybackTrend(buybacks, buybackDates, day);
+    const pace = day === date ? gradingPace(root, now) : old?.grading ?? null;
+    const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key) };
     const report = {
       date: day, ...markets.get(asOf), stale: asOf !== day,
       candidates: candidateTrend(day, candidates, states, old?.candidates),
       buyback: latestBuyback?.compareDate || !old?.buyback ? latestBuyback : old.buyback,
       ...(next && { nextRelease: { date: next, daysAway: (Date.parse(next) - Date.parse(day)) / DAY } }),
+      ...(grading && { grading }),
     };
     if (new Date(day).getUTCDay() === 1) {
       const from = shift(day, -7), before = byReportDate.get(from);
@@ -348,4 +387,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays };
+module.exports = { build, candidateStates, listingDays, gradingPace, gradingRead };
