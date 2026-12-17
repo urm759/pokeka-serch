@@ -243,12 +243,13 @@ async function test() {
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
   // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
   assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで・対象が増えたので枚数は前回と比べない<\/small>/);
-  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">提出<\/th><td><b>\+16,686<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><\/tr><tr class="bar-row">/);
-  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">PSA10<\/th><td><b>\+13,498<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
-  assert.match(gradingHtml, /<tr class="num-row"><th scope="row">PSA10率<\/th><td><b>80\.9%<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>/);
+  assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
   assert.match(gradingHtml, /参考：いつもの鑑定ペース。中期で PSA10 の増え方が弱まっている/);
-  assert.match(gradingHtml, /短期＝7日÷30日、中期＝30日÷75日（今は44日分）、長期＝75日÷200日（仮＝記録が足りない間は直近30日÷それより前 10\/31〜11\/14）。棒の青＝7日、縦線＝30日平均/);
-  assert.equal((gradingHtml.match(/class="pace-bar"/g) || []).length, 3);
+  assert.match(gradingHtml, /長期＝75日÷200日（仮＝記録が足りない間は直近30日÷それより前 10\/31〜11\/14）。流れ＝左が古く右が直近7日（右下がり＝減っている）/);
+  assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
+  assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
   assert.doesNotMatch(gradingHtml, /trend-chips/);
   const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
