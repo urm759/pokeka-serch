@@ -5,11 +5,18 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
+  <style>
+.page-switch{display:flex;flex-wrap:wrap;align-items:center;gap:2px;order:-5;padding:2px 0;border-bottom:1px solid var(--line);font:13px/1.5 system-ui,sans-serif}
+.page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
+.page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
+.page-switch a:hover{text-decoration:underline}
+  </style>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css?v=20261217-site-colors" integrity="sha384-RxoxExQn7v4ylWApsbiZ3TC160Uko32Gi8Zq2RXcr7GDc0ynkPzknIjiiHXvnpCU" />
 </head>
 <body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
+    <nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html">相場の推移</a><a href="./index.html" aria-current="page">カード検索</a></nav>
     <header class="look-header">
       <a href="./" class="look-brand"><img src="./assets/site-mark.svg" width="28" height="28" alt="" />ポケカ仕入れ判断</a>
       <nav aria-label="画面メニュー">

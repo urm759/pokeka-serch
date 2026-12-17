@@ -1,6 +1,6 @@
 'use strict';
 // 12-17 利用者「全体相場を出たページで作ってグラフで推移を」→ market.html。
-// 相場と鑑定の日別集計が日報からたどれ、公開ページがこの2ファイルだけを読むことを確かめる。
+// 公開対象と画面の動作を、保存済みの記録だけで確かめる。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,12 +10,19 @@ const { build } = require('./build_market_grading_history');
 const root = path.join(__dirname, '..');
 const page = fs.readFileSync(path.join(root, 'market.html'), 'utf8');
 const digest = fs.readFileSync(path.join(root, 'digest.html'), 'utf8');
+const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+for (const [file, html] of [['digest', digest], ['market', page], ['index', index]]) {
+  const menu = html.match(/<main[^>]*>\s*<nav class="page-switch"[^>]*>(.*?)<\/nav>/)[1];
+  const links = [...menu.matchAll(/<a href="\.\/(\w+)\.html"( aria-current="page")?>([^<]+)<\/a>/g)];
+  assert.deepEqual(links.map(m => [m[1], m[3]]), [['digest', '日報'], ['market', '相場の推移'], ['index', 'カード検索']]);
+  assert.deepEqual(links.filter(m => m[2]).map(m => m[1]), [file]);
+}
 
 assert.match(digest, /<a href="\.\/market\.html">推移のグラフを見る →<\/a>/);
 assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
 assert.match(page, /<a href="\.\/digest\.html">← 日報に戻る<\/a>/);
 const fetches = [...page.matchAll(/fetch\(\s*'([^']+)'/g)].map(m => m[1]);
-assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=']);
+assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=', './data/bottom-watch-history.json?ts=']);
 assert.doesNotMatch(page, /https?:\/\//, 'no external requests');
 assert.doesNotMatch(page, /--loss|#b3261e/, 'red is for loss warnings only');
 
@@ -24,6 +31,7 @@ const list = files instanceof Set ? [...files] : Array.isArray(files) ? files : 
 assert(list.includes('market.html'), 'market.html is published through the digest link');
 assert(list.includes('data/market-trend.json'), 'its data file is published');
 assert(list.includes('data/market-grading-history.json'), 'daily grading aggregates are published');
+assert(list.includes('data/bottom-watch-history.json'), 'bottom-watch archive is published');
 
 // 描き方が頼る記録の形（days[].periods[].groups.all.updatedMedianPct など）が今のデータにある。
 const trend = JSON.parse(fs.readFileSync(path.join(root, 'data/market-trend.json'), 'utf8').replace(/^﻿/, ''));
@@ -64,28 +72,100 @@ try {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-async function render(rows) {
-  const elements = { list: {}, meta: {} };
-  const document = { getElementById: id => elements[id], querySelectorAll: () => [] };
+const bottom = JSON.parse(fs.readFileSync(path.join(root, 'data/bottom-watch-history.json'), 'utf8'));
+async function render(rows, market = { groups: trend.groups, days: [{ ...last, grading }] }, watch = bottom) {
+  const elements = { list: { querySelector: () => ({ focus() {} }) }, meta: {} };
+  const document = {
+    getElementById: id => elements[id] ||= {},
+    querySelector: () => ({ setAttribute() {} }),
+    querySelectorAll: () => [...elements.list.innerHTML.matchAll(/data-chart="(c\d+)"/g)].map(m => ({
+      getAttribute: () => m[1], addEventListener() {},
+    })),
+  };
   vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], {
     document,
     fetch: async url => {
-      if (url.startsWith(fetches[0])) return { ok: true, json: () => ({ days: [{ ...last, grading }] }) };
-      assert(url.startsWith(fetches[1]));
-      return { ok: rows !== null, json: () => ({ days: rows }) };
+      const i = fetches.findIndex(prefix => url.startsWith(prefix));
+      assert(i >= 0);
+      const payload = [market, rows && { days: rows }, watch][i];
+      return { ok: !!payload, json: () => payload };
     },
   });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(elements.meta.textContent, /更新/);
-  return elements.list.innerHTML.split('<h2>鑑定の推移（世界・GemRate）</h2>')[1];
+  return elements;
+}
+
+function section(elements, id) {
+  return elements.list.innerHTML.split('<section id="' + id + '">')[1].split('</section>')[0];
+}
+function latest(elements, id) {
+  const chartId = section(elements, id).match(/data-chart="(c\d+)"/)[1];
+  return elements[chartId + '-read'].innerHTML.replace(/<[^>]+>/g, '');
 }
 
 (async () => {
-  const html = await render([history.days[0], expected]);
+  const html = section(await render([history.days[0], expected]), 'grading');
   assert.match(html, /2日分/);
   assert.match(html, /aria-label="提出の週比"[\s\S]*?<circle [^>]*fill="var\(--up\)"/);
   assert.match(html, /aria-label="PSA10の週比"[\s\S]*?<circle [^>]*fill="var\(--down\)"/);
   assert.match(html, /aria-label="PSA10率"[\s\S]*?<circle [^>]*fill="var\(--down\)"/);
-  assert.match(await render(null), /1日分[\s\S]*aria-label="PSA10率"/, 'fall back to the daily report');
-  console.log('PASS market history page: daily grading archive, publication, charts and fallback');
+  const fallback = await render(null, undefined, null);
+  assert.match(section(fallback, 'grading'), /1日分[\s\S]*aria-label="PSA10率"/, 'fall back to the daily report');
+  assert.match(section(fallback, 'bottom-watch'), /まだ記録がありません/);
+
+  const view = await render(history.days, trend);
+  const contents = view.list.innerHTML;
+  const targets = [...contents.matchAll(/<(?:section|div) id="([^"]+)"(?: class="chart-heading")?><(?:div class="chart-heading"><)?h[23]>/g)].map(m => m[1]);
+  const toc = contents.match(/<nav id="market-toc"[^>]*>(.*?)<\/nav>/)[1];
+  assert.deepEqual([...toc.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), targets);
+  assert.equal(new Set(targets).size, targets.length);
+  assert.equal((contents.match(/href="#market-toc">↑目次/g) || []).length, targets.length);
+  assert.equal(targets.length, (contents.match(/<h[23]>/g) || []).length);
+
+  const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';
+  function compare(keys) {
+    const rows = trend.days.filter(d => keys.some(k => Number.isFinite(d.periods?.[1]?.groups?.[k]?.updatedMedianPct)));
+    const chart = section(view, 'group-comparison');
+    assert(chart.includes('・' + rows.length + '日分'));
+    assert.equal((chart.match(/<path /g) || []).length, keys.length);
+    for (const k of keys) {
+      const v = rows.at(-1).periods[1].groups[k].updatedMedianPct;
+      assert(latest(view, 'group-comparison').includes(trend.groups[k] + ' ' + pct(v)));
+    }
+  }
+  compare(['under10k', 'under30k', 'under100k', 'atLeast100k']);
+  view.list.onclick({ target: { closest: selector => selector.includes('[data-comparison]') ? {
+    hasAttribute: () => false, getAttribute: name => name === 'data-comparison' ? 'age' : 'false',
+  } : null } });
+  compare(['under18', 'under72', 'atLeast72']);
+  assert.match(section(view, 'group-comparison'), /data-comparison="age" aria-pressed="true"/);
+
+  const moves = section(view, 'daily-movement');
+  const zero = Number(moves.match(/y1="([\d.]+)" y2="[\d.]+" stroke="var\(--muted\)" stroke-width="1" stroke-dasharray/)[1]);
+  for (const [key, color] of [['upPct', 'up'], ['downPct', 'down']]) {
+    const bars = [...moves.matchAll(/<rect [^>]*y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="var\(--(up|down)\)"/g)].filter(m => m[3] === color);
+    const days = trend.days.filter(d => Number.isFinite(d.day?.groups?.all?.[key]));
+    assert.equal(bars.length, days.length);
+    assert(bars.some(m => +m[2] > 0));
+    assert(bars.every(m => Math.abs(+m[1] + (color === 'up' ? +m[2] : 0) - zero) < 0.1));
+    assert(latest(view, 'daily-movement').includes((color === 'up' ? '上がった ' : '下がった ') + days.at(-1).day.groups.all[key] + '%'));
+  }
+  const deltas = trend.days.map(d => d.periods?.[0]?.raw?.premiumDeltaPp).filter(Number.isFinite);
+  assert.equal((section(view, 'premium').match(/<circle /g) || []).length, deltas.length);
+  assert(latest(view, 'premium').includes(pct(deltas.at(-1)).replace('%', 'pt')));
+
+  // 移動した列、0枚の日、以前の履歴（プラン列なし）も表示できる。
+  const plans = { columns: ['plan', 'cap'], days: [
+    { date: '2026-12-15', cards: {} },
+    { date: '2026-12-17', cards: { a: ['user-priority', 10], b: ['user-priority', 8], c: ['user-value', 15] } },
+  ] };
+  const split = await render([], undefined, plans);
+  assert.match(section(split, 'bottom-watch'), /2日分/);
+  assert.match(latest(split, 'bottom-watch'), /合計 3枚.*プライオリティ 2枚.*バリュー 1枚.*XP 0枚/);
+  const totalOnly = await render([], undefined, { days: plans.days });
+  assert.match(latest(totalOnly, 'bottom-watch'), /合計 3枚$/);
+  const empty = await render([], undefined, { ...plans, days: plans.days.slice(0, 1) });
+  assert.match(latest(empty, 'bottom-watch'), /合計 0枚/);
+  console.log('PASS market charts, group switch, signed bars, plan counts, navigation, publication and fallbacks');
 })().catch(error => { console.error(error); process.exitCode = 1; });
