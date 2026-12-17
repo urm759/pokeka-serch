@@ -238,19 +238,16 @@ async function test() {
       psa10: { recentWeek: 8656, longWeek: 9722, pacePct: -11 }, gemRate: { recent: 80.1, long: 79.8 },
       labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } }, longReadyFrom: '2027-02-27', midRead: '中期で PSA10 の増え方が弱まっている' },
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
-  assert.match(gradingHtml, /<span class="chip trend">短期 →横ばい<\/span><span class="chip trend">中期 ↓減少 -11\.3%<\/span><span class="chip muted">長期 記録待ち（2\/27〜）<\/span>/);
-  assert.match(gradingHtml, /<span class="chip trend">中期 →横ばい \+0\.3pt<\/span>/);
-  assert.match(gradingHtml, /対象 900→922枚：枚数は前回と比べず、割合で比べる/);
-  assert.match(gradingHtml, /中期＝30日平均と75日平均（今は記録の始まり 10\/31〜約44日・675枚）、長期＝75日平均と200日平均（記録が120日たまったら出す）/);
+  // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
+  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで・対象が増えたので枚数は前回と比べない<\/small>/);
+  assert.match(gradingHtml, /<tr><th scope="row">提出<\/th><td><b>\+16,686<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="wait">2\/27〜<\/td><\/tr>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10<\/th><td><b>\+13,498<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<\/th><td><b>80\.9%<\/b><\/td><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>/);
   assert.match(gradingHtml, /参考：いつもの鑑定ペース。中期で PSA10 の増え方が弱まっている/);
-  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで（対象 900→922枚/);
-  assert.match(gradingHtml, /<strong>提出（全等級） 7日 \+16,686枚 ・ 週比 -8\.7%<\/strong>（12\/13までの回から 変わらず）<\/p><div class="trend-chips"><span class="chip trend">/);
-  assert.match(gradingHtml, /<strong>うち PSA10 7日 \+13,498枚 ・ 週比 -9%<\/strong>（12\/13までの回から \+1\.2pt）/);
-  assert.match(gradingHtml, /<strong>PSA10率 7日 80\.9%<\/strong>（30日 81\.2%）（12\/13までの回から \+0\.4pt）/);
-  assert.equal((gradingHtml.match(/class="pace-bar"/g) || []).length, 3);
-  assert.match(gradingHtml, /参考：いつもの鑑定ペース/);
-  const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', pacePct: -10 } } });
-  assert.doesNotMatch(sameDate, /までの回から/, 'no change line while GemRate has not moved to a newer date');
+  assert.match(gradingHtml, /短期＝7日÷30日、中期＝30日÷75日（今は44日分）、長期＝75日÷200日/);
+  assert.doesNotMatch(gradingHtml, /pace-bar|trend-chips/);
+  const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
+  assert.doesNotMatch(sameDate, /対象が増えたので/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 

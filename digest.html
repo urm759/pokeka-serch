@@ -73,7 +73,7 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 summary{cursor:pointer}
 .market .market-quick{margin:8px 0 2px}
 :root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
-.pace{margin:0 0 6px}.pace-bar{position:relative;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}.pace-bar i{display:block;height:100%;background:var(--accent)}.pace-words span:first-child{color:var(--accent);font-weight:600}.chip.trend{background:var(--key-bg);color:var(--accent);font-weight:600}.trend-chips{margin:0 0 3px}.trend-chips .chip{margin:0 4px 0 0}.pace-bar b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text)}
+.grade-table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 4px}.grade-table th,.grade-table td{padding:3px 10px 3px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.grade-table thead th{color:var(--muted);font-weight:600;font-size:12px}.grade-table .t{color:var(--accent);font-weight:700}.grade-table .wait{color:var(--muted);font-size:12px}
 .spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
 .spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
 .spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
@@ -327,57 +327,38 @@ summary{cursor:pointer}
       ' ・ 値動きありの中央値 '+signed(all.updatedMedianPct,'%')+'</p>':'';
     // 12-17: 全体の鑑定ペース（GemRate・世界全体）。全等級の提出枚数（提出人口の目安）・PSA10・PSA10率（取りやすさ）と、局面と並べた読み。参考。
     // 利用者 12-17「くわしくじゃなくて外に出せない？」→ 値動きの棒と説明の下、「くわしく」の外に1行（中からは移した）。
-    // 利用者 12-17「鑑定枚数も価格と同じように見やすく」→ 価格の行と同じ形：1項目1行の太字の数字＋前回からの差＋棒。
-    // 利用者 12-17「灰色じゃなくて他の色に」→ 赤字の注意（赤）・値下がり（黄土）・値上がり（緑）と混ざらない青（--accent）。
-    // 棒の青＝直近7日、縦線＝30日の値。増減の良し悪しは色で決めない（言葉と数字で読む）。
+    // 利用者 12-17「鑑定枚数も価格と同じように」「灰色じゃなくて他の色に」「短中長期の三つ」「文字が増えてきたからシンプルに」
+    // → 小さな表1つ：行＝提出・PSA10・PSA10率、列＝7日・短期（7日÷30日）・中期（30日÷75日）・長期（75日÷200日）。
+    // 矢印は青（赤字の注意・値動きの色と混ぜない）。細かい枚数はセルにさわると出る（title）。
     var gradingBlock=function(gr,prev){
       if(!gr)return '';
-      var count=function(n){return n.toLocaleString('ja-JP');};
-      var since=prev&&prev.asOf&&prev.asOf<gr.asOf?day(prev.asOf)+'までの回から':'';
-      var shift=function(now,was,unit){
-        if(!since||!Number.isFinite(now)||!Number.isFinite(was))return '';
-        var d=Math.round((Math.round(now*10)/10-Math.round(was*10)/10)*10)/10;
-        return '（'+since+' '+(d===0?'変わらず':signed(d,unit))+'）';
-      };
-      // 棒：0〜max の中で値までを塗り、縦線で 30日の値を示す。
-      var bar=function(value,mark,max,words){
-        if(!Number.isFinite(value)||!Number.isFinite(mark)||!(max>0))return '';
-        var pct=function(n){return Math.max(0,Math.min(100,n/max*100)).toFixed(1)+'%';};
-        return '<div class="pace"><div class="pace-bar" aria-hidden="true"><i style="width:'+pct(value)+'"></i><b style="left:'+pct(mark)+'"></b></div>'+
-          '<div class="spread-words pace-words">'+words+'</div></div>';
-      };
-      // 利用者 12-17「中期ぐらいで増加・減少・横ばいの評価も」「価格と同じで短中長期の三つは？」→ 各行に
-      // 短期（7日÷30日）・中期（30日÷75日窓）・長期（75日窓÷200日窓）の印。長期は記録がたまるまで「記録待ち」。
+      var count=function(n){return Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';};
       var arrow={'増加':'↑','上昇':'↑','減少':'↓','低下':'↓','横ばい':'→'};
-      var trendChip=function(word,label,extra){return label?'<span class="chip trend">'+word+' '+arrow[label]+label+(extra||'')+'</span>':'';};
-      var short=gr.trend&&gr.trend.short||{},md=gr.mid,lg=gr.long;
-      var termPct=function(term,key){
-        if(!term)return null;
-        return key==='gemRate'?Math.round((term.gemRate.recent-term.gemRate.long)*10)/10:term[key].pacePct;
+      var cell=function(label,value,unit,title){
+        return label?'<td title="'+esc(title||'')+'"><span class="t">'+arrow[label]+'</span> '+signed(value,unit)+'</td>':'<td>—</td>';
       };
-      var termChip=function(word,term,key){
-        var pct=termPct(term,key);
-        return term?trendChip(word,term.labels[key],pct==null?'':' '+signed(pct,key==='gemRate'?'pt':'%')):'';
+      var wait=function(from){return '<td class="wait">'+(from?day(from)+'〜':'記録待ち')+'</td>';};
+      var short=gr.trend&&gr.trend.short||{},md=gr.mid,lg=gr.long,s=gr.submitted,g=gr.gemRate;
+      var term=function(t,key,from){
+        if(!t)return wait(from);
+        var rate=key==='gemRate',v=rate?Math.round((t.gemRate.recent-t.gemRate.long)*10)/10:t[key].pacePct;
+        var title=rate?t.gemRate.recent+'% と '+t.gemRate.long+'%':count(t[key].recentWeek)+'枚 と '+count(t[key].longWeek)+'枚（1週あたり）';
+        return cell(t.labels[key],v,rate?'pt':'%',title+'・'+day(t.since)+'〜'+t.days+'日・'+t.cards+'枚');
       };
-      var waiting=function(word,from){return '<span class="chip muted">'+word+' 記録待ち'+(from?'（'+day(from)+'〜）':'')+'</span>';};
-      var chips=function(key){
-        return trendChip('短期',short[key])+(md?termChip('中期',md,key):waiting('中期',null))+(lg?termChip('長期',lg,key):waiting('長期',gr.longReadyFrom));
+      var row=function(name,now,shortCell,key){
+        return '<tr><th scope="row">'+name+'</th><td><b>'+now+'</b></td>'+shortCell+term(md,key,null)+term(lg,key,gr.longReadyFrom)+'</tr>';
       };
-      var line=function(label,week,month,pace,prevPace,key){
-        return '<p class="market-quick"><strong>'+label+' 7日 +'+count(week)+'枚 ・ 週比 '+signed(pace,'%')+'</strong>'+shift(pace,prevPace,'pt')+'</p><div class="trend-chips">'+chips(key)+'</div>'+
-          bar(week,month,Math.max(week,month)*1.25,'<span>7日 '+count(week)+'枚</span><span>30日平均の1週 '+count(month)+'枚</span>');
-      };
-      var s=gr.submitted,g=gr.gemRate;
-      // 利用者 12-17「取得できるカードが増えると枚数が変わる」→ 週比・中期・PSA10率は毎回同じカードどうしの割合で比べるので対象が増えてもずれない。
-      // 枚数そのものは対象の数で変わるので、前回と対象の数が違う日はその旨を出す。
-      var widened=prev&&Number.isFinite(prev.cards)&&prev.cards!==gr.cards&&since?'（対象 '+count(prev.cards)+'→'+count(gr.cards)+'枚：枚数は前回と比べず、割合で比べる）':'';
+      // 対象のカードが増えると枚数そのものは増える（割合は同じカードどうしなのでずれない）。
+      var widened=prev&&Number.isFinite(prev.cards)&&prev.cards!==gr.cards?'・対象が増えたので枚数は前回と比べない':'';
+      var read=[gr.read,gr.gemRead,gr.midRead].filter(Boolean).map(esc).join('。');
       return '<p class="market-quick"><strong>鑑定</strong> <small>GemRate・世界全体・'+gr.cards+'枚・'+day(gr.asOf)+'まで'+widened+'</small></p>'+
-        (s?line('提出（全等級）',s.week,s.monthWeek,s.pacePct,prev&&prev.submittedPacePct,'submitted'):'')+
-        line('うち PSA10',gr.week,gr.monthWeek,gr.pacePct,prev&&prev.pacePct,'psa10')+
-        (g?'<p class="market-quick"><strong>PSA10率 7日 '+g.week+'%</strong>（30日 '+g.month+'%）'+shift(g.week,prev&&prev.gemRateWeek,'pt')+'</p><div class="trend-chips">'+chips('gemRate')+'</div>'+
-          bar(g.week,g.month,100,'<span>7日 '+g.week+'%</span><span>30日 '+g.month+'%</span>'):'')+
-        (gr.read?'<p class="row">参考：'+esc(gr.read)+(gr.gemRead?'。'+esc(gr.gemRead):'')+(gr.midRead?'。'+esc(gr.midRead):'')+'</p>':'')+
-        '<p class="market-legend"><small>提出＝新しく鑑定された全等級の枚数（鑑定に出す人の多さの目安）。週比＝直近7日と30日平均の1週分との差。PSA10率＝新しく鑑定された中の PSA10 の割合（取りやすさ）。青い棒＝直近7日、縦線＝30日の値。短期＝直近7日と30日平均、中期＝30日平均と75日平均'+(md&&md.days<75?'（今は記録の始まり '+day(md.since)+'〜約'+md.days+'日・'+md.cards+'枚）':'')+'、長期＝75日平均と200日平均'+(lg&&lg.days<200?'（今は '+day(lg.since)+'〜約'+lg.days+'日・'+lg.cards+'枚）':lg?'':'（記録が120日たまったら出す）')+'。枚数は ±10%、PSA10率は ±2pt を超えたら増加・減少。</small></p>';
+        '<table class="grade-table"><thead><tr><th></th><th scope="col">7日</th><th scope="col">短期</th><th scope="col">中期</th><th scope="col">長期</th></tr></thead><tbody>'+
+        (s?row('提出','+'+count(s.week),cell(short.submitted,s.pacePct,'%',count(s.week)+'枚 と 30日平均の1週 '+count(s.monthWeek)+'枚'),'submitted'):'')+
+        row('PSA10','+'+count(gr.week),cell(short.psa10,gr.pacePct,'%',count(gr.week)+'枚 と 30日平均の1週 '+count(gr.monthWeek)+'枚'),'psa10')+
+        (g?row('PSA10率',g.week+'%',cell(short.gemRate,Math.round((g.week-g.month)*10)/10,'pt',g.week+'% と 30日 '+g.month+'%'),'gemRate'):'')+
+        '</tbody></table>'+
+        (read?'<p class="row">参考：'+read+'</p>':'')+
+        '<p class="market-legend"><small>↑増加 →横ばい ↓減少（枚数 ±10%・率 ±2pt）。短期＝7日÷30日、中期＝30日÷75日'+(md&&md.days<75?'（今は'+md.days+'日分）':'')+'、長期＝75日÷200日。提出＝全等級。</small></p>';
     };
     var grading=gradingBlock(m.grading,m.previousGrading);
     var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
