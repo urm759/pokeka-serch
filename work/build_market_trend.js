@@ -394,7 +394,11 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     days: row.days, compareDate: row.compareDate ?? null,
     updatedMedianPct: row.groups?.all?.compared ? row.groups.all.updatedMedianPct ?? null : null,
   })) } : null;
-  return { groups: GROUPS, ...last, ...(previous && { previous }) };
+  // Owner 12-17: the grading lines show their change from the previous GemRate date, like the price lines.
+  const earlier = last?.grading && days.slice(0, -1).findLast(report => report.grading?.asOf && report.grading.asOf < last.grading.asOf)?.grading;
+  const previousGrading = earlier ? { asOf: earlier.asOf, pacePct: earlier.pacePct ?? null,
+    submittedPacePct: earlier.submitted?.pacePct ?? null, gemRateWeek: earlier.gemRate?.week ?? null } : null;
+  return { groups: GROUPS, ...last, ...(previous && { previous }), ...(previousGrading && { previousGrading }) };
 }
 
 if (require.main === module) {

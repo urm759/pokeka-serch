@@ -229,6 +229,19 @@ async function test() {
   // The observation just before is the day before, so it reads 前日から.
   assert.equal(next.market.previous.asOf, end);
   assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） <span class="chip phase/);
+  // 12-17: the grading lines read like the price lines (one bold figure per line, change from the previous GemRate date, a bar).
+  const grading = { asOf: '2026-12-14', cards: 922, week: 13498, monthWeek: 14837, pacePct: -9,
+    submitted: { week: 16686, monthWeek: 18280, pacePct: -8.7 }, gemRate: { week: 80.9, month: 81.2 }, read: 'いつもの鑑定ペース' };
+  const gradingHtml = await render({ ...next, market: { ...next.market, grading,
+    previousGrading: { asOf: '2026-12-13', pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
+  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで<\/small>/);
+  assert.match(gradingHtml, /<strong>提出（全等級） 7日 \+16,686枚 ・ 週比 -8\.7%<\/strong>（12\/13までの回から 変わらず）/);
+  assert.match(gradingHtml, /<strong>うち PSA10 7日 \+13,498枚 ・ 週比 -9%<\/strong>（12\/13までの回から \+1\.2pt）/);
+  assert.match(gradingHtml, /<strong>PSA10率 7日 80\.9%<\/strong>（30日 81\.2%）（12\/13までの回から \+0\.4pt）/);
+  assert.equal((gradingHtml.match(/class="pace-bar"/g) || []).length, 3);
+  assert.match(gradingHtml, /参考：いつもの鑑定ペース/);
+  const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', pacePct: -10 } } });
+  assert.doesNotMatch(sameDate, /までの回から/, 'no change line while GemRate has not moved to a newer date');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
@@ -269,7 +282,7 @@ async function test() {
     assert.equal(trend.gradingRead({ pacePct: -12 }, 'decline'), '鑑定も値段も弱い：需要が弱っている');
     assert.equal(trend.gradingRead({ pacePct: -9 }, 'bottom'), 'いつもの鑑定ペース');
     assert.equal(trend.gradingPace(fs.mkdtempSync(path.join(os.tmpdir(), 'grading-none-')), Date.now()), null, 'no GemRate file, no line');
-    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /鑑定（GemRate・世界全体・'\+m\.grading\.cards[\s\S]+提出 \+[\s\S]+PSA10率 /);
+    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /var grading=gradingBlock\(m\.grading,m\.previousGrading\);/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })();
 

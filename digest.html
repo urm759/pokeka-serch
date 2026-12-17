@@ -73,6 +73,7 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 summary{cursor:pointer}
 .market .market-quick{margin:8px 0 2px}
 :root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
+.pace{margin:0 0 6px}.pace-bar{position:relative;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}.pace-bar i{display:block;height:100%;background:var(--muted);opacity:.55}.pace-bar b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text)}
 .spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
 .spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
 .spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
@@ -326,11 +327,38 @@ summary{cursor:pointer}
       ' ・ 値動きありの中央値 '+signed(all.updatedMedianPct,'%')+'</p>':'';
     // 12-17: 全体の鑑定ペース（GemRate・世界全体）。全等級の提出枚数（提出人口の目安）・PSA10・PSA10率（取りやすさ）と、局面と並べた読み。参考。
     // 利用者 12-17「くわしくじゃなくて外に出せない？」→ 値動きの棒と説明の下、「くわしく」の外に1行（中からは移した）。
-    var grading=m.grading?'<p class="row">鑑定（GemRate・世界全体・'+m.grading.cards+'枚・'+day(m.grading.asOf)+'まで）直近7日 '+
-        (m.grading.submitted?'提出 +'+m.grading.submitted.week.toLocaleString('ja-JP')+'枚（30日平均の週比 '+signed(m.grading.submitted.pacePct,'%')+'）／うち ':'')+
-        'PSA10 +'+m.grading.week.toLocaleString('ja-JP')+'枚（'+signed(m.grading.pacePct,'%')+'）'+
-        (m.grading.gemRate?'・PSA10率 '+m.grading.gemRate.week+'%（30日 '+m.grading.gemRate.month+'%）':'')+
-        (m.grading.read?' ・ 参考：'+esc(m.grading.read)+(m.grading.gemRead?'。'+esc(m.grading.gemRead):''):'')+'</p>':'';
+    // 利用者 12-17「鑑定枚数も価格と同じように見やすく」→ 価格の行と同じ形：1項目1行の太字の数字＋前回からの差＋棒。
+    // 赤字の注意ではないので色分けはしない（情報は灰色・棒の縦線＝30日平均）。
+    var gradingBlock=function(gr,prev){
+      if(!gr)return '';
+      var count=function(n){return n.toLocaleString('ja-JP');};
+      var since=prev&&prev.asOf&&prev.asOf<gr.asOf?day(prev.asOf)+'までの回から':'';
+      var shift=function(now,was,unit){
+        if(!since||!Number.isFinite(now)||!Number.isFinite(was))return '';
+        var d=Math.round((Math.round(now*10)/10-Math.round(was*10)/10)*10)/10;
+        return '（'+since+' '+(d===0?'変わらず':signed(d,unit))+'）';
+      };
+      // 棒：0〜max の中で値までを塗り、縦線で 30日の値を示す。
+      var bar=function(value,mark,max,words){
+        if(!Number.isFinite(value)||!Number.isFinite(mark)||!(max>0))return '';
+        var pct=function(n){return Math.max(0,Math.min(100,n/max*100)).toFixed(1)+'%';};
+        return '<div class="pace"><div class="pace-bar" aria-hidden="true"><i style="width:'+pct(value)+'"></i><b style="left:'+pct(mark)+'"></b></div>'+
+          '<div class="spread-words">'+words+'</div></div>';
+      };
+      var line=function(label,week,month,pace,prevPace){
+        return '<p class="market-quick"><strong>'+label+' 7日 +'+count(week)+'枚 ・ 週比 '+signed(pace,'%')+'</strong>'+shift(pace,prevPace,'pt')+'</p>'+
+          bar(week,month,Math.max(week,month)*1.25,'<span>7日 '+count(week)+'枚</span><span>30日平均の1週 '+count(month)+'枚</span>');
+      };
+      var s=gr.submitted,g=gr.gemRate;
+      return '<p class="market-quick"><strong>鑑定</strong> <small>GemRate・世界全体・'+gr.cards+'枚・'+day(gr.asOf)+'まで</small></p>'+
+        (s?line('提出（全等級）',s.week,s.monthWeek,s.pacePct,prev&&prev.submittedPacePct):'')+
+        line('うち PSA10',gr.week,gr.monthWeek,gr.pacePct,prev&&prev.pacePct)+
+        (g?'<p class="market-quick"><strong>PSA10率 7日 '+g.week+'%</strong>（30日 '+g.month+'%）'+shift(g.week,prev&&prev.gemRateWeek,'pt')+'</p>'+
+          bar(g.week,g.month,100,'<span>7日 '+g.week+'%</span><span>30日 '+g.month+'%</span>'):'')+
+        (gr.read?'<p class="row">参考：'+esc(gr.read)+(gr.gemRead?'。'+esc(gr.gemRead):'')+'</p>':'')+
+        '<p class="market-legend"><small>提出＝新しく鑑定された全等級の枚数（鑑定に出す人の多さの目安）。週比＝直近7日と30日平均の1週分との差。PSA10率＝新しく鑑定された中の PSA10 の割合（取りやすさ）。棒の縦線＝30日の値。</small></p>';
+    };
+    var grading=gradingBlock(m.grading,m.previousGrading);
     var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
       (general&&general.delta!==null?'<p class="row">公開監査の既定条件 '+general.count+'件（'+signed(general.delta)+'件）</p>':'')+
       (raw&&raw.compared?'<p class="row">素体 '+signed(raw.medianPct,'%')+'／PSA10の素体に対する上乗せ率 '+signed(raw.premiumDeltaPp,'pt')+'（'+compared(week)+'・同一カード'+raw.compared+'件）</p>':'<p class="row">素体・PSA10との差は比較データなし</p>')+
