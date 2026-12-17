@@ -188,7 +188,7 @@ async function test() {
   assert.equal(await moveFor(-0.6, -0.74), '（11/25から +0.1pt）');
   assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
   assert.equal(await moveFor(-1.04, 0.3), '（11/25から -1.3pt）');
-  assert.match(html, /<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。/);
+  assert.match(html, /<p class="market-legend"><small>値動き＝真ん中の変化率。棒＝2%以上 下がった・横ばい・上がったカードの割合。/);
   assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
   assert.match(html, new RegExp('<b>相場</b> <span class="flat">横ばい傾向</span>・7日の値動き <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>・'));
@@ -239,21 +239,22 @@ async function test() {
       labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } }, long: { cards: 526, since: '2026-10-31', until: '2026-11-14', days: 14, provisional: true,
       submitted: { recentWeek: 8806, longWeek: 12448, pacePct: -29.3 }, psa10: { recentWeek: 7336, longWeek: 10232, pacePct: -28.3 },
       gemRate: { recent: 83.3, long: 82.2 }, labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } },
-    longReadyFrom: '2027-02-27', midRead: '中期で PSA10 の増え方が弱まっている' },
+    longReadyFrom: '2027-02-27', midRead: '中期・長期で PSA10 の伸びが鈍化（底の印の材料）' },
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
   // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
-  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>GemRate・世界全体・922枚・12\/14まで・対象が増えたので枚数は前回と比べない<\/small>/);
-  assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
-  assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -9%<\/td><td title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
-  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
-  assert.match(gradingHtml, /参考：いつもの鑑定ペース。中期で PSA10 の増え方が弱まっている/);
-  assert.match(gradingHtml, /長期＝75日÷200日（仮＝記録が足りない間は直近30日÷それより前 10\/31〜11\/14）。流れ＝左が古く右が直近7日（右下がり＝減っている）/);
+  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>世界・GemRate 922枚（対象増）・12\/14まで<\/small>/);
+  assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td class="down" title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="down" title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="down" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td class="flat" title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
+  assert.match(gradingHtml, /参考：中期・長期で PSA10 の伸びが鈍化（底の印の材料）<\/p>/);
+  assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
+  assert.match(gradingHtml, /短期 7日÷30日・中期 30日÷75日・長期 75日÷200日（仮＝30日÷10\/31〜11\/14）。±10%（率 ±2pt）を超えたら↑↓。流れ＝左が古い。/);
   assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
   assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
   assert.doesNotMatch(gradingHtml, /trend-chips/);
   const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
-  assert.doesNotMatch(sameDate, /対象が増えたので/, 'no note while the card set is unchanged');
+  assert.doesNotMatch(sameDate, /対象増/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
 
@@ -309,7 +310,7 @@ async function test() {
         submitted: { recentWeek: 6160, longWeek: 6720, pacePct: -8.3 }, psa10: { recentWeek: 5880, longWeek: 5712, pacePct: 2.9 },
         gemRate: { recent: 95.5, long: 85 }, labels: { submitted: '横ばい', psa10: '横ばい', gemRate: '上昇' }, provisional: true, until: '2026-11-14' });
       assert.equal(withMid.longReadyFrom, '2027-02-17');
-      assert.equal(trend.midRead(withMid), '中期・長期の PSA10 の増え方はいつもどおり');
+      assert.equal(trend.midRead(withMid), null, '横ばいは表の → で足りるので文を出さない');
       for (const [id, row] of Object.entries(midCards)) midPopulation[id] = model.summarize(row, [['2026-07-01', 500, 600], ['2026-10-01', 800, 960],
         ['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
       fs.writeFileSync(path.join(midDir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards: midCards, population: { cards: midPopulation } }));
@@ -319,8 +320,8 @@ async function test() {
         submitted: { recentWeek: 6130, longWeek: 4554, pacePct: 34.6 }, psa10: { recentWeek: 5449, longWeek: 3947, pacePct: 38 },
         gemRate: { recent: 88.9, long: 86.7 }, labels: { submitted: '増加', psa10: '増加', gemRate: '上昇' } });
       assert.equal(withLong.longReadyFrom, undefined);
-      assert.equal(trend.midRead(withLong), '中期の PSA10 の増え方はいつもどおり。長期で PSA10 の増え方が強まっている：数か月先の供給が増えやすい');
-      assert.equal(trend.midRead({ mid: { labels: { psa10: '減少' } } }), '中期で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）');
+      assert.equal(trend.midRead(withLong), '長期で PSA10 の伸びが加速（先の供給増に注意）');
+      assert.equal(trend.midRead({ mid: { labels: { psa10: '減少' } } }), '中期で PSA10 の伸びが鈍化（底の印の材料）');
     } finally { fs.rmSync(midDir, { recursive: true, force: true }); }
     assert.equal(trend.gemRateRead(pace), 'PSA10 が取りにくくなっている：PSA10 の供給は増えにくい');
     assert.equal(trend.gemRateRead({ gemRate: { week: 81, month: 80 } }), null);
