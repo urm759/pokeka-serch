@@ -271,9 +271,22 @@ function gradingPace(root, now) {
   if (!data?.population?.cards || data.source !== 'GemRate') return null;
   const model = require('../gemrate-pop-model.js');
   let cards = 0, week = 0, monthWeek = 0, base = 0, asOf = null, total = 0, totalMonth = 0;
+  // 12-17 利用者「中期ぐらいで増加・減少・横ばいの評価も」: 30日の1週平均を、75日窓（記録が75日に満たない間は
+  // 記録の始まりから・40日以上）の1週平均と比べる。7日の窓とは別の、両方そろうカードだけで合計する。
+  const mid = { cards: 0, month: 0, long: 0, totalMonth: 0, totalLong: 0, starts: [], spans: [] };
   for (const [id, row] of Object.entries(data.cards || {})) {
     const summary = data.population.cards[id];
     const a = model.compare(row, summary, 7, now), b = model.compare(row, summary, 30, now);
+    const c = model.compare(row, summary, 75, now);
+    if (b.available && c.available && !b.stale && !c.stale && !b.correction && !c.correction && b.span >= 21 && c.span >= MID_MIN_SPAN) {
+      mid.cards++;
+      mid.month += b.delta * 7 / b.span;
+      mid.long += c.delta * 7 / c.span;
+      mid.totalMonth += (row[2] - summary[3][1][2]) * 7 / b.span;
+      mid.totalLong += (row[2] - summary[3][2][2]) * 7 / c.span;
+      mid.starts.push(c.start);
+      mid.spans.push(c.span);
+    }
     if (!a.available || !b.available || a.stale || b.stale || a.correction || b.correction || a.span < 5 || b.span < 21) continue;
     cards++;
     week += a.delta * 7 / a.span;
@@ -289,7 +302,36 @@ function gradingPace(root, now) {
   return { asOf, cards, week: Math.round(week), monthWeek: Math.round(monthWeek),
     pacePct: round((week / monthWeek - 1) * 100), monthGrowthPct: round(monthWeek * 30 / 7 * 100 / base),
     submitted: { week: Math.round(total), monthWeek: Math.round(totalMonth), pacePct: round((total / totalMonth - 1) * 100) },
-    gemRate: { week: round(week * 100 / total), month: round(monthWeek * 100 / totalMonth) } };
+    gemRate: { week: round(week * 100 / total), month: round(monthWeek * 100 / totalMonth) },
+    trend: { short: trendLabels(round((total / totalMonth - 1) * 100), round((week / monthWeek - 1) * 100),
+      round(week * 100 / total) - round(monthWeek * 100 / totalMonth)) },
+    ...(midTerm(mid) && { mid: midTerm(mid) }) };
+}
+
+const MID_MIN_SPAN = 40;
+// 増加・減少・横ばい：枚数は ±10%（短期の「いつもの鑑定ペース」と同じ幅）、PSA10率は ±2pt。
+function trendLabels(submittedPct, psa10Pct, gemRateDiff) {
+  const count = pct => pct == null ? null : pct >= 10 ? '増加' : pct <= -10 ? '減少' : '横ばい';
+  const rate = diff => !Number.isFinite(diff) ? null : diff >= 2 ? '上昇' : diff <= -2 ? '低下' : '横ばい';
+  return { submitted: count(submittedPct), psa10: count(psa10Pct), gemRate: rate(Math.round(gemRateDiff * 10) / 10) };
+}
+function midTerm(m) {
+  if (m.cards < 100 || !(m.long > 0) || !(m.totalLong > 0) || !(m.totalMonth > 0)) return null;
+  const middle = list => [...list].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))[Math.floor(list.length / 2)];
+  const submittedPct = round((m.totalMonth / m.totalLong - 1) * 100), psa10Pct = round((m.month / m.long - 1) * 100);
+  const gemRate = { month: round(m.month * 100 / m.totalMonth), long: round(m.long * 100 / m.totalLong) };
+  return { cards: m.cards, since: middle(m.starts), days: Math.round(middle(m.spans)),
+    submitted: { monthWeek: Math.round(m.totalMonth), longWeek: Math.round(m.totalLong), pacePct: submittedPct },
+    psa10: { monthWeek: Math.round(m.month), longWeek: Math.round(m.long), pacePct: psa10Pct }, gemRate,
+    labels: trendLabels(submittedPct, psa10Pct, gemRate.month - gemRate.long) };
+}
+
+// 中期の読み（参考）：PSA10 の増え方が中期で強まった／弱まった。
+function midRead(pace) {
+  const label = pace?.mid?.labels?.psa10;
+  return label === '増加' ? '中期で PSA10 の増え方が強まっている：数か月先の供給が増えやすい'
+    : label === '減少' ? '中期で PSA10 の増え方が弱まっている：供給の伸びが鈍る（底の印の材料）'
+    : label === '横ばい' ? '中期の PSA10 の増え方はいつもどおり' : null;
 }
 
 // 新しく鑑定された分の PSA10 の割合が、30日平均から2pt 以上動いたときだけ一言（参考）。
@@ -366,7 +408,8 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     const latestBuyback = buybackTrend(buybacks, buybackDates, day);
     const pace = day === date ? gradingPace(root, now) : old?.grading ?? null;
     const gemRead = pace && gemRateRead(pace);
-    const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key), ...(gemRead && { gemRead }) };
+    const midWords = pace && midRead(pace);
+    const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key), ...(gemRead && { gemRead }), ...(midWords && { midRead: midWords }) };
     const report = {
       date: day, ...markets.get(asOf), stale: asOf !== day,
       candidates: candidateTrend(day, candidates, states, old?.candidates),
@@ -396,7 +439,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   })) } : null;
   // Owner 12-17: the grading lines show their change from the previous GemRate date, like the price lines.
   const earlier = last?.grading && days.slice(0, -1).findLast(report => report.grading?.asOf && report.grading.asOf < last.grading.asOf)?.grading;
-  const previousGrading = earlier ? { asOf: earlier.asOf, pacePct: earlier.pacePct ?? null,
+  const previousGrading = earlier ? { asOf: earlier.asOf, cards: earlier.cards ?? null, pacePct: earlier.pacePct ?? null,
     submittedPacePct: earlier.submitted?.pacePct ?? null, gemRateWeek: earlier.gemRate?.week ?? null } : null;
   return { groups: GROUPS, ...last, ...(previous && { previous }), ...(previousGrading && { previousGrading }) };
 }
@@ -405,4 +448,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, gradingPace, gradingRead, gemRateRead };
+module.exports = { build, candidateStates, listingDays, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };
