@@ -55,6 +55,11 @@ try {
     assert(fs.existsSync(path.join(result.output, file)), 'failed builds retain previous complete output');
     fs.renameSync(input + '.missing', input);
   }
+  // 12-17 利用者承認: 店のページの原票 HTML は公開リポジトリに入れない（ハッシュと判定だけ data に残す）。
+  const { execFileSync } = require('node:child_process');
+  const ignored = execFileSync('git', ['check-ignore', 'work/price-source-x-146990.html'], { cwd: source, encoding: 'utf8' }).trim();
+  assert.equal(ignored, 'work/price-source-x-146990.html');
+  assert.equal(execFileSync('git', ['ls-files', 'work/price-source-*.html'], { cwd: source, encoding: 'utf8' }).trim(), '');
   console.log('PASS Pages entry points, aliases, detail shards, exact bytes, excluded files and missing-file failure');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
