@@ -270,7 +270,7 @@ function gradingPace(root, now) {
   const data = read(root, 'data/gemrate-reference-summary.json');
   if (!data?.population?.cards || data.source !== 'GemRate') return null;
   const model = require('../gemrate-pop-model.js');
-  let cards = 0, week = 0, monthWeek = 0, base = 0, asOf = null;
+  let cards = 0, week = 0, monthWeek = 0, base = 0, asOf = null, total = 0, totalMonth = 0;
   for (const [id, row] of Object.entries(data.cards || {})) {
     const summary = data.population.cards[id];
     const a = model.compare(row, summary, 7, now), b = model.compare(row, summary, 30, now);
@@ -279,11 +279,24 @@ function gradingPace(root, now) {
     week += a.delta * 7 / a.span;
     monthWeek += b.delta * 7 / b.span;
     base += row[1] - b.delta;
+    // 12-17 利用者: 全等級の提出枚数（提出人口の目安）と、新しく鑑定された分の PSA10 の割合（取りやすさ）。
+    // 窓の始まりの総数は summary[3]（7日=0・30日=1）の [日付, PSA10, 総数, 点数]。
+    total += (row[2] - summary[3][0][2]) * 7 / a.span;
+    totalMonth += (row[2] - summary[3][1][2]) * 7 / b.span;
     if (!asOf || row[3] > asOf) asOf = row[3];
   }
-  if (cards < 100 || !(monthWeek > 0) || !(base > 0)) return null;
+  if (cards < 100 || !(monthWeek > 0) || !(base > 0) || !(totalMonth > 0) || !(total > 0)) return null;
   return { asOf, cards, week: Math.round(week), monthWeek: Math.round(monthWeek),
-    pacePct: round((week / monthWeek - 1) * 100), monthGrowthPct: round(monthWeek * 30 / 7 * 100 / base) };
+    pacePct: round((week / monthWeek - 1) * 100), monthGrowthPct: round(monthWeek * 30 / 7 * 100 / base),
+    submitted: { week: Math.round(total), monthWeek: Math.round(totalMonth), pacePct: round((total / totalMonth - 1) * 100) },
+    gemRate: { week: round(week * 100 / total), month: round(monthWeek * 100 / totalMonth) } };
+}
+
+// 新しく鑑定された分の PSA10 の割合が、30日平均から2pt 以上動いたときだけ一言（参考）。
+function gemRateRead(pace) {
+  const change = pace?.gemRate && pace.gemRate.week - pace.gemRate.month;
+  if (change == null || Math.abs(change) < 2) return null;
+  return change > 0 ? 'PSA10 が取りやすくなっている：PSA10 の供給が増えやすい' : 'PSA10 が取りにくくなっている：PSA10 の供給は増えにくい';
 }
 
 // 鑑定ペースと相場の局面を並べた読み（参考）。±10% 以内は「いつもの」。
@@ -352,7 +365,8 @@ function build(root = ROOT, now = Date.now(), profileStates) {
       (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
     const latestBuyback = buybackTrend(buybacks, buybackDates, day);
     const pace = day === date ? gradingPace(root, now) : old?.grading ?? null;
-    const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key) };
+    const gemRead = pace && gemRateRead(pace);
+    const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key), ...(gemRead && { gemRead }) };
     const report = {
       date: day, ...markets.get(asOf), stale: asOf !== day,
       candidates: candidateTrend(day, candidates, states, old?.candidates),
@@ -387,4 +401,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, gradingPace, gradingRead };
+module.exports = { build, candidateStates, listingDays, gradingPace, gradingRead, gemRateRead };
