@@ -2291,3 +2291,35 @@ body[data-site-search="lookup"] #resultProgress:empty { display:none; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] > .row { grid-template-columns:minmax(0, 1fr); }
 body[data-site-search="lookup"] #grid > .row > .thumb { display:none; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] .headline { padding-inline-start:0; }
+
+/* 12-17 色の決まり（日報と同じ）：赤＝赤字につながるもの（利益なし・見送り・損・ギリギリライン・危ない GO）、
+   黄＝注意（相場の下落・供給の増加・PSA10 の急増・要確認・取得の止まり・資金不足）、灰＝情報（データ不足）。
+   ここに並べたものは赤字そのものではないので、赤から黄（または灰）へ移す。色は明るい画面・暗い画面の両方の変数を使う。 */
+.source-blocked,.source-status-card.failed .source-status-head b,.collector-progress-grid .collector-stop-reason{color:var(--value-warning)!important}
+.source-status-card.failed{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.favorites-portfolio-summary.short{border-color:rgba(245,158,11,.45)}
+.favorites-portfolio-summary.short>div:last-child strong{color:var(--value-warning)}
+.stock-panel.risk-high{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.stock-panel.risk-high .stock-title b{background:var(--warning-surface);color:var(--value-warning);border-color:rgba(245,158,11,.45)}
+.market-signal-strip .broken,.market-signal-strip .unformed,.market-signal-strip .demand-weak,
+.market-signal-strip .supply-excess,.market-signal-strip .supply-severe{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.market-signal-strip .negative{color:var(--value-warning)}
+.price-floor-panel.broken,.price-floor-panel.unformed{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.price-audit-head .confidence-low{background:var(--warning-surface);color:var(--value-warning)}
+.purchase-summary.needs-review{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.purchase-summary.needs-review .purchase-verdict strong{color:var(--value-warning)}
+.data-quality-notice.manual{border:1px solid rgba(245,158,11,.5);background:var(--warning-surface)}
+.data-quality-notice.manual strong,.data-quality-notice.manual span{color:var(--value-warning)}
+.supply-badge.excess,.supply-badge.severe{border-color:rgba(245,158,11,.45);background:var(--warning-surface);color:var(--value-warning)}
+.supply-pipeline-panel.excess,.supply-pipeline-panel.severe{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.future-price-forecast.risk-high{border-color:rgba(245,158,11,.45);background:var(--warning-surface)}
+.future-price-forecast.risk-high .future-forecast-head strong{color:var(--value-warning)}
+.psa-summary-actions .psa-growth.surge,.psa-change.surge,.psa-change.surge b{background:var(--warning-surface);color:var(--value-warning)}
+.candidate-warning.manual{border-color:rgba(245,158,11,.45);background:var(--warning-surface);color:var(--value-warning)}
+.catalog-card-status.shortage{border-color:var(--line);background:var(--look-pending-bg,var(--card2))}
+/* 赤字の赤は残す。ただし明るい画面でも読めるよう、文字はテーマの赤（--value-loss）にそろえる。 */
+.favorites-stress-grid .loss strong,.favorites-stress-grid .loss b,
+.purchase-summary.high-risk-go .purchase-verdict strong,.purchase-summary.not-recommended .purchase-verdict strong,.purchase-summary .negative,
+.buy-limit-card.blocked strong,.break-even-detail .negative,.limit-profit-examples .negative,
+.overall-assessment.grade-d strong,.card-stats .key-stress strong{color:var(--value-loss)}
+.candidate-glance .go-compare>.go-line-stress{--line-color:var(--value-loss)}
