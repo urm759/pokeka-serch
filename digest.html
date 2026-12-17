@@ -424,7 +424,8 @@ summary{cursor:pointer}
       return '<p class="market-quick">'+figure(p)+(i===0&&m.phase?' '+phaseChip(m.phase):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
     }).join('');
     var other=outlookParts(outlook);
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+grading+(other?other.line:'')+
+    // 利用者 12-17「全体相場を出たページで作ってグラフで推移を」→ 推移のページ（market.html）への入口。
+      return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+legend+grading+(other?other.line:'')+'<p class="market-quick"><a href="./market.html">推移のグラフを見る →</a></p>'+
       explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
