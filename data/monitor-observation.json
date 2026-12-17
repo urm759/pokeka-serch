@@ -1,9 +1,9 @@
 {
   "version": 1,
   "status": "observed",
-  "lastAttemptAt": "2026-12-17T01:34:25.073Z",
-  "runId": "49951206651",
-  "url": "https://github.com/urm759/pokeka-serch/actions/runs/49951206651",
+  "lastAttemptAt": "2026-12-17T02:54:47.711Z",
+  "runId": "49962516231",
+  "url": "https://github.com/urm759/pokeka-serch/actions/runs/49962516231",
   "llmCalls": 0,
   "codexCalls": 0,
   "newIssueCount": 0,
@@ -98,9 +98,9 @@
     }
   ],
   "lastMonitorRun": {
-    "id": 49946523147,
+    "id": 49951206651,
     "conclusion": "success",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/49946523147"
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/49951206651"
   },
   "freshness": {
     "baselineAt": "2026-10-03T23:15:30.935Z",
@@ -121,6 +121,26 @@
           "missingFromCurrent": 0
         },
         "latest": {
+          "at": "2026-12-17T02:54:19.659Z",
+          "executionContext": {
+            "event": "schedule",
+            "runId": "49962516231",
+            "environment": "GitHub Actions"
+          },
+          "cohort": 203,
+          "fresh6h": 0,
+          "fresh6hPct": 0,
+          "unconfirmed": 2,
+          "maxOverdueHours": 2636.905460833333,
+          "autoWait": 2,
+          "manualWait": 0,
+          "accessStopped": 201,
+          "added": 466,
+          "missingFromCurrent": 2,
+          "aggregationVersion": 2,
+          "outsidePriorityStale": 2
+        },
+        "previous": {
           "at": "2026-12-17T01:33:49.318Z",
           "executionContext": {
             "event": "workflow_run",
@@ -140,43 +160,23 @@
           "aggregationVersion": 2,
           "outsidePriorityStale": 2
         },
-        "previous": {
-          "at": "2026-12-17T01:03:51.641Z",
-          "executionContext": {
-            "event": "workflow_run",
-            "runId": "49946523147",
-            "environment": "GitHub Actions"
-          },
-          "cohort": 203,
-          "fresh6h": 0,
-          "fresh6hPct": 0,
-          "unconfirmed": 2,
-          "maxOverdueHours": 2635.0643447222224,
-          "autoWait": 2,
-          "manualWait": 0,
-          "accessStopped": 201,
-          "added": 466,
-          "missingFromCurrent": 2,
-          "aggregationVersion": 2,
-          "outsidePriorityStale": 2
-        },
         "intervalMinimum": {
-          "from": "2026-12-17T01:03:51.641Z",
-          "to": "2026-12-17T01:33:49.318Z",
+          "from": "2026-12-17T01:33:49.318Z",
+          "to": "2026-12-17T02:54:19.659Z",
           "fresh": 0,
           "total": 203,
           "minimumFreshnessPct": 0,
-          "maxOverdueHours": 2635.5636994444444,
+          "maxOverdueHours": 2636.905460833333,
           "method": "前回確認値を次の観測直前まで進めた保守的な最低鮮度。区間内の未観測更新は含まない",
           "executionContext": {
             "from": {
               "event": "workflow_run",
-              "runId": "49946523147",
+              "runId": "49951206651",
               "environment": "GitHub Actions"
             },
             "to": {
-              "event": "workflow_run",
-              "runId": "49951206651",
+              "event": "schedule",
+              "runId": "49962516231",
               "environment": "GitHub Actions"
             }
           }
@@ -197,6 +197,26 @@
           "missingFromCurrent": 0
         },
         "latest": {
+          "at": "2026-12-17T02:54:19.659Z",
+          "executionContext": {
+            "event": "schedule",
+            "runId": "49962516231",
+            "environment": "GitHub Actions"
+          },
+          "cohort": 192,
+          "fresh6h": 17,
+          "fresh6hPct": 8.854166666666668,
+          "unconfirmed": 0,
+          "maxOverdueHours": 2468.905460833333,
+          "autoWait": 159,
+          "manualWait": 16,
+          "accessStopped": 0,
+          "added": 500,
+          "missingFromCurrent": 0,
+          "aggregationVersion": 2,
+          "outsidePriorityStale": 0
+        },
+        "previous": {
           "at": "2026-12-17T01:33:49.318Z",
           "executionContext": {
             "event": "workflow_run",
@@ -216,43 +236,23 @@
           "aggregationVersion": 2,
           "outsidePriorityStale": 0
         },
-        "previous": {
-          "at": "2026-12-17T01:03:51.641Z",
-          "executionContext": {
-            "event": "workflow_run",
-            "runId": "49946523147",
-            "environment": "GitHub Actions"
-          },
-          "cohort": 192,
-          "fresh6h": 33,
-          "fresh6hPct": 17.1875,
-          "unconfirmed": 0,
-          "maxOverdueHours": 2467.0643447222224,
-          "autoWait": 143,
-          "manualWait": 16,
-          "accessStopped": 0,
-          "added": 500,
-          "missingFromCurrent": 0,
-          "aggregationVersion": 2,
-          "outsidePriorityStale": 0
-        },
         "intervalMinimum": {
-          "from": "2026-12-17T01:03:51.641Z",
-          "to": "2026-12-17T01:33:49.318Z",
-          "fresh": 33,
+          "from": "2026-12-17T01:33:49.318Z",
+          "to": "2026-12-17T02:54:19.659Z",
+          "fresh": 17,
           "total": 192,
-          "minimumFreshnessPct": 17.1875,
-          "maxOverdueHours": 2467.5636994444444,
+          "minimumFreshnessPct": 8.854166666666668,
+          "maxOverdueHours": 2468.905460833333,
           "method": "前回確認値を次の観測直前まで進めた保守的な最低鮮度。区間内の未観測更新は含まない",
           "executionContext": {
             "from": {
               "event": "workflow_run",
-              "runId": "49946523147",
+              "runId": "49951206651",
               "environment": "GitHub Actions"
             },
             "to": {
-              "event": "workflow_run",
-              "runId": "49951206651",
+              "event": "schedule",
+              "runId": "49962516231",
               "environment": "GitHub Actions"
             }
           }
@@ -273,6 +273,26 @@
           "missingFromCurrent": 0
         },
         "latest": {
+          "at": "2026-12-17T02:54:19.659Z",
+          "executionContext": {
+            "event": "schedule",
+            "runId": "49962516231",
+            "environment": "GitHub Actions"
+          },
+          "cohort": 233,
+          "fresh6h": 230,
+          "fresh6hPct": 98.71244635193133,
+          "unconfirmed": 3,
+          "maxOverdueHours": 0,
+          "autoWait": 3,
+          "manualWait": 0,
+          "accessStopped": 0,
+          "added": 212,
+          "missingFromCurrent": 48,
+          "aggregationVersion": 2,
+          "outsidePriorityStale": 3
+        },
+        "previous": {
           "at": "2026-12-17T01:33:49.318Z",
           "executionContext": {
             "event": "workflow_run",
@@ -292,29 +312,9 @@
           "aggregationVersion": 2,
           "outsidePriorityStale": 3
         },
-        "previous": {
-          "at": "2026-12-17T01:03:51.641Z",
-          "executionContext": {
-            "event": "workflow_run",
-            "runId": "49946523147",
-            "environment": "GitHub Actions"
-          },
-          "cohort": 233,
-          "fresh6h": 230,
-          "fresh6hPct": 98.71244635193133,
-          "unconfirmed": 3,
-          "maxOverdueHours": 0,
-          "autoWait": 3,
-          "manualWait": 0,
-          "accessStopped": 0,
-          "added": 212,
-          "missingFromCurrent": 48,
-          "aggregationVersion": 2,
-          "outsidePriorityStale": 3
-        },
         "intervalMinimum": {
-          "from": "2026-12-17T01:03:51.641Z",
-          "to": "2026-12-17T01:33:49.318Z",
+          "from": "2026-12-17T01:33:49.318Z",
+          "to": "2026-12-17T02:54:19.659Z",
           "fresh": 230,
           "total": 233,
           "minimumFreshnessPct": 98.71244635193133,
@@ -323,12 +323,12 @@
           "executionContext": {
             "from": {
               "event": "workflow_run",
-              "runId": "49946523147",
+              "runId": "49951206651",
               "environment": "GitHub Actions"
             },
             "to": {
-              "event": "workflow_run",
-              "runId": "49951206651",
+              "event": "schedule",
+              "runId": "49962516231",
               "environment": "GitHub Actions"
             }
           }
@@ -349,6 +349,26 @@
           "missingFromCurrent": 0
         },
         "latest": {
+          "at": "2026-12-17T02:54:19.659Z",
+          "executionContext": {
+            "event": "schedule",
+            "runId": "49962516231",
+            "environment": "GitHub Actions"
+          },
+          "cohort": 233,
+          "fresh6h": 189,
+          "fresh6hPct": 81.11587982832617,
+          "unconfirmed": 36,
+          "maxOverdueHours": 1067.2355194444444,
+          "autoWait": 44,
+          "manualWait": 0,
+          "accessStopped": 0,
+          "added": 212,
+          "missingFromCurrent": 48,
+          "aggregationVersion": 2,
+          "outsidePriorityStale": 17
+        },
+        "previous": {
           "at": "2026-12-17T01:33:49.318Z",
           "executionContext": {
             "event": "workflow_run",
@@ -368,43 +388,23 @@
           "aggregationVersion": 2,
           "outsidePriorityStale": 17
         },
-        "previous": {
-          "at": "2026-12-17T01:03:51.641Z",
-          "executionContext": {
-            "event": "workflow_run",
-            "runId": "49946523147",
-            "environment": "GitHub Actions"
-          },
-          "cohort": 233,
-          "fresh6h": 189,
-          "fresh6hPct": 81.11587982832617,
-          "unconfirmed": 36,
-          "maxOverdueHours": 1065.3944033333332,
-          "autoWait": 44,
-          "manualWait": 0,
-          "accessStopped": 0,
-          "added": 212,
-          "missingFromCurrent": 48,
-          "aggregationVersion": 2,
-          "outsidePriorityStale": 17
-        },
         "intervalMinimum": {
-          "from": "2026-12-17T01:03:51.641Z",
-          "to": "2026-12-17T01:33:49.318Z",
+          "from": "2026-12-17T01:33:49.318Z",
+          "to": "2026-12-17T02:54:19.659Z",
           "fresh": 189,
           "total": 233,
           "minimumFreshnessPct": 81.11587982832617,
-          "maxOverdueHours": 1065.8937580555555,
+          "maxOverdueHours": 1067.2355194444444,
           "method": "前回確認値を次の観測直前まで進めた保守的な最低鮮度。区間内の未観測更新は含まない",
           "executionContext": {
             "from": {
               "event": "workflow_run",
-              "runId": "49946523147",
+              "runId": "49951206651",
               "environment": "GitHub Actions"
             },
             "to": {
-              "event": "workflow_run",
-              "runId": "49951206651",
+              "event": "schedule",
+              "runId": "49962516231",
               "environment": "GitHub Actions"
             }
           }
@@ -413,14 +413,14 @@
     }
   },
   "publicationStatus": "監視保存済み・公開工程は別",
-  "lastSuccessAt": "2026-12-17T01:34:25.073Z",
+  "lastSuccessAt": "2026-12-17T02:54:47.711Z",
   "liveSearch": {
     "version": 1,
-    "evaluationAt": "2026-12-17T01:33:50.972Z",
+    "evaluationAt": "2026-12-17T02:54:21.219Z",
     "generatedAuditAt": "2026-12-17T00:00:16.756Z",
-    "dataRevision": "899f173396ca0aa456681aacb589e0b8eb783972076a634d5b05a641d3a532fa",
+    "dataRevision": "0c84381c7758926d05808d0c18d06f215b36fa54a85a0795f3c24f345319562c",
     "scope": "最新2URLのみ。端末保存追加条件・実ブラウザ読込状態はクラウドから未確認",
-    "durationMs": 22746,
+    "durationMs": 17042,
     "profiles": [
       {
         "id": "V-median-main-20261111",
@@ -450,7 +450,7 @@
           "x-407854"
         ],
         "urlHash": "0f0244f92f3e4c06891588d0fa4cd986789506458e7aa0896e611760e7cf3121",
-        "evaluationAt": "2026-12-17T01:33:50.972Z",
+        "evaluationAt": "2026-12-17T02:54:21.219Z",
         "generatedAuditCount": 21
       },
       {
@@ -467,7 +467,7 @@
           "x-91232"
         ],
         "urlHash": "780b15c607b6544e99240bee681a373c208661d15aa33507553d5eeedb9f32d3",
-        "evaluationAt": "2026-12-17T01:33:50.972Z",
+        "evaluationAt": "2026-12-17T02:54:21.219Z",
         "generatedAuditCount": 8
       }
     ],
@@ -484,7 +484,7 @@
   },
   "postPublication": {
     "status": "ok",
-    "head": "3915a73462dc73a4c5da25c702e17660b9b345f0",
-    "durationMs": 4742
+    "head": "3c179910da42d5c4ae0ab85f5ac9081cbb4314e5",
+    "durationMs": 4178
   }
 }
