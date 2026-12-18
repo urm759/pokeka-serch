@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-18T00:34:42.599Z",
+  "generatedAt": "2026-12-18T06:03:29.914Z",
   "llmCalls": 0,
   "codexCalls": 0,
   "retryPolicy": {
@@ -169,8 +169,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-17T21:39:38.223Z",
-        "to": "2026-12-18T00:34:38.318Z"
+        "from": "2026-12-18T03:47:43.523Z",
+        "to": "2026-12-18T06:03:25.981Z"
       },
       "sinceBaseline": {
         "newLinked": 4041,
@@ -187,21 +187,21 @@
       "remaining": 0,
       "queueDefinition": "未巡回商品数推計。全国内カードの不足項目数とは別",
       "checkpoint": {
-        "sitemap": 27,
-        "entry": 935,
+        "sitemap": 28,
+        "entry": 687,
         "total": 47
       },
       "sourceState": "partial",
       "stopReason": "商品詳細の1回上限 35件に到達",
       "retryUrls": [],
       "lastRun": {
-        "startedAt": "2026-12-18T00:32:46.035Z",
-        "durationMs": 43065,
+        "startedAt": "2026-12-18T06:01:40.945Z",
+        "durationMs": 44193,
         "paginationMode": "sitemap",
-        "currentCursor": 27,
-        "currentSitemapIndex": 27,
-        "currentEntryIndex": 935,
-        "currentSitemapUrl": "https://torecacamp-pokemon.com/sitemap_products_27.xml?from=8968872886446&to=8976752705710",
+        "currentCursor": 28,
+        "currentSitemapIndex": 28,
+        "currentEntryIndex": 687,
+        "currentSitemapUrl": "https://torecacamp-pokemon.com/sitemap_products_28.xml?from=8976752738478&to=8988987752622",
         "processedSitemapCount": 47,
         "processedSitemaps": [
           4,
@@ -260,61 +260,13 @@
         "retryQueue": [],
         "legacyRecords": [
           {
-            "id": "pk-2699",
-            "url": "https://torecacamp-pokemon.com/products/rc_itr46oamu8qk_mpes",
-            "startedAt": "2026-12-18T00:32:50.817Z",
-            "sourceSitemap": 28,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:51.615Z",
-            "price": 39800,
-            "available": false,
-            "adopted": true
-          },
-          {
-            "id": "pk-14592",
-            "url": "https://torecacamp-pokemon.com/products/rc_itf2bnoybu5u_s16s",
-            "startedAt": "2026-12-18T00:32:51.645Z",
-            "sourceSitemap": 19,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:52.712Z",
-            "price": 22800,
-            "available": false,
-            "adopted": true
-          },
-          {
-            "id": "pk-51077",
-            "url": "https://torecacamp-pokemon.com/products/rc_it5so84k0afb_bbp5",
-            "startedAt": "2026-12-18T00:32:52.743Z",
-            "sourceSitemap": 6,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:53.823Z",
-            "price": 14800,
-            "available": true,
-            "adopted": true
-          },
-          {
-            "id": "pk-45930",
-            "url": "https://torecacamp-pokemon.com/products/rc_it81mei3icpj_9lk8",
-            "startedAt": "2026-12-18T00:32:53.853Z",
-            "sourceSitemap": 4,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:54.939Z",
-            "price": 8980,
-            "available": false,
-            "adopted": true
-          },
-          {
             "id": "pk-3123",
             "url": "https://torecacamp-pokemon.com/products/rc_iteqxatmq124_h8wf",
-            "startedAt": "2026-12-18T00:32:54.969Z",
+            "startedAt": "2026-12-18T06:01:45.576Z",
             "sourceSitemap": 28,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:56.010Z",
+            "confirmedAt": "2026-12-18T06:01:46.532Z",
             "price": 25800,
             "available": false,
             "adopted": true
@@ -322,11 +274,11 @@
           {
             "id": "pk-4687",
             "url": "https://torecacamp-pokemon.com/products/rc_itkey1j04gl8_uzv0",
-            "startedAt": "2026-12-18T00:32:56.042Z",
+            "startedAt": "2026-12-18T06:01:46.557Z",
             "sourceSitemap": 29,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:57.114Z",
+            "confirmedAt": "2026-12-18T06:01:47.623Z",
             "price": 19800,
             "available": true,
             "adopted": true
@@ -334,11 +286,11 @@
           {
             "id": "pk-4376",
             "url": "https://torecacamp-pokemon.com/products/rc_it8vyt04819s_gb02",
-            "startedAt": "2026-12-18T00:32:57.145Z",
+            "startedAt": "2026-12-18T06:01:47.648Z",
             "sourceSitemap": 30,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:58.213Z",
+            "confirmedAt": "2026-12-18T06:01:48.737Z",
             "price": 29800,
             "available": false,
             "adopted": true
@@ -346,47 +298,23 @@
           {
             "id": "pk-17456",
             "url": "https://torecacamp-pokemon.com/products/rc_itkluk7u03py_stng",
-            "startedAt": "2026-12-18T00:32:58.244Z",
+            "startedAt": "2026-12-18T06:01:48.762Z",
             "sourceSitemap": 16,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:32:59.317Z",
+            "confirmedAt": "2026-12-18T06:01:49.831Z",
             "price": 14800,
-            "available": false,
-            "adopted": true
-          },
-          {
-            "id": "x-91121",
-            "url": "https://torecacamp-pokemon.com/products/rc_itgkio97v75z_kdcq",
-            "startedAt": "2026-12-18T00:32:59.348Z",
-            "sourceSitemap": 7,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:00.419Z",
-            "price": 64800,
-            "available": false,
-            "adopted": true
-          },
-          {
-            "id": "pk-5202",
-            "url": "https://torecacamp-pokemon.com/products/rc_it5d9lz13zxw_xpws",
-            "startedAt": "2026-12-18T00:33:00.449Z",
-            "sourceSitemap": 29,
-            "routeReason": "bulk-unreached-priority",
-            "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:01.522Z",
-            "price": 24800,
             "available": false,
             "adopted": true
           },
           {
             "id": "pk-2020",
             "url": "https://torecacamp-pokemon.com/products/rc_itmw67ffeylq_4fw5",
-            "startedAt": "2026-12-18T00:33:01.553Z",
+            "startedAt": "2026-12-18T06:01:49.862Z",
             "sourceSitemap": 27,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:02.623Z",
+            "confirmedAt": "2026-12-18T06:01:50.925Z",
             "price": 9980,
             "available": false,
             "adopted": true
@@ -394,11 +322,11 @@
           {
             "id": "pk-49132",
             "url": "https://torecacamp-pokemon.com/products/rc_itgbltq413l8_j0fc",
-            "startedAt": "2026-12-18T00:33:02.655Z",
+            "startedAt": "2026-12-18T06:01:50.955Z",
             "sourceSitemap": 5,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:03.725Z",
+            "confirmedAt": "2026-12-18T06:01:52.043Z",
             "price": 22800,
             "available": true,
             "adopted": true
@@ -406,11 +334,11 @@
           {
             "id": "pk-2190",
             "url": "https://torecacamp-pokemon.com/products/rc_itsjo96mbv31_uwan",
-            "startedAt": "2026-12-18T00:33:03.756Z",
+            "startedAt": "2026-12-18T06:01:52.070Z",
             "sourceSitemap": 27,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:04.830Z",
+            "confirmedAt": "2026-12-18T06:01:53.133Z",
             "price": 24800,
             "available": false,
             "adopted": true
@@ -418,11 +346,11 @@
           {
             "id": "pk-2282",
             "url": "https://torecacamp-pokemon.com/products/rc_ithkams9wd6p_4iff",
-            "startedAt": "2026-12-18T00:33:04.861Z",
+            "startedAt": "2026-12-18T06:01:53.164Z",
             "sourceSitemap": 27,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:05.907Z",
+            "confirmedAt": "2026-12-18T06:01:54.234Z",
             "price": 29800,
             "available": false,
             "adopted": true
@@ -430,11 +358,11 @@
           {
             "id": "pk-2426",
             "url": "https://torecacamp-pokemon.com/products/rc_its4f96l5m6o_ngnw",
-            "startedAt": "2026-12-18T00:33:05.939Z",
+            "startedAt": "2026-12-18T06:01:54.270Z",
             "sourceSitemap": 27,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:07.035Z",
+            "confirmedAt": "2026-12-18T06:01:55.328Z",
             "price": 29800,
             "available": true,
             "adopted": true
@@ -442,11 +370,11 @@
           {
             "id": "x-122054",
             "url": "https://torecacamp-pokemon.com/products/rc_itz1pd5bnixw_vj4r",
-            "startedAt": "2026-12-18T00:33:07.066Z",
+            "startedAt": "2026-12-18T06:01:55.361Z",
             "sourceSitemap": 2,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:08.114Z",
+            "confirmedAt": "2026-12-18T06:01:56.431Z",
             "price": 10800,
             "available": true,
             "adopted": true
@@ -454,453 +382,341 @@
           {
             "id": "x-122055",
             "url": "https://torecacamp-pokemon.com/products/rc_itqlixu7jpfj_jgal",
-            "startedAt": "2026-12-18T00:33:08.146Z",
+            "startedAt": "2026-12-18T06:01:56.483Z",
             "sourceSitemap": 2,
             "routeReason": "bulk-unreached-priority",
             "status": "verified",
-            "confirmedAt": "2026-12-18T00:33:09.215Z",
+            "confirmedAt": "2026-12-18T06:01:57.530Z",
             "price": 8980,
             "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-91121",
+            "url": "https://torecacamp-pokemon.com/products/rc_itgkio97v75z_kdcq",
+            "startedAt": "2026-12-18T06:01:57.557Z",
+            "sourceSitemap": 7,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:01:58.638Z",
+            "price": 64800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "pk-5202",
+            "url": "https://torecacamp-pokemon.com/products/rc_it5d9lz13zxw_xpws",
+            "startedAt": "2026-12-18T06:01:58.664Z",
+            "sourceSitemap": 29,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:01:59.745Z",
+            "price": 24800,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-122056",
+            "url": "https://torecacamp-pokemon.com/products/rc_itq7k03391vd_fkrz",
+            "startedAt": "2026-12-18T06:01:59.774Z",
+            "sourceSitemap": 2,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:02:00.832Z",
+            "price": 8980,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-122058",
+            "url": "https://torecacamp-pokemon.com/products/rc_itystzkrkmbw_0ohb",
+            "startedAt": "2026-12-18T06:02:00.859Z",
+            "sourceSitemap": 2,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:02:01.935Z",
+            "price": 9480,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-122062",
+            "url": "https://torecacamp-pokemon.com/products/rc_itc4yo6pfd80_sjru",
+            "startedAt": "2026-12-18T06:02:01.970Z",
+            "sourceSitemap": 2,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:02:03.102Z",
+            "price": 8980,
+            "available": false,
+            "adopted": true
+          },
+          {
+            "id": "x-407854",
+            "url": "https://torecacamp-pokemon.com/products/rc_itkaox3ksmfa_yewr",
+            "startedAt": "2026-12-18T06:02:03.129Z",
+            "sourceSitemap": 32,
+            "routeReason": "bulk-unreached-priority",
+            "status": "verified",
+            "confirmedAt": "2026-12-18T06:02:04.132Z",
+            "price": 11800,
+            "available": true,
             "adopted": true
           }
         ],
         "collectionBatch": {
           "requests": 4,
-          "products": 586,
-          "verified": 187,
+          "products": 648,
+          "verified": 199,
           "newLinks": 0,
           "failures": [],
           "pages": [
             {
-              "url": "https://torecacamp-pokemon.com/collections/%E3%82%B5%E3%83%B3-%E3%83%A0%E3%83%BC%E3%83%B3-promo/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/m2a/products.json?limit=250&page=1",
               "page": 1,
               "lane": "priority",
-              "previousCheckedAt": "2026-12-17T20:56:39.117Z",
-              "observedAt": "2026-12-18T00:32:47.524Z",
+              "previousCheckedAt": "2026-12-17T21:02:05.460Z",
+              "observedAt": "2026-12-18T06:01:42.297Z",
               "coverageKnown": true,
               "expectedIds": [
-                "x-91227",
-                "x-107550",
-                "x-91249",
-                "x-91222",
-                "x-403322",
-                "x-107459",
-                "x-91243",
-                "x-91255",
-                "x-91256",
-                "x-91258",
-                "x-91261",
-                "x-91262",
-                "x-107551",
-                "x-91211",
-                "x-91246",
-                "x-91263",
-                "x-91253",
-                "x-91232",
-                "x-91219",
-                "x-91250",
-                "x-91235",
-                "x-107570",
-                "x-91226",
-                "x-91214",
-                "x-91215",
-                "x-91229",
-                "x-91230",
-                "x-91225",
-                "x-107450",
-                "x-91242",
-                "x-91251",
-                "x-91252"
+                "pk-73731",
+                "pk-73737",
+                "pk-73747"
               ],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": "2026-12-17T21:47:31.803Z",
+              "maintenanceDeadlineAt": "2026-12-18T01:01:51.582Z",
               "productCount": 250,
-              "verified": 98,
-              "fixedVerified": 20,
-              "criticalVerified": 1,
+              "verified": 57,
+              "fixedVerified": 3,
+              "criticalVerified": 0,
               "newLinks": 0,
               "omitted": {
-                "identity": 152,
+                "identity": 193,
                 "condition": 0,
                 "hold": 0,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 706228,
-              "fetchMs": 377,
-              "payloadHash": "a8d4b65d271795c0df9d2d60acfd25c66bf1961b8ddff2eeec1667a89283c7f7"
+              "bytes": 420167,
+              "fetchMs": 242,
+              "payloadHash": "780d780bfc46bbd7198e7ffe54a7c3b9743c024cb73b10d073258977d21f7b15"
             },
             {
-              "url": "https://torecacamp-pokemon.com/collections/sv-promo/products.json?limit=250&page=2",
+              "url": "https://torecacamp-pokemon.com/collections/sv2a-%E3%83%9D%E3%82%B1%E3%83%A2%E3%83%B3%E3%82%AB%E3%83%BC%E3%83%89151/products.json?limit=250&page=2",
               "page": 2,
               "lane": "continuation",
-              "previousCheckedAt": "2026-12-17T20:55:52.615Z",
-              "observedAt": "2026-12-18T00:32:48.463Z",
+              "previousCheckedAt": "2026-12-17T20:57:20.949Z",
+              "observedAt": "2026-12-18T06:01:43.282Z",
               "coverageKnown": true,
-              "expectedIds": [
-                "x-585229"
-              ],
+              "expectedIds": [],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": "2026-12-18T02:55:52.615Z",
-              "productCount": 72,
-              "verified": 12,
+              "maintenanceDeadlineAt": "2026-12-18T02:57:20.949Z",
+              "productCount": 250,
+              "verified": 74,
               "fixedVerified": 0,
               "criticalVerified": 0,
               "newLinks": 0,
               "omitted": {
-                "identity": 49,
-                "condition": 2,
-                "hold": 4,
+                "identity": 176,
+                "condition": 0,
+                "hold": 0,
                 "binding": 0,
                 "price": 0,
-                "otherProduct": 1
+                "otherProduct": 0
               },
-              "bytes": 143299,
-              "fetchMs": 217,
-              "payloadHash": "e3d5259294b4de7c55b5e0d8a76eb09695606b5dfaface5ed216ceaffb3935bf"
+              "bytes": 399646,
+              "fetchMs": 127,
+              "payloadHash": "26ac2b1ee404a865dcac6f1b53c4e2e88f093d994209d496f848db1c398d4c61"
             },
             {
-              "url": "https://torecacamp-pokemon.com/collections/x30-%E3%82%BC%E3%83%AB%E3%83%8D%E3%82%A2%E3%82%B9%E3%83%87%E3%83%83%E3%82%AD30/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/%E3%82%B6%E3%82%B7%E3%82%A2%E3%83%B3-%E3%82%B6%E3%83%9E%E3%82%BC%E3%83%B3%E3%82%BFbox/products.json?limit=250&page=1",
               "page": 1,
               "lane": "rotation",
-              "previousCheckedAt": "2026-12-15T21:46:32.592Z",
-              "observedAt": "2026-12-18T00:32:49.452Z",
+              "previousCheckedAt": "2026-12-16T02:16:03.273Z",
+              "observedAt": "2026-12-18T06:01:44.336Z",
               "coverageKnown": true,
               "expectedIds": [],
               "advanceCursor": true,
               "maintenanceDeadlineAt": null,
-              "productCount": 14,
+              "productCount": 7,
               "verified": 0,
               "fixedVerified": 0,
               "criticalVerified": 0,
               "newLinks": 0,
               "omitted": {
-                "identity": 14,
+                "identity": 7,
                 "condition": 0,
                 "hold": 0,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 25702,
-              "fetchMs": 107,
-              "payloadHash": "008dcd38eff579c75edde438d5de9ae75712faedfc938bc2c2b885cacb24d6bb"
+              "bytes": 10820,
+              "fetchMs": 81,
+              "payloadHash": "a0dd023c1d8597dd85716ab2c27cc9d5f91948e26d3ed2661ccd6397dc2b554b"
             },
             {
-              "url": "https://torecacamp-pokemon.com/collections/%E3%83%9D%E3%82%B1%E3%83%A2%E3%83%B3%E3%82%AB%E3%83%BC%E3%83%89%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%B5%E3%83%B3-%E3%83%A0%E3%83%BC%E3%83%B3-%E3%83%8F%E3%82%A4%E3%82%AF%E3%83%A9%E3%82%B9%E3%83%91%E3%83%83%E3%82%AF-tag-team-gx-%E3%82%BF%E3%83%83%E3%82%B0%E3%82%AA%E3%83%BC%E3%83%AB%E3%82%B9%E3%82%BF%E3%83%BC%E3%82%BA/products.json?limit=250&page=1",
+              "url": "https://torecacamp-pokemon.com/collections/sv3-%E9%BB%92%E7%82%8E%E3%81%AE%E6%94%AF%E9%85%8D%E8%80%85/products.json?limit=250&page=1",
               "page": 1,
               "lane": "priority",
-              "previousCheckedAt": "2026-12-17T20:58:06.598Z",
-              "observedAt": "2026-12-18T00:32:50.756Z",
+              "previousCheckedAt": "2026-12-17T19:01:55.217Z",
+              "observedAt": "2026-12-18T06:01:45.525Z",
               "coverageKnown": true,
               "expectedIds": [
-                "pk-6077",
-                "pk-6027",
-                "pk-6030",
-                "x-91272",
-                "x-396073",
-                "pk-6054",
-                "x-396059",
-                "pk-5791",
-                "pk-6015",
-                "pk-6036",
-                "pk-6038",
-                "pk-6041",
-                "pk-5805",
-                "official-sm12a-010",
-                "official-sm12a-082"
+                "pk-45925",
+                "pk-45930"
               ],
               "advanceCursor": true,
-              "maintenanceDeadlineAt": "2026-12-17T21:47:26.300Z",
-              "productCount": 250,
-              "verified": 77,
-              "fixedVerified": 6,
-              "criticalVerified": 0,
+              "maintenanceDeadlineAt": "2026-12-18T01:01:55.217Z",
+              "productCount": 141,
+              "verified": 68,
+              "fixedVerified": 1,
+              "criticalVerified": 1,
               "newLinks": 0,
               "omitted": {
-                "identity": 162,
+                "identity": 73,
                 "condition": 0,
-                "hold": 11,
+                "hold": 0,
                 "binding": 0,
                 "price": 0,
                 "otherProduct": 0
               },
-              "bytes": 579768,
-              "fetchMs": 312,
-              "payloadHash": "1ab375157a32a551a41a98ee387ce60c6f0ff7ec609aa58780325e279addfca8"
+              "bytes": 242387,
+              "fetchMs": 170,
+              "payloadHash": "9a4f758e6089371a9b62ba7295c7f72f01043b2ef04c06656ca32cf6c111b9e5"
             }
           ],
-          "elapsedMs": 4204,
+          "elapsedMs": 4105,
           "queue": {
-            "asOf": "2026-12-18T00:33:29.099Z",
+            "asOf": "2026-12-18T06:02:25.138Z",
             "routes": 158,
-            "unfinishedPages": 7,
+            "unfinishedPages": 8,
             "unchecked": 0,
             "waitTimeUnknown": 0,
-            "longestKnownWaitMs": 174680034
+            "longestKnownWaitMs": 178165160
           }
         },
         "fixedEvidence": {
           "planned": [
-            "x-91227",
-            "x-91222",
-            "x-91243",
-            "x-91255",
-            "x-91256",
-            "x-91258",
-            "x-91261",
-            "x-91246",
-            "x-91263",
-            "x-91219",
-            "x-91235",
-            "x-91226",
-            "x-91214",
-            "x-91215",
-            "x-91229",
-            "x-91230",
-            "x-91225",
-            "x-91242",
-            "x-91251",
-            "x-91252",
-            "pk-6077",
-            "pk-6030",
-            "x-91272",
-            "pk-6015",
-            "pk-6036",
-            "pk-6041",
-            "pk-14592",
+            "pk-73731",
+            "pk-73737",
+            "pk-73747",
+            "pk-45925",
             "pk-3123",
             "pk-4687",
             "pk-4376",
+            "pk-2282",
+            "pk-2426",
             "x-91121",
             "pk-5202",
-            "pk-2282",
-            "pk-2426"
+            "pk-2247",
+            "x-127727",
+            "pk-2704"
           ],
           "attempted": [
-            "x-91227",
-            "x-91222",
-            "x-91243",
-            "x-91255",
-            "x-91256",
-            "x-91258",
-            "x-91261",
-            "x-91246",
-            "x-91263",
-            "x-91219",
-            "x-91235",
-            "x-91226",
-            "x-91214",
-            "x-91215",
-            "x-91229",
-            "x-91230",
-            "x-91225",
-            "x-91242",
-            "x-91251",
-            "x-91252",
-            "pk-6077",
-            "pk-6030",
-            "x-91272",
-            "pk-6015",
-            "pk-6036",
-            "pk-6041",
-            "pk-14592",
+            "pk-73731",
+            "pk-73737",
+            "pk-73747",
+            "pk-45925",
             "pk-3123",
             "pk-4687",
             "pk-4376",
+            "pk-2282",
+            "pk-2426",
             "x-91121",
             "pk-5202",
-            "pk-2282",
-            "pk-2426"
+            "pk-2247",
+            "x-127727",
+            "pk-2704"
           ],
           "observations": [
             {
-              "id": "x-91263",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
+              "id": "pk-73747",
+              "at": "2026-12-18T06:01:42.297Z",
+              "requestStartedAt": "2026-12-18T06:01:42.055Z"
             },
             {
-              "id": "x-91243",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
+              "id": "pk-73731",
+              "at": "2026-12-18T06:01:42.297Z",
+              "requestStartedAt": "2026-12-18T06:01:42.055Z"
             },
             {
-              "id": "x-91222",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
+              "id": "pk-73737",
+              "at": "2026-12-18T06:01:42.297Z",
+              "requestStartedAt": "2026-12-18T06:01:42.055Z"
             },
             {
-              "id": "x-91255",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91256",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91258",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91261",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91246",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91219",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91235",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91226",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91227",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91214",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91215",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91229",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91230",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91225",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91242",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91251",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "x-91252",
-              "at": "2026-12-18T00:32:47.524Z",
-              "requestStartedAt": "2026-12-18T00:32:47.147Z"
-            },
-            {
-              "id": "pk-6015",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "pk-6030",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "x-91272",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "pk-6077",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "pk-6036",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "pk-6041",
-              "at": "2026-12-18T00:32:50.756Z",
-              "requestStartedAt": "2026-12-18T00:32:50.444Z"
-            },
-            {
-              "id": "pk-14592",
-              "at": "2026-12-18T00:32:52.712Z",
-              "requestStartedAt": "2026-12-18T00:32:52.643Z"
+              "id": "pk-45925",
+              "at": "2026-12-18T06:01:45.525Z",
+              "requestStartedAt": "2026-12-18T06:01:45.355Z"
             },
             {
               "id": "pk-3123",
-              "at": "2026-12-18T00:32:56.010Z",
-              "requestStartedAt": "2026-12-18T00:32:55.942Z"
+              "at": "2026-12-18T06:01:46.532Z",
+              "requestStartedAt": "2026-12-18T06:01:46.455Z"
             },
             {
               "id": "pk-4687",
-              "at": "2026-12-18T00:32:57.114Z",
-              "requestStartedAt": "2026-12-18T00:32:57.043Z"
+              "at": "2026-12-18T06:01:47.623Z",
+              "requestStartedAt": "2026-12-18T06:01:47.555Z"
             },
             {
               "id": "pk-4376",
-              "at": "2026-12-18T00:32:58.213Z",
-              "requestStartedAt": "2026-12-18T00:32:58.143Z"
-            },
-            {
-              "id": "x-91121",
-              "at": "2026-12-18T00:33:00.419Z",
-              "requestStartedAt": "2026-12-18T00:33:00.341Z"
-            },
-            {
-              "id": "pk-5202",
-              "at": "2026-12-18T00:33:01.522Z",
-              "requestStartedAt": "2026-12-18T00:33:01.442Z"
+              "at": "2026-12-18T06:01:48.737Z",
+              "requestStartedAt": "2026-12-18T06:01:48.655Z"
             },
             {
               "id": "pk-2282",
-              "at": "2026-12-18T00:33:05.907Z",
-              "requestStartedAt": "2026-12-18T00:33:05.843Z"
+              "at": "2026-12-18T06:01:54.234Z",
+              "requestStartedAt": "2026-12-18T06:01:54.159Z"
             },
             {
               "id": "pk-2426",
-              "at": "2026-12-18T00:33:07.035Z",
-              "requestStartedAt": "2026-12-18T00:33:06.942Z"
+              "at": "2026-12-18T06:01:55.328Z",
+              "requestStartedAt": "2026-12-18T06:01:55.260Z"
+            },
+            {
+              "id": "x-91121",
+              "at": "2026-12-18T06:01:58.638Z",
+              "requestStartedAt": "2026-12-18T06:01:58.561Z"
+            },
+            {
+              "id": "pk-5202",
+              "at": "2026-12-18T06:01:59.745Z",
+              "requestStartedAt": "2026-12-18T06:01:59.662Z"
+            },
+            {
+              "id": "pk-2247",
+              "at": "2026-12-18T06:02:12.943Z",
+              "requestStartedAt": "2026-12-18T06:02:12.869Z"
+            },
+            {
+              "id": "x-127727",
+              "at": "2026-12-18T06:02:15.165Z",
+              "requestStartedAt": "2026-12-18T06:02:15.070Z"
+            },
+            {
+              "id": "pk-2704",
+              "at": "2026-12-18T06:02:17.363Z",
+              "requestStartedAt": "2026-12-18T06:02:17.272Z"
             }
           ]
         },
         "maintenanceMode": true,
         "maintenance": {
-          "sitemapIndex": 26,
-          "entryIndex": 935,
+          "sitemapIndex": 27,
+          "entryIndex": 687,
           "cycles": 26,
-          "refreshed": 32789,
+          "refreshed": 32811,
           "newLinks": 209,
-          "checkedAt": "2026-12-18T00:33:29.089Z"
+          "checkedAt": "2026-12-18T06:02:25.129Z"
         },
         "firstPassCompletedAt": "2026-10-08T21:56:31.044Z",
-        "maintenancePendingCount": 603,
+        "maintenancePendingCount": 1009,
         "priceMigration": {
           "version": 1,
-          "updatedAt": "2026-12-18T00:32:45.978Z",
+          "updatedAt": "2026-12-18T06:01:40.876Z",
           "correctedCount": 0,
           "cumulativeCorrectedCount": 0,
           "preCorrectionExtremeCount": 0,
@@ -911,31 +727,31 @@
         "sitemapsSucceeded": 0,
         "listedProducts": 1000,
         "detailFetched": 35,
-        "acquiredCount": 221,
+        "acquiredCount": 234,
         "parsed": 19,
         "stateA": 35,
-        "referenceUpdated": 2,
+        "referenceUpdated": 0,
         "newLinkCount": 0,
-        "updatedCount": 0,
+        "updatedCount": 4,
         "fetchFailureCount": 0,
-        "duplicateUrlCount": 9,
+        "duplicateUrlCount": 668,
         "duplicateProductIdCount": 0,
         "abruptDropDetected": false,
         "previousCatalogCount": 7240,
         "proposedCatalogCount": 7240,
         "progressHealth": {
-          "value": 80795,
-          "previousValue": 80777,
+          "value": 80817,
+          "previousValue": 80799,
           "stagnantRuns": 0,
           "status": "progressing",
-          "checkedAt": "2026-12-18T00:33:29.095Z"
+          "checkedAt": "2026-12-18T06:02:25.135Z"
         },
-        "lastSuccessfulPage": "サイトマップ 26",
+        "lastSuccessfulPage": "サイトマップ 27",
         "lastFailure": null,
         "failedSitemaps": [],
         "stoppingReason": "商品詳細の1回上限 35件に到達",
         "completionStatus": "partial",
-        "completedAt": "2026-12-18T00:33:29.102Z"
+        "completedAt": "2026-12-18T06:02:25.141Z"
       },
       "observedExecutionDays": 2,
       "processedPerExecutionDay": 50,
@@ -945,15 +761,15 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-17T21:39:38.223Z",
-        "to": "2026-12-18T00:34:38.318Z"
+        "from": "2026-12-18T03:47:43.523Z",
+        "to": "2026-12-18T06:03:25.981Z"
       },
       "sinceBaseline": {
         "newLinked": 949,
         "validAdded": 952,
         "validLost": 241,
         "usableNet": 711,
-        "freshnessRecovered": 5991
+        "freshnessRecovered": 5962
       },
       "freshness": null
     },
@@ -986,8 +802,8 @@
       "estimateConditions": "試行量は旧設定を含む観測実行日平均。巡回ETAは残件と同じ単位の新規公開ID/巡回済みURL純増を2日以上記録した場合だけ算出。停止・対象追加・未実行日は別。全項目取得/鮮度達成の期限ではない",
       "usableNet": 0,
       "observationPeriod": {
-        "from": "2026-12-17T21:39:38.223Z",
-        "to": "2026-12-18T00:34:38.318Z"
+        "from": "2026-12-18T03:47:43.523Z",
+        "to": "2026-12-18T06:03:25.981Z"
       },
       "sinceBaseline": {
         "newLinked": 0,
@@ -1103,12 +919,6 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
-        "id": "pk-48980",
-        "setCode": "CLF",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-757134",
         "setCode": "M-P",
         "url": "https://www.psacard.com/spec/psa/14234253",
@@ -1127,9 +937,21 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-48980",
+        "setCode": "CLF",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-671484",
         "setCode": "M-P",
         "url": "https://www.psacard.com/spec/psa/14234253",
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-92094",
+        "setCode": "NEOP",
+        "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
@@ -1139,20 +961,8 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
-        "id": "x-92094",
-        "setCode": "NEOP",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-48994",
         "setCode": "CLF",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-49052",
-        "setCode": "CLK",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1163,7 +973,7 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-49048",
+        "id": "pk-49052",
         "setCode": "CLK",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
@@ -1175,13 +985,13 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-671487",
-        "setCode": "M-P",
-        "url": "https://www.psacard.com/spec/psa/14234253",
+        "id": "pk-49048",
+        "setCode": "CLK",
+        "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-671483",
+        "id": "x-671487",
         "setCode": "M-P",
         "url": "https://www.psacard.com/spec/psa/14234253",
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
@@ -1190,6 +1000,12 @@
         "id": "pk-4425",
         "setCode": "SMP2",
         "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-671483",
+        "setCode": "M-P",
+        "url": "https://www.psacard.com/spec/psa/14234253",
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
@@ -1211,12 +1027,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-92151",
-        "setCode": "PMCG4",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-456141",
         "setCode": "PMCG2",
         "url": null,
@@ -1229,9 +1039,27 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
+        "id": "x-286970",
+        "setCode": "S8A-P",
+        "url": "https://www.psacard.com/pop/tcg-cards/2021/pokemon-japanese-promo-card-pack-25th-anniversary-edition/201768",
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
         "id": "x-671485",
         "setCode": "M-P",
         "url": "https://www.psacard.com/spec/psa/14234253",
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-1587",
+        "setCode": "SM4+",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-92151",
+        "setCode": "PMCG4",
+        "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
@@ -1253,14 +1081,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-1587",
-        "setCode": "SM4+",
+        "id": "pk-18490",
+        "setCode": "CP5",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-18490",
-        "setCode": "CP5",
+        "id": "pk-4304",
+        "setCode": "CP3",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1289,12 +1117,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-4304",
-        "setCode": "CP3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-156179",
         "setCode": "PMCG12",
         "url": null,
@@ -1307,19 +1129,7 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
-        "id": "x-286970",
-        "setCode": "S8A-P",
-        "url": "https://www.psacard.com/pop/tcg-cards/2021/pokemon-japanese-promo-card-pack-25th-anniversary-edition/201768",
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
-      },
-      {
         "id": "pk-1159",
-        "setCode": "CP3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-18541",
         "setCode": "CP3",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
@@ -1331,14 +1141,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-1586",
-        "setCode": "SM1M",
+        "id": "x-92134",
+        "setCode": "PMCGP",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-92134",
-        "setCode": "PMCGP",
+        "id": "pk-18541",
+        "setCode": "CP3",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1355,20 +1165,26 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-49131",
-        "setCode": "CLF",
+        "id": "pk-58068",
+        "setCode": "SVK",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-671488",
-        "setCode": "M-P",
-        "url": "https://www.psacard.com/spec/psa/14234253",
+        "id": "pk-1586",
+        "setCode": "SM1M",
+        "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
         "id": "x-93314",
         "setCode": "PMCGP",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-49131",
+        "setCode": "CLF",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1379,9 +1195,9 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-58068",
-        "setCode": "SVK",
-        "url": null,
+        "id": "x-671488",
+        "setCode": "M-P",
+        "url": "https://www.psacard.com/spec/psa/14234253",
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
@@ -1393,12 +1209,6 @@
       {
         "id": "pk-18489",
         "setCode": "CP5",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-1628",
-        "setCode": "SM4+",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1433,6 +1243,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-1628",
+        "setCode": "SM4+",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-92145",
         "setCode": "PMCGG2",
         "url": null,
@@ -1447,6 +1263,12 @@
       {
         "id": "pk-1282",
         "setCode": "SM1M",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-18477",
+        "setCode": "CP5",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1481,12 +1303,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-18477",
-        "setCode": "CP5",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-263338",
         "setCode": "SVJL",
         "url": null,
@@ -1511,6 +1327,18 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-20953",
+        "setCode": "M",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-1816",
+        "setCode": "XY4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-36841",
         "setCode": "EM",
         "url": null,
@@ -1529,6 +1357,12 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
+        "id": "pk-737",
+        "setCode": "SM4+",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-58608",
         "setCode": "PTM",
         "url": null,
@@ -1543,12 +1377,6 @@
       {
         "id": "x-106112",
         "setCode": "SMD",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-20953",
-        "setCode": "M",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1583,22 +1411,16 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-737",
-        "setCode": "SM4+",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-18495",
         "setCode": "CP5",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-1816",
-        "setCode": "XY4",
+        "id": "x-744298",
+        "setCode": "M2A",
         "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
         "id": "x-453428",
@@ -1661,22 +1483,10 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-3855",
-        "setCode": "XY8-B",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-1283",
         "setCode": "SM1M",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-744298",
-        "setCode": "M2A",
-        "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
         "id": "x-453285",
@@ -1705,6 +1515,12 @@
       {
         "id": "pk-6206",
         "setCode": "CP3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-3855",
+        "setCode": "XY8-B",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1769,12 +1585,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-4303",
-        "setCode": "CP3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-6384",
         "setCode": "XY4",
         "url": null,
@@ -1799,8 +1609,8 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-452687",
-        "setCode": "PCG-P",
+        "id": "x-467419",
+        "setCode": "PMCGP",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1853,6 +1663,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-253253",
+        "setCode": "SM-P",
+        "url": null,
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
         "id": "x-450623",
         "setCode": "10TH",
         "url": null,
@@ -1861,6 +1677,12 @@
       {
         "id": "x-459395",
         "setCode": "NEO1",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-362",
+        "setCode": "SM7A",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1889,14 +1711,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-362",
-        "setCode": "SM7A",
+        "id": "pk-4383",
+        "setCode": "SMP2",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-4383",
-        "setCode": "SMP2",
+        "id": "pk-4303",
+        "setCode": "CP3",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -1913,14 +1735,20 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-93313",
+        "setCode": "PMCGP",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-93194",
         "setCode": "043DPTP",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-467419",
-        "setCode": "PMCGP",
+        "id": "x-452687",
+        "setCode": "PCG-P",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2033,6 +1861,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-3576",
+        "setCode": "SML",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-18539",
         "setCode": "CP3",
         "url": null,
@@ -2069,14 +1903,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-4950",
-        "setCode": "175XYP",
+        "id": "x-320350",
+        "setCode": "L2-L",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-309408",
-        "setCode": "PMCG4",
+        "id": "x-93005",
+        "setCode": "PMCG12",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2111,22 +1945,10 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-450627",
-        "setCode": "10TH",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-457741",
         "setCode": "PMCGGYM2",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-253253",
-        "setCode": "SM-P",
-        "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
         "id": "x-520383",
@@ -2159,16 +1981,16 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-453429",
+        "setCode": "DPT-P",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-6109",
         "setCode": "XY",
         "url": "https://www.psacard.com/pop/tcg-cards/2016/pokemon-japanese-xy-starter-pack/134700",
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
-      },
-      {
-        "id": "pk-3576",
-        "setCode": "SML",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
         "id": "pk-6106",
@@ -2189,16 +2011,22 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-708759",
+        "setCode": "SV-P",
+        "url": null,
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
         "id": "pk-2555",
         "setCode": "SMI",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-708759",
-        "setCode": "SV-P",
+        "id": "x-456156",
+        "setCode": "PMCG2",
         "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
         "id": "pk-3841",
@@ -2249,20 +2077,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-4950",
+        "setCode": "175XYP",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-20992",
         "setCode": "EM",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-93313",
-        "setCode": "PMCGP",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-320350",
-        "setCode": "L2-L",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2275,6 +2097,12 @@
       {
         "id": "pk-18658",
         "setCode": "068XYP",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-309408",
+        "setCode": "PMCG4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2309,6 +2137,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-450627",
+        "setCode": "10TH",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-93201",
         "setCode": "PT-C",
         "url": null,
@@ -2339,14 +2173,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-456652",
-        "setCode": "PMCG4",
+        "id": "x-459403",
+        "setCode": "NEO1",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-459403",
-        "setCode": "NEO1",
+        "id": "x-467863",
+        "setCode": "PMCGP",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2363,8 +2197,8 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-453429",
-        "setCode": "DPT-P",
+        "id": "x-456657",
+        "setCode": "PMCG4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2393,6 +2227,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-391677",
+        "setCode": "SM6A",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-20720",
         "setCode": "SP4",
         "url": null,
@@ -2407,6 +2247,12 @@
       {
         "id": "pk-48985",
         "setCode": "CLF",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-47882",
+        "setCode": "SVEM",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2495,6 +2341,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-109396",
+        "setCode": "DP3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-59115",
         "setCode": "PCG",
         "url": null,
@@ -2567,8 +2419,20 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-456652",
+        "setCode": "PMCG4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-456327",
         "setCode": "PMCG3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-1123",
+        "setCode": "SM0",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2581,12 +2445,6 @@
       {
         "id": "x-459252",
         "setCode": "PRMF1",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-456657",
-        "setCode": "PMCG4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2639,18 +2497,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-456156",
-        "setCode": "PMCG2",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-391677",
-        "setCode": "SM6A",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-56532",
         "setCode": "PCG7",
         "url": null,
@@ -2681,12 +2527,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-47882",
-        "setCode": "SVEM",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-48990",
         "setCode": "CLF",
         "url": null,
@@ -2707,12 +2547,6 @@
       {
         "id": "x-91426",
         "setCode": "XY-P",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-459741",
-        "setCode": "SV-P",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2897,6 +2731,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-459270",
+        "setCode": "PRMF3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-456650",
         "setCode": "PMCG4",
         "url": null,
@@ -2905,18 +2745,6 @@
       {
         "id": "x-434019",
         "setCode": "DP3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-1123",
-        "setCode": "SM0",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-467863",
-        "setCode": "PMCGP",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -2981,6 +2809,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-454103",
+        "setCode": "PMCGG1",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-96671",
         "setCode": "S8B",
         "url": null,
@@ -3001,6 +2835,12 @@
       {
         "id": "pk-18552",
         "setCode": "CP3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-432354",
+        "setCode": "ADV2",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3067,12 +2907,6 @@
       {
         "id": "x-456341",
         "setCode": "PMCG3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-432354",
-        "setCode": "ADV2",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3149,6 +2983,18 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-17854",
+        "setCode": "SM-P",
+        "url": null,
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
+        "id": "x-459741",
+        "setCode": "SV-P",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-91951",
         "setCode": "E5",
         "url": null,
@@ -3193,12 +3039,6 @@
       {
         "id": "pk-18825",
         "setCode": "021PLAY",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-18826",
-        "setCode": "032PLAY",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3347,12 +3187,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-109396",
-        "setCode": "DP3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-18830",
         "setCode": "004PLAY",
         "url": null,
@@ -3479,12 +3313,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-456647",
-        "setCode": "PMCG4",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-409925",
         "setCode": "L2-L",
         "url": null,
@@ -3493,18 +3321,6 @@
       {
         "id": "x-453290",
         "setCode": "DP-P",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-18980",
-        "setCode": "BW2",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-452683",
-        "setCode": "PCG-P",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3553,12 +3369,6 @@
       {
         "id": "pk-58616",
         "setCode": "PTS",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-459270",
-        "setCode": "PRMF3",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3665,12 +3475,6 @@
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
-        "id": "x-459266",
-        "setCode": "PRMF3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-493581",
         "setCode": "SWSH050",
         "url": null,
@@ -3683,6 +3487,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-459266",
+        "setCode": "PRMF3",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-3848",
         "setCode": "XY2",
         "url": null,
@@ -3691,12 +3501,6 @@
       {
         "id": "pk-20969",
         "setCode": "B",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-454103",
-        "setCode": "PMCGG1",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3727,6 +3531,12 @@
       {
         "id": "x-456660",
         "setCode": "PMCG4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-3869",
+        "setCode": "XY8",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -3845,6 +3655,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-744296",
+        "setCode": "M2A",
+        "url": null,
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
         "id": "x-397444",
         "setCode": "SML",
         "url": null,
@@ -3905,19 +3721,7 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-440467",
-        "setCode": "013PLAY",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-14721",
-        "setCode": "SM-P",
-        "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
-      },
-      {
-        "id": "pk-17854",
         "setCode": "SM-P",
         "url": null,
         "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
@@ -4001,6 +3805,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-18826",
+        "setCode": "032PLAY",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-6383",
         "setCode": "XY3",
         "url": null,
@@ -4057,12 +3867,6 @@
       {
         "id": "pk-58628",
         "setCode": "PT3",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-37896",
-        "setCode": "PCG4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4189,12 +3993,6 @@
       {
         "id": "pk-18831",
         "setCode": "005PLAY",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-406759",
-        "setCode": "BW9",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4367,12 +4165,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-562594",
-        "setCode": "LL",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-3930",
         "setCode": "XY4",
         "url": null,
@@ -4493,12 +4285,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-20917",
-        "setCode": "010022",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-3850",
         "setCode": "PCGRS",
         "url": null,
@@ -4517,8 +4303,8 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-91707",
-        "setCode": "DP4",
+        "id": "x-456647",
+        "setCode": "PMCG4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4535,8 +4321,26 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-91707",
+        "setCode": "DP4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-18980",
+        "setCode": "BW2",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-37446",
         "setCode": "PCGS-SI",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-452683",
+        "setCode": "PCG-P",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4577,6 +4381,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-683724",
+        "setCode": "M",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-454985",
         "setCode": "PMCGGREEN",
         "url": null,
@@ -4609,6 +4419,12 @@
       {
         "id": "pk-559",
         "setCode": "XY9",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-558727",
+        "setCode": "L2-L",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4775,6 +4591,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-744297",
+        "setCode": "M2A",
+        "url": null,
+        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
+      },
+      {
         "id": "x-309369",
         "setCode": "PMCG12",
         "url": null,
@@ -4807,12 +4629,6 @@
       {
         "id": "pk-3555",
         "setCode": "SML",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-336638",
-        "setCode": "SM5S",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4889,12 +4705,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-683724",
-        "setCode": "M",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "pk-1129",
         "setCode": "XY1",
         "url": null,
@@ -4903,12 +4713,6 @@
       {
         "id": "pk-80615",
         "setCode": "XY5",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-446947",
-        "setCode": "DP5",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -4945,12 +4749,6 @@
       {
         "id": "x-261177",
         "setCode": "SV-P",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-3869",
-        "setCode": "XY8",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -5035,6 +4833,12 @@
       {
         "id": "x-455495",
         "setCode": "PMCG12",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-336638",
+        "setCode": "SM5S",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -5195,8 +4999,8 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-1767",
-        "setCode": "SM7B",
+        "id": "pk-18494",
+        "setCode": "CP5",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -5261,12 +5065,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-744296",
-        "setCode": "M2A",
-        "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
-      },
-      {
         "id": "x-397446",
         "setCode": "SML",
         "url": null,
@@ -5287,12 +5085,6 @@
       {
         "id": "x-390879",
         "setCode": "XY9",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-389960",
-        "setCode": "XY8",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -5633,6 +5425,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-440467",
+        "setCode": "013PLAY",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-48298",
         "setCode": "PT-R",
         "url": null,
@@ -5747,12 +5545,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-91972",
-        "setCode": "E5",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-656690",
         "setCode": "151C",
         "url": null,
@@ -5815,6 +5607,12 @@
       {
         "id": "x-406760",
         "setCode": "BW9",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-6243",
+        "setCode": "BW8",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -6407,12 +6205,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-406105",
-        "setCode": "BW6",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-406103",
         "setCode": "BW6",
         "url": null,
@@ -6611,6 +6403,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-3907",
+        "setCode": "BW5-G",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-562346",
         "setCode": "L3",
         "url": null,
@@ -6619,6 +6417,12 @@
       {
         "id": "x-683736",
         "setCode": "M",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-406759",
+        "setCode": "BW9",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -7151,6 +6955,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-562594",
+        "setCode": "LL",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "pk-80664",
         "setCode": "EBB",
         "url": null,
@@ -7237,6 +7047,12 @@
       {
         "id": "pk-1663",
         "setCode": "CP4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "x-406105",
+        "setCode": "BW6",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -7561,6 +7377,12 @@
       {
         "id": "x-432338",
         "setCode": "ADV2",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-20917",
+        "setCode": "010022",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -8165,12 +7987,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-558727",
-        "setCode": "L2-L",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-309442",
         "setCode": "PMCG2",
         "url": null,
@@ -8603,12 +8419,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-516401",
-        "setCode": "SP5",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-556901",
         "setCode": "L1-S",
         "url": null,
@@ -8727,12 +8537,6 @@
         "setCode": "XY1",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "x-744297",
-        "setCode": "M2A",
-        "url": null,
-        "cause": "保存原票あり・名称/完全仕様の再照合待ち（新規通信不要）"
       },
       {
         "id": "x-109152",
@@ -8975,14 +8779,14 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-404913",
-        "setCode": "BW4",
+        "id": "pk-3702",
+        "setCode": "PT2",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "pk-3702",
-        "setCode": "PT2",
+        "id": "x-404913",
+        "setCode": "BW4",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -9215,6 +9019,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-446947",
+        "setCode": "DP5",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-454507",
         "setCode": "PMCGG2",
         "url": null,
@@ -9341,6 +9151,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "x-404904",
+        "setCode": "BW4",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-683721",
         "setCode": "M",
         "url": null,
@@ -9433,6 +9249,12 @@
       {
         "id": "x-456151",
         "setCode": "PMCG2",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
+        "id": "pk-65636",
+        "setCode": "ADV1",
         "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
@@ -9815,12 +9637,6 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
-        "id": "x-404904",
-        "setCode": "BW4",
-        "url": null,
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
         "id": "x-562743",
         "setCode": "B",
         "url": null,
@@ -10013,6 +9829,12 @@
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
+        "id": "pk-53113",
+        "setCode": "SVHM",
+        "url": null,
+        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
+      },
+      {
         "id": "x-109114",
         "setCode": "L1-S",
         "url": null,
@@ -10076,12 +9898,6 @@
         "id": "x-659345",
         "setCode": "M-P",
         "url": "https://www.psacard.com/spec/psa/14234253",
-        "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
-      },
-      {
-        "id": "pk-18494",
-        "setCode": "CP5",
-        "url": null,
         "cause": "PSA取得許諾確認待ち・保存済み紐付け/保留根拠は保持"
       },
       {
@@ -10537,11 +10353,11 @@
     ]
   },
   "progress": {
-    "listed": 13452,
-    "analyzable": 2920,
-    "pending": 10532,
-    "oneAway": 2225
+    "listed": 13453,
+    "analyzable": 2919,
+    "pending": 10534,
+    "oneAway": 2226
   },
-  "newlyAnalyzable": 3,
+  "newlyAnalyzable": 1,
   "note": "一時障害の再試行、個別URL隔離、取得元停止を区別。未取得をデータ不存在に変更しない。巡回完了と全項目取得・最新価格は別"
 }
