@@ -34,7 +34,43 @@ async function render(digest) {
   return elements.list.innerHTML;
 }
 
+function testPriceIndex() {
+  const trend = require('./build_market_trend');
+  const dates = [1, 2, 3, 4, 5, 7, 8, 9].map(n => '2026-12-0' + n);
+  const cards = {};
+  for (let i = 0; i < 200; i++) {
+    const price = i < 100 ? 4000 : 2000;
+    cards['price' + i] = [2000, price, price / 2, price, price / 2, price * 2, price, price].map((p, j) => {
+      const row = [dates[j], 500, p];
+      row[10] = [time(dates[j]), i === 0 && j >= 3 ? 'different' : 'proof' + i];
+      return row;
+    });
+  }
+  write('index/work/market_stability_history.json', { dates, cards });
+  write('index/data/card-catalog-completion.json', { cards: Object.fromEntries(
+    Object.keys(cards).map(id => [id, { rd: '2026-01-01' }])) });
+  const run = date => {
+    const digest = trend.build(path.join(root, 'index'), Date.parse(time(date)));
+    assert.equal(Object.hasOwn(digest, 'index'), false);
+    return read('index/data/market-trend.json').days;
+  };
+  const prefix = run(dates[2]);
+  const days = run(dates.at(-1));
+  // Half double, half stay flat. One changed fingerprint leaves 199 pairs on 12/4.
+  assert.equal(days[3].day.groups.all.compared, 199);
+  assert.equal(days[5].stale, true);
+  assert.equal(days[8].stale, true, 'a repeated snapshot is not a new observation');
+  const expected = [100, 141.421356, 70.710678, null, 35.355339, null, null, 17.67767, null];
+  for (const key of ['all', 'under10k', 'under18']) assert.deepEqual(days.map(d => d.index[key]), expected);
+  assert(days.every(d => d.index.under30k === null));
+  assert.deepEqual(days.slice(0, prefix.length), prefix);
+  write('index/data/market-trend.json', { days: days.map(({ index, ...day }) => day) });
+  assert.deepEqual(run(dates.at(-1)), days, 'rebuild all levels from local history without archived indices');
+  assert.deepEqual(run(dates.at(-1)), days, 'rebuilding does not compound a second time');
+}
+
 async function test() {
+  testPriceIndex();
   const cards = {};
   for (let i = 0; i < 20; i++) {
     const endPrice = [9000, 10000, 30000, 100000][i] || 20000;
@@ -81,6 +117,7 @@ async function test() {
   let digest = run(end, ['b', 'c', 'd']);
   digest = run(end, ['b', 'c']);
   const m = digest.market, history = read('data/market-trend.json');
+  assert.equal(Object.hasOwn(m, 'index'), false);
   const at = date => history.days.find(row => row.date === date);
   assert.equal(history.days[0].date, '2026-08-16');
   assert.equal(history.days[0].day, undefined);

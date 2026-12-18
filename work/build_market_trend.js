@@ -11,6 +11,7 @@ const ROOT = path.join(__dirname, '..');
 const FILE = 'data/market-trend.json';
 const DAY = 86400000;
 const PERIODS = [7, 30, 91];
+const INDEX_MIN_PAIRS = 200;
 const PRICE_BANDS = [
   [10000, 'under10k', '1万円未満'],
   [30000, 'under30k', '1万〜3万円未満'],
@@ -139,7 +140,7 @@ function stats(rows) {
   };
 }
 
-function marketWindow(before, current, listings, releases, asOf) {
+function marketRows(before, current, listings, releases) {
   const groups = Object.fromEntries(Object.keys(GROUPS).map(key => [key, []]));
   const rawChanges = [], premiumChanges = [];
   let unknownRelease = 0;
@@ -163,11 +164,30 @@ function marketWindow(before, current, listings, releases, asOf) {
       premiumChanges.push(pct(now.price, now.raw) - pct(then.price, then.raw));
     }
   }
+  return { groups, unknownRelease, rawChanges, premiumChanges };
+}
+
+function marketWindow({ groups, unknownRelease, rawChanges, premiumChanges }, listings, asOf) {
   return {
     groups: Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, stats(rows)])),
     unknownRelease, stage2Observed: Boolean(listings),
     raw: { asOf, compared: rawChanges.length, medianPct: round(median(rawChanges)), premiumDeltaPp: round(median(premiumChanges)) },
   };
+}
+
+// Only consecutive observations contribute. Keep the unrounded level across
+// gaps, but publish no point for a missing or undersampled comparison.
+function priceIndex(levels, groups) {
+  return Object.fromEntries(Object.keys(GROUPS).map(key => {
+    const rows = groups?.[key];
+    if (!rows || rows.length < INDEX_MIN_PAIRS) return [key, null];
+    if (levels[key] == null) levels[key] = 100;
+    else {
+      const sum = rows.reduce((total, row) => total + Math.log(row.to / row.from), 0);
+      levels[key] *= Math.exp(sum / rows.length);
+    }
+    return [key, Number(levels[key].toFixed(6))];
+  }));
 }
 
 function buybackDays(input, through) {
@@ -414,14 +434,17 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   }]));
   const states = new Map((profileStates || read(root, 'data/daily-digest.json')?.marketCandidateHistory || []).map(row => [row.date, row]));
   const days = [], byReportDate = new Map(), markets = new Map();
+  const levels = {};
   for (let day = archived?.days?.[0]?.date < start ? archived.days[0].date : start; day <= date; day = shift(day, 1)) {
     const old = past.get(day), asOf = dates.findLast(value => value <= day);
     if (!asOf && old) {
+      for (const [key, value] of Object.entries(old.index || {})) if (positive(value)) levels[key] = value;
       days.push(old);
       byReportDate.set(day, old);
       continue;
     }
     if (!asOf) continue;
+    let index;
     if (!markets.has(asOf)) {
       const current = byDate.get(asOf), currentListings = listings.get(asOf);
       const releases = new Map([...current.keys()].map(id => [id, releaseAgeBand({ releaseDate: releaseDates.get(id) }, asOf).key]));
@@ -429,7 +452,8 @@ function build(root = ROOT, now = Date.now(), profileStates) {
         const targetDate = shift(asOf, -length), compareDate = comparison(dates, targetDate);
         if (!compareDate) return old?.asOf === asOf && targetDate < start && old.periods.find(row => row.days === length)?.compareDate
           ? old.periods.find(row => row.days === length) : { days: length, targetDate, compareDate };
-        return { days: length, targetDate, compareDate, ...marketWindow(byDate.get(compareDate), current, currentListings, releases, asOf) };
+        const rows = marketRows(byDate.get(compareDate), current, currentListings, releases);
+        return { days: length, targetDate, compareDate, ...marketWindow(rows, currentListings, asOf) };
       });
       const week = periods[0], prior = byReportDate.get(week.compareDate);
       const supply = week.compareDate && byDate.has(week.compareDate)
@@ -439,10 +463,14 @@ function build(root = ROOT, now = Date.now(), profileStates) {
       const key = phaseFor(week, prior?.periods?.[0], supply);
       const phase = key ? { key, label: PHASES[key][0], since: lastPhase?.key === key ? lastPhase.since : asOf } : null;
       const previousObservation = dates.findLast(value => value < asOf);
+      const daily = marketRows(byDate.get(previousObservation) || current, current, currentListings, releases);
       const dayChange = previousObservation ? {
         days: 1, targetDate: shift(asOf, -1), compareDate: previousObservation,
-        ...marketWindow(byDate.get(previousObservation), current, currentListings, releases, asOf),
+        ...marketWindow(daily, currentListings, asOf),
       } : null;
+      // The first snapshot establishes the base. Later groups (e.g. stage 2)
+      // start at 100 on their first qualifying day.
+      if (!dayChange || dayChange.compareDate === dayChange.targetDate) index = priceIndex(levels, daily.groups);
       markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups), ...(dayChange && { day: dayChange }) });
     }
     const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
@@ -453,7 +481,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     const midWords = pace && midRead(pace);
     const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key), ...(gemRead && { gemRead }), ...(midWords && { midRead: midWords }) };
     const report = {
-      date: day, ...markets.get(asOf), stale: asOf !== day,
+      date: day, ...markets.get(asOf), stale: asOf !== day, index: index || priceIndex(levels, null),
       candidates: candidateTrend(day, candidates, states, old?.candidates),
       buyback: latestBuyback?.compareDate || !old?.buyback ? latestBuyback : old.buyback,
       ...(next && { nextRelease: { date: next, daysAway: (Date.parse(next) - Date.parse(day)) / DAY } }),
@@ -483,7 +511,8 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   const earlier = last?.grading && days.slice(0, -1).findLast(report => report.grading?.asOf && report.grading.asOf < last.grading.asOf)?.grading;
   const previousGrading = earlier ? { asOf: earlier.asOf, cards: earlier.cards ?? null, pacePct: earlier.pacePct ?? null,
     submittedPacePct: earlier.submitted?.pacePct ?? null, gemRateWeek: earlier.gemRate?.week ?? null } : null;
-  return { groups: GROUPS, ...last, ...(previous && { previous }), ...(previousGrading && { previousGrading }) };
+  const { index, ...digest } = last;
+  return { groups: GROUPS, ...digest, ...(previous && { previous }), ...(previousGrading && { previousGrading }) };
 }
 
 if (require.main === module) {
