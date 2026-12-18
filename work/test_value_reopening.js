@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('fs'),model=require('../psa-plan-model'),variants=require('./search_profile_variants');
 const data=require('../data/psa-japan-services.json'),plan=data.plans.find(p=>p.id==='value'),c=require('./priority-search-profiles.json');
 // The 2026-12-02 official table lowered the Value fee and shortened the published turnaround.
-assert.equal(model.problem(plan),null);assert.equal(plan.price,4980);assert.equal(plan.businessDays,100);assert.equal(plan.calendarDays,140);assert.equal(plan.declaredValueMax,80000);assert(model.submissionProblem(plan,Date.parse('2026-10-29T23:59:59+09:00')));assert.equal(model.submissionProblem(plan,Date.parse('2026-10-30T00:00:00+09:00')),null);
+assert.equal(model.problem(plan),null);assert.equal(plan.price,4980);assert.equal(plan.businessDays,75);assert.equal(plan.calendarDays,105);assert.equal(plan.declaredValueMax,80000);assert(model.submissionProblem(plan,Date.parse('2026-10-29T23:59:59+09:00')));assert.equal(model.submissionProblem(plan,Date.parse('2026-10-30T00:00:00+09:00')),null);
 const a=new URL(c.profiles.find(p=>p.id==='A').url),v=new URL(c.additionalProfiles.find(p=>p.id==='V').url),keys=['psaPlan','fee','lock','psaMax'];assert.deepEqual([...v.searchParams].filter(([k])=>!keys.includes(k)),[...a.searchParams].filter(([k])=>!keys.includes(k)));assert.equal(v.searchParams.get('fee'),'6980');assert.equal(v.searchParams.get('lock'),'175');assert.equal(v.searchParams.get('psaMax'),'80000');assert.equal(a.searchParams.get('psaPlan'),'standard');
 // Freeze the original reopening comparison independently of later user buy-basis changes.
 const prior={...c,focusProfileIds:['V-auto-20261101','B-auto-20261101']};

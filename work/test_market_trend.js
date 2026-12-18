@@ -133,7 +133,7 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
   // Owner 12-15: the phase name is a coloured chip on the 7日 line, in the headline and in the details.
   assert.equal(m.phase.key, 'rebound');
   const chip = '<span class="chip phase phase-rebound">反発</span>';
@@ -173,7 +173,10 @@ async function test() {
   const tenth = n => Math.round(n * 10) / 10;
   const shift = tenth(tenth(all.updatedMedianPct) - tenth(m.previous.periods[0].updatedMedianPct));
   const shiftText = shift === 0 ? '変わらず' : '<span class="' + (shift < 0 ? 'down' : 'up') + '">' + (shift > 0 ? '+' : '') + shift + 'pt</span>';
-  assert.ok(html.includes('（11/25から ' + shiftText + '）'), shiftText);
+  const market=html.match(/<section id="market".*?<\/section>/)[0];
+  const [visible, explanation]=market.split('<summary>説明</summary>');
+  assert.doesNotMatch(visible, /11\/23比|から [^・]*pt|値動き＝/);
+  assert.ok(explanation.includes('<p>7日（11/23比）（11/25から ' + shiftText + '）</p>'), shiftText);
   assert.doesNotMatch(html, /時点 <span/);
   const noPrevious = { ...digest, market: { ...m } };
   delete noPrevious.market.previous;
@@ -183,7 +186,7 @@ async function test() {
     const copy = JSON.parse(JSON.stringify(digest));
     copy.market.periods[0].groups.all.updatedMedianPct = now;
     copy.market.previous.periods[0].updatedMedianPct = then;
-    return (await render(copy)).match(/<p class="market-quick"><strong>7日[\s\S]*?<\/strong>(（[^）]*）)/)[1].replace(/<[^>]+>/g, '');
+    return (await render(copy)).match(/<p>7日（[^）]*）(（[^）]*）)<\/p>/)[1].replace(/<[^>]+>/g, '');
   };
   assert.equal(await moveFor(-0.6, -0.74), '（11/25から +0.1pt）');
   assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
@@ -228,7 +231,7 @@ async function test() {
   assert.doesNotMatch(nextHtml, /<strong>1日（/);
   // The observation just before is the day before, so it reads 前日から.
   assert.equal(next.market.previous.asOf, end);
-  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） <span class="chip phase/);
+  assert.match(nextHtml, /<p>7日（[^）]+）（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)）<\/p>/);
   // 12-17: the grading lines read like the price lines (one bold figure per line, change from the previous GemRate date, a bar).
   const grading = { asOf: '2026-12-14', cards: 922, week: 13498, monthWeek: 14837, pacePct: -9,
     submitted: { week: 16686, monthWeek: 18280, pacePct: -8.7 }, gemRate: { week: 80.9, month: 81.2 }, read: 'いつもの鑑定ペース' };
@@ -246,6 +249,9 @@ async function test() {
   assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td class="flat" title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
+  const gradingFront=gradingHtml.match(/<section id="market"(.*?)<details/)[1];
+  assert.match(gradingFront, /<span class="chip info">PSA10の伸び鈍化（底の印の材料）<\/span>.*推移のグラフを見る/);
+  assert.doesNotMatch(gradingFront, /色＝|値動き＝|参考：/);
   assert.match(gradingHtml, /参考：中期・長期で PSA10 の伸びが鈍化（底の印の材料）<\/p>/);
   assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
   assert.match(gradingHtml, /短期 7日÷30日・中期 30日÷75日・長期 75日÷200日（仮＝30日÷10\/31〜11\/14）。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。/);
