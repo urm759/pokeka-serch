@@ -368,7 +368,7 @@ setImmediate(()=>{
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
-  assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
+  assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"( open)?><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
   assert.match(returns,/<div class="name">プライオリティ・XP<\/div>/);
@@ -386,10 +386,12 @@ setImmediate(()=>{
   assert.match(foreground, /id="headline".*id="capacity".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.doesNotMatch(toc, /#return-season/);
   const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
-  assert.match(headline, /<details><summary><b>追加 2・外れた 2<\/b> <small>くわしく<\/small><\/summary><div class="change-line good"><b>✓ 新しく入った<\/b>/);
+  // Owner 12-18: the day's changes are not folded.
+  assert.match(headline, /<li><b>追加 2・外れた 2<\/b><div class="change-line good"><b>✓ 新しく入った<\/b>/);
+  assert.doesNotMatch(headline, /<summary><b>追加/);
   const lead=headline.match(/<ul class="lead">(.*?)<\/ul>/)[1];
   assert.ok((lead.match(/<li\b/g)||[]).length<=5);
-  assert.match(lead, /<\/details><\/li><li class="warn"><b>⚠ 赤字の注意<\/b>.*<li class="check"><b>確認<\/b>/);
+  assert.match(lead, /<\/div><\/li><li class="warn"><b>⚠ 赤字の注意<\/b>.*<li class="check"><b>確認<\/b>/);
   assert.doesNotMatch(lead, /<b>(挑戦枠|返却予定|提出の配分|AIおすすめ)<\/b>/);
   // Owner 12-13: a headline card that is on the store sheet jumps there (same page, no new tab); others open the analysis.
   const gainedLine=foreground.match(/<b>✓ 新しく入った<\/b>.*?<\/li>/)[0];
@@ -474,7 +476,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     {id:'user-priority',count:4,previousCount:10},{id:'user-value',count:13,previousCount:19},{id:'user-xp',count:0}
   ],new Map(),new Map());
   assert.match(counts, /<b>マイ条件<\/b> P 4（-6） ／ V 13（-6） ／ XP 0<\/li>/);
-  assert.match(headline,/<summary><b>追加 2（うち戻った 1）・外れた 1<\/b>/,'one card gained in two plans still counts once');
+  assert.match(headline,/<li><b>追加 2（うち戻った 1）・外れた 1<\/b>/,'one card gained in two plans still counts once');
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small>、ニンフィアVMAX CSR（12\/11まで載っていた） <small>XP<\/small><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> ピカチュウV SR <small>XP（バリューには前から）<\/small>/);

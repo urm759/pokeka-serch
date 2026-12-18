@@ -49,7 +49,7 @@ async function render(digest) {
   assert.equal(line, '外の見通し（仮）12月 PSA10 横ばい／素体 下げ止まりを探す');
   // The return months already in 返却予定 carry the outside word of their sale month:
   // value sold from about 5-09 (May), priority and XP from about 3-14 (March).
-  assert.match(html, /<details class="formal"><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
+  assert.match(html, /<details class="formal" open><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
   assert.match(html, /売り出し <b>5月上旬〜中旬<\/b><\/span><span class="chip good">上がりやすい時期<\/span><span class="chip muted">外の見通し（仮）持ち直し<\/span>/);
   const returns = html.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns, /プライオリティ・XP<\/div>.*売り出し <b>3月中旬〜下旬<\/b>.*外の見通し（仮）底の候補/);
@@ -66,6 +66,6 @@ async function render(digest) {
   // Without the reference the market section is unchanged.
   const plain = await render({ date: '2026-12-13', generatedAt: now.toISOString(), market, profiles });
   assert.ok(!plain.includes('外の見通し'));
-  assert.match(plain, /<details class="formal"><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
+  assert.match(plain, /<details class="formal" open><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
   console.log('PASS market outlook reference: provisional, folded outlook, return months by plan, display only');
 })().catch(error => { console.error(error); process.exit(1); });
