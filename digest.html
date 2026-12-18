@@ -84,7 +84,7 @@ summary{cursor:pointer}
 .spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
 .store-sheet button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
 .store-sheet button[aria-pressed="true"]{background:var(--good-bg);color:var(--up);border-color:currentColor}
-.store-sheet .sheet-lines,.sheet-facts{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.store-sheet .sheet-lines,.sheet-facts{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .store-sheet .sheet-lines{margin:2px 0}
 .store-sheet .name .chip{margin:0 0 0 4px}
 .ai-reason{font-size:13px}.ai-reason summary small{color:var(--muted)}
@@ -99,6 +99,7 @@ summary{cursor:pointer}
 .sheet-economics .loss{color:var(--loss)}
 .sheet-lines strong{white-space:nowrap}
 .sheet-stress strong,.sheet-online strong{color:var(--accent)}
+.sheet-stress strong{font-size:17px}
 #offline-banner{padding:8px;background:var(--caution-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
@@ -110,20 +111,10 @@ summary{cursor:pointer}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
 @media (max-width:480px){
-  main{padding:8px 10px 32px}section{padding:10px}.row{font-size:12.5px}
-  .store-sheet .sheet-lines,.sheet-facts{font-size:12px}
-  .store-sheet .sheet-lines:has(strong.chip){font-size:11.5px}
-  .sheet-lines strong.chip,.sheet-lines .chip.warn{font-size:11px;margin:0;padding:0 2px}
-  .sheet-body{overflow:visible}
-  .store-sheet li:has(.sheet-img){position:relative}
-  .store-sheet .sheet-img{position:absolute;left:0;top:7px;width:22px;height:30px;margin:0}
-  .store-sheet li:has(.sheet-img) .sheet-name{display:inline-block;min-height:30px;padding-left:26px}
-  .sheet-body:has(.sheet-badges){display:grid;grid-template-columns:minmax(0,1fr) fit-content(100px);column-gap:3px;align-items:start}
-  .sheet-body:has(.sheet-badges)>.name{display:contents;font-size:13px}
-  .sheet-body:has(.sheet-badges)>.sheet-lines{grid-column:1}
-  .sheet-body:has(.sheet-badges)>.sheet-facts{grid-column:1/-1}
-  .sheet-badges{grid-column:2;grid-row:1/span 3;text-align:right;font-size:12px;line-height:1.3}
-  .store-sheet .sheet-badges .chip{margin:0 0 2px 2px;padding:1px 3px;max-width:100%}
+  main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
+  .store-sheet .sheet-lines{font-size:14px}.sheet-facts{font-size:13px}
+  .sheet-lines strong.chip,.sheet-lines .chip.warn{font-size:12px;margin:0;padding:0 3px}
+  .store-sheet .sheet-badges .chip{margin:0 4px 2px 0}
 }
 </style>
 </head>
