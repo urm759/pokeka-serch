@@ -196,7 +196,8 @@ assert.match(page, /fetch\('\.\/data\/daily-digest\.json\?ts='/);
 // Owner 12-16: red (chip warn / li warn) is only for things that can end in a loss; everything else is a grey "check".
 {
   const redTexts = [...page.matchAll(/class="chip warn"[^>]*>([^<']*)/g)].map(m => m[1].trim());
-  assert(redTexts.length >= 6, 'loss warnings are still red');
+  for (const risk of ['PSA10取得率が低い種類', 'PSA9の損', 'PSA9≒PSA10', 'PSA9 が急に上がった', '申告', '利益なし'])
+    assert(redTexts.some(text => text.includes(risk)), risk + ' stays red');
   for (const text of redTexts) assert.match(text, /損|PSA10取得率が低い|PSA9|申告|利益なし/, 'red is only for loss risks: ' + text);
   for (const text of ['正式条件のみ', '挑戦枠', '境目', 'ぎりぎり', '在庫なし', '価格が古い', '上限まで あと', '安すぎ', 'PSA10が急に増加', '下がりやすい組'])
     assert(!redTexts.some(red => red.includes(text)), text + ' is not red');
@@ -314,6 +315,9 @@ const elements = {meta:{}, list:listen('list'), 'plan-user-value':target('plan-u
   storeSheetFar:{open:false}, storeSheetNone:{hidden:true}};
 elements['sheet-'+stockWatch.id]={closest:selector=>selector==='#storeSheetFar'?elements.storeSheetFar:null,
   scrollIntoView(){scrolled={id:'sheet-'+stockWatch.id,open:elements.storeSheetFar.open};}};
+const planningFold={open:false};
+elements.planning={id:'planning',closest:()=>null,querySelector:()=>planningFold,
+  scrollIntoView(){scrolled={id:'planning',open:planningFold.open};}};
 const rows = [['通常',false,'storeSheetList'],['新着・遠い',true,'storeSheetFarList']].map(([name,newlyAdded,id])=>({
   parentNode:{id}, getAttribute:()=>name, hasAttribute:()=>newlyAdded, hidden:false,
 }));
@@ -364,7 +368,7 @@ setImmediate(()=>{
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
-  assert.match(rendered,/バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月上旬/);
+  assert.match(rendered, /<details class="formal"><summary>返却と提出の計画<\/summary><section id="return-season".*上がりやすい時期.*<section class="capacity" id="capacity">/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
   assert.match(returns,/<div class="name">プライオリティ・XP<\/div>/);
@@ -374,25 +378,31 @@ setImmediate(()=>{
   assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
   assert.match(foreground, /id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表/);
   assert.match(foreground, /資金の11%まで・1枚4%まで（バリュー／プライオリティ）/);
-  assert.match(foreground, /挑戦カード.*challenge=1&amp;card=trial.*挑戦枠のみ.*目利きしだい.*¥10,000/);
-  assert.match(foreground, /PSA9の損が大きい.*ギリギリライン/);
+  assert.match(foreground, /challenge=1&amp;card=trial[^>]*>挑戦カード.*挑戦枠のみ.*目利きしだい.*¥10,000/);
+  assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
-  assert.match(toc, /#headline.*#return-season.*#capacity.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
+  assert.match(toc, /#headline.*#planning.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
-  assert.match(foreground, /<b>追加 2枚<\/b><div class="change-line good"><b>✓ 新しく入った<\/b>/);
+  assert.doesNotMatch(toc, /#return-season|#capacity/);
+  const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
+  assert.match(headline, /<details><summary><b>追加 2・外れた 2<\/b> <small>くわしく<\/small><\/summary><div class="change-line good"><b>✓ 新しく入った<\/b>/);
+  const lead=headline.match(/<ul class="lead">(.*?)<\/ul>/)[1];
+  assert.ok((lead.match(/<li\b/g)||[]).length<=5);
+  assert.match(lead, /<\/details><\/li><li class="warn"><b>⚠ 赤字の注意<\/b>.*<li class="check"><b>確認<\/b>/);
+  assert.doesNotMatch(lead, /<b>(挑戦枠|返却予定|提出の配分|AIおすすめ)<\/b>/);
   // Owner 12-13: a headline card that is on the store sheet jumps there (same page, no new tab); others open the analysis.
   const gainedLine=foreground.match(/<b>✓ 新しく入った<\/b>.*?<\/li>/)[0];
   assert.match(gainedLine, new RegExp('<a class="sheet-jump" href="#sheet-'+stockWatch.id+'">'));
   assert.doesNotMatch(gainedLine, /class="sheet-jump"[^>]*target=/);
-  assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った バリュー<\/span>/);
+  assert.match(foreground, /data-name="新着・遠い .*?" data-gained>.*?<span class="chip good">✓ 新しく入った<\/span>/);
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
-  assert.match(foreground, /<li><b>✗ 外れた<\/b> 2枚 ・ <a [^>]*card=departed[^>]*>外れたカード<\/a> <small>バリュー<\/small><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span>、<a [^>]*card=departed3[^>]*>外れたカード3<\/a> <small>バリュー<\/small><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/li>/);
-  assert.match(foreground, /AIおすすめ<\/b> 1枚 ・ 早見表外<\/li>/);
+  assert.match(foreground, /<div class="change-line info"><b>✗ 外れた<\/b> <a [^>]*card=departed[^>]*>外れたカード<\/a> <small>バリュー<\/small><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span>、<a [^>]*card=departed3[^>]*>外れたカード3<\/a> <small>バリュー<\/small><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/div>/);
   const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
   assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);
   assert.equal((ai.match(/言語モデルは使わず/g) || []).length, 1);
-  assert.match(foreground, /早見表外.*上限 <b>¥8,000<\/b>.*✓ 上限以下/);
-  assert.doesNotMatch(foreground, /href="#sheet-trial">早見表で見る<\/a>/, 'an AI card above the sheet cap is not listed');
+  assert.match(ai, /<h2>AIおすすめ（自動選定・参考） 1枚<\/h2>.*早見表外.*購入 <b>¥8,000<\/b>.*上限 <b>¥8,000<\/b>.*選定理由/);
+  assert.doesNotMatch(ai, /✓ 上限以下|早見表で見る/);
+  assert.doesNotMatch(ai, /#sheet-trial|注目カード/, 'an AI card above the sheet cap is not listed');
   assert.match(foreground, /<li id="sheet-trial" data-name=/);
   assert.equal((foreground.match(/相場の集計が更新遅れ/g)||[]).length,1);
   assert.equal((foreground.match(/PSA9の損が大きい 1枚/g)||[]).length,1);
@@ -409,6 +419,8 @@ setImmediate(()=>{
     elements.list.onclick({target:{closest:()=>link},preventDefault(){prevented=true;}});
     assert.ok(prevented);
   };
+  jump('#planning');
+  assert.deepEqual(scrolled,{id:'planning',open:true});
   jump('#plan-user-value');
   assert.deepEqual(scrolled,{id:'plan-user-value',open:true},'background opens before the jump');
   assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
@@ -439,10 +451,10 @@ setImmediate(()=>{
 
 const script=page.match(/<script>([\s\S]*)<\/script>/)[1];
 const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline().then'))+
-  'return {seasonal,jstDay,saleWindow,storeSheetHtml,headlineHtml,gainedCards};})()',{
-  Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
+  'return {seasonal,jstDay,saleWindow,storeSheetHtml,headlineHtml,gainedCards,aiPicksHtml,groupAiPicks};})()',{
+  URL, Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
 });
-assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],[],new Map(),new Map()),/✗ 外れた/);
+assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/✗ 外れた/);
 {
   const sylveon={id:'pk-23008',name:'ニンフィアVMAX CSR'}, pika={id:'pk-14592',name:'ピカチュウV SR'};
   const own=[
@@ -456,18 +468,36 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],[],new Map(),new Map()),
     state(11,[sylveon.id,pika.id],[],[sylveon.id]),state(15,[sylveon.id,pika.id]),state(10,[],[pika.id]),
   ]};
   const gained=helpers.gainedCards(digest,own);
-  const headline=helpers.headlineHtml(digest,own,[],gained,new Map());
-  assert.match(headline,/<b>追加 2枚<\/b>/,'one card gained in two plans still counts once');
+  const headline=helpers.headlineHtml(digest,own,gained,new Map());
+  const counts=helpers.headlineHtml({},[
+    {id:'user-priority',count:4,previousCount:10},{id:'user-value',count:13,previousCount:19},{id:'user-xp',count:0}
+  ],new Map(),new Map());
+  assert.match(counts, /<b>マイ条件<\/b> P 4（-6） ／ V 13（-6） ／ XP 0<\/li>/);
+  assert.match(headline,/<summary><b>追加 2（うち戻った 1）・外れた 1<\/b>/,'one card gained in two plans still counts once');
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small>、ニンフィアVMAX CSR（12\/11まで載っていた） <small>XP<\/small><\/div>/);
-  assert.match(headline,/✗ 外れた<\/b> 1枚 ・ ピカチュウV SR <small>XP（バリューには前から）<\/small>/);
+  assert.match(headline,/✗ 外れた<\/b> ピカチュウV SR <small>XP（バリューには前から）<\/small>/);
   const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
-  assert.match(sheet,/<span class="chip info">↩ 戻った（12\/15まで載っていた） バリュー<\/span>/);
-  assert.match(sheet,/<span class="chip good">✓ 新しく入った プライオリティ<\/span>/);
+  assert.match(sheet,/<span class="chip info" title="バリューに12\/15まで載っていた">↩ 戻った バリュー<\/span>/);
+  assert.match(sheet,/<span class="chip good">✓ 新しく入った<\/span>/);
+  assert.doesNotMatch(sheet,/まで載っていた）/);
   assert.equal((sheet.match(/ data-gained/g)||[]).length,2);
 }
+{
+  const profile={name:'正式バリュー',url:'https://example.test/?psaPlan=value'};
+  const card={id:'shared',name:'両プランのカード',plan:'value',profile:profile.name,
+    buy:12000,store:'晴れる屋2状態A',url:'https://example.test/shop',cap:17000};
+  const ai={picks:[card]};
+  const sheets=new Map([['shared',{id:'shared',plans:[
+    {plan:'priority',label:'プライオリティ',cap:17000,limits:{stress:21000}},
+    {plan:'value',label:'バリュー',cap:12000,limits:{stress:15000}}]}]]);
+  const html=helpers.aiPicksHtml(ai,[profile],helpers.groupAiPicks(ai,sheets));
+  assert.match(html, /<a class="sheet-jump" href="#sheet-shared">両プランのカード<\/a>.*card=shared[^>]*>分析を見る<\/a>/);
+  assert.match(html, /<details class="ai-reason"><summary>.*購入 <b><a [^>]*>¥12,000 晴れる屋2<\/a><\/b>.*ギリギリライン <strong>¥15,000<\/strong>.*バリュー.*選定理由<\/small><\/summary>.*見込み利益/);
+  assert.doesNotMatch(html, /¥21,000|✓ 上限以下|早見表で見る/);
+}
 const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy:5000,limits:{store:6000,stress:6500}}]}, []);
-assert.match(oldSheet, /旧カード.*ギリギリライン.*¥6,500/);
+assert.match(oldSheet, /旧カード.*ギリギリ.*¥6,500/);
 // Owner 12-13: the store-based cap is not shown; at a shop the owner looks for the ギリギリライン.
 assert.doesNotMatch(oldSheet, /店舗基準|店舗上限|¥6,000/);
 assert.match(oldSheet, /店頭では対象買値の下限からギリギリラインまでが仕入れ候補/);
@@ -477,11 +507,11 @@ const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy
   {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
   {label:'XP',limits,buy:null,stressProfit:null,stressRoi:null},
 ]}, {id:'single',name:'単一プラン',cap:5000,limits,buy:null,plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
-assert.match(newSheet, /ギリギリライン <strong class="sheet-stress">¥6,500<\/strong> で買っても <span title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益<\/span> <b class="loss">−¥250<\/b>・期待利益率 <b class="loss">-2.5%<\/b><\/span>/);
+assert.match(newSheet, /ギリギリライン <strong>¥6,500<\/strong><\/span> で買っても <span class="sheet-economics" title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益 <b class="loss">−¥250<\/b>（期待利益率 <b class="loss">-2.5%<\/b>）<\/span>/);
 const single = newSheet.match(/<li id="sheet-single"[\s\S]*?<\/li>/)[0].split('<details')[0];
-assert.match(single, /期待利益<\/span> <b>¥200<\/b>・期待利益率 <b>2.0%<\/b><\/span>.*今の最安 在庫なし/);
-assert.equal((newSheet.match(/で買っても <span title="[^"]*">期待利益/g)||[]).length, 2, 'a plan with null economics has no profit line');
-assert.match(newSheet, /<summary>通販価格など<\/summary>.*今の最安 ¥5,000/);
+assert.match(single, /通販在庫なし.*期待利益 <b>¥200<\/b>（期待利益率 <b>2.0%<\/b>）/);
+assert.equal((newSheet.match(/で買っても <span class="sheet-economics"/g)||[]).length, 2, 'a plan with null economics has no profit line');
+assert.match(newSheet, /<details class="sheet-facts"><summary>[^]*?<\/summary><div class="row"><span>今の最安 ¥5,000/);
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
@@ -490,7 +520,7 @@ const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
     {name:'目安なし',buy:1000,caution:null}]}, []);
 assert.match(cautions, /<details class="report-explanation"><summary>説明<\/summary>.*上限の6\.5割より安いものは、傷・偽物・別の版/);
 assert.doesNotMatch(cautions, /上限の7割|未満は安い理由を確認/);
-assert.match(cautions, /下回る<\/div><div class="sheet-plan-chips"><span class="chip check" title="目安 ¥6,500 未満">安すぎ・理由を確認/);
+assert.match(cautions, /下回る<\/span><span class="sheet-badges"><span class="chip check" title="目安 ¥6,500 未満">安すぎ・理由を確認/);
 assert.equal((cautions.match(/安すぎ・理由を確認/g)||[]).length,1);
 assert.equal(helpers.jstDay(),'2026-12-08');
 for(const date of ['2026-04-21','2026-11-30'])assert.equal(helpers.seasonal(date),true);
