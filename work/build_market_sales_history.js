@@ -52,8 +52,14 @@ function aggregate(listings, trades, catalog) {
 function build(root = ROOT) {
   const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
   const through = read('data/market-trend.json').date;
-  const history = aggregate(listingDays(root, through), read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
+  const fresh = aggregate(listingDays(root, through), read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
   const target = path.join(root, FILE);
+  // Price bands use the catalog price of the day the history was written. Keep days already published
+  // (except the newest one, which same-day retries may still fill) so later price moves do not rewrite them.
+  const kept = fs.existsSync(target) ? read(FILE).days : [];
+  const last = fresh.days.at(-1)?.date;
+  const frozen = new Map(kept.filter(d => d.date < last).map(d => [d.date, d]));
+  const history = { version: 1, days: fresh.days.map(d => frozen.get(d.date) || d) };
   if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== JSON.stringify(history)) atomicWrite(target, history, 0);
   return history;
 }
