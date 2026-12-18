@@ -49,20 +49,25 @@ function aggregate(listings, trades, catalog) {
   return { version: 1, days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
+const OPEN_DAYS = 3;
+function keepPublished(fresh, kept) {
+  const cut = fresh.days.at(-OPEN_DAYS)?.date;
+  const frozen = new Map(kept.filter(d => cut && d.date < cut).map(d => [d.date, d]));
+  return { version: 1, days: fresh.days.map(d => frozen.get(d.date) || d) };
+}
+
 function build(root = ROOT) {
   const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
   const through = read('data/market-trend.json').date;
   const fresh = aggregate(listingDays(root, through), read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
   const target = path.join(root, FILE);
-  // Price bands use the catalog price of the day the history was written. Keep days already published
-  // (except the newest one, which same-day retries may still fill) so later price moves do not rewrite them.
-  const kept = fs.existsSync(target) ? read(FILE).days : [];
-  const last = fresh.days.at(-1)?.date;
-  const frozen = new Map(kept.filter(d => d.date < last).map(d => [d.date, d]));
-  const history = { version: 1, days: fresh.days.map(d => frozen.get(d.date) || d) };
+  // Price bands use the catalog price of the day the history was written. Keep days already published so later
+  // price moves do not rewrite them, except the newest three days: a day's trades and listings keep arriving until
+  // that day ends (and a daily run can be missed), so those are rebuilt from the then-final records.
+  const history = keepPublished(fresh, fs.existsSync(target) ? read(FILE).days : []);
   if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== JSON.stringify(history)) atomicWrite(target, history, 0);
   return history;
 }
 
 if (require.main === module) console.log('Sales history: ' + build().days.length + ' days');
-module.exports = { build, aggregate };
+module.exports = { build, aggregate, keepPublished };
