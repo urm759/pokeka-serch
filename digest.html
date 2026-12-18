@@ -98,8 +98,9 @@ summary{cursor:pointer}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
 .sheet-economics .loss{color:var(--loss)}
 .sheet-lines strong{white-space:nowrap}
-.sheet-stress strong,.sheet-online strong{color:var(--accent)}
-.sheet-stress strong{font-size:17px}
+.sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
+@media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
+.sheet-stress strong{font-size:18px}
 #offline-banner{padding:8px;background:var(--caution-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
