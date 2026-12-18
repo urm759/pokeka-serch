@@ -19,7 +19,7 @@ assert.match(bulk.getPsaPlanSummary(), /申込ごとの事務手数料・保険 
 const batch = open('psaPlan=priority&batch=20');
 assert.equal(batch.state.fee, 11980 + Math.ceil(3950 / 20), 'more cards per submission lower each card\'s share');
 assert.equal(bulk.state.ccCards, 180);
-assert.equal(bulk.state.lockDays, 175);
+assert.equal(bulk.state.lockDays, 133); // 2026-12-18 改定: バルク 90営業日（約126日）＋7日
 assert.match(bulk.getPsaPlanSummary(), /年会費 ¥29,980÷180枚＝¥167\/枚/);
 assert(bulk.getPsaPlanSummary().includes(unaffiliated));
 assert(bulk.getPsaPlanSummary().includes(minimum));
@@ -54,13 +54,13 @@ assert(!decision(member).purchaseDecision.reasons.some(reason => reason.includes
 
 const value = open('psaPlan=value&ccMember=1&ccCards=600');
 assert.equal(value.state.fee, 4980 + 395);
-assert.equal(value.state.lockDays, 147);
+assert.equal(value.state.lockDays, 112); // 2026-12-18: 75営業日（約105日）＋7日
 assert(!value.getPsaPlanSummary().includes('年会費'));
 assert(!value.getPsaPlanSummary().includes('週5営業日'));
-assert.match(value.getPsaPlanSummary(), /公式ページを手動確認/);
+assert.match(value.getPsaPlanSummary(), /公式告知/);
 const priority = open('psaPlan=priority');
-assert.equal(priority.state.lockDays, 91);
-assert.match(priority.getPsaPlanSummary(), /資金ロック目安 91日/);
+assert.equal(priority.state.lockDays, 70); // 2026-12-18: 45営業日（約63日）＋7日
+assert.match(priority.getPsaPlanSummary(), /資金ロック目安 70日/);
 
 const legacy = open('psaPlan=value&fee=6980&lock=175');
 assert.equal(legacy.state.fee, 6980);
