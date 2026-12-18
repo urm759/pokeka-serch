@@ -368,7 +368,7 @@ setImmediate(()=>{
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.doesNotMatch(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
-  assert.match(rendered, /<details class="formal"><summary>返却と提出の計画<\/summary><section id="return-season".*上がりやすい時期.*<section class="capacity" id="capacity">/);
+  assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
   assert.match(returns,/<div class="name">プライオリティ・XP<\/div>/);
@@ -381,9 +381,10 @@ setImmediate(()=>{
   assert.match(foreground, /challenge=1&amp;card=trial[^>]*>挑戦カード.*挑戦枠のみ.*目利きしだい.*¥10,000/);
   assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
-  assert.match(toc, /#headline.*#planning.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
-  assert.match(foreground, /id="headline".*id="return-season".*id="ai-picks".*id="store-sheet"/);
-  assert.doesNotMatch(toc, /#return-season|#capacity/);
+  // Owner 12-18: the submission calculator keeps its own contents entry (「簡易計算がなくなってる」).
+  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
+  assert.match(foreground, /id="headline".*id="capacity".*id="return-season".*id="ai-picks".*id="store-sheet"/);
+  assert.doesNotMatch(toc, /#return-season/);
   const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
   assert.match(headline, /<details><summary><b>追加 2・外れた 2<\/b> <small>くわしく<\/small><\/summary><div class="change-line good"><b>✓ 新しく入った<\/b>/);
   const lead=headline.match(/<ul class="lead">(.*?)<\/ul>/)[1];

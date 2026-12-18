@@ -1076,10 +1076,12 @@ summary{cursor:pointer}
     var gained=gainedCards(d,own),notices=noticesHtml(d);
     var sheetRows=new Map((d.storeSheet?.rows||[]).map(function(row){return [row.id,row];}));
     var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
-    var planning=returnHtml(returns)+capacityHtml(profiles);
+    var planning=returnHtml(returns);
     var front=[
       ['headline','見出し',headlineHtml(d,own,gained,sheetRows)],
-      ['planning','返却と提出の計画',planning?'<section id="planning"><details class="formal"><summary>返却と提出の計画</summary>'+planning+'</details>'+backToToc()+'</section>':''],
+      // Owner 12-18: the submission calculator stays visible with its own contents entry.
+      ['capacity','提出の配分（簡易計算）',capacityHtml(profiles)],
+      ['planning','返却予定',planning?'<section id="planning"><details class="formal"><summary>返却予定</summary>'+planning+'</details>'+backToToc()+'</section>':''],
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
       // Owner 12-12: the market overview sits right above the store sheet, not in the background.
       ['market','全体相場',marketHtml(d.market,d.marketOutlook)],
