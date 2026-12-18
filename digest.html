@@ -642,7 +642,7 @@ summary{cursor:pointer}
     var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
     var popRule=s.popSurgeRule;
     var popNote=popRule?'<p>⚠ PSA10が急に増加＝このカードの PSA10 が30日で '+esc(popRule.thresholdPct)+'%以上増えた印（'+esc(popRule.measuredOn)+' の実測が基準・参考）。</p>':'';
-    var owners=new Map(),challengeOwners=new Map(),psa9Losses=new Set(),shinsokuLow=new Map();
+    var owners=new Map(),planOwners=new Map(),challengeOwners=new Map(),psa9Losses=new Set(),shinsokuLow=new Map();
     profiles.forEach(function(p){
       var own=/^user-/.test(p.id||'');
       (p.challenge?.candidates||[]).forEach(function(c){
@@ -657,6 +657,9 @@ summary{cursor:pointer}
         if(!previous||(own===previous.own?c.cap<previous.cap:own)){
           owners.set(c.id,{profile:p,own:own,cap:c.cap});
         }
+        // The analysis link follows the plan shown first on the sheet row, not just the cheapest owner.
+        var planId=p.url?new URL(p.url).searchParams.get('psaPlan'):null,key=c.id+'|'+planId;
+        if(own&&planId&&(!planOwners.has(key)||c.cap<planOwners.get(key).cap))planOwners.set(key,{profile:p,cap:c.cap});
       });
     });
     function stressEconomics(p){
@@ -687,8 +690,8 @@ summary{cursor:pointer}
       var source=x.rate!=null&&x.rateSource?'<p>PSA10率の根拠：'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'</p>':'';
       var limits=x.limits||{},name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);
-      var profile=owners.get(x.id)?.profile||challenge;
       var plans=x.plans||[];
+      var profile=planOwners.get(x.id+'|'+plans[0]?.plan)?.profile||owners.get(x.id)?.profile||challenge;
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10取得率が低い']:[]);
       if(psa9Losses.has(x.id))risks.push('PSA9の損が大きい');
