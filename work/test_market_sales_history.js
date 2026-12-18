@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { build, aggregate } = require('./build_market_sales_history');
+const { build, aggregate, keepPublished } = require('./build_market_sales_history');
 const { listingDays } = require('./build_market_trend');
 const { identity } = require('./psa10_observation_evidence');
 
@@ -14,7 +14,11 @@ const rebuilt = aggregate(listingDays(root, through), require('./psa10-trade-obs
 const total = ({ date, cards, listings, sold7, daysOfStock }) => ({ date, cards, listings, sold7, daysOfStock });
 // Whole-market totals do not depend on price bands, so every published day must be reproducible from local records.
 // Price-band rows keep the catalog price of the day they were written and are not rebuilt later.
-assert.deepEqual(rebuilt.days.map(total), published.days.map(total), 'reproduce the published totals from local records');
+// The newest published day is still filling: price refreshes add that day's trades and listings between daily
+// builds, so it is rebuilt on the next daily run. Every finished day must match exactly.
+const finished = published.days.slice(0, -1);
+assert.deepEqual(rebuilt.days.slice(0, finished.length).map(total), finished.map(total), 'reproduce the published totals of finished days from local records');
+assert(rebuilt.days.length >= published.days.length, 'local records keep every published day');
 assert.deepEqual(Object.keys(published).sort(), ['days', 'version']);
 assert.deepEqual(published.days.map(d => d.date), [...new Set(published.days.map(d => d.date))].sort());
 const fields = ['cards', 'daysOfStock', 'listings', 'sold7'];
@@ -78,8 +82,13 @@ try {
   for (const c of catalog) if (c.snkPsa10Price > 0) c.snkPsa10Price = 200000;
   write('data/pokemon-cards.json', catalog);
   const later = build(dir);
-  assert.deepEqual(later.days[0], before, 'published days keep the price bands of the day they were written');
-  assert.deepEqual(Object.values(later.days[1].groups).map(g => g.cards), [0, 0, 0, 4], 'the newest day follows today\'s prices');
+  assert.deepEqual(Object.values(later.days[1].groups).map(g => g.cards), [0, 0, 0, 4], 'open days follow today\'s prices');
+  // Days older than the newest three keep what was published (price bands of that day); the newest three are rebuilt.
+  const day = (date, cards) => ({ date, cards });
+  const fresh = { days: ['11-11', '11-12', '11-13', '11-14', '11-15'].map(d => day(d, 9)) };
+  const kept = ['11-11', '11-12', '11-13', '11-14'].map(d => day(d, 1));
+  assert.deepEqual(keepPublished(fresh, kept).days.map(d => d.cards), [1, 1, 9, 9, 9]);
+  assert.deepEqual(keepPublished({ days: fresh.days.slice(0, 2) }, kept).days.map(d => d.cards), [9, 9]);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
