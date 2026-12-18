@@ -22,7 +22,7 @@ assert.match(digest, /<a href="\.\/market\.html">推移のグラフを見る →
 assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
 assert.match(page, /<a href="\.\/digest\.html">← 日報に戻る<\/a>/);
 const fetches = [...page.matchAll(/fetch\(\s*'([^']+)'/g)].map(m => m[1]);
-assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=', './data/bottom-watch-history.json?ts=']);
+assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=', './data/bottom-watch-history.json?ts=', './data/market-sales-history.json?ts=']);
 assert.doesNotMatch(page, /https?:\/\//, 'no external requests');
 assert.doesNotMatch(page, /--loss|#b3261e/, 'red is for loss warnings only');
 
@@ -32,6 +32,8 @@ assert(list.includes('market.html'), 'market.html is published through the diges
 assert(list.includes('data/market-trend.json'), 'its data file is published');
 assert(list.includes('data/market-grading-history.json'), 'daily grading aggregates are published');
 assert(list.includes('data/bottom-watch-history.json'), 'bottom-watch archive is published');
+assert(list.includes('data/market-sales-history.json'), 'daily sales totals are published');
+assert(!list.includes('work/psa10-trade-observations.json') && !list.some(f => f.startsWith('work/mintore-listing-history/')));
 
 // 描き方が頼る記録の形（days[].periods[].groups.all.updatedMedianPct など）が今のデータにある。
 const trend = JSON.parse(fs.readFileSync(path.join(root, 'data/market-trend.json'), 'utf8').replace(/^﻿/, ''));
@@ -83,7 +85,8 @@ try {
 }
 
 const bottom = JSON.parse(fs.readFileSync(path.join(root, 'data/bottom-watch-history.json'), 'utf8'));
-async function render(rows, market = { groups: trend.groups, days: [{ ...last, grading }] }, watch = bottom) {
+const sales = require('../data/market-sales-history.json');
+async function render(rows, market = { groups: trend.groups, days: [{ ...last, grading }] }, watch = bottom, salesHistory = sales) {
   const elements = { list: { querySelector: () => ({ focus() {} }) }, meta: {} };
   const document = {
     getElementById: id => elements[id] ||= {},
@@ -99,7 +102,7 @@ async function render(rows, market = { groups: trend.groups, days: [{ ...last, g
     fetch: async url => {
       const i = fetches.findIndex(prefix => url.startsWith(prefix));
       assert(i >= 0);
-      const payload = [market, rows && { days: rows }, watch][i];
+      const payload = [market, rows && { days: rows }, watch, salesHistory][i];
       return { ok: !!payload, json: () => payload };
     },
   });
@@ -162,6 +165,7 @@ function latest(elements, id) {
     premium: '鑑定の上乗せ幅',
     'bottom-watch': '価格帯ごとの底打ち',
     listings: '売り物の量',
+    sales: '品薄か売れ残りか',
     buyback: '店の強気・弱気',
     candidates: '買える候補の多さ',
     grading: '新しい PSA10 の量',
@@ -176,6 +180,31 @@ function latest(elements, id) {
   assert.equal(new Set(targets).size, targets.length);
   assert.equal((contents.match(/href="#market-toc">↑目次/g) || []).length, targets.length);
   assert.equal(targets.length, (contents.match(/<h[23]>/g) || []).length);
+  assert.deepEqual(targets.slice(targets.indexOf('listings'), targets.indexOf('buyback') + 1),
+    ['listings', 'sales', 'sales-counts', 'sales-stock', 'buyback']);
+  assert.match(section(view, 'sales'), /<details[^>]*>.*再売買を含む/);
+  const salesNow = sales.days.at(-1);
+  function checkSales(row) {
+    const text = latest(view, 'sales');
+    assert(text.includes('出品 ' + row.listings.toLocaleString('ja-JP') + '件'));
+    assert(text.includes('売れた数（7日） ' + row.sold7.toLocaleString('ja-JP') + '件'));
+    assert(text.includes('対象 ' + row.cards.toLocaleString('ja-JP') + '種'));
+  }
+  checkSales(salesNow);
+  view.list.onclick({ target: { closest: selector => selector.includes('[data-sales-group]') ? {
+    hasAttribute: name => name === 'data-sales-group', getAttribute: name => name === 'data-sales-group' ? 'under30k' : 'false',
+  } : null } });
+  checkSales(salesNow.groups.under30k);
+  assert.match(section(view, 'sales'), /data-sales-group="under30k" aria-pressed="true"/);
+  const stockDays = [['01', 10], ['02', 10], ['04', 10], ['08', 9], ['09', 11], ['10', 12], ['11', 10.1]];
+  const salesPage = await render([], undefined, null, { days: stockDays.map(([date, stock]) => ({
+    date: '2026-12-' + date, listings: stock * 10, sold7: 70, cards: 5, daysOfStock: stock,
+  })) });
+  const stockHtml = section(salesPage, 'sales');
+  assert.match(stockHtml, /在庫 10\.1日分（7日前 10\.0日分）→ 横ばい/);
+  assert.deepEqual([...stockHtml.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]),
+    ['flat', 'flat', 'flat', 'up', 'down', 'flat', 'flat']);
+  assert.match(section(await render([], undefined, null, null), 'sales'), /まだ記録がありません/);
 
   const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';
   function compare(keys) {
