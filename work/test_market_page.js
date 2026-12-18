@@ -116,6 +116,23 @@ function latest(elements, id) {
 
   const view = await render(history.days, trend);
   const contents = view.list.innerHTML;
+  const expectedRoles = {
+    phase: '仕入れどきの目安',
+    'price-trend': '高騰・下落の向き',
+    'weekly-movement': '値動きの広がり',
+    'group-comparison': '強い価格帯・弱い価格帯',
+    'daily-movement': '急な上げ下げの合図',
+    premium: '鑑定の上乗せ幅',
+    'bottom-watch': '価格帯ごとの底打ち',
+    listings: '売り物の量',
+    buyback: '店の強気・弱気',
+    candidates: '買える候補の多さ',
+    grading: '新しい PSA10 の量',
+  };
+  for (const [id, role] of Object.entries(expectedRoles)) {
+    const badges = [...section(view, id).matchAll(/<span class="chart-role">([^<]*)<\/span>/g)];
+    assert.deepEqual(badges.map(badge => badge[1]), [role], id);
+  }
   const targets = [...contents.matchAll(/<(?:section|div) id="([^"]+)"(?: class="chart-heading")?><(?:div class="chart-heading"><)?h[23]>/g)].map(m => m[1]);
   const toc = contents.match(/<nav id="market-toc"[^>]*>(.*?)<\/nav>/)[1];
   assert.deepEqual([...toc.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), targets);
