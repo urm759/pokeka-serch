@@ -5,11 +5,18 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ポケカ仕入れ判断サイト</title>
+  <style>
+.page-switch{display:flex;flex-wrap:wrap;align-items:center;gap:2px;order:-5;padding:2px 0;border-bottom:1px solid var(--line);font:13px/1.5 system-ui,sans-serif}
+.page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
+.page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
+.page-switch a:hover{text-decoration:underline}
+  </style>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261212-site-search-mode" integrity="sha384-0q+DmTh2V9VawCc1hayMLrPgyVa9M68e+4Sp1Gy1UgWuwGc6jJniS0RTybq69P4t" />
+  <link rel="stylesheet" href="./styles.css?v=20261217-site-colors" integrity="sha384-RxoxExQn7v4ylWApsbiZ3TC160Uko32Gi8Zq2RXcr7GDc0ynkPzknIjiiHXvnpCU" />
 </head>
 <body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
+    <nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html">相場の推移</a><a href="./index.html" aria-current="page">カード検索</a></nav>
     <header class="look-header">
       <a href="./" class="look-brand"><img src="./assets/site-mark.svg" width="28" height="28" alt="" />ポケカ仕入れ判断</a>
       <nav aria-label="画面メニュー">
@@ -1078,12 +1085,12 @@
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
   <a class="return-to-filters" href="#searchSettingsDisclosure">検索条件へ</a>
   <script src="./psa10-listing-counts.js?v=20261121-verified-windows" integrity="sha384-nkvLMwYHU5vMst9JK9K/oiZI019Y1tXx7PMSOTvzG5cfQVeaqN7koZ3Z2REFa3/r"></script>
-  <script src="./exploration-metrics.js?v=20261214-psa9-cap" integrity="sha384-ydvar5Gzr2iZRbY5sV1GLdML2u4QCvJCE6L5Cn7WOkhtYaMp6VZhctSvDcQN5YxD"></script>
+  <script src="./exploration-metrics.js?v=20261217-buyback-none" integrity="sha384-78FjpCUDSbV7J6uVpF7qinAJ4hayZtC5i7zAu8NFzmeE3V/0e3YCeubAH1uUue1F"></script>
   <script src="./search-controls.js?v=20261203-drop-guard-recovery" integrity="sha384-TWCLHxULnEX8olArrzlxEP6AF/OOfhinjxIgkiDlPjBLkP0115hjvxJgI24peto1"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
-  <script src="./gemrate-pop-model.js?v=20261130-overseas-pop" integrity="sha384-UOIbS2yqO0Rl1SIB0UTCcfTRpnUA9v5XGgdKx7sWr6Z4gh93GfZzK04jJ79TmdiS"></script>
+  <script src="./gemrate-pop-model.js?v=20261217-gemrate-supply" integrity="sha384-BM4UpWitLhws2j0rcsVIrFZB/1It2YcTo2qWqm7Y4AETjqTGVdLTRy7sBawxF2wL"></script>
   <script src="./challenge-tier-model.js?v=20261214-psa9-cap" integrity="sha384-1VMEs/cgCiJxl5bAROsLMB9jjV6oeu5IPcyX08c47gpuxU2FZ7oNxr5A0QaF1KpP"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261214-psa9-cap" integrity="sha384-SwXiepb1qix7o05ejDQ1wsky62Vncut39p3ezF9sIi2Smc35CxUAUgzaJm+x+5fG"></script>
+  <script src="./app.js?v=20261217-two-stage-search" integrity="sha384-yVLosIf/BJdXY6OOIzn9dzYsfNT9scg8sjt0aKs8pyg6DWpUTTSUkw1t0eUFHmpk"></script>
 </body>
 </html>

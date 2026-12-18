@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./assets/digest-icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="./assets/digest-touch-icon.png">
+<title>ポケカ日報｜全体相場の推移</title>
+<style>
+.page-switch{display:flex;flex-wrap:wrap;align-items:center;gap:2px;order:-5;padding:2px 0;border-bottom:1px solid var(--line);font:13px/1.5 system-ui,sans-serif}
+.page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
+.page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
+.page-switch a:hover{text-decoration:underline}
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--accent:#2b5fab;--flat:#cfcfc8;--key-bg:#e8effa}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--down:#f5c860;--accent:#8ab4f8;--flat:#5c5c56;--key-bg:#1c2a40}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px 10px 40px}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 10px}
+.sub a{color:var(--accent)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+h2{font-size:16px;margin:0 0 4px}
+h3{font-size:14px;margin:12px 0 2px}
+.note{color:var(--muted);font-size:12px;margin:4px 0 0}
+.now{font-size:13px;margin:0 0 6px}
+#price-trend details{margin:4px 0 12px}
+#price-trend summary{cursor:pointer;color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
+.chips button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin:0 0 4px}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.legend i.box{height:10px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.chart text{font-size:10px;fill:var(--muted)}
+.readout{min-height:1.4em;font-size:12px;font-variant-numeric:tabular-nums;margin:2px 0 0}
+.readout b{font-weight:600}
+.band{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--card)}
+.band i{display:block;height:100%}
+.band-dates{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.wait{color:var(--muted);font-size:13px}
+#market-toc{display:flex;flex-wrap:wrap;gap:3px 5px;margin:0 0 8px}
+#market-toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
+[id]{scroll-margin-top:16px}
+.chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.chart-role{display:block;width:fit-content;max-width:100%;margin:0 0 8px;padding:2px 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600}
+.back-toc{flex:none;color:var(--accent);font-size:12px;font-weight:400;padding:2px 0}
+:root{--violet:#684aa0;--teal:#007879}
+@media (prefers-color-scheme: dark){:root{--violet:#c5a7f2;--teal:#75d4cd}}
+</style>
+</head>
+<body>
+<main>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html" aria-current="page">相場の推移</a><a href="./index.html">カード検索</a></nav>
+<h1>全体相場の推移</h1>
+<p class="sub"><a href="./digest.html">← 日報に戻る</a>　<span id="meta">読み込み中…</span></p>
+<div id="list"></div>
+</main>
+<script>
+(function(){
+  // 12-17 利用者「全体相場を出たページで作って、細かくグラフまで載せて推移が見れるように」。
+  // 日報の全体相場と鑑定の日別集計を読む。
+  // 色：上がった＝緑、下がった＝黄土、横ばい＝灰（日報と同じ）。赤は赤字の注意だけなので使わない。
+  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var signed=function(n,unit){return Number.isFinite(n)?(n>0?'+':'')+(Math.round(n*10)/10)+(unit||''):'—';};
+  var day=function(d){return d?Number(d.slice(5,7))+'/'+Number(d.slice(8,10)):'';};
+  var count=function(n){return Number.isFinite(n)?Math.round(n).toLocaleString('ja-JP'):'—';};
+  var css=function(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim();};
+  var PHASE={decline:['下げ続き','--down',1],slowing:['下げが鈍化','--down',.4],rebound:['反発','--up',1],bottom:['下げ止まりの印','--accent',1]};
+
+  // 折れ線：dates は日付の列、series は {label, color, values}（日付と同じ長さ、値がない日は null）。
+  // 横軸は実際の日付の間隔（記録が抜けた日は線を切る）。指でなぞると、その日の値を下に出す。
+  function lineChart(dates,series,opts){
+    opts=opts||{};
+    var W=340,H=opts.height||150,L=34,R=8,T=8,B=18;
+    var maxGap=(opts.maxGapDays||3)*86400000;
+    var times=dates.map(function(d){return Date.parse(d+'T00:00:00Z');});
+    var t0=times[0],t1=times[times.length-1]||t0+1;
+    var vals=[];series.forEach(function(s){s.values.forEach(function(v){if(Number.isFinite(v))vals.push(v);});});
+    if(!vals.length)return '<p class="wait">まだ記録がありません。</p>';
+    var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
+    if(opts.bars){hi=Math.max(1,hi);lo=-hi;}
+    if(opts.zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}
+    if(hi===lo){hi+=1;lo-=1;}
+    var pad=(hi-lo)*0.08;hi+=pad;if(!(opts.zero&&lo===0)&&!opts.floor0)lo-=pad;if(opts.floor0)lo=Math.max(0,lo);
+    var x=function(t){return t0===t1?(L+W-R)/2:L+(t-t0)/(t1-t0)*(W-L-R);};
+    var y=function(v){return T+(hi-v)/(hi-lo)*(H-T-B);};
+    var out='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(opts.label||'')+'">';
+    [hi-pad,(hi+lo)/2,lo+(opts.floor0||opts.zero&&lo===0?0:pad)].forEach(function(v){
+      out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'+
+        '<text x="'+(L-4)+'" y="'+(y(v)+3).toFixed(1)+'" text-anchor="end">'+esc(signedAxis(v,opts))+'</text>';
+    });
+    if(opts.zero&&lo<0&&hi>0)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
+    Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1])).forEach(function(i){
+      out+='<text x="'+x(times[i]).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+day(dates[i])+'</text>';
+    });
+    series.forEach(function(s){
+      if(opts.bars){
+        var width=t0===t1?8:Math.min(8,(W-L-R)*86400000/(t1-t0)*0.8);
+        s.values.forEach(function(v,i){
+          if(!Number.isFinite(v))return;
+          var end=y(s.direction*v);
+          out+='<rect x="'+(x(times[i])-width/2).toFixed(2)+'" y="'+Math.min(end,y(0)).toFixed(2)+'" width="'+width.toFixed(2)+'" height="'+Math.abs(end-y(0)).toFixed(2)+'" fill="'+s.color+'"/>';
+        });
+        return;
+      }
+      var d='',points='',gap=true;
+      s.values.forEach(function(v,i){
+        if(!Number.isFinite(v)){gap=true;return;}
+        if(i>0&&times[i]-times[i-1]>maxGap)gap=true;
+        var px=x(times[i]).toFixed(1),py=y(v).toFixed(1);
+        var isolated=gap&&(!Number.isFinite(s.values[i+1])||times[i+1]-times[i]>maxGap);
+        d+=(gap?'M':'L')+px+' '+py;gap=false;
+        if(s.pointColor||isolated)points+='<circle cx="'+px+'" cy="'+py+'" r="2.5" fill="'+(s.pointColor?s.pointColor(v,i):s.color)+'"/>';
+      });
+      out+='<path d="'+d+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.width||2)+'" stroke-linejoin="round" stroke-linecap="round"/>'+points;
+    });
+    out+='<line class="cursor" x1="0" x2="0" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>';
+    out+='</svg>';
+    var id='c'+(++chartId);
+    charts[id]={dates:dates,times:times,series:series,x:x,W:W,unit:opts.unit||'',plain:opts.plain,rate:opts.rate,cards:opts.cards,decimals:opts.decimals};
+    return '<div class="chart" data-chart="'+id+'">'+out+'</div><div class="readout" id="'+id+'-read"></div>';
+  }
+  function signedAxis(v,opts){
+    if(opts.decimals!=null)return v.toFixed(opts.decimals);
+    var r=Math.abs(v)>=100?Math.round(v):Math.round(v*10)/10;
+    if(opts.bars)return Math.abs(r)+'%';
+    if(opts.plain)return Math.abs(v)>=10000?Math.round(v/1000)+'千':r.toLocaleString('ja-JP');
+    return (opts.zero&&r>0?'+':'')+r+(opts.unit||'');
+  }
+  var charts={},chartId=0;
+  function readout(id,i){
+    var c=charts[id];if(!c)return;
+    var el=document.getElementById(id+'-read');
+    el.innerHTML='<b>'+day(c.dates[i])+'</b>　'+c.series.map(function(s){
+      var v=s.readoutValues?s.readoutValues[i]:s.values[i];
+      var value=c.decimals!=null&&Number.isFinite(v)?v.toFixed(c.decimals):c.rate&&Number.isFinite(v)?v+c.unit:c.plain?count(v)+c.unit:signed(v,c.unit);
+      return '<span style="color:'+s.color+'">'+esc(s.label)+'</span> '+value;
+    }).join('　')+(c.cards?'　対象 '+count(c.cards[i])+'種':'');
+    var line=document.querySelector('[data-chart="'+id+'"] .cursor');
+    var px=c.x(c.times[i]);line.setAttribute('x1',px);line.setAttribute('x2',px);line.setAttribute('visibility','visible');
+  }
+  function bindCharts(){
+    document.querySelectorAll('[data-chart]').forEach(function(box){
+      var id=box.getAttribute('data-chart'),c=charts[id];
+      var move=function(ev){
+        var svg=box.querySelector('svg'),r=svg.getBoundingClientRect();
+        var px=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width*c.W;
+        var best=0,dist=Infinity;
+        c.times.forEach(function(t,i){var d=Math.abs(c.x(t)-px);if(d<dist&&c.series.some(function(s){return Number.isFinite(s.values[i]);})){dist=d;best=i;}});
+        readout(id,best);
+      };
+      box.addEventListener('pointermove',move);box.addEventListener('pointerdown',move);box.addEventListener('touchmove',move,{passive:true});
+      // 最初は一番新しい日の値を出す。
+      for(var i=c.dates.length-1;i>=0;i--){if(c.series.some(function(s){return Number.isFinite(s.values[i]);})){readout(id,i);break;}}
+    });
+  }
+
+  var data,gradingDays,bottomHistory,salesDays,group='all',comparison='price',salesGroup='all';
+  var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
+  var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)'],['user-xp','XP','var(--down)']];
+  var CHART_ROLES={
+    phase:'仕入れどきの目安',
+    'price-trend':'高騰・下落の向き',
+    'weekly-movement':'値動きの広がり',
+    'group-comparison':'強い価格帯・弱い価格帯',
+    'daily-movement':'急な上げ下げの合図',
+    premium:'鑑定の上乗せ幅',
+    'bottom-watch':'価格帯ごとの底打ち',
+    listings:'売り物の量',
+    sales:'品薄か売れ残りか',
+    buyback:'店の強気・弱気',
+    candidates:'買える候補の多さ',
+    grading:'新しい PSA10 の量'
+  };
+
+  function legend(series){
+    return '<div class="legend">'+series.map(function(s){
+      return '<span><i style="background:'+s.color+'"></i>'+esc(s.label)+'</span>';
+    }).join('')+'</div>';
+  }
+
+  // 比較できた日数を表示し、記録のない期間は折れ線の空白として残す。
+  function historyChart(rows,series,options){
+    var first=-1,last=-1,total=0;
+    rows.forEach(function(row,i){
+      if(series.some(function(s){return Number.isFinite(s.values[i]);})){
+        if(first<0)first=i;
+        last=i;total++;
+      }
+    });
+    if(!total)return '<p class="wait">まだ記録がありません。</p>';
+    var dates=rows.slice(first,last+1).map(function(r){return r.date;});
+    var visible=series.map(function(s){return Object.assign({},s,{values:s.values.slice(first,last+1)});});
+    return '<p class="now">'+day(dates[0])+'〜'+day(dates[dates.length-1])+'・'+total+'日分</p>'+
+      (series.length>1?legend(series):'')+lineChart(dates,visible,options);
+  }
+
+  function priceLevel(days){
+    var values=days.map(function(d){return d.index?.[group];});
+    var high=-1,latest=-1;
+    values.forEach(function(v,i){
+      if(!Number.isFinite(v))return;
+      if(high<0||v>values[high])high=i;
+      latest=i;
+    });
+    var title='相場の水準（最初の日＝100）';
+    var html='<p class="now"><b>'+title+'</b></p>';
+    if(latest>=0){
+      var drop=((1-values[latest]/values[high])*100).toFixed(1);
+      var when=latest===days.length-1?'今':day(days[latest].date)+'時点';
+      html+='<p class="now">'+when+' '+values[latest].toFixed(1)+'（最高 '+values[high].toFixed(1)+'・'+day(days[high].date)+' から '+(Number(drop)?'−':'')+drop+'%）</p>';
+    }
+    return html+historyChart(days,[{label:'水準',color:'var(--accent)',values:values}],{label:title,decimals:1,maxGapDays:1})+
+      '<details class="note"><summary>説明</summary>水準＝毎日の値動きをつないだ目安。カードの入れ替わりで少しずれることがある。前日と比べられない日や、比較が200枚未満の日は線を切っています。</details>';
+  }
+
+  function comparisonChart(days){
+    var keys=comparison==='price'?['under10k','under30k','under100k','atLeast100k']:['under18','under72','atLeast72'];
+    var colors=['var(--accent)','var(--violet)','var(--teal)','var(--muted)'];
+    var series=keys.map(function(key,i){
+      return {label:data.groups?.[key]||key,color:colors[i],values:days.map(function(d){return d.periods?.[1]?.groups?.[key]?.updatedMedianPct;})};
+    });
+    return '<div class="chips" role="group" aria-label="値動きの比較対象">'+[['price','価格帯'],['age','発売時期']].map(function(pair){
+      return '<button type="button" data-comparison="'+pair[0]+'" aria-pressed="'+(comparison===pair[0])+'">'+pair[1]+'</button>';
+    }).join('')+'</div>'+historyChart(days,series,{unit:'%',zero:true,label:comparison==='price'?'価格帯別の値動き':'発売時期別の値動き'})+
+      '<p class="note">各グループで価格が更新されたカードの、30日前からの変化率の中央値です。</p>';
+  }
+
+  function dailyMovement(days){
+    var series=[{label:'上がった',key:'upPct',color:'var(--up)',direction:1},{label:'下がった',key:'downPct',color:'var(--down)',direction:-1}];
+    series.forEach(function(s){s.values=days.map(function(d){return d.day?.groups?.all?.[s.key];});});
+    return historyChart(days,series,{bars:true,zero:true,rate:true,unit:'%',label:'毎日の動きの大きさ'})+
+      '<p class="note">1日で2%以上上がったカードの割合を上に、2%以上下がった割合を下に示します。両方の棒が短いほど相場は落ち着いています。</p>';
+  }
+
+  function premiumChart(days){
+    var series=[{label:'上乗せ率の変化',color:'var(--muted)',width:1,pointColor:function(v){
+      return v>0?'var(--up)':v<0?'var(--down)':'var(--flat)';
+    },values:days.map(function(d){return d.periods?.[0]?.raw?.premiumDeltaPp;})}];
+    return historyChart(days,series,{unit:'pt',zero:true,label:'PSA10と素体の差の変化'})+
+      '<p class="note">素体価格に対するPSA10の上乗せ率が7日前から何ポイント変わったかをカードごとに比べた中央値で、0より上なら上乗せが広がっています。</p>';
+  }
+
+  function bottomChart(history){
+    var planIndex=Array.isArray(history?.columns)?history.columns.indexOf('plan'):-1;
+    var days=Array.isArray(history?.days)?history.days:[];
+    var rows=days.filter(function(d){return typeof d?.date==='string'&&d.cards&&typeof d.cards==='object';}).map(function(d){
+      var cards=Object.values(d.cards),plans=Object.create(null);
+      var complete=planIndex>=0&&cards.every(function(card){return typeof card?.[planIndex]==='string';});
+      if(complete)cards.forEach(function(card){var plan=card[planIndex];plans[plan]=(plans[plan]||0)+1;});
+      return {date:d.date,total:cards.length,plans:complete?plans:null};
+    }).sort(function(a,b){return a.date.localeCompare(b.date);});
+    var series=[{label:'合計',color:'var(--text)',values:rows.map(function(r){return r.total;})}];
+    if(rows.some(function(r){return r.plans;}))PLAN_SERIES.forEach(function(p){
+      series.push({label:p[1],color:p[2],values:rows.map(function(r){return r.plans?(r.plans[p[0]]||0):null;})});
+    });
+    return historyChart(rows,series,{plain:true,floor0:true,zero:true,unit:'枚',label:'底値圏のカードの数'});
+  }
+
+  function gradingCharts(rows,heading){
+    if(!rows.length)return '<p class="wait">7日と30日を比較できる鑑定の記録を待っています。</p>';
+    var dates=rows.map(function(r){return r.date;}),cards=rows.map(function(r){return r.cards;});
+    var tone=function(diff,threshold){return diff<=-threshold?'var(--up)':diff>=threshold?'var(--down)':'var(--flat)';};
+    var paceColor=function(v){return tone(v,10);};
+    var html='<p class="now">'+day(dates[0])+'〜'+day(dates[dates.length-1])+'・'+rows.length+'日分</p>'+
+      '<p class="note">週比は、直近7日の枚数を30日の週平均と比べた変化率です。両方の期間に記録があるカードを集計しています。</p>'+
+      '<div class="legend"><span><i class="box" style="background:var(--up)"></i>減少（値段の上げ要因）</span><span><i class="box" style="background:var(--down)"></i>増加</span><span><i class="box" style="background:var(--flat)"></i>横ばい</span></div>';
+    [['submitted','提出'],['psa10','PSA10']].forEach(function(pair){
+      var label=pair[1]+'の週比';
+      html+=heading('grading-'+pair[0],label,true)+lineChart(dates,[{label:pair[1],color:'var(--muted)',width:1,pointColor:paceColor,
+        values:rows.map(function(r){return r[pair[0]].pacePct;})}],{unit:'%',zero:true,label:label,cards:cards});
+    });
+    return html+heading('grading-rate','新しく鑑定されたカードのPSA10率',true)+
+      '<div class="legend"><span><i style="background:var(--accent)"></i>直近7日</span><span><i style="background:var(--muted)"></i>30日</span></div>'+
+      lineChart(dates,[
+        {label:'30日',color:'var(--muted)',values:rows.map(function(r){return r.gemRate.long;})},
+        {label:'直近7日',color:'var(--accent)',pointColor:function(v,i){return tone(Math.round((v-rows[i].gemRate.long)*10)/10,2);},
+          values:rows.map(function(r){return r.gemRate.recent;})}
+      ],{unit:'%',rate:true,label:'PSA10率',cards:cards})+
+      '<p class="note">点の色は30日平均との差を示します。週比は±10%以上、PSA10率は±2ポイント以上で増減に色が付きます。</p>';
+  }
+
+  function salesCharts(heading){
+    if(!salesDays.length)return '<p class="wait">まだ記録がありません。</p>';
+    var chips='<div class="chips" role="group" aria-label="出品と売れ行きの価格帯">'+
+      ['all','under10k','under30k','under100k','atLeast100k'].map(function(key){
+        return '<button type="button" data-sales-group="'+key+'" aria-pressed="'+(salesGroup===key)+'">'+esc(data.groups[key])+'</button>';
+      }).join('')+'</div>';
+    var dates=salesDays.map(function(d){return d.date;});
+    var rows=salesDays.map(function(d){return salesGroup==='all'?d:d.groups[salesGroup];});
+    var first=rows.findIndex(function(r){return r.cards>0;});
+    if(first<0)return chips+'<p class="wait">この価格帯には両方そろった記録がありません。</p>';
+    var cards=rows.map(function(r){return r.cards;});
+    var series=[['listings','出品','var(--accent)'],['sold7','売れた数（7日）','var(--violet)']].map(function(def){
+      var key=def[0],base=rows[first][key];
+      var counts=rows.map(function(r){return r.cards?r[key]:null;});
+      return {label:def[1],color:def[2],readoutValues:counts,values:counts.map(function(n){return n!==null&&base>0?n*100/base:null;})};
+    });
+    var stock=rows.map(function(r){return r.daysOfStock;});
+    var byDate=new Map(dates.map(function(date,i){return [date,stock[i]];}));
+    var prior=dates.map(function(date){
+      var weekAgo=new Date(Date.parse(date+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
+      return byDate.get(weekAgo);
+    });
+    function direction(i){
+      if(!Number.isFinite(stock[i])||!(prior[i]>0))return null;
+      // Compare integer tenths so the inclusive 10% thresholds are exact.
+      var now=Math.round(stock[i]*10),before=Math.round(prior[i]*10);
+      return now*10<=before*9?'up':now*10>=before*11?'down':'flat';
+    }
+    var i=rows.length-1,tone=direction(i);
+    var stockText=function(n){return Number.isFinite(n)?n.toFixed(1)+'日分':'算出不可';};
+    var judgment={up:'品薄に向かう',down:'売れ残りが増える',flat:'横ばい'};
+    return chips+'<p class="now">今（'+day(dates[i])+'）：在庫 '+stockText(stock[i])+'（7日前 '+stockText(prior[i])+'）→ '+
+      (judgment[tone]||'比較できません')+'</p>'+
+      heading('sales-counts','出品数と売れた数',true)+
+      '<p class="note">'+day(dates[first])+'を100とした指数。グラフに触れると件数を表示します。</p>'+
+      legend(series)+lineChart(dates,series,{plain:true,unit:'件',label:'出品数と売れた数の指数',cards:cards})+
+      heading('sales-stock','在庫が売り切れるまでの日数',true)+
+      lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
+        return 'var(--'+(direction(i)||'flat')+')';
+      }}],{unit:'日',rate:true,label:'在庫が売り切れるまでの日数',cards:cards})+
+      '<p class="note">今の売れ行きが続いた場合の日数。7日前より10%以上短い日は緑（品薄で値上がり要因）、10%以上長い日は黄土、それ以外は灰です。</p>'+
+      '<details class="note"><summary>数え方</summary>売れた数は PSA10 の取引件数（再売買を含む）。出品はみんトレの PSA10 出品。両方そろったカードだけで数える。価格帯は現在の PSA10 価格で分けます。</details>';
+  }
+
+  function render(){
+    var days=data.days.filter(function(d){return d.periods;}).sort(function(a,b){return a.date<b.date?-1:1;});
+    var dates=days.map(function(d){return d.date;});
+    var last=days[days.length-1];
+    var g=function(d,i){var p=d.periods&&d.periods[i];return p&&p.compareDate&&p.groups&&p.groups[group]||null;};
+    var html='';
+    var links=[];
+    function heading(id,title,subheading){
+      links.push('<a href="#'+id+'">'+title+'</a>');
+      var back='<a class="back-toc" href="#market-toc">↑目次</a></div>';
+      if(subheading)return '<div id="'+id+'" class="chart-heading"><h3>'+title+'</h3>'+back;
+      return '<section id="'+id+'"><div class="chart-heading"><h2>'+title+'</h2>'+back+
+        '<span class="chart-role">'+CHART_ROLES[id]+'</span>';
+    }
+
+    // 1. 局面
+    var phase=last.phase;
+    html+=heading('phase','局面')+'<p class="now">今：<b>'+esc(phase?phase.label:'判定なし')+'</b>'+(phase&&phase.since?'（'+day(phase.since)+'から）':'')+'</p>'+
+      '<div class="band" aria-hidden="true">'+days.map(function(d){
+        var k=d.phase&&d.phase.key,p=PHASE[k];
+        return '<i title="'+esc(day(d.date)+' '+(d.phase?d.phase.label:'判定なし'))+'" style="flex:1;background:'+(p?'var('+p[1]+');opacity:'+p[2]:'var(--line)')+'"></i>';
+      }).join('')+'</div><div class="band-dates"><span>'+day(dates[0])+'</span><span>'+day(dates[dates.length-1])+'</span></div>'+
+      '<div class="legend" style="margin-top:4px">'+Object.keys(PHASE).map(function(k){return '<span><i class="box" style="background:var('+PHASE[k][1]+');opacity:'+PHASE[k][2]+'"></i>'+PHASE[k][0]+'</span>';}).join('')+'<span><i class="box" style="background:var(--line)"></i>判定なし</span></div></section>';
+
+    // 2. 値動き（グループを選べる）
+    var labels=data.groups||{};
+    html+=heading('price-trend','値動きの推移')+'<div class="chips" role="group" aria-label="対象">'+GROUP_ORDER.filter(function(k){return labels[k];}).map(function(k){
+      return '<button type="button" data-group="'+k+'" aria-pressed="'+(k===group)+'">'+esc(labels[k])+'</button>';}).join('')+'</div>'+
+      priceLevel(days)+
+      '<div class="legend"><span><i style="background:var(--accent)"></i>7日</span><span><i style="background:var(--down)"></i>30日</span><span><i style="background:var(--muted)"></i>91日</span></div>'+
+      lineChart(dates,[
+        {label:'7日',color:'var(--accent)',values:days.map(function(d){var x=g(d,0);return x?x.updatedMedianPct:null;})},
+        {label:'30日',color:'var(--down)',values:days.map(function(d){var x=g(d,1);return x?x.updatedMedianPct:null;})},
+        {label:'91日',color:'var(--muted)',values:days.map(function(d){var x=g(d,2);return x?x.updatedMedianPct:null;})}
+      ],{unit:'%',zero:true,label:'値動きの推移'})+
+      '<p class="note">値動き＝値段が変わったカードの真ん中の変化率（その日から7日・30日・91日前と比べて）。0 より上なら上げ、下なら下げ。</p></section>';
+
+    // 3. 上がった・下がったの割合（7日）
+    html+=heading('weekly-movement','上がった・下がったカードの割合（7日）')+
+      '<div class="legend"><span><i style="background:var(--up)"></i>上がった</span><span><i style="background:var(--down)"></i>下がった</span></div>'+
+      lineChart(dates,[
+        {label:'上がった',color:'var(--up)',values:days.map(function(d){var x=g(d,0);return x?x.upPct:null;})},
+        {label:'下がった',color:'var(--down)',values:days.map(function(d){var x=g(d,0);return x?x.downPct:null;})}
+      ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+
+      '<p class="note">2%以上 動いたカードの割合（'+esc(labels[group]||'全体')+'）。緑が黄土より上なら上がるカードのほうが多い。</p></section>';
+
+    html+=heading('group-comparison','価格帯・発売時期ごとの値動きくらべ')+comparisonChart(days)+'</section>';
+    html+=heading('daily-movement','毎日の動きの大きさ')+dailyMovement(days)+'</section>';
+    html+=heading('premium','PSA10と素体の差の変化')+premiumChart(days)+'</section>';
+    html+=heading('bottom-watch','底値圏のカードの数')+bottomChart(bottomHistory)+'</section>';
+
+    // 4. 出品数
+    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
+    if(supplyDays.length>1){
+      html+=heading('listings','出品数の推移')+lineChart(dates,[
+        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
+      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">同じカードどうしで比べた出品の数（'+day(supplyDays[0].date)+'から）。減っていれば売り物が細っている（底の印の材料）。</p></section>';
+    }
+
+    html+=heading('sales','出品と売れ行き')+salesCharts(heading)+'</section>';
+
+    // 5. 買取
+    var bbDays=days.filter(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct);});
+    if(bbDays.length>1){
+      html+=heading('buyback','買取の値動き（7日）')+lineChart(dates,[
+        {label:'買取',color:'var(--up)',values:days.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
+      ],{unit:'%',zero:true,label:'買取の値動き'})+'<p class="note">買取店の買い値の、7日前からの変化（真ん中）。</p></section>';
+    }
+
+    // 6. マイ条件の候補数
+    var candDays=days.filter(function(d){return d.candidates&&d.candidates.profiles;});
+    if(candDays.length>1){
+      var candidates=PLAN_SERIES.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){
+        var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;
+      })};});
+      html+=heading('candidates','マイ条件の候補数')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
+    }
+
+    // 7. 鑑定（GemRate）
+    html+=heading('grading','鑑定の推移（世界・GemRate）')+gradingCharts(gradingDays,heading)+'</section>';
+
+    var list=document.getElementById('list');
+    list.innerHTML='<nav id="market-toc" aria-label="目次">'+links.join('')+'</nav>'+html;
+    list.onclick=function(event){
+      var link=event.target.closest('#market-toc a, a.back-toc');
+      if(link){
+        event.preventDefault();
+        document.getElementById(link.hash.slice(1)).scrollIntoView();
+        return;
+      }
+      var button=event.target.closest('[data-group], [data-comparison], [data-sales-group]');
+      if(!button||button.getAttribute('aria-pressed')==='true')return;
+      var attribute=button.hasAttribute('data-group')?'data-group':button.hasAttribute('data-sales-group')?'data-sales-group':'data-comparison';
+      var value=button.getAttribute(attribute);
+      if(attribute==='data-group')group=value;else if(attribute==='data-sales-group')salesGroup=value;else comparison=value;
+      charts={};chartId=0;render();
+      list.querySelector('['+attribute+'="'+value+'"]').focus({preventScroll:true});
+    };
+    document.getElementById('meta').textContent=day(last.date)+' 更新・'+day(dates[0])+'〜の記録';
+    bindCharts();
+  }
+
+  function readJson(r){
+    if(!r.ok)throw new Error('記録を読めませんでした');return r.json();
+  }
+  Promise.all([
+    fetch('./data/market-trend.json?ts='+Date.now(),{cache:'no-store'}).then(readJson),
+    fetch('./data/market-grading-history.json?ts='+Date.now(),{cache:'no-store'}).then(readJson).catch(function(){return null;}),
+    fetch('./data/bottom-watch-history.json?ts='+Date.now(),{cache:'no-store'}).then(readJson).catch(function(){return null;}),
+    fetch('./data/market-sales-history.json?ts='+Date.now(),{cache:'no-store'}).then(readJson).catch(function(){return null;})
+  ]).then(function(results){
+    var d=results[0],history=results[1];
+    if(!d||!Array.isArray(d.days)||!d.days.length)throw new Error('記録の形が不正です');
+    gradingDays=history&&Array.isArray(history.days)&&history.days.length?history.days:d.days.filter(function(r){
+      return r.grading&&r.grading.submitted&&r.grading.gemRate;
+    }).map(function(r){
+      var g=r.grading;
+      return {date:r.date,cards:g.cards,submitted:g.submitted,psa10:{pacePct:g.pacePct},gemRate:{recent:g.gemRate.week,long:g.gemRate.month}};
+    });
+    bottomHistory=results[2];salesDays=results[3]?.days||[];data=d;render();
+  }).catch(function(e){document.getElementById('meta').textContent=e.message;});
+})();
+</script>
+</body>
+</html>

@@ -559,11 +559,13 @@
   }
   function buybackSearch(value,settings={}) {
     const reasons=[],periods={7:value.meanWindows?.[7],30:value.meanWindows?.[30],75:value.meanWindows?.[75]},ref=settings.buybackRatioReference===true;
+    // 12-07 4-J (b): when no buyback shop has ever listed the card, say so instead of the generic missing/stale text. Wording only.
+    const noListing=Array.isArray(value.rows)&&value.rows.length===0&&value.coverage?.listed===0&&value.coverage?.comparable===0;
     const inputs=[['buybackMeanMin',value.mean,'全体平均買取倍率',value.meanReference],...[7,30,75].map(d=>['buyback'+d+'RatioMin',periods[d]?.mean,d+'日買取倍率',periods[d]?.reference])];
     for(const [field,n,label,reference]of inputs){const min=settings[field];if(min==null)continue;
       if(!finite(min)||min<0){reasons.push(label+'・下限入力を確認');continue;}
       const days=field.match(/^buyback(7|30|75)RatioMin$/)?.[1],w=days?periods[days]:null;
-      if(w?.status==='recalculation-pending'){reasons.push(label+'・日次再集計待ち');continue;}if(!finite(n)||w?.stale){reasons.push(label+'・未取得／古値／比較根拠不足');continue;}
+      if(w?.status==='recalculation-pending'){reasons.push(label+'・日次再集計待ち');continue;}if(!finite(n)||w?.stale){reasons.push(label+(noListing&&!finite(n)?'・取得中の買取店に掲載なし':'・未取得／古値／比較根拠不足'));continue;}
       if(reference&&!ref){reasons.push(label+'・参考値を採用しない設定');continue;}
       if(w&&settings.buybackRatioDaysMin!=null&&(!finite(settings.buybackRatioDaysMin)||settings.buybackRatioDaysMin<1||w.days<settings.buybackRatioDaysMin)){reasons.push(label+'・観測日数不足');continue;}
       if(n<min)reasons.push(label+'・下限未達');

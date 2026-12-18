@@ -6,6 +6,7 @@ const { readHistory } = require('./history_partitions');
 // Display only: the cap is the site's own operational limit; nothing here changes caps, verdicts or conditions.
 const fs = require('node:fs'), path = require('node:path');
 const popModel = require('../gemrate-pop-model');
+const {digestPurchase} = require('./build_daily_digest');
 
 const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check why it is cheap" (reference only)
 // Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
@@ -83,7 +84,31 @@ function addPopSurges(rows, gemrate, date) {
   return { thresholdPct, measuredOn: POP_SURGE_MEASURED_ON };
 }
 
-function build(root, digest, profileLimits = new Map(), previousSheet) {
+function build(root, digest, owners, previousSheet) {
+  const profileLimits = new Map();
+  const profiles = (digest?.profiles || []).map(p => {
+    const owner = owners?.get(submissionPlan(p));
+    const limits = owner?.storeSheetLimits || {};
+    profileLimits.set(p.id, limits);
+    const ownBuys = new Map((owner?.rows || []).filter(r => r.qualified).map(r => [r.id, digestPurchase(r).buy]));
+    const challengeBuys = new Map((owner?.challengeRows || []).map(r => [r.id, r.buy]));
+    function checked(rows, challenge = false) {
+      return (rows || []).flatMap(c => {
+        const lines = limits[c.id];
+        if (!lines || ![lines.store, lines.online, lines.stress, lines.cap].some(n => n > 0)) return [];
+        const passed = challenge ? p.id === owner.id && challengeBuys.get(c.id) === c.buy
+          : owner.prices?.[c.id]?.[c.buy]?.length === 0 || p.id === owner.id && ownBuys.get(c.id) === c.buy;
+        if (!Number.isFinite(c.buy) || !passed) return [];
+        const cap = c.cap > 0 && lines.cap > 0 ? Math.min(c.cap, lines.cap) : null;
+        return [{...c, cap: cap >= (lines.minimumBuy ?? owner.plan.purchaseMin) ? cap : null}];
+      });
+    }
+    return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}})};
+  });
+  return assemble(root, {...digest, profiles}, profileLimits, previousSheet);
+}
+
+function assemble(root, digest, profileLimits = new Map(), previousSheet) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
   const gemrate = read(root, 'data/gemrate-reference-summary.json', null);
@@ -96,7 +121,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
   const amount = value => Number.isFinite(value) && value > 0 ? value : null;
   // A cap-less challenge appearance fills a missing card row without replacing a regular row.
   const cappedIds = new Set(digest.profiles.flatMap(p =>
-    (p.candidates || []).concat(p.challenge?.candidates || []).filter(c => c?.cap > 0).map(c => c.id)));
+    (p.candidates || []).concat(p.challenge?.candidates || []).filter(c => c?.cap > 0).map(c => submissionPlan(p) + '/' + c.id)));
   for (const profile of digest.profiles) {
     const lists = [profile.candidates, profile.challenge?.candidates];
     const own = /^user-/.test(profile.id || '');
@@ -104,7 +129,8 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
     const plan = submissionPlan(profile);
     for (const list of lists) for (const c of list || []) {
       const challenge = list === profile.challenge?.candidates;
-      if (!c?.id || (!(c.cap > 0) && (!challenge || cappedIds.has(c.id)))) continue;
+      const limits = profileLimits.get(profile.id)?.[c?.id];
+      if (!c?.id || (!(c.cap > 0) && (challenge ? cappedIds.has(plan + '/' + c.id) : !limits?.stress && !limits?.online))) continue;
       const cap = amount(c.cap);
       // Risk facts that the collapsed details would otherwise hide (owner 2026-12-11: a quick look must not lead to a loss).
       const flag = flags.get(c.id) || { regular: false, challenge: false, steady: false, pass: false, skip: false };
@@ -115,13 +141,13 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       flags.set(c.id, flag);
       const online = cap != null && !c.stockWatch && !c.referenceBuy && c.fresh !== false ? amount(c.buy) : null;
       const economics = c.onlineEconomics ?? (Object.hasOwn(c, 'profitBuy') ? null : c);
-      const limits = profileLimits.get(profile.id)?.[c.id];
       const source = { plan, own, cap, buy: online,
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
         stressProfit: Number.isFinite(limits?.stressProfit) ? limits.stressProfit : null,
         stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
+        minimumBuy: limits?.minimumBuy,
         hitRate: Number.isFinite(limits?.hitRate) ? limits.hitRate : null, hitRateSource: limits?.hitRateSource || null,
       };
       if (prefers(source, lineSources.get(c.id))) lineSources.set(c.id, source);
@@ -134,7 +160,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       const prev = byId.get(c.id);
       if (prev) {
         // The same card under two conditions: keep the lower (stricter) cap.
-        if (cap != null && cap < prev.cap) prev.cap = cap;
+        if (cap != null && (prev.cap == null || cap < prev.cap)) prev.cap = cap;
         if (online != null && (prev.buy == null || online < prev.buy)) { prev.buy = online; prev.store = c.store || null; }
         if (!prev.from.includes(from)) prev.from.push(from);
         continue;
@@ -169,6 +195,7 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
       .sort((a, b) => a.source.cap - b.source.cap);
     const plans = [planGroups.get(primary.plan), ...otherPlans].map(({ source, from }) => ({
       plan: source.plan, label: planLabels.get(source.plan) || 'プラン不明', from: [...from],
+      ...(source.minimumBuy > 0 && {minimumBuy:source.minimumBuy}),
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
       stressProfit: source.stressProfit, stressRoi: source.stressRoi,
     }));
@@ -203,8 +230,8 @@ function build(root, digest, profileLimits = new Map(), previousSheet) {
   }).sort(compareRows);
   const popSurgeRule = addPopSurges(rows, gemrate, digest.date);
   return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows, popSurgeRule,
-    note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の値段（ポイント・クーポン後）が上限以下なら、サイトの条件では仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
+    note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の実質買値（ポイント・クーポン後）がプランの対象買値の下限からギリギリラインの間なら仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison };
+module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison };

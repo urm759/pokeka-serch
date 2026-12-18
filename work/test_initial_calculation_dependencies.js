@@ -112,13 +112,15 @@ async function verifyDropGuardRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const lookVersion='20261212-site-search-mode';
+ const lookVersion='20261217-site-colors';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],lookVersion);
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261214-psa9-cap',['app.js','decision-model.js','exploration-metrics.js','current-market-model.js','purchase-ratio-model.js','challenge-tier-model.js']],
+  ['20261217-two-stage-search',['app.js']],
+  ['20261217-buyback-none',['exploration-metrics.js']],
+  ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js','challenge-tier-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],
   ['20261202-psa-bulk',['psa-plan-model.js']],
   ['20261101-guide80-stock',['limit-display-model.js']],
@@ -138,7 +140,7 @@ async function verifyDropGuardRequestOrdering() {
  assert(attributes.split(/\r?\n/).includes('floor-learning-model.js text eol=lf'));
  assert(names.indexOf('psa10-listing-counts.js')<names.indexOf('exploration-metrics.js'),'shared listing calculations load before the optional search facade');
  const pop=linked.find(m=>m[1]==='gemrate-pop-model.js');assert(pop);assert(names.indexOf('gemrate-pop-model.js')<names.indexOf('app.js'));
- assert.equal(pop[2],'20261130-overseas-pop');
+ assert.equal(pop[2],'20261217-gemrate-supply');
  assert(names.indexOf('exploration-metrics.js')<names.indexOf('challenge-tier-model.js'));
  assert(names.indexOf('challenge-tier-model.js')<names.indexOf('app.js'));
  assert.equal(pop[3].match(/integrity="([^"]+)"/)?.[1],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../gemrate-pop-model.js'))).digest('base64'));

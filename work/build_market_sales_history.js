@@ -1,0 +1,73 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { atomicWrite } = require('./acquisition_retry');
+const { listingDays, PRICE_BANDS } = require('./build_market_trend');
+const { identity } = require('./psa10_observation_evidence');
+const { dailyObservations } = require('./psa10_trade_statistics');
+
+const ROOT = path.resolve(__dirname, '..');
+const FILE = 'data/market-sales-history.json';
+const START = '2026-11-11';
+const totals = () => ({ cards: 0, listings: 0, sold7: 0, daysOfStock: null });
+
+function add(row, listings, sold7) {
+  row.cards++;
+  row.listings += listings;
+  row.sold7 += sold7;
+}
+
+function aggregate(listings, trades, catalog) {
+  const bands = new Map();
+  for (const card of catalog) {
+    const price = card.snkPsa10Price;
+    if (!Number.isFinite(price) || price <= 0 || card.identityReviewRequired) continue;
+    bands.set(card.id, { proof: identity(card), key: PRICE_BANDS.find(([max]) => price < max)[1] });
+  }
+
+  const days = new Map();
+  for (const [id, rows] of Object.entries(trades.cards)) {
+    const band = bands.get(id);
+    for (const [date, proof, sold7] of dailyObservations(rows)) {
+      if (date < START || !Number.isSafeInteger(sold7) || sold7 < 0) continue;
+      const listing = listings.get(date)?.get(id);
+      if (!listing?.psa?.exact || listing.proof !== proof) continue;
+      if (!days.has(date)) {
+        const groups = Object.fromEntries(PRICE_BANDS.map(([, key]) => [key, totals()]));
+        days.set(date, { date, ...totals(), groups });
+      }
+      const day = days.get(date);
+      add(day, listing.psa.lower, sold7);
+      if (band?.proof === proof) add(day.groups[band.key], listing.psa.lower, sold7);
+    }
+  }
+  for (const day of days.values()) {
+    for (const row of [day, ...Object.values(day.groups)]) {
+      if (row.sold7 > 0) row.daysOfStock = Math.round(row.listings * 70 / row.sold7) / 10;
+    }
+  }
+  return { version: 1, days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+const OPEN_DAYS = 3;
+function keepPublished(fresh, kept) {
+  const cut = fresh.days.at(-OPEN_DAYS)?.date;
+  const frozen = new Map(kept.filter(d => cut && d.date < cut).map(d => [d.date, d]));
+  return { version: 1, days: fresh.days.map(d => frozen.get(d.date) || d) };
+}
+
+function build(root = ROOT) {
+  const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
+  const through = read('data/market-trend.json').date;
+  const fresh = aggregate(listingDays(root, through), read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
+  const target = path.join(root, FILE);
+  // Price bands use the catalog price of the day the history was written. Keep days already published so later
+  // price moves do not rewrite them, except the newest three days: a day's trades and listings keep arriving until
+  // that day ends (and a daily run can be missed), so those are rebuilt from the then-final records.
+  const history = keepPublished(fresh, fs.existsSync(target) ? read(FILE).days : []);
+  if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== JSON.stringify(history)) atomicWrite(target, history, 0);
+  return history;
+}
+
+if (require.main === module) console.log('Sales history: ' + build().days.length + ' days');
+module.exports = { build, aggregate, keepPublished };

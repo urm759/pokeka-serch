@@ -42,7 +42,7 @@ async function test() {
   assert.deepEqual(inputIds(front), ['funds', 'target']);
   assert.match(front, /<label>資金 <input[^>]+> 円<\/label><span aria-hidden="true">・<\/span><label>月の目標 <input[^>]+> 円<\/label>/);
   assert.equal((front.match(/<table>/g) || []).length, 1);
-  assert.match(front, /<thead><tr><th scope="col">出し方<\/th><th scope="col">毎週<\/th><th scope="col">月の利益<\/th><th scope="col">目標に必要<\/th><\/tr><\/thead>/);
+  assert.match(front, /<thead><tr><th scope="col">出し方<\/th><th scope="col">資金内で毎週<\/th><th scope="col">月の利益<\/th><th scope="col">目標まで<\/th><\/tr><\/thead>/);
   assert.doesNotMatch(front, /資金は未入力|1枚あたりの利益は|最初の返却|組み合わせ（1週間）|プランごと|月の利益 ＝/);
   const [conditions, details] = folded.split('</details>');
   assert.match(conditions, /^<summary>条件を変える<\/summary>/);
@@ -66,8 +66,8 @@ async function test() {
   // Owner 12-12 split, 12-13 B: each weekly card ties up cost x weeks out. Priority 52,980 x 14.43 = 764,425; value 20,500 x 22.43 = 459,786.
   // Value only: 4,050,000 / 459,786 -> 8. Two priority cards leave 2,521,149 -> 5 value cards.
   assert.match(html, /<b>提出の配分<\/b> 1週間に バリューだけ <b>8枚<\/b>／プライオリティ 2＋バリュー 5（合計 7枚）/);
-  assert.match(front, /バリューだけ<\/th><td>8枚<\/td><td>—<\/td><td>算出不可<\/td>/);
-  assert.match(front, /P2＋V5<\/th><td>7枚<\/td><td>—<\/td><td>算出不可<\/td>/);
+  assert.match(front, /バリューだけ<\/th><td>8枚<\/td><td>—<\/td><td>—<\/td>/);
+  assert.match(front, /混ぜる<\/th><td>P2＋V5<\/td><td>—<\/td><td>—<\/td>/);
   assert.match(front, /仕入れ平均 V ¥15,000（価格帯の中央）・P ¥40,000（今日の候補）/);
   assert.equal((front.match(/P＝プライオリティ、V＝バリュー/g) || []).length, 1);
   assert.match(html, /バリューの平均仕入れ <input id="buy-user-value" class="plan-buy" [^>]*value="" placeholder="15000"> 円/);
@@ -82,14 +82,17 @@ async function test() {
   assert.match(rich, /value="10000000"/);
   assert.doesNotMatch(rich, /未入力のため/);
   assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>11枚<\/b>/);
-  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip warn">同時3枚まで（出し直し中を含む）<\/span>/);
+  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip muted">同時3枚まで（出し直し中を含む）<\/span>/);
   // Owner 12-13 calculator: monthly profit and what a monthly target needs (expected profit of today's candidates).
   // Priority profit 20,000, value 10,000; a month is 52/12 weeks. Value only 8 a week -> 346,667 -> shown as 347,000.
   const withProfit = { ...digest, profiles: digest.profiles.map(p => p.id === 'user-priority' ? { ...p, candidates: p.candidates.map(c => ({ ...c, profit: 20000 })) }
     : p.id === 'user-value' ? { ...p, candidates: [{ ...card(15000), profit: 10000 }] } : p) };
   const calc = await render(withProfit);
-  assert.match(calc, /バリューだけ<\/th><td>8枚<\/td><td><span>約35万<\/span><\/td><td><span>12枚・<\/span><span class="down">あと163万<\/span><\/td>/);
-  assert.match(calc, /P2＋V5<\/th><td>7枚<\/td><td><span>約39万<\/span><\/td><td><span>P2＋V8・<\/span><span class="down">あと129万<\/span><\/td>/);
+  assert.match(calc, /バリューだけ<\/th><td>8枚<\/td><td><span>約35万<\/span><\/td><td><span>目標の69%<\/span><\/td>/);
+  assert.match(calc, /混ぜる<\/th><td>P2＋V5<\/td><td><span>約39万<\/span><\/td><td><span>目標の78%<\/span><\/td>/);
+  // Owner 12-16: what the target would need stays as a quiet line, not the answer of the row.
+  assert.match(calc, /<p class="legend">目標に届く枚数：バリューだけ 12枚（資金 あと163万）／混ぜる P2＋V8（資金 あと129万）<\/p>/);
+  assert.doesNotMatch(calc, /class="down">あと/);
   assert.match(calc, /仕入れ平均 V ¥15,000・P ¥40,000（今日の候補）/);
   const { allocation, monthly, needFor } = calculator();
   const split = allocation(withProfit.profiles, 4500000, 2);
@@ -110,10 +113,11 @@ async function test() {
   // The owner's own target and priority count are read from this browser only.
   const own = await renderWith(withProfit, { 'pokeka-digest-target': '200000', 'pokeka-digest-mixp': '0' });
   assert.match(own, /id="target" [^>]*value="200000"/);
-  assert.match(own, /バリューだけ<\/th><td>8枚<\/td><td><span>約35万<\/span><\/td><td><span>5枚・<\/span><span class="up">資金OK<\/span><\/td>/);
+  assert.match(own, /バリューだけ<\/th><td>8枚<\/td><td><span>約35万<\/span><\/td><td><span class="up">目標OK<\/span><\/td>/);
+  assert.doesNotMatch(own, /目標に届く枚数/);
   assert.doesNotMatch(own, /<th scope="row">P/);
   const low = await render(withProfit, '500000');
-  assert.match(low, /P2＋V<\/th><td>—<\/td><td>—<\/td><td><span>P2＋V8・<\/span><span class="down">あと529万<\/span><\/td>/);
+  assert.match(low, /混ぜる<\/th><td>—<\/td><td>—<\/td><td>—<\/td>[\s\S]*目標に届く枚数：[^<]*混ぜる P2＋V8（資金 あと529万）/);
   // A typed average purchase (a dearer value mix) replaces today's candidates for counts and funds, not for profit.
   // Value 30,000 + 5,500 = 35,500 x 22.43 weeks = 796,214; 4,050,000 / 796,214 -> 5 a week.
   const typed = await renderWith(withProfit, { 'pokeka-digest-buy-user-value': '30000' });

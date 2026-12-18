@@ -63,7 +63,8 @@ async function runFixture(mode,problem){
     const prefix='work/unpublished-recovery/123-2/';
     const bytes=zip({
       [prefix+'recovery-manifest.json']:JSON.stringify({workflowRunId:'123',files:[{file,bytes:Buffer.byteLength(incoming),sha256:sha(incoming)}]}),
-      [prefix+file]:incoming
+      [prefix+file]:incoming,
+      ...(problem==='unsafe'?{[prefix+'bad name.json']:'{}'}:{})
     });
     const artifact={id:456,name:(monitor?'monitor':'daily')+'-prevalidation-123-2',digest:'sha256:'+sha(bytes),
       size_in_bytes:bytes.length,archive_download_url:'https://api.github.com/fixture.zip'};
@@ -114,6 +115,13 @@ async function runFixture(mode,problem){
         assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'work/recovery-inspected-123.json'))),result);
         assert.equal((await recover()).status,'no-unpublished-monitor-checkpoint');
         assert(!requested.some(endpoint=>endpoint.endsWith('/artifacts')));
+      }else if(problem==='unsafe'){
+        assert.equal(result.status,'daily-source-checkpoint-unreadable');
+        assert.equal(result.reason,'Unsafe/unsupported ZIP entry');
+        assert.equal(result.recoveryApplied,false);
+        assert.deepEqual(fs.readFileSync(archive),bytes,'the refused archive is kept');
+        assert(inspectedForRun(root,run),'the same run is not scanned again');
+        assert.equal((await recover()).status,'no-unpublished-daily-checkpoint');
       }else if(problem==='fetch'){
         assert.equal(result.status,'daily-trusted-source-base-unavailable');
         assert.equal(result.runId,'123');
@@ -152,8 +160,8 @@ async function runFixture(mode,problem){
 }
 
 (async()=>{
-  for(const [mode,problem] of [['monitor','stage'],['monitor'],['daily','fetch'],['daily'],['daily','checkout']]){
+  for(const [mode,problem] of [['monitor','stage'],['monitor'],['daily','fetch'],['daily','unsafe'],['daily'],['daily','checkout']]){
     await runFixture(mode,problem);
   }
-  console.log('PASS recovery continuation: 5 fixtures, sourceRequests 0');
+  console.log('PASS recovery continuation: 6 fixtures, sourceRequests 0');
 })().catch(error=>{console.error(error);process.exitCode=1;});

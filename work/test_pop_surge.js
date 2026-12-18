@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { build } = require('./build_store_sheet');
+const { assemble: build } = require('./build_store_sheet');
 const popModel = require('../gemrate-pop-model');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pop-surge-'));
@@ -57,12 +57,12 @@ try {
   }
 
   const html = render(sheet, []);
-  const chip = '<span class="chip warn" title="30日で PSA10 が +4.9%（1日あたり 直近 23.3枚／その前 3.0枚）。出回る PSA10 が増えると値段が上がりにくい（参考）">⚠ PSA10が急に増加</span>';
+  const chip = '<span class="chip check" title="30日で PSA10 が +4.9%（1日あたり 直近 23.3枚／その前 3.0枚）。出回る PSA10 が増えると値段が上がりにくい（参考）">PSA10が急に増加</span>';
   const exactHtml = html.match(/<li id="sheet-exact"[\s\S]*?<\/li>/)[0];
   assert.ok(exactHtml.includes(chip));
   assert.ok(exactHtml.indexOf(chip) < exactHtml.indexOf('<details'), 'the chip is outside the folded details');
   assert.match(html, /<summary>説明<\/summary>[\s\S]*PSA10 が30日で 4\.9%以上増えた印（2026-12-13 の実測が基準・参考）/);
-  assert.equal((html.match(/>⚠ PSA10が急に増加<\/span>/g) || []).length, 1);
+  assert.equal((html.match(/>PSA10が急に増加<\/span>/g) || []).length, 1);
 
   const noEarlier = makeSheet(['no-earlier', ...ids.slice(1)]).sheet;
   assert.equal(noEarlier.rows.find(row => row.id === 'no-earlier').popSurge.earlierDaily, null);

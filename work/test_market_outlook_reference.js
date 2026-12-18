@@ -49,7 +49,7 @@ async function render(digest) {
   assert.equal(line, '外の見通し（仮）12月 PSA10 横ばい／素体 下げ止まりを探す');
   // The return months already in 返却予定 carry the outside word of their sale month:
   // value sold from about 5-09 (May), priority and XP from about 3-14 (March).
-  assert.match(html, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月中旬 に売り出し/);
+  assert.match(html, /<details class="formal" open><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
   assert.match(html, /売り出し <b>5月上旬〜中旬<\/b><\/span><span class="chip good">上がりやすい時期<\/span><span class="chip muted">外の見通し（仮）持ち直し<\/span>/);
   const returns = html.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns, /プライオリティ・XP<\/div>.*売り出し <b>3月中旬〜下旬<\/b>.*外の見通し（仮）底の候補/);
@@ -58,12 +58,14 @@ async function render(digest) {
   assert.match(html, /<th scope="row">2026\/09<\/th><td>10\.9万<\/td><td>4\.73万<\/td><td>2\.3倍<\/td>/);
   assert.match(html, /2026年 \+10%／\+12%/);
   assert.match(html, /計算・上限・条件には使いません/);
-  // The detail stays inside the folded くわしく part; only the one line is in front.
+  // The outside forecast and its supporting data both stay folded.
   const front = html.slice(html.indexOf('<section id="market"')).split('<details')[0];
-  assert.ok(front.includes('market-quick outlook') && !front.includes('外のまとめ'));
+  assert.doesNotMatch(front, /market-quick outlook|外のまとめ/);
+  assert.match(html, /<summary>説明<\/summary>(?:(?!<\/details>).)*market-quick outlook/);
+  assert.match(html, /<summary>くわしく<\/summary>(?:(?!<\/details>).)*外のまとめ/);
   // Without the reference the market section is unchanged.
   const plain = await render({ date: '2026-12-13', generatedAt: now.toISOString(), market, profiles });
   assert.ok(!plain.includes('外の見通し'));
-  assert.match(plain, /<b>返却予定<\/b> バリュー 5月上旬（上がりやすい時期）／プライオリティ・XP 3月中旬 に売り出し/);
-  console.log('PASS market outlook reference: provisional, one line in front, return months by plan, display only');
+  assert.match(plain, /<details class="formal" open><summary>返却予定<\/summary><section id="return-season".*バリュー<\/div>.*5月上旬〜中旬.*上がりやすい時期.*プライオリティ・XP<\/div>.*3月中旬〜下旬/);
+  console.log('PASS market outlook reference: provisional, folded outlook, return months by plan, display only');
 })().catch(error => { console.error(error); process.exit(1); });

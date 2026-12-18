@@ -10,3 +10,19 @@ assert(!adapterRefreshDue(shop,{...row,lastSuccess:new Date(base+8*hour).toISOSt
 assert(adapterRefreshDue(shop,{...row,lastSuccess:null,lastAttempt:null},base+4*hour));
 const original=JSON.stringify(row);adapterRefreshDue(shop,row,base+4*hour);assert.equal(JSON.stringify(row),original,'no observedAt/date mutation');
 console.log('PASS versioned buyback adapter rechecks before6h on the same day; common proactive lead and2h retry interval, JST boundary/future/null evidence and original dates retained');
+
+// 12-16: each store page waits up to 30 s for a reply, with the same 3 attempts (no extra requests).
+(async()=>{
+  const {fetchText,PAGE_WAIT_MS}=require('./update_shop_buybacks');
+  assert.equal(PAGE_WAIT_MS,30000);
+  const realFetch=global.fetch;let calls=0;
+  try{
+    global.fetch=async()=>{calls++;throw Object.assign(new Error('The operation was aborted due to timeout'),{name:'TimeoutError'});};
+    await assert.rejects(fetchText('https://fixture.invalid/','fixture'),/timeout/);
+    assert.equal(calls,3,'a slow store still gets at most 3 requests per page');
+    calls=0;global.fetch=async()=>{calls++;return {ok:false,status:403};};
+    await assert.rejects(fetchText('https://fixture.invalid/','fixture'),/HTTP 403/);
+    assert.equal(calls,1,'a refusal is never retried');
+  }finally{global.fetch=realFetch;}
+  console.log('PASS buyback page wait 30 s with the same 3 attempts; refusals not retried');
+})().catch(error=>{console.error(error);process.exitCode=1;});

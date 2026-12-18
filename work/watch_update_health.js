@@ -15,10 +15,22 @@ const headers = { "User-Agent": "pokeka-update-watchdog", Accept: "application/v
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
 const apiCache=new Map();
+// GitHub API only (never a shop). A connection dropped before any reply ("fetch failed",
+// e.g. an idle keep-alive socket closed after long local work) is retried once; HTTP errors are not.
+async function fetchGithubOnce(url, options, fetchImpl=fetch, waitMs=2000) {
+  try{return await fetchImpl(url, options());}
+  catch(error){
+    if(!(error instanceof TypeError))throw error;
+    await new Promise(resolve=>setTimeout(resolve,waitMs));
+    try{return await fetchImpl(url, options());}
+    catch(retryError){const cause=retryError.cause?.code||retryError.cause?.message;
+      throw new Error(retryError.message+(cause?'（'+cause+'）':'')+'・再試行後も失敗');}
+  }
+}
 async function api(url) {
   if(apiCache.has(url))return apiCache.get(url);
   const request=(async()=>{
-  const response = await fetch(url, { headers: url.startsWith(API + '/') ? headers : {"User-Agent":"pokeka-update-watchdog"}, signal: AbortSignal.timeout(15000) });
+  const response = await fetchGithubOnce(url, ()=>({ headers: url.startsWith(API + '/') ? headers : {"User-Agent":"pokeka-update-watchdog"}, signal: AbortSignal.timeout(15000) }));
   if (!response.ok) throw new Error(`GitHub API HTTP ${response.status}: ${url}`);
   return response.json();
   })();apiCache.set(url,request);
@@ -276,6 +288,8 @@ async function main() {
   observation.banner(ROOT);
   require('./build_runtime_availability').build(ROOT);
 }
+
+module.exports = { fetchGithubOnce };
 
 if (require.main === module) main().catch((error) => {
   require('./monitor_observation').record(ROOT,'failed',{error:error.message});

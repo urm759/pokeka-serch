@@ -172,11 +172,14 @@ function parseTorecaBankItems(html) {
   return items;
 }
 
+// 12-16 (user approved): wait up to 30 s for a reply (was 15 s). トレカバンク missed 3 of 60 runs on slow
+// replies, never on a refusal. Same requests and the same 3 attempts; only the wait per request is longer.
+const PAGE_WAIT_MS = 30000;
 async function fetchText(url, label) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const response = await fetch(url, { headers: { "user-agent": "PokekaDataCollector/1.0" }, signal: AbortSignal.timeout(15000) });
+      const response = await fetch(url, { headers: { "user-agent": "PokekaDataCollector/1.0" }, signal: AbortSignal.timeout(PAGE_WAIT_MS) });
       if (responseCapture) responseCapture.httpStatuses.push(response.status);
       if (!response.ok) { const error = new Error(`${label}: HTTP ${response.status}`); error.status = response.status; throw error; }
       const body=await response.text();
@@ -1049,4 +1052,4 @@ function sourceErrorState(result, failure, previous = {}, permission = {}) {
     return {error: null, acquisitionNote, errorSource: null, metadataCorrection: {previousError: previous.error, reason: 'Public-page policy description was copied into the error field; no acquisition or hold was cleared'}};
   return {error: previous.error || (permission.status !== 'public-page' ? acquisitionNote : null), acquisitionNote, errorSource: previous.error ? 'saved-failure' : permission.status !== 'public-page' && acquisitionNote ? 'access-policy' : null};
 }
-module.exports = { main, SHOPS, fetchText, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedHistory };
+module.exports = { main, SHOPS, fetchText, PAGE_WAIT_MS, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedHistory };

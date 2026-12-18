@@ -34,7 +34,43 @@ async function render(digest) {
   return elements.list.innerHTML;
 }
 
+function testPriceIndex() {
+  const trend = require('./build_market_trend');
+  const dates = [1, 2, 3, 4, 5, 7, 8, 9].map(n => '2026-12-0' + n);
+  const cards = {};
+  for (let i = 0; i < 200; i++) {
+    const price = i < 100 ? 4000 : 2000;
+    cards['price' + i] = [2000, price, price / 2, price, price / 2, price * 2, price, price].map((p, j) => {
+      const row = [dates[j], 500, p];
+      row[10] = [time(dates[j]), i === 0 && j >= 3 ? 'different' : 'proof' + i];
+      return row;
+    });
+  }
+  write('index/work/market_stability_history.json', { dates, cards });
+  write('index/data/card-catalog-completion.json', { cards: Object.fromEntries(
+    Object.keys(cards).map(id => [id, { rd: '2026-01-01' }])) });
+  const run = date => {
+    const digest = trend.build(path.join(root, 'index'), Date.parse(time(date)));
+    assert.equal(Object.hasOwn(digest, 'index'), false);
+    return read('index/data/market-trend.json').days;
+  };
+  const prefix = run(dates[2]);
+  const days = run(dates.at(-1));
+  // Half double, half stay flat. One changed fingerprint leaves 199 pairs on 12/4.
+  assert.equal(days[3].day.groups.all.compared, 199);
+  assert.equal(days[5].stale, true);
+  assert.equal(days[8].stale, true, 'a repeated snapshot is not a new observation');
+  const expected = [100, 141.421356, 70.710678, null, 35.355339, null, null, 17.67767, null];
+  for (const key of ['all', 'under10k', 'under18']) assert.deepEqual(days.map(d => d.index[key]), expected);
+  assert(days.every(d => d.index.under30k === null));
+  assert.deepEqual(days.slice(0, prefix.length), prefix);
+  write('index/data/market-trend.json', { days: days.map(({ index, ...day }) => day) });
+  assert.deepEqual(run(dates.at(-1)), days, 'rebuild all levels from local history without archived indices');
+  assert.deepEqual(run(dates.at(-1)), days, 'rebuilding does not compound a second time');
+}
+
 async function test() {
+  testPriceIndex();
   const cards = {};
   for (let i = 0; i < 20; i++) {
     const endPrice = [9000, 10000, 30000, 100000][i] || 20000;
@@ -81,6 +117,7 @@ async function test() {
   let digest = run(end, ['b', 'c', 'd']);
   digest = run(end, ['b', 'c']);
   const m = digest.market, history = read('data/market-trend.json');
+  assert.equal(Object.hasOwn(m, 'index'), false);
   const at = date => history.days.find(row => row.date === date);
   assert.equal(history.days[0].date, '2026-08-16');
   assert.equal(history.days[0].day, undefined);
@@ -133,7 +170,7 @@ async function test() {
   const all = m.periods[0].groups.all;
   const moved = Math.round(all.updatedMedianPct * 10) / 10;
   // Owner 12-13: shorter words (値動き／下がった／上がった) with a one-line note on what they mean.
-  assert.match(html, new RegExp('<p class="market-quick"><strong>7日（11/23比） 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>（11/25から (変わらず|<span class="(up|down)">[-+]?[0-9.]+pt</span>)）( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
+  assert.match(html, new RegExp('<p class="market-quick"><strong>7日 値動き <span class="' + (moved < 0 ? 'down' : moved > 0 ? 'up' : '') + '">' + (moved > 0 ? '\\+' : '') + moved + '%</span></strong>( <span class="chip phase phase-[a-z]+">[^<]+</span>)?</p><div class="spread"'));
   // Owner 12-15: the phase name is a coloured chip on the 7日 line, in the headline and in the details.
   assert.equal(m.phase.key, 'rebound');
   const chip = '<span class="chip phase phase-rebound">反発</span>';
@@ -173,7 +210,10 @@ async function test() {
   const tenth = n => Math.round(n * 10) / 10;
   const shift = tenth(tenth(all.updatedMedianPct) - tenth(m.previous.periods[0].updatedMedianPct));
   const shiftText = shift === 0 ? '変わらず' : '<span class="' + (shift < 0 ? 'down' : 'up') + '">' + (shift > 0 ? '+' : '') + shift + 'pt</span>';
-  assert.ok(html.includes('（11/25から ' + shiftText + '）'), shiftText);
+  const market=html.match(/<section id="market".*?<\/section>/)[0];
+  const [visible, explanation]=market.split('<summary>説明</summary>');
+  assert.doesNotMatch(visible, /11\/23比|から [^・]*pt|値動き＝/);
+  assert.ok(explanation.includes('<p>7日（11/23比）（11/25から ' + shiftText + '）</p>'), shiftText);
   assert.doesNotMatch(html, /時点 <span/);
   const noPrevious = { ...digest, market: { ...m } };
   delete noPrevious.market.previous;
@@ -183,12 +223,12 @@ async function test() {
     const copy = JSON.parse(JSON.stringify(digest));
     copy.market.periods[0].groups.all.updatedMedianPct = now;
     copy.market.previous.periods[0].updatedMedianPct = then;
-    return (await render(copy)).match(/<p class="market-quick"><strong>7日[\s\S]*?<\/strong>(（[^）]*）)/)[1].replace(/<[^>]+>/g, '');
+    return (await render(copy)).match(/<p>7日（[^）]*）(（[^）]*）)<\/p>/)[1].replace(/<[^>]+>/g, '');
   };
   assert.equal(await moveFor(-0.6, -0.74), '（11/25から +0.1pt）');
   assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
   assert.equal(await moveFor(-1.04, 0.3), '（11/25から -1.3pt）');
-  assert.match(html, /<p class="market-legend"><small>値動き＝値段が変わったカードの真ん中の変化率。/);
+  assert.match(html, /<p class="market-legend"><small>値動き＝真ん中の変化率。棒＝2%以上 下がった・横ばい・上がったカードの割合。/);
   assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
   assert.match(html, new RegExp('<b>相場</b> <span class="flat">横ばい傾向</span>・7日の値動き <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>・'));
@@ -228,9 +268,117 @@ async function test() {
   assert.doesNotMatch(nextHtml, /<strong>1日（/);
   // The observation just before is the day before, so it reads 前日から.
   assert.equal(next.market.previous.asOf, end);
-  assert.match(nextHtml, /<strong>7日（[^）]+） 値動き <span[^>]*>[^<]+<\/span><\/strong>（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)） <span class="chip phase/);
+  assert.match(nextHtml, /<p>7日（[^）]+）（前日から (変わらず|<span class="(up|down)">[-+][0-9.]+pt<\/span>)）<\/p>/);
+  // 12-17: the grading lines read like the price lines (one bold figure per line, change from the previous GemRate date, a bar).
+  const grading = { asOf: '2026-12-14', cards: 922, week: 13498, monthWeek: 14837, pacePct: -9,
+    submitted: { week: 16686, monthWeek: 18280, pacePct: -8.7 }, gemRate: { week: 80.9, month: 81.2 }, read: 'いつもの鑑定ペース' };
+  const gradingHtml = await render({ ...next, market: { ...next.market, grading: { ...grading,
+    trend: { short: { submitted: '横ばい', psa10: '横ばい', gemRate: '横ばい' } },
+    mid: { cards: 675, since: '2026-10-31', days: 44, submitted: { recentWeek: 10802, longWeek: 12178, pacePct: -11.3 },
+      psa10: { recentWeek: 8656, longWeek: 9722, pacePct: -11 }, gemRate: { recent: 80.1, long: 79.8 },
+      labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } }, long: { cards: 526, since: '2026-10-31', until: '2026-11-14', days: 14, provisional: true,
+      submitted: { recentWeek: 8806, longWeek: 12448, pacePct: -29.3 }, psa10: { recentWeek: 7336, longWeek: 10232, pacePct: -28.3 },
+      gemRate: { recent: 83.3, long: 82.2 }, labels: { submitted: '減少', psa10: '減少', gemRate: '横ばい' } },
+    longReadyFrom: '2027-02-27', midRead: '中期・長期で PSA10 の伸びが鈍化（底の印の材料）' },
+    previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
+  // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
+  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>世界・GemRate 922枚（対象増）・12\/14まで<\/small>/);
+  assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
+  assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td class="flat" title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
+  const gradingFront=gradingHtml.match(/<section id="market"(.*?)<details/)[1];
+  assert.match(gradingFront, /<span class="chip info">PSA10の伸び鈍化（底の印の材料）<\/span>.*推移のグラフを見る/);
+  assert.doesNotMatch(gradingFront, /色＝|値動き＝|参考：/);
+  assert.match(gradingHtml, /参考：中期・長期で PSA10 の伸びが鈍化（底の印の材料）<\/p>/);
+  assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
+  assert.match(gradingHtml, /短期 7日÷30日・中期 30日÷75日・長期 75日÷200日（仮＝30日÷10\/31〜11\/14）。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。/);
+  assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
+  assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
+  assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
+  assert.doesNotMatch(gradingHtml, /trend-chips/);
+  const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
+  assert.doesNotMatch(sameDate, /対象増/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
 }
+
+// 12-17: 全体の鑑定ペース（GemRate の同じ印刷の実測を合計・参考表示のみ）
+(function gradingPaceTest() {
+  const trend = require('./build_market_trend');
+  const model = require('../gemrate-pop-model.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grading-pace-'));
+  try {
+    const cards = {}, population = {};
+    // 120 cards: +70 PSA10 over the last 7 days, +210 over 30 days (weekly average 49) → pace about +43%.
+    for (let i = 0; i < 120; i++) {
+      const id = 'c' + i, row = ['k' + i, 1280, 1500, '2026-12-14', 'u'];
+      cards[id] = row;
+      population[id] = model.summarize(row, [['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
+    }
+    // A corrected (decreasing) card and a stale-only window are not counted.
+    cards.fix = ['kf', 90, 120, '2026-12-14', 'u'];
+    population.fix = model.summarize(cards.fix, [['2026-11-14', 100, 130], ['2026-12-07', 95, 125], ['2026-12-14', 90, 120]]);
+    fs.mkdirSync(path.join(dir, 'data'));
+    fs.writeFileSync(path.join(dir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards, population: { cards: population } }));
+    const pace = trend.gradingPace(dir, Date.parse('2026-12-17T00:00:00Z'));
+    assert.equal(pace.cards, 120);
+    assert.equal(pace.week, 120 * 70);
+    assert.equal(pace.monthWeek, 120 * 49);
+    assert.equal(pace.pacePct, 42.9);
+    assert.equal(pace.asOf, '2026-12-14');
+    // All grades: +80 over 7 days, +220 over 30 days (weekly 51.3). PSA10 share of new grades 87.5% vs 95.5%.
+    assert.deepEqual(pace.submitted, { week: 120 * 80, monthWeek: 6160, pacePct: 55.8 });
+    assert.deepEqual(pace.gemRate, { week: 87.5, month: 95.5 });
+    // 12-17 短期・中期の増加・減少・横ばい（枚数 ±10%・PSA10率 ±2pt）。記録が40日に満たないカードは中期に入れない。
+    assert.deepEqual(pace.trend.short, { submitted: '増加', psa10: '増加', gemRate: '低下' });
+    assert.equal(pace.mid, undefined, 'no mid-term line until 40 days of records');
+    assert.deepEqual(trend.trendLabels(9.9, -10, 1.9), { submitted: '横ばい', psa10: '減少', gemRate: '横ばい' });
+    const midDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grading-mid-'));
+    try {
+      const midCards = {}, midPopulation = {};
+      for (let i = 0; i < 120; i++) {
+        const id = 'm' + i, row = ['k' + i, 1280, 1500, '2026-12-14', 'u'];
+        midCards[id] = row;
+        midPopulation[id] = model.summarize(row, [['2026-10-20', 900, 1080], ['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
+      }
+      fs.mkdirSync(path.join(midDir, 'data'));
+      fs.writeFileSync(path.join(midDir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards: midCards, population: { cards: midPopulation } }));
+      const withMid = trend.gradingPace(midDir, Date.parse('2026-12-17T00:00:00Z'));
+      // 30日の1週 PSA10 5,880枚 vs 10/20〜55日の1週 5,804枚（+1.3%）。全等級 6,160 vs 6,415（−4%）。PSA10率 95.5% vs 90.5%。
+      assert.deepEqual(withMid.mid, { cards: 120, since: '2026-10-20', days: 55,
+        submitted: { recentWeek: 6160, longWeek: 6415, pacePct: -4 }, psa10: { recentWeek: 5880, longWeek: 5804, pacePct: 1.3 },
+        gemRate: { recent: 95.5, long: 90.5 }, labels: { submitted: '横ばい', psa10: '横ばい', gemRate: '上昇' } });
+      // 12-17 利用者「長期はデータ足りないなら今の時点でわかる量で」：200日窓が120日たまるまでは仮の長期
+      // ＝直近30日の1週 と それより前（10/20〜11/14・25日）の1週。PSA10 170枚×7/25×120枚＝5,712。
+      assert.deepEqual(withMid.long, { cards: 120, since: '2026-10-20', days: 25,
+        submitted: { recentWeek: 6160, longWeek: 6720, pacePct: -8.3 }, psa10: { recentWeek: 5880, longWeek: 5712, pacePct: 2.9 },
+        gemRate: { recent: 95.5, long: 85 }, labels: { submitted: '横ばい', psa10: '横ばい', gemRate: '上昇' }, provisional: true, until: '2026-11-14' });
+      assert.equal(withMid.longReadyFrom, '2027-02-17');
+      assert.equal(trend.midRead(withMid), null, '横ばいは表の → で足りるので文を出さない');
+      for (const [id, row] of Object.entries(midCards)) midPopulation[id] = model.summarize(row, [['2026-07-01', 500, 600], ['2026-10-01', 800, 960],
+        ['2026-11-14', 1070, 1280], ['2026-12-07', 1210, 1420], ['2026-12-14', 1280, 1500]]);
+      fs.writeFileSync(path.join(midDir, 'data/gemrate-reference-summary.json'), JSON.stringify({ source: 'GemRate', cards: midCards, population: { cards: midPopulation } }));
+      const withLong = trend.gradingPace(midDir, Date.parse('2026-12-17T00:00:00Z'));
+      // 75日窓（10/1〜74日）の1週 PSA10 5,449枚 vs 200日窓（7/1〜166日）3,947枚＝+38%。
+      assert.deepEqual(withLong.long, { cards: 120, since: '2026-07-01', days: 166,
+        submitted: { recentWeek: 6130, longWeek: 4554, pacePct: 34.6 }, psa10: { recentWeek: 5449, longWeek: 3947, pacePct: 38 },
+        gemRate: { recent: 88.9, long: 86.7 }, labels: { submitted: '増加', psa10: '増加', gemRate: '上昇' } });
+      assert.equal(withLong.longReadyFrom, undefined);
+      assert.equal(trend.midRead(withLong), '長期で PSA10 の伸びが加速（先の供給増に注意）');
+      assert.equal(trend.midRead({ mid: { labels: { psa10: '減少' } } }), '中期で PSA10 の伸びが鈍化（底の印の材料）');
+    } finally { fs.rmSync(midDir, { recursive: true, force: true }); }
+    assert.equal(trend.gemRateRead(pace), 'PSA10 が取りにくくなっている：PSA10 の供給は増えにくい');
+    assert.equal(trend.gemRateRead({ gemRate: { week: 81, month: 80 } }), null);
+    assert.equal(trend.gemRateRead({ gemRate: { week: 83, month: 80 } }), 'PSA10 が取りやすくなっている：PSA10 の供給が増えやすい');
+    assert.equal(trend.gradingPace(dir, Date.parse('2026-12-30T00:00:00Z')), null, 'stale GemRate observations are not summed');
+    assert.equal(trend.gradingRead(pace, 'decline'), '鑑定が増えて相場は下げ：供給に押されている');
+    assert.equal(trend.gradingRead(pace, 'rebound'), '鑑定が増えても相場は保っている：需要が強い');
+    assert.equal(trend.gradingRead({ pacePct: -12 }, 'bottom'), '鑑定が減って下げが落ち着いている：底の印を後押し');
+    assert.equal(trend.gradingRead({ pacePct: -12 }, 'decline'), '鑑定も値段も弱い：需要が弱っている');
+    assert.equal(trend.gradingRead({ pacePct: -9 }, 'bottom'), 'いつもの鑑定ペース');
+    assert.equal(trend.gradingPace(fs.mkdtempSync(path.join(os.tmpdir(), 'grading-none-')), Date.now()), null, 'no GemRate file, no line');
+    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /var grading=gradingBlock\(m\.grading,m\.previousGrading\);/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+})();
 
 test().finally(() => fs.rmSync(root, { recursive: true, force: true })).catch(error => {
   console.error(error);

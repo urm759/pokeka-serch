@@ -72,6 +72,7 @@ async function fetchEvidence(row) {
       throw error;
     }
     const html = await response.text();
+    // 12-17: the raw page stays on the machine that fetched it (.gitignore); the public record keeps its SHA-256 and classification.
     const proofFile = `work/price-source-${String(row.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
     fs.writeFileSync(path.join(root, proofFile), html);
     evidence.cards[row.id] = { status: integrity.classifyReference(html), checkedAt: new Date().toISOString(), url: row.url, httpStatus: response.status,

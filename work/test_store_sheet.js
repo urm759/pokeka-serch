@@ -17,7 +17,7 @@ const digest = { profiles: [
   { id: 'V-median-main-20261111', url: '/?psaPlan=value', candidates: [row('b', 12000), row('a', 9000, {profit: 3000, roi: 30}), row('nocap', null)] },
   { id: 'user-value', url: '/?psaPlan=value', candidates: [row('a', 8000, { buy: 9500, profit: 1234, roi: 10 }), row('c', 5000, { stockWatch: true, profit: 9000, roi: 90 })] },
 ] };
-const s = sheet.build(root, digest, new Map([
+const s = sheet.assemble(root, digest, new Map([
   ['V-median-main-20261111', {a: {store: 9000, online: 8000, stress: 11000}}],
   ['user-value', {a: {store: 7000, online: 6500, stress: 9000}, c: {store: 5000}}],
 ]));
@@ -33,7 +33,7 @@ fs.writeFileSync(path.join(root, 'work/market_stability_history.json'), JSON.str
 }}));
 const warningDigest = {profiles:[{id:'user-value',candidates:[row(gengar,8000,{buy:10000}),row('lower',12000),row('near-boundary',12000),row('exact',12000)]}]};
 const previousSheet = {rows:[{id:gengar,psa9:96250,psa10:150000},{id:'exact',psa9:100000,psa10:150000}]};
-const warningSheet = sheet.build(root,warningDigest,new Map(),previousSheet);
+const warningSheet = sheet.assemble(root,warningDigest,new Map(),previousSheet);
 const warningRow = (data,id=gengar) => data.rows.find(r=>r.id===id);
 assert.equal(warningRow(warningSheet).psa9,148000);
 assert.equal(warningRow(warningSheet).psa9ToPsa10Pct,99);
@@ -43,9 +43,9 @@ assert.equal(warningRow(warningSheet,'near-boundary').psa9ToPsa10Pct,90);
 assert.equal(warningRow(warningSheet,'exact').previousPsa9,undefined);
 assert.equal(warningRow(warningSheet,'exact').snkUrl,undefined);
 assert.equal(warningRow(warningSheet,'exact').psa9ToPsa10Pct,undefined);
-const noPrevious = sheet.build(root,warningDigest);
+const noPrevious = sheet.assemble(root,warningDigest);
 assert.equal(warningRow(noPrevious).previousPsa9,undefined);
-const psa10Rose = sheet.build(root,warningDigest,new Map(),{rows:[{id:gengar,psa9:96250,psa10:130000}]});
+const psa10Rose = sheet.assemble(root,warningDigest,new Map(),{rows:[{id:gengar,psa9:96250,psa10:130000}]});
 assert.equal(warningRow(psa10Rose).previousPsa9,undefined);
 assert.equal(s.rows[0].psa9,null);
 fs.rmSync(root, { recursive: true, force: true });
@@ -74,14 +74,14 @@ assert.deepEqual(s.rows.find(r => r.id === 'b').limits, {store: null, online: nu
 assert.equal(c.buy, null, 'an out-of-stock card stays in the sheet without an online price');
 assert.match(s.note, /状態Aで見た目に問題がない/);
 assert.match(s.note, /計算・上限・条件は変えません/);
-assert.equal(sheet.build(root, { profiles: [] }), null);
+assert.equal(sheet.assemble(root, { profiles: [] }), null);
 // Reach: online price up to 20% over the cap stays in the main list; further ones are folded away, not removed.
 assert.equal(sheet.REACH_PCT, 20);
 assert.equal(s.rows.find(r => r.id === 'b').reach, true, 'already under the cap');
 assert.equal(s.rows.find(r => r.id === 'b').needOff, 0);
 assert.equal(a.needOff, 0.158); assert.equal(a.reach, true, '9,500 is within 20% of 8,000');
 assert.equal(c.reach, true, 'no online price to compare with: kept in the main list');
-const far = sheet.build(root, { profiles: [{ id: 'V-median-main-20261111', name: 'V', candidates: [row('far', 8000, { buy: 9700 })] }] });
+const far = sheet.assemble(root, { profiles: [{ id: 'V-median-main-20261111', name: 'V', candidates: [row('far', 8000, { buy: 9700 })] }] });
 assert.equal(far.rows[0].reach, false, '9,700 is more than 20% over 8,000');
 assert.equal(far.reachCount, 0); assert.match(far.reachNote, /\+20%以内/);
 assert.deepEqual(far.rows[0].plans, [{
@@ -94,7 +94,7 @@ const planLimits = new Map([
   ['user-priority', { a: {store: 10000} }],
   ['user-priority-strict', { a: {store: 9700, online: 9500, stress: 11000} }],
 ]);
-const multi = sheet.build(root, { profiles: [
+const multi = sheet.assemble(root, { profiles: [
   { id: 'formal-value', url: '/?psaPlan=value', candidates: [row('a', 9000), row('b', 11000)] },
   { id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a', 9400)] },
   { id: 'user-priority', effectiveUrl: '/?psaPlan=priority', candidates: [row('a', 10000)] },
@@ -109,7 +109,7 @@ assert.deepEqual(multi.rows[0].plans[0].limits, multi.rows[0].limits, 'a lower f
 assert.deepEqual(multi.rows[1].plans.map(p => p.cap), [9700, 11000]);
 
 // Risk facts stay visible on the sheet (owner 2026-12-11: folded details must not lead to a loss).
-const risky = sheet.build(root, { profiles: [
+const risky = sheet.assemble(root, { profiles: [
   { id: 'formal-value', url: '/?psaPlan=value', candidates: [{ ...row('s', 9000), verdict: '見送り', boundary: true }, { ...row('t', 9000), verdict: '価格次第' }] },
   { id: 'user-value', url: '/?psaPlan=value', challenge: { candidates: [{ ...row('u', 9000), verdict: '要確認' }] },
     candidates: [{ ...row('t', 9000), verdict: '要確認', boundary: true }] },
@@ -119,7 +119,7 @@ assert.deepEqual(riskOf('s'), ['サイト判定は見送り', '条件から外�
 assert.deepEqual(riskOf('t'), [], 'one steady, passing appearance clears the warnings');
 assert.deepEqual(riskOf('u'), ['挑戦枠のみ（ふつうの条件には届かない）']);
 
-const trialSheet = sheet.build(root, {profiles: [{id:'user-value', url:'/?psaPlan=value',
+const trialSheet = sheet.assemble(root, {profiles: [{id:'user-value', url:'/?psaPlan=value',
   candidates:[row('regular', 9000)], challenge:{candidates:[{id:'trial', name:'挑戦カード', buy:10000},
     {id:'regular', name:'通常カード', buy:4000}]}}]}, new Map([['user-value', {
       trial:{store:8000,online:7000,stress:9000}, regular:{store:9000},
@@ -141,7 +141,7 @@ const primary = [
   row('b-boundary', 9000, {boundary: true, roi: 200}),
 ].map(c => ({verdict: '価格次第', ...c}));
 for (const cap of [9000, 5000]) {
-  const ordered = sheet.build(root, {profiles: [
+  const ordered = sheet.assemble(root, {profiles: [
     {id: 'user-value', url: '/?psaPlan=value', candidates: primary.map(c => ({...c, cap}))},
     {id: 'formal-priority', url: '/?psaPlan=priority', candidates: [row('a-low', cap, {roi: 60})]},
   ]}, new Map([
@@ -157,7 +157,7 @@ for (const cap of [9000, 5000]) {
 }
 {
   // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.
-  const reachOf = (cap, lim) => sheet.build(root, {profiles: [{id: 'user-value', url: '/?psaPlan=value', candidates: [row('r', cap)]}]},
+  const reachOf = (cap, lim) => sheet.assemble(root, {profiles: [{id: 'user-value', url: '/?psaPlan=value', candidates: [row('r', cap)]}]},
     new Map([['user-value', {r: lim}]])).rows[0];
   assert.equal(reachOf(5000, {stress: 9000}).reach, true);
   assert.equal(reachOf(5000, {stress: 8000}).reach, false);
@@ -202,17 +202,17 @@ assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" widt
 assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
 assert.doesNotMatch(page, /sheet-store|店舗基準の上限|limits\.store\)/, 'owner 12-13: no store-based cap in the sheet');
-assert.match(page, /<span class="sheet-online">通販 <strong>'\+yen\(p\.limits\.online\)/);
-assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(p\.limits\.stress\)/);
+assert.match(page, /<span class="sheet-online">通販基準の上限 <strong>'\+yen\(limits\.online\)/);
+assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
-assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip warn">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
+assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
 assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
 for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
-assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('explanation('), 'PSA10 now is shown unfolded');
+assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('<details class="sheet-facts">'), 'PSA10 now is shown unfolded');
 assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules,gained\)/);
 assert.match(page, /店頭用の上限早見表/);
@@ -232,9 +232,9 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
   assert.doesNotMatch(li,/今の値段なし|下げの見通し|±0/);
   assert.doesNotMatch(two, /（下げの見通しなら ±0）/);
-  assert.match(two, /<details class="report-explanation"><summary>説明<\/summary><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。下げの見通しどおりに下がると ±0<\/p>/);
-  assert.equal((two.match(/±0/g) || []).length, 1);
-  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong> で買っても <span title="[^"]*">期待利益<\/span> <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong> で買っても <span title="[^"]*">期待利益<\/span> <b>¥300<\/b>/);
+  assert.match(two, /<details class="report-explanation"><summary>説明<\/summary>.*?店頭では対象買値.*?並び：ギリギリライン.*?<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します<\/p>/);
+  assert.doesNotMatch(two, /±0/);
+  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
   assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
@@ -251,16 +251,16 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
-  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','⚠ PSA10が急に増加']]) {
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10が急に増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
     assert.ok(item.split('<details')[0].includes(warning), warning + ' stays on the folded card, outside its details');
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
   }
   const stock = visible.match(/<li id="sheet-stock"[\s\S]*?<\/li>/)[0];
-  assert.ok(stock.includes('今の最安 在庫なし'));
+  assert.match(stock.split('<details')[0], /<span class="chip check">通販在庫なし<\/span>/);
   assert.equal(folded.includes('id="sheet-stock"'), false);
   assert.match(folded, /id="sheet-under"/);
-  assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip warn">うち注意つき 3枚<\/span>（/);
+  assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip check">うち注意つき 3枚<\/span>（/);
   const plain = storeSheetHtml({rows:[farRow('under')]}, [profile]);
   assert.match(plain, /<summary>上限から遠いカード 1枚（/);
 }
@@ -272,7 +272,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     candidates:[row('shared',15000), row(plan,15000)]}));
   const limits = new Map(plans.map(([id,plan,online,stress]) =>
     [id,{shared:{online,stress},[plan]:{online,stress}}]));
-  const result = sheet.build(root,{profiles},limits);
+  const result = sheet.assemble(root,{profiles},limits);
   const shared = result.rows.find(r => r.id === 'shared');
   assert.deepEqual(shared.plans.map(p => [p.plan,p.label,p.limits.online,p.limits.stress]), [
     ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000], ['express','XP',26000,30000],
@@ -296,9 +296,14 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     for (const [field, css] of [['stress','sheet-stress'], ['online','sheet-online']]) {
       const values = Array.from(item.matchAll(new RegExp('<span class="' + css + '">[^<]*<strong>([^<]*)<\\/strong>', 'g')),
         match => match[1]);
-      assert.deepEqual(values, row.plans.map(p => yen(p.limits[field])), row.id+' '+field);
+      assert.deepEqual(values, row.plans.filter(p => field !== 'online' || Number.isFinite(p.limits.online)).map(p => yen(p.limits[field])), row.id+' '+field);
     }
-    const analysis = item.match(/class="analysis-link" href="([^"]+)"[^>]*>分析を見る<\/a>/);
+    const head = item.match(/<div class="name">(.*?)<\/div>/)[1];
+    const chips = Array.from(head.matchAll(/<span class="chip [^"]+"[^>]*>([^<]+)<\/span>/g), m => m[1]);
+    assert.equal(new Set(chips).size, chips.length, row.id+' unique labels');
+    assert.deepEqual([...item.matchAll(/対象買値 (¥[\d,]+)以上/g)].map(m=>m[1]),
+      row.plans.filter(p=>p.minimumBuy>1).map(p=>yen(p.minimumBuy)));
+    const analysis = item.match(/<div class="name"><span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
     assert.ok(analysis, row.id);
     const url = new URL(analysis[1].replace(/&amp;/g, '&'));
     assert.equal(url.searchParams.get('card'), row.id);

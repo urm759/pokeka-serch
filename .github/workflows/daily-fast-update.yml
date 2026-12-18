@@ -63,7 +63,8 @@ jobs:
       (needs.daily_slot.result == 'success' && needs.daily_slot.outputs.acquire == 'true' && needs.daily_slot.outputs.attempt == github.run_attempt)) }}
     runs-on: ubuntu-latest
     # Keep the existing source budgets and allow the five extra magi PSA10 pages.
-    timeout-minutes: 34
+    # 12-16: +2 minutes for the once-a-day シンソク PSA9 list (at most 19 pages, 3 s apart).
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,6 +91,7 @@ jobs:
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
           MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
+          SHINSOKU_PSA9_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -128,6 +130,8 @@ jobs:
           node work/audit_purchase_price_recovery.js
           node work/audit_candidate_reduction.js
           node work/finalize_update_status.js
+          node work/build_market_grading_history.js
+          node work/build_market_sales_history.js
       - name: Preserve acquired data before mandatory verification
         run: node work/capture_unpublished_data.js daily-prevalidation
       - name: Retain prevalidation checkpoint independently of later cancellation
@@ -147,6 +151,7 @@ jobs:
             node work/test_daily_source_isolation.js
             node work/test_magi_stock.js
             node work/test_magi_psa10_reference.js
+            node work/test_shinsoku_psa9.js
             node work/test_market_trend.js
             node work/test_homura_public_feed.js
             node work/test_postpass_cadence.js
@@ -299,6 +304,7 @@ jobs:
           git add data work/daily-http-cache.json work/changed-card-ids.json work/market_stability_history.json work/snkr-raw-flip-cache.json work/snkr-raw-flip-checkpoint.json work/source-update-runs.json work/source-update-history.json work/toreca-source-inventory.json work/toreca_source_diff.json work/card-new-arrivals.json work/card-lifecycle.json work/candidate-daily-history.json work/candidate-availability-history.json work/candidate-shop-refresh.json work/cardrush_catalog.json work/hareruya2_catalog.json work/cardrush_stock_history.json work/hareruya2_stock_history.json work/acquisition-progress-last.json
           git add work/shop_buyback_history.json work/shop_buyback_catalog.json work/shop_buyback_unmatched.json work/shop_buyback_item_matches.json work/shop_buyback_image_matches.json work/shop_buyback_quarantine.json work/buyback-price-observations.json
           git add work/homura-public-checkpoint.json
+          git add work/shinsoku-psa9-history.json
           git add work/homura-public-checkpoints
           git add work/psa10-trade-observations.json
           git add work/priority-price-checkpoint.json work/priority-price-http-cache.json

@@ -33,7 +33,8 @@ const base = config.targets.filter(s => !expected.some(r=>r.setCode===s.setCode)
 const sample = expansion.active({ ...plan, activeStage: 1 }).map(s=>({...s, url:core.url(s), cards:0, provisional:true}));
 const plusCodes = ['SM3+', 'SM4+', 'SM5+'];
 const stage1Codes = ['M6A','M6','M5','M4','M3','M2A','M2','SV10','SV9A','SV9','SM4+'];
-const stage2Codes = ['SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019'];
+// 12-17 利用者承認：今の候補に効く未受領10セットを第2段の先頭に（名前は確認待ち）。
+const stage2Codes = ['SM2L','SM8A','SM11','SM12','S4','S8','S9','S10P','SV1V','CLL','SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019'];
 const stage2Targets = config.advancedExpansion.targets.slice(stage1Codes.length);
 assert.deepEqual(config.weeklyExpansion.targets.map(s => s.setCode), stage1Codes);
 assert.deepEqual(config.weeklyExpansion.targets, config.advancedExpansion.targets.slice(0, stage1Codes.length));
@@ -41,7 +42,7 @@ assert.deepEqual(stage2Targets.map(s => s.setCode), stage2Codes);
 assert(stage2Targets.every(s => s.cadenceDays === 7 && s.provisional));
 assert.deepEqual(stage2Targets.filter(s => s.nameStatus === 'needs-confirmation').map(s => s.setCode),
   stage2Codes.filter(code => !code.startsWith('SM-P-')));
-assert.equal(new Set(targets.map(s => s.setCode)).size, 45);
+assert.equal(new Set(targets.map(s => s.setCode)).size, 55);
 assert.deepEqual(sample.map(s => s.setCode), stage1Codes);
 assert(sample.every(s => s.cadenceDays === 7 && s.year >= 2017));
 assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.setCode), ['SM4+']);
@@ -115,7 +116,12 @@ const stage2Changes = {
   initial: Object.fromEntries(Object.entries(groups).map(([key, codes]) => [key, changedPatrolDays(newReplay, stage2Initial, codes)])),
   recurring: Object.fromEntries(Object.entries(groups).map(([key, codes]) => [key, changedPatrolDays(recurring, stage2Recurring, codes)]))
 };
-assert(Object.values(stage2Changes).every(result => result.all === 0));
+// 12-17：第2段に10セットを足したので、毎週の巡回では第1段のセットの曜日がずれる（1日25件の上限内）。
+// 既存24セットの巡回日は変えず、第1段も含めて全セットの週1回（70日で10回）は保つ。
+assert(Object.values(stage2Changes).every(result => result.existing === 0));
+assert.equal(stage2Changes.initial.all, 0);
+for (const set of sample) assert.equal(stage2Recurring.counts[set.setCode], 10, set.setCode + ' keeps its weekly check');
+assert(stage2Recurring.largest <= 25);
 for (const set of stage2Targets) assert.equal(stage2Recurring.counts[set.setCode], 10, set.setCode);
 const full = [...base, ...expansion.active({ ...plan, activeStage: 4 })].map(s => ({ ...s, cards: 1 }));
 const steady = replay(full, 105);
