@@ -187,6 +187,7 @@ summary{cursor:pointer}
     var r=o&&o.months&&o.months.find(function(x){return x[0]===String(date).slice(0,7);});
     return r?r[1]:null;
   }
+  function returnMoves(r){return Boolean(r.good||r.outlook&&/下げ|底の候補|上げ|戻す|持ち直し/.test(r.outlook));}
   function returnRows(d,profiles){
     var date=d.date||jstDay();
     return plannedProfiles(profiles).slice().sort(function(a,b){
@@ -556,8 +557,9 @@ summary{cursor:pointer}
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
         return headName(entry.card,entry.profile)+planLabel(entry.card.id,plans)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'');
       });
-      lines.push('<li><details><summary><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+lost.size+'</b> <small>くわしく</small></summary>'+
-        changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</details></li>');
+      // Owner 12-18: the headline is checked every day, so the day's changes are shown, not folded.
+      lines.push('<li><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+lost.size+'</b>'+
+        changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</li>');
     }
     var warns=headlineWarnings(own);
     if(m&&m.stale)warns.push('相場の集計が更新遅れ');
@@ -1081,7 +1083,9 @@ summary{cursor:pointer}
       ['headline','見出し',headlineHtml(d,own,gained,sheetRows)],
       // Owner 12-18: the submission calculator stays visible with its own contents entry.
       ['capacity','提出の配分（簡易計算）',capacityHtml(profiles)],
-      ['planning','返却予定',planning?'<section id="planning"><details class="formal"><summary>返却予定</summary>'+planning+'</details>'+backToToc()+'</section>':''],
+      // Owner 12-18: folded on ordinary days, open when a plan's sale month has a rise or fall in view
+      // (the seasonal rise, or an outside outlook of 下げ／底の候補／戻す／持ち直し／上げ).
+      ['planning','返却予定',planning?'<section id="planning"><details class="formal"'+(returns.some(returnMoves)?' open':'')+'><summary>返却予定</summary>'+planning+'</details>'+backToToc()+'</section>':''],
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
       // Owner 12-12: the market overview sits right above the store sheet, not in the background.
       ['market','全体相場',marketHtml(d.market,d.marketOutlook)],
