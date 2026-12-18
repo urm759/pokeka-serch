@@ -38,6 +38,16 @@ const trend = JSON.parse(fs.readFileSync(path.join(root, 'data/market-trend.json
 const last = trend.days.at(-1);
 assert(Number.isFinite(last.periods[0].groups.all.updatedMedianPct));
 assert(Number.isFinite(last.periods[0].groups.all.upPct));
+assert.equal(trend.days[0].index.all, 100);
+for (const row of trend.days) {
+  assert.deepEqual(Object.keys(row.index), Object.keys(trend.groups));
+  for (const [key, value] of Object.entries(row.index)) {
+    assert(value === null || (Number.isFinite(value) && value > 0));
+    if (row.stale || (row.day && (row.day.compareDate !== row.day.targetDate || row.day.groups[key].compared < 200))) {
+      assert.equal(value, null);
+    }
+  }
+}
 const history = JSON.parse(fs.readFileSync(path.join(root, 'data/market-grading-history.json'), 'utf8'));
 assert(history.days.some(r => r.date < '2026-12-17'), 'includes eligible dates before the daily archive');
 const dates = history.days.map(r => r.date);
@@ -79,7 +89,9 @@ async function render(rows, market = { groups: trend.groups, days: [{ ...last, g
     getElementById: id => elements[id] ||= {},
     querySelector: () => ({ setAttribute() {} }),
     querySelectorAll: () => [...elements.list.innerHTML.matchAll(/data-chart="(c\d+)"/g)].map(m => ({
-      getAttribute: () => m[1], addEventListener() {},
+      getAttribute: () => m[1],
+      addEventListener(type, fn) { if (type === 'pointerdown') elements[m[1] + '-touch'] = fn; },
+      querySelector: () => ({ getBoundingClientRect: () => ({ left: 0, width: 340 }) }),
     })),
   };
   vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], {
@@ -116,6 +128,31 @@ function latest(elements, id) {
 
   const view = await render(history.days, trend);
   const contents = view.list.innerHTML;
+  const prices = section(view, 'price-trend');
+  const levels = trend.days.filter(d => Number.isFinite(d.index.all));
+  assert(prices.includes('・' + levels.length + '日分'));
+  assert.match(prices, /aria-label="相場の水準（最初の日＝100）".*aria-label="値動きの推移"/);
+  assert.match(prices, /<details[^>]*><summary>説明<\/summary>水準＝毎日の値動きをつないだ目安。カードの入れ替わりで少しずれることがある。/);
+  assert(latest(view, 'price-trend').endsWith('水準 ' + levels.at(-1).index.all.toFixed(1)));
+  const sample = { groups: trend.groups, days: [100, 100.8, null, 96.3].map((all, i) => ({
+    ...last, date: '2026-08-' + (19 + i), index: { all, stage2: [100, 90, 95, 101][i] },
+  })) };
+  const chart = await render([], sample);
+  const price = section(chart, 'price-trend');
+  assert.match(price, /今 96\.3（最高 100\.8・8\/20 から −4\.5%）/);
+  assert.equal((price.split('</svg>')[0].match(/<path /g) || []).length, 1);
+  assert.equal(price.match(/<path d="([^"]+)"/)[1].replace(/[^ML]/g, ''), 'MLM');
+  chart[price.match(/data-chart="(c\d+)"/)[1] + '-touch']({ clientX: 133 });
+  assert.match(latest(chart, 'price-trend'), /8\/20.*水準 100\.8$/);
+  chart.list.onclick({ target: { closest: selector => selector.includes('[data-group]') ? {
+    hasAttribute: () => true, getAttribute: name => name === 'data-group' ? 'stage2' : 'false',
+  } : null } });
+  assert.match(section(chart, 'price-trend'), /今 101\.0（最高 101\.0・8\/22 から 0\.0%）/);
+  assert.match(latest(chart, 'price-trend'), /水準 101\.0$/);
+  const stale = await render([], { ...sample, days: sample.days.slice(0, 3) });
+  assert.match(section(stale, 'price-trend'), /8\/20時点 100\.8/);
+  const noIndex = await render([], { groups: trend.groups, days: [{ ...last, index: undefined }] });
+  assert.match(section(noIndex, 'price-trend'), /まだ記録がありません。.*aria-label="値動きの推移"/);
   const expectedRoles = {
     phase: '仕入れどきの目安',
     'price-trend': '高騰・下落の向き',
