@@ -44,6 +44,7 @@ h3{font-size:14px;margin:12px 0 2px}
 #market-toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
 [id]{scroll-margin-top:16px}
 .chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.chart-role{display:block;width:fit-content;max-width:100%;margin:0 0 8px;padding:2px 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600}
 .back-toc{flex:none;color:var(--accent);font-size:12px;font-weight:400;padding:2px 0}
 :root{--violet:#684aa0;--teal:#007879}
 @media (prefers-color-scheme: dark){:root{--violet:#c5a7f2;--teal:#75d4cd}}
@@ -158,6 +159,19 @@ h3{font-size:14px;margin:12px 0 2px}
   var data,gradingDays,bottomHistory,group='all',comparison='price';
   var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
   var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)'],['user-xp','XP','var(--down)']];
+  var CHART_ROLES={
+    phase:'仕入れどきの目安',
+    'price-trend':'高騰・下落の向き',
+    'weekly-movement':'値動きの広がり',
+    'group-comparison':'強い価格帯・弱い価格帯',
+    'daily-movement':'急な上げ下げの合図',
+    premium:'鑑定の上乗せ幅',
+    'bottom-watch':'価格帯ごとの底打ち',
+    listings:'売り物の量',
+    buyback:'店の強気・弱気',
+    candidates:'買える候補の多さ',
+    grading:'新しい PSA10 の量'
+  };
 
   function legend(series){
     return '<div class="legend">'+series.map(function(s){
@@ -258,7 +272,8 @@ h3{font-size:14px;margin:12px 0 2px}
       links.push('<a href="#'+id+'">'+title+'</a>');
       var back='<a class="back-toc" href="#market-toc">↑目次</a></div>';
       if(subheading)return '<div id="'+id+'" class="chart-heading"><h3>'+title+'</h3>'+back;
-      return '<section id="'+id+'"><div class="chart-heading"><h2>'+title+'</h2>'+back;
+      return '<section id="'+id+'"><div class="chart-heading"><h2>'+title+'</h2>'+back+
+        '<span class="chart-role">'+CHART_ROLES[id]+'</span>';
     }
 
     // 1. 局面
