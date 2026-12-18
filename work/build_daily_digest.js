@@ -223,6 +223,53 @@ function markShinsokuPsa9(root, digest, now) {
     (profile.challenge?.candidates || []).forEach(mark);
   }
 }
+// Display only, after selection. Each shop contributes its seven-day PSA10 mean once.
+function buybackStrength(card, shops, now) {
+  const ratios = [];
+  for (const shop of Object.values(shops || {})) {
+    const [mean, days, last] = shop.periods?.[7] || [];
+    const age = now - Date.parse(last);
+    if (shop.identity !== card.identityKey || !(days > 0 && age >= 0 && age <= 7 * DAY)) continue;
+    if (Number.isFinite(mean) && mean > 0) ratios.push(mean / card.snkPsa10Price);
+  }
+  return {shops: ratios.length, bestRatio: ratios.length ? Math.max(...ratios) : null,
+    strongShops: ratios.filter(ratio => ratio >= 0.90).length};
+}
+function sellCautions(root, digest, now) {
+  const ids = new Set((digest.storeSheet?.rows || []).map(c => c.id));
+  for (const p of digest.profiles || []) {
+    if (!/^user-/.test(p.id)) continue;
+    for (const c of [...(p.candidates || []), ...(p.challenge?.candidates || [])]) ids.add(c.id);
+  }
+  for (const c of [...(digest.aiPicks?.picks || []), ...(digest.aiPicks?.waits || [])]) ids.add(c.id);
+  if (!ids.size) return;
+  const listings = readJson(path.join(root, 'data/mintore-listing-summary.json'), null);
+  if (!listings?.cards) return;
+  const buyback = readJson(path.join(root, 'data/buyback-observation-summary.json'), null);
+  if (!buyback?.cards) return;
+  const catalog = fs.readFileSync(path.join(root, 'data/pokemon-cards.json'));
+  const catalogHash = require('node:crypto').createHash('sha256').update(catalog).digest('hex');
+  const {providerViews} = require('../psa10-listing-counts');
+  const result = {};
+  for (const card of JSON.parse(catalog)) {
+    const {id, p10tv7, p10tv30, snkPsa10Price} = card;
+    if (!ids.has(id) || !Number.isFinite(snkPsa10Price) || snkPsa10Price <= 0) continue;
+    const current = providerViews(listings, card, {catalogHash, now}).psa10.current;
+    if (!current?.exact || current.stale || !Number.isInteger(p10tv7) || p10tv7 < 0) continue;
+    if (!p10tv7 && (!Number.isInteger(p10tv30) || p10tv30 < 0)) continue;
+    // 7日が0件なら30日分で換算。両方0件は「売れていない」。未取得とは区別する。
+    const days = p10tv7 ? current.lower * 7 / p10tv7 : p10tv30 ? current.lower * 30 / p10tv30 : null;
+    const {shops, strongShops} = buybackStrength(card, buyback.cards[id], now);
+    // Only the warning carries a tooltip. No shop identities, prices or ratios in the digest.
+    // Answer check 12-18 (analysis/sell-through-20261218): among slow cards, one shop buying at 90% of
+    // the PSA10 market or more was enough (21.7% vs 35.1% fell 10%+ in 14 days); unconfirmed buyback was
+    // not weaker, so the caution needs confirmed shops that all stay under 90%.
+    const warning = (days === null || days >= 30) && shops > 0 && strongShops === 0
+      ? `出品${current.lower}件・7日の取引${p10tv7}件・相場の9割以上で買う店 0店（確かめた店${shops}店）` : null;
+    result[id] = {stockDays: days === null ? null : Math.round(days), strongShops, warning};
+  }
+  return result;
+}
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
 function writeUserRefreshTargets(root, personal, now, formalIds) {
@@ -436,6 +483,12 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
   }
+  try {
+    const cautions = sellCautions(root, digest, now);
+    if (cautions) digest.sellCautions = cautions;
+  } catch (error) {
+    console.warn('::warning::sell cautions not built: ' + error.message);
+  }
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }
@@ -457,4 +510,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, markShinsokuPsa9, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };

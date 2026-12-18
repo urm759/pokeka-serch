@@ -467,6 +467,13 @@ summary{cursor:pointer}
   function largeLoss(c){var p=lossPct(c);return p!=null&&p>=LARGE_PSA9_LOSS_PCT;}
   // PSA10 rate by era and card kind (4-J AH, display only): cards in a group with a low median get a caution mark.
   var RATE_REF={};
+  var SELL_CAUTIONS={};
+  function sellCautionHtml(id){
+    var c=SELL_CAUTIONS[id];
+    if(!c?.warning)return '';
+    var stock=c.stockDays===null?'売れていない':'在庫'+c.stockDays+'日分';
+    return '<span class="chip check" title="'+esc(c.warning)+'">売れ行き遅い（'+esc(stock)+'）</span>';
+  }
   function rateRefHtml(id){
     var r=RATE_REF[id];if(!r)return '';
     return '<div class="reason warn"><span class="chip warn">⚠ PSA10取得率が低い種類</span>'+esc(r[0])+' のPSA10率は中央値 '+Math.round(r[1]*100)+'%（GemRate・'+r[2]+'枚・参考）</div>';
@@ -482,7 +489,8 @@ summary{cursor:pointer}
     var sold=c.soldOutBasis,soldRows=sold?.rows||[];
     var soldHtml=soldRows.length?'<details class="digest-sold"><summary>売り切れの値段を含む相場'+(sold.onlineUnavailable?'・通販在庫なし・店頭で'+(Number.isFinite(sold.storeCap)?'上限'+yen(sold.storeCap)+'まで':'上限算出不可'):'')+'</summary>'+soldRows.map(function(r){return '<div>'+esc(r.source)+' '+yen(r.price)+'（'+esc(jst(r.observedAt))+'）</div>';}).join('')+'</details>':'';
     var loss=largeLoss(c)?'<span class="chip warn" title="'+esc(c.psa9Loss)+'">⚠ PSA9の損が大きい</span>':'';
-    return '<li class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+(warn||loss||singleShopHtml(c.singleShop))+condition+'</div><div class="row">'+
+    var sell=/^user-/.test(p.id)?sellCautionHtml(c.id):'';
+    return '<li class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+(warn||loss||singleShopHtml(c.singleShop))+condition+sell+'</div><div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip check">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
@@ -605,7 +613,7 @@ summary{cursor:pointer}
     var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
     var profile=profiles.find(function(p){return p.name===x.profile;});
     var name=sheetRow?sheetLink(x.id,shortName(x.name))+analysisLink(x,profile):nameHtml(x,profile);
-    return '<li'+formalTitle+'><div class="name">'+name+'</div><details class="ai-reason"><summary>'+
+    return '<li'+formalTitle+'><div class="name">'+name+sellCautionHtml(x.id)+'</div><details class="ai-reason"><summary>'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span> ／ '+
       (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+' <small>選定理由</small></summary>'+
       '<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
@@ -704,7 +712,7 @@ summary{cursor:pointer}
       var snkUrl=psa9Chips&&typeof x.snkUrl==='string'&&x.snkUrl.startsWith('https://snkrdunk.com/')&&safeUrl(x.snkUrl);
       // Value plan: PSA10 above the declared-value limit may cost PSA extra (owner keeps 8-10万 cards; not in the calculation).
       var overDeclared=function(p){return p&&p.plan==='value'&&Number.isFinite(x.psa10)&&x.psa10>VALUE_DECLARED_LIMIT?'<span class="chip warn" title="PSA10 '+yen(x.psa10)+' はバリューの申告上限 '+yen(VALUE_DECLARED_LIMIT)+' を超えます。PSA の追加料金がかかることがあります（計算には入れていません）">申告'+Math.round(VALUE_DECLARED_LIMIT/10000)+'万円超</span>':'';};
-      var multi=plans.length>1;
+      var multi=plans.length>1,sell=sellCautionHtml(x.id);
       // Cards with several plans label each plan line, so the plan chips are not repeated at the top.
       var chips=(multi?'':plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>'+overDeclared(p);}).join(''))+
         (additions?Array.from(additions.values()).map(function(entry){
@@ -723,6 +731,7 @@ summary{cursor:pointer}
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
+      chips+=sell;
       if(outOfStock)chips+='<span class="chip check">通販在庫なし</span>';
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       var html='<li id="sheet-'+esc(x.id)+'" data-name="'+esc(search)+'"'+(additions?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
@@ -730,9 +739,8 @@ summary{cursor:pointer}
         (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+'</details>':'<div class="sheet-facts">'+facts+'</div>')+'</div></li>';
       var hasRisk=risks.length||cheap||psa9Chips||popChip||outOfStock||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
-      // Owner 12-14: cards far above the line are folded even with warnings; the warnings travel with the card
-      // inside the fold and the fold title counts them. Out of stock (no price to judge) and "too cheap" stay in front.
-      return {html:html,folded:x.reach===false&&!outOfStock&&!cheap,risk:!!hasRisk};
+      // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
+      return {html:html,folded:x.reach===false&&!outOfStock&&!cheap&&!sell,risk:!!hasRisk};
     }
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
@@ -1066,6 +1074,7 @@ summary{cursor:pointer}
   }
   function renderDigest(d){
     RATE_REF=(d.psa10RateRef&&d.psa10RateRef.cards)||{};
+    SELL_CAUTIONS=d.sellCautions||{};
     FORMAL_IDS=new Set();
     Object.entries(d.current?.ids||{}).forEach(function(e){if(!/^user-/.test(e[0])&&Array.isArray(e[1]))e[1].forEach(function(id){FORMAL_IDS.add(id);});});
     document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）';
