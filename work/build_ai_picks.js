@@ -1,7 +1,7 @@
 const { readHistory } = require('./history_partitions');
 'use strict';
 // Daily "AIおすすめ" (automatic pick, display only). No language model is called.
-// Pool: today's formal-profile candidates (the site's own checked rows: identity, fresh price, cap), not the owner's settings.
+// Pool: formal candidates that also pass the owner's plan at the displayed purchase price.
 // Price outlook: walk-forward check on saved PSA10 history. Cards are put in a group by their last 30 days
 // (big drop / flat / big rise) and the group's actual next-60-day change is measured again every day from the past.
 // Nothing here changes caps, GO verdicts, search conditions or formal profiles.
@@ -50,7 +50,7 @@ function outlookModel(history, today) {
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 const lossPct = text => { const m = String(text || '').match(/買値の([\d.]+)%/); return m ? Number(m[1]) : null; };
 
-function build(root, digest, now = Date.now()) {
+function build(root, digest, now = Date.now(), qualifies) {
   const history = readHistory(root, 'work/market_stability_history.json', null)?.cards;
   if (!history || !digest?.profiles) return null;
   const today = new Date(now + 9 * 3600e3).toISOString().slice(0, 10);
@@ -60,9 +60,10 @@ function build(root, digest, now = Date.now()) {
   const lookup = require('./psa10_rate_reference').lookup;
   const T = day(today), best = new Map();
   for (const profile of digest.profiles) {
-    if (/^user-/.test(profile.id || '')) continue; // the owner's own settings are not used
+    if (/^user-/.test(profile.id || '')) continue;
     for (const c of profile.candidates || []) {
       if (!c?.id || !(c.buy > 0) || !(c.cap > 0) || !Number.isFinite(c.profit)) continue;
+      if (!qualifies?.(profile, c)) continue;
       if (c.stockWatch || c.referenceBuy || c.fresh === false) continue;
       const rows = history[c.id]; if (!rows?.length) continue;
       const last = rows.at(-1), p30 = rowAt(rows, T - 30, 4), p7 = rowAt(rows, T - 7, 3);
@@ -77,7 +78,8 @@ function build(root, digest, now = Date.now()) {
       const shift = x => Math.round(rate * psa10 * x * (1 - RULE.saleFeeRate));
       const outlook = Math.round(c.profit + shift(m.median)), downside = Math.round(c.profit + shift(m.lower));
       if (downside < 0 || outlook < RULE.minOutlookProfit) continue;
-      const row = { id: c.id, name: c.name, profile: profile.name, buy: c.buy, cap: c.cap, store: c.store, url: c.url, profit: c.profit,
+      const row = { id: c.id, name: c.name, profile: profile.name, plan: profile.url && new URL(profile.url).searchParams.get('psaPlan'),
+        buy: c.buy, cap: c.cap, store: c.store, url: c.url, profit: c.profit,
         psa10, psa10Outlook: Math.round(psa10 * (1 + m.median)), horizon: m.horizon, group: g, groupLabel: GROUP_LABEL[g],
         change30: round(change30), change7: p7?.[2] > 0 ? round(psa10 / p7[2] - 1) : null, trades30: trades,
         rate: round(rate), rateSource: own ? 'このカードのGemRate' : ref ? ref.label + 'の中央値' : '仮の値', rateLow: !!ref?.low,
@@ -90,7 +92,7 @@ function build(root, digest, now = Date.now()) {
   const picks = all.filter(r => r.buy <= r.cap).slice(0, RULE.picks);
   const waits = all.filter(r => r.buy > r.cap && r.buy <= r.cap * (1 + RULE.waitWithinPct / 100)).slice(0, RULE.waits);
   const result = { date: today, rule: RULE, model, poolSize: all.length, picks, waits,
-    note: '言語モデルは使わず、サイトの正式条件の候補（本人確認・価格の鮮度・上限を通ったもの）から、保存済みの値動きの検証結果で自動選定。予測は過去の同じ動きのカードの実績で、外れることがあります。表示だけで、計算・上限・条件には使いません。' };
+    note: '言語モデルは使わず、正式条件と同じプランのマイ条件を満たす候補から、保存済みの値動きで自動選定。予測は過去の同じ動きのカードの実績で、外れることがあります。表示だけで、計算・上限・条件には使いません。' };
   saveHistory(root, result);
   return result;
 }

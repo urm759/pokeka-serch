@@ -30,7 +30,8 @@ const digest = { profiles: [
   { id: 'user-value', name: 'マイ条件・バリュー', candidates: [row('mine', 5000, 12000, 20000)] },
 ] };
 
-const result = ai.build(root, digest, now);
+const qualifies = (p, c) => ['a','thin','wait'].includes(c.id) && c.buy <= 12500;
+const result = ai.build(root, digest, now, qualifies);
 assert.equal(result.date, today);
 assert(result.model.down.median > 0 && result.model.up.median < 0, 'outlook is learned from past outcomes only');
 assert.equal(result.model.down.horizon, 60);
@@ -43,7 +44,7 @@ const a = result.picks.find(r => r.id === 'a');
 assert.equal(a.group, 'down'); assert(a.psa10Outlook > a.psa10); assert(a.outlookProfit > a.profit);
 assert(a.downsideProfit >= 0 && a.outlookProfit >= ai.RULE.minOutlookProfit);
 const b = result.picks.concat(result.waits).find(r => r.id === 'b');
-if (b) { assert.equal(b.group, 'up'); assert(b.psa10Outlook < b.psa10); }
+assert.equal(b, undefined, 'a formal candidate outside the owner plan is excluded before ranking');
 assert.deepEqual(result.waits.map(r => r.id), ['wait'], 'above the cap by at most 10% goes to the wait list');
 assert.match(result.note, /言語モデルは使わず/);
 assert.match(result.note, /計算・上限・条件には使いません/);
@@ -58,7 +59,7 @@ fs.rmSync(root, { recursive: true, force: true });
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /aiPicksHtml\(d\.aiPicks,profiles,aiGroups\)/);
 assert.match(page, /AIおすすめ（自動選定・参考）/);
-assert.match(page, /正式条件の候補 .*枚から選んでいます/);
+assert.match(page, /正式条件と同じプランのマイ条件を満たす候補 .*枚から選んでいます/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /AI picks not built/, 'a failure must not stop the daily article');
 console.log('PASS AI picks: formal pool only, past-only outlook, trade/stock filters, wait list, history kept, display only');

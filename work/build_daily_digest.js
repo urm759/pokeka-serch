@@ -73,6 +73,81 @@ function digestPurchase(row) {
   const shopPrice = row.stockWatch !== true && !row.baselineRetained && p.available !== false && Number.isFinite(p.price);
   return {shopPrice, buy: shopPrice ? p.price : (Number.isFinite(row.buy) ? row.buy : null)};
 }
+// One evaluator per card and owner plan. The current-market search and the adopted
+// central purchase decision use different exits, funded costs and holding periods.
+function minimumAtPrice(api, card) {
+  const s = api.state, scenarios = card.decisionScenarios;
+  const sale = scenarios?.[scenarios.adopted]?.economics?.expectedSale;
+  const cache = new Map();
+  return buy => {
+    if (cache.has(buy)) return cache.get(buy);
+    const reasons = [];
+    const check = (value, min, label) => {
+      if (!Number.isFinite(value) || !Number.isFinite(min)) reasons.push(label + '算出不可');
+      else if (value < min) reasons.push(label + '未達');
+    };
+    let search, decision, headroom;
+    if (!Number.isFinite(buy) || buy <= 0) reasons.push('買値不明');
+    else {
+      if (buy < s.actualPurchaseMin || (s.actualPurchaseMax != null && buy > s.actualPurchaseMax)) reasons.push('購入価格範囲外');
+      if (s.psa9RatioMin != null || s.psa9RatioMax != null) {
+        const ratio = api.purchasePsa9Ratio(card, buy)?.ratio;
+        if (!Number.isFinite(ratio) || (s.psa9RatioMin != null && ratio < s.psa9RatioMin)
+          || (s.psa9RatioMax != null && ratio > s.psa9RatioMax)) reasons.push('国内PSA9比率');
+      }
+      const previous = s.efficiencyManualPrice;
+      try {
+        s.efficiencyManualPrice = buy;
+        search = api.cardEfficiency(card, undefined, undefined, undefined, 'manual');
+      } finally { s.efficiencyManualPrice = previous; }
+      if (Number.isFinite(sale) && Number.isFinite(s.fee) && s.lockDays > 0)
+        decision = decisionModel.economicsFromExpectedSale({expectedSale: sale, purchasePrice: buy, fee: s.fee, lockDays: s.lockDays});
+      check(search?.profit, s.minExpectedProfitFilter, '検索期待利益');
+      check(search?.roi, s.minExpectedRoiFilter, '検索ROI');
+      check(search?.annual, s.efficiencyMin, '単体年換算資金効率');
+      check(decision?.expectedProfit, s.minExpectedProfit, '購入判定の期待利益');
+      check(decision?.expectedRoi, s.minExpectedRoi, '購入判定のROI');
+      check(decision?.annualEfficiency, s.minAnnualEfficiency, '購入判定の年換算');
+      if (s.purchaseHeadroomMin != null || s.purchaseHeadroomMax != null) {
+        const cap = api.purchaseExploration(card).cap;
+        headroom = Number.isFinite(cap) ? (cap / buy - 1) * 100 : null;
+      }
+    }
+    const headroomFailed = (s.purchaseHeadroomMin != null && !(Number.isFinite(headroom) && headroom >= s.purchaseHeadroomMin))
+      || (s.purchaseHeadroomMax != null && !(Number.isFinite(headroom) && headroom <= s.purchaseHeadroomMax));
+    const result = {reasons, regularReasons: headroomFailed ? [...reasons, '仕入れ余裕率条件'] : reasons, search, decision};
+    cache.set(buy, result);
+    return result;
+  };
+}
+
+// Profit, ROI and annual efficiency all decrease as the purchase price rises.
+// Stay inside the plan window and the site's original line, to the nearest yen.
+function checkedSheetLimits(api, card, atPrice, challengeOnly) {
+  const original = api.threeLineLimits(card);
+  const s = api.state;
+  const ratioFloor = s.psa9RatioMin > 0 ? api.purchasePsa9Ratio(card).psa9Price * s.psa9RatioMin / 100 : 0;
+  const headroomFloor = !challengeOnly && s.purchaseHeadroomMax != null
+    ? api.purchaseExploration(card).cap / (1 + s.purchaseHeadroomMax / 100) : 0;
+  const first = Math.ceil(Math.max(1, s.actualPurchaseMin || 0, ratioFloor, headroomFloor));
+  const passes = buy => !(challengeOnly ? atPrice(buy).reasons : atPrice(buy).regularReasons).length;
+  function ceiling(line) {
+    if (!Number.isFinite(line) || !Number.isFinite(first)) return null;
+    let high = Math.floor(Math.min(line, api.state.actualPurchaseMax ?? Infinity)), low = first;
+    if (high < low || !passes(low)) return null;
+    if (passes(high)) return high;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (!passes(mid)) high = mid - 1;
+      else low = mid;
+    }
+    return low;
+  }
+  const store = ceiling(original.store), online = ceiling(original.online), stress = ceiling(original.stress);
+  const search = stress && atPrice(stress).search, assumed = card.buyLimits?.clean?.assumptions;
+  return {store, online, stress, minimumBuy:first, cap: ceiling(card.purchaseDecision?.operationalMaxPrice),
+    stressProfit: search?.profit, stressRoi: search?.roi, hitRate: assumed?.hitRate, hitRateSource: assumed?.hitRateSource};
+}
 // Use the site's existing efficiency model for the actual offer when the profile
 // uses a reference price. Keep the candidate's configured economics as-is.
 function onlineEconomics(api, card, efficiency) {
@@ -157,15 +232,40 @@ function writeUserRefreshTargets(root, personal, now, formalIds) {
   fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ...userRefresh.select(personal, formalIds)}));
 }
 
-function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build, limits = new Map()) {
+function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
   const file = path.join(root, 'data/daily-digest.json'), previous = readJson(file, null), today = jstDate(now);
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
-  const personal = userProfiles(root, audit.at, baseline);
+  const planOf = url => url && new URL(url, 'https://example.invalid').searchParams.get('psaPlan');
+  const reportPrices = new Map();
+  for (const {urlOnly: u} of audit.profiles) {
+    if (!u) continue;
+    const plan = planOf(u.originalUrl), prices = reportPrices.get(plan) || {};
+    for (const row of u.rows || []) if (row.qualified) (prices[row.id] ||= []).push(digestPurchase(row).buy);
+    reportPrices.set(plan, prices);
+  }
+  const personal = userProfiles(root, audit.at, baseline, reportPrices);
+  const ownerByPlan = new Map(personal.map(p => [planOf(p.originalUrl), p]));
+  function reportFailures(url, id, buy) {
+    return ownerByPlan.get(planOf(url))?.prices?.[id]?.[buy] ?? ['マイ条件の買値を確認できない'];
+  }
+  const checkedRow = (u, row) => {
+    if (!row.qualified) return row;
+    const reasons = reportFailures(u.originalUrl, row.id, digestPurchase(row).buy);
+    return reasons.length ? {...row, qualified: false, reasons} : row;
+  };
   const formalIds = audit.profiles.filter(p=>!p.entryOnly).flatMap(p => p.urlOnly?.ids || []);
   writeUserRefreshTargets(root, personal, now, formalIds);
+  const entryTargets = readJson(path.join(root, 'work/search-profile-targets.json'), {});
+  const trackedFor = u => entryTargets.at === audit.at
+    && entryTargets.profiles?.find(p => p.id === u.id && p.urlHash === u.urlHash && p.entryPending);
+  for (const p of personal) {
+    const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly?.id === p.id && row.urlOnly.originalUrl === p.originalUrl);
+    const pending = tracked && trackedFor(tracked.urlOnly)?.entryPending;
+    if (pending && p.challengeRows) p.challengeRows = p.challengeRows.filter(row => !Object.hasOwn(pending, row.id));
+  }
   const challenge = buildChallengeHistory(root, personal, previous, today);
   for (const profile of personal) {
     for (const candidate of challenge.get(profile.id)?.candidates || []) {
@@ -173,7 +273,6 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
       if (loss) candidate.psa9Loss = loss;
     }
   }
-  const entryTargets = readJson(path.join(root, 'work/search-profile-targets.json'), {});
   const transitionLog = Array.isArray(entryTargets.transitionLog) ? entryTargets.transitionLog : [];
   const savedDepartures = (entryTargets.pendingDepartures || []).filter(d => d?.before && d?.after);
   const entryDetails = new Map(savedDepartures.map(d => [`${d.profile}|${d.id}`, d]));
@@ -184,21 +283,22 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     if (!(now - at <= 3 * 86400000) || Date.parse(cardDepartures.get(d.id)?.firstObservedAt) >= at) continue;
     cardDepartures.set(d.id, d);
   }
-  const audited = audit.profiles.filter(p => !p.entryOnly).map(p => p.urlOnly).filter(Boolean);
+  const audited = audit.profiles.filter(p => !p.entryOnly).map(p => p.urlOnly).filter(Boolean)
+    .map(u => ({...u, rows: (u.rows || []).map(row => checkedRow(u, row))}));
   const personalWithEntries = personal.map(p => {
     const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly.id === p.id && row.urlOnly.originalUrl === p.originalUrl)?.urlOnly;
     if (!tracked) return p;
     const rows = new Map(p.rows.map(row => [row.id, row]));
-    for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, {...rows.get(row.id), ...row});
-    return {...p, ...tracked, reportName:p.reportName, storeSheetLimits:{...limits.get(p.id), ...p.storeSheetLimits}, rows:[...rows.values()].map(row => ({...row,qualified:tracked.ids.includes(row.id)}))};
+    const trackedIds = new Set(tracked.ids);
+    for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, checkedRow(tracked, {...rows.get(row.id), ...row}));
+    return {...p, ...tracked, reportName:p.reportName, rows:[...rows.values()].map(row => ({...row,qualified:row.qualified && trackedIds.has(row.id)}))};
   });
   const profiles = [...audited, ...personalWithEntries].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
     // The specified-condition URLs share the report name; say which one it is.
     const name = (u.reportName || u.id) + (/-specified$/.test(u.id) ? '（指定条件）' : '');
-    const tracked = entryTargets.at === audit.at
-      ? entryTargets.profiles?.find(p => p.id === u.id && p.urlHash === u.urlHash && p.entryPending) : null;
+    const tracked = trackedFor(u);
     const history = tracked ? entryHistory(transitionLog, u.id, audit.at, entryTargets.pendingDepartures || []) : {};
     const ids = qualified.map(r => r.id), idSet = new Set(ids);
     const boundary = new Set(history.boundaryIds || []);
@@ -209,7 +309,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
       recentDepartures:history.recentDepartures.filter(row => !idSet.has(row.id) && !Object.hasOwn(tracked.entryPending,row.id))
         .map(row => departureMoves(row, details.get(row.id)))};
     return { id: u.id, name, url: u.originalUrl || null, count: qualified.length, ids, entry,
-      candidates: qualified.map(boundaryCard), byId, plan: u.plan, pendingIds:Object.keys(tracked?.entryPending || {}) };
+      candidates: qualified.map(boundaryCard), byId, plan: u.plan };
   });
   // Changes are measured against the last state of the previous Japan calendar day.
   const current = { date: today, at: new Date(now).toISOString(), ids: Object.fromEntries(profiles.map(p => [p.id, p.ids])) };
@@ -245,7 +345,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),
         ...(p.plan && {plan: p.plan}),
-        ...(challenge.has(p.id) && {challenge: {...challenge.get(p.id), candidates:challenge.get(p.id).candidates.filter(row => !p.pendingIds.includes(row.id))}}) };
+        ...(challenge.has(p.id) && {challenge: challenge.get(p.id)}) };
     }),
     current: { date: current.date, at: current.at, ids: current.ids } };
   const magiStatus = readJson(path.join(root, 'data/magi-collection-status.json'), null);
@@ -287,6 +387,10 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // Bottom watch (4-J AE): reference only; a failure must not stop the candidate digest.
   try {
+    for (const profile of personal) {
+      const ids = new Set(current.ids[profile.id]);
+      for (const row of profile.watch || []) row.candidate = ids.has(row.id);
+    }
     const bottomWatch = require('./bottom_watch').build(root, now, personal);
     if (bottomWatch) digest.bottomWatch = bottomWatch;
   } catch (error) {
@@ -309,7 +413,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   // AIおすすめ: automatic picks from the formal candidates with a checked price outlook (display only, no AI call).
   try {
-    const aiPicks = require('./build_ai_picks').build(root, digest, now);
+    const aiPicks = require('./build_ai_picks').build(root, digest, now,
+      (p, c) => !reportFailures(p.url, c.id, c.buy).length);
     if (aiPicks) digest.aiPicks = aiPicks;
   } catch (error) {
     console.warn('::warning::AI picks not built: ' + error.message);
@@ -317,8 +422,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   markShinsokuPsa9(root, digest, now);
   try {
-    const profileLimits = new Map([...limits, ...personalWithEntries.map(p => [p.id, p.storeSheetLimits])]);
-    const storeSheet = require('./build_store_sheet').build(root, digest, profileLimits, previous?.storeSheet);
+    const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
@@ -353,4 +457,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, markShinsokuPsa9, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };

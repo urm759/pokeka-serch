@@ -9,14 +9,14 @@ const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
-const { digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits } = require('./build_daily_digest');
+const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
 function publicSingleShop(x) {
   return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
 }
-function evaluate(root, profile, at, before) {
+function evaluate(root, profile, at, before, reportPrices = {}) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
   const challengeUrl = url.href;
@@ -37,6 +37,7 @@ function evaluate(root, profile, at, before) {
   const remaining = new Set(before);
   const priceRefresh = profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
+  const prices = {}, storeSheetLimits = {};
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     if (c.magiStock) {
       const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
@@ -52,18 +53,33 @@ function evaluate(root, profile, at, before) {
       const target = nearMiss(c, api, reasons, listingReasons);
       if (target) nearMisses.push(target);
     }
+    const atPrice = minimumAtPrice(api, c);
+    const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons,
+      listingCount: views.psa10.current?.stale === false ? views.psa10.current.lower : 0});
+    if (trial && !atPrice(trial.basis.buy).reasons.length) challenge.set(c, trial);
+    reasons.push(...listingReasons);
+    let checkedReportPrice = false;
+    for (const buy of reportPrices[c.id] || []) {
+      const failures = reasons.length ? reasons : atPrice(buy).regularReasons;
+      (prices[c.id] ||= {})[buy] = [...failures];
+      if (!failures.length) checkedReportPrice = true;
+    }
+    if (!reasons.length) {
+      const offer = c.currentStoreOffer;
+      const buy = digestPurchase({metrics: {purchase: {price: offer?.value, available: offer?.available}},
+        stockWatch: Boolean(api.stockWatchBadge(c)), buy: api.cardEfficiency(c).purchasePrice}).buy;
+      reasons.push(...atPrice(buy).regularReasons);
+    }
+    if (!reasons.length || challenge.has(c) || checkedReportPrice)
+      storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
     // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
     // or more, with why they are out of the candidates and today's cap. Candidates are not changed.
     if (Number(c.psa10) >= 10000 && !reasons.some(r => PRICE_WINDOW.test(r))) {
-      const why = [...reasons, ...listingReasons], offer = c.currentStoreOffer;
+      const why = reasons, offer = c.currentStoreOffer;
       watch.push({id: c.id, name: c.name, candidate: why.length === 0, reasons: why.slice(0, 2).map(String),
         cap: Number.isFinite(c.purchaseDecision?.operationalMaxPrice) ? c.purchaseDecision.operationalMaxPrice : null,
         buy: offer && offer.available !== false && Number.isFinite(offer.value) ? offer.value : null});
     }
-    const listingCount = views.psa10.current?.stale === false ? views.psa10.current.lower : 0;
-    const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons, listingCount});
-    if (trial) challenge.set(c, trial);
-    if (!reasons.length || previouslySelected) reasons.push(...listingReasons);
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
@@ -92,9 +108,7 @@ function evaluate(root, profile, at, before) {
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  const storeSheetLimits = Object.fromEntries([...new Set([...selected, ...challenge.keys()])]
-    .map(c => [c.id, storeSheetPlanLimits(api, c)]));
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, prices,
     ...(Object.keys(magiShops).length && {magiShops})};
 }
 
@@ -106,16 +120,17 @@ function refreshTarget(reasons) {
   return !reasons.some(r => PRICE_WINDOW.test(r)) && (!reasons.length || reasons.some(r => NOT_CALCULABLE.test(r)));
 }
 
-function build(root, at, baseline) {
+function build(root, at, baseline, reportPrices) {
   // Release each search's card graph before loading the next plan.
   return definitions.map(profile => JSON.parse(execFileSync(process.execPath, [__filename], {
-    cwd: root, encoding: 'utf8', input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || []}),
+    cwd: root, encoding: 'utf8', input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
+      reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan'))}),
     maxBuffer: 16 * 1024 * 1024, timeout: 180000
   })));
 }
 
 if (require.main === module) {
-  const {profile, at, before} = JSON.parse(fs.readFileSync(0, 'utf8'));
-  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before)));
+  const {profile, at, before, reportPrices} = JSON.parse(fs.readFileSync(0, 'utf8'));
+  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices)));
 }
 module.exports = {build, evaluate, refreshTarget, publicSingleShop};

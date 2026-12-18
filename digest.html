@@ -574,9 +574,9 @@ summary{cursor:pointer}
   function pctText(x){return x==null?'—':(x>0?'+':'')+Math.round(x*100)+'%';}
   function sheetLink(id,label){return '<a class="sheet-jump" href="#sheet-'+esc(id)+'">'+esc(label)+'</a>';}
   function planClass(p){return /^(value|priority|express)$/.test(p&&p.plan)?'plan-'+p.plan:'muted';}
-  function aiPurchaseLine(row){
+  function aiPurchaseLine(row,selected){
     var plans=row.plans||[];
-    var plan=plans.reduce(function(best,p){
+    var plan=selected||plans.reduce(function(best,p){
       return Number.isFinite(p.limits?.stress)&&(!best||p.limits.stress>best.limits.stress)?p:best;
     },null);
     var limits=plan?.limits||row.limits||{};
@@ -586,9 +586,11 @@ summary{cursor:pointer}
   function groupAiPicks(ai,sheetRows){
     var groups={picks:[],waits:[]};
     (ai?.picks||[]).concat(ai?.waits||[]).forEach(function(card){
-      var sheetRow=sheetRows.get(card.id),cap=sheetRow?sheetRow.cap:card.cap;
+      var sheetRow=sheetRows.get(card.id),plan=card.plan&&sheetRow?.plans?.find(function(p){return p.plan===card.plan;});
+      if(card.plan&&!plan)sheetRow=null;
+      var cap=plan?plan.cap:sheetRow?sheetRow.cap:card.cap;
       var gap=Number.isFinite(card.buy)&&Number.isFinite(cap)?card.buy-cap:null;
-      groups[gap!=null&&gap<=0?'picks':'waits'].push({card:card,sheetRow:sheetRow,gap:gap});
+      groups[gap!=null&&gap<=0?'picks':'waits'].push({card:card,sheetRow:sheetRow,plan:plan,gap:gap});
     });
     return groups;
   }
@@ -601,7 +603,7 @@ summary{cursor:pointer}
     var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
     return '<li'+formalTitle+'><div class="name">'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return p.name===x.profile;}))+'</div><div class="row">'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+(sheetRow?'':'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+capChip+'</div>'+
-      (sheetRow?aiPurchaseLine(sheetRow):'')+
+      (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'')+
       explanation('<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
       '<div class="row"><span class="key-num">見込み利益 <b>'+yen(x.outlookProfit)+'</b></span><span>下振れしても <b>'+yen(x.downsideProfit)+'</b></span><span>PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource)+'）</span></div>'+
       '<div>'+trend+(x.rateLow?' ・ PSA10率が低めの種類':'')+'</div><div class="reason">'+esc(x.profile)+'の候補から</div>','選定理由')+'</li>';
@@ -612,7 +614,7 @@ summary{cursor:pointer}
       return {down:'大きく下げた後',flat:'動きが小さい',up:'大きく上げた後'}[k]+' '+m[k].horizon+'日後 中央値 '+pctText(m[k].median)+'（'+m[k].n+'件）';}).join('／');
     var picks=groups.picks.map(function(x){return aiPickHtml(x,profiles);}).join('');
     return '<section id="ai-picks" class="ai-picks"><h2>AIおすすめ（自動選定・参考） '+groups.picks.length+'枚</h2>'+backToToc()+
-      explanation('<p>正式条件の候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みには過去に同じ動きをしたカードの実績を使います。</p><p>'+esc(model)+'</p>'+
+      explanation('<p>正式条件と同じプランのマイ条件を満たす候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みには過去に同じ動きをしたカードの実績を使います。</p><p>'+esc(model)+'</p>'+
         (a.note?'<p class="legend">'+esc(a.note)+'</p>':''))+
       // Owner 12-12: just the recommendations; the "if it drops a little more" list is gone.
       (picks?'<ul>'+picks+'</ul>':'<p class="empty">今日は条件を満たすカードなし</p>')+'</section>';
@@ -650,6 +652,9 @@ summary{cursor:pointer}
       var roi=p.stressRoi.toFixed(1)+'%';
       return '<span class="sheet-economics">ギリギリライン <strong class="sheet-stress">'+yen(p.limits.stress)+'</strong> で買っても <span title="'+NET_PROFIT_NOTE+'">期待利益</span> <b'+
         (p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>・期待利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b></span>';
+    }
+    function minimumBuy(p){
+      return p?.minimumBuy>1?'<span>対象買値 '+yen(p.minimumBuy)+'以上</span>':'';
     }
     function item(x){
       var outOfStock=x.cap>0&&x.buy==null;
@@ -689,9 +694,9 @@ summary{cursor:pointer}
         psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+risks.map(function(r){return '<span class="chip '+(LOSS_RISKS.test(r)?'warn':/^挑戦枠のみ/.test(r)?'info':'check')+'">'+esc(r)+'</span>';}).join('')+popChip+'</div>':'';
       var lines=multi?plans.map(function(p){
         return '<div class="sheet-lines sheet-plan-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+
-          '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+stressEconomics(p)+'</div>';
+          '<span class="sheet-stress">ギリギリライン <strong>'+yen(p.limits.stress)+'</strong></span><span class="sheet-online">通販 <strong>'+yen(p.limits.online)+'</strong></span>'+minimumBuy(p)+stressEconomics(p)+'</div>';
       }).join(''):'<div class="sheet-lines"><span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+
-        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+stressEconomics(plans[0])+'</div>';
+        '<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>'+minimumBuy(plans[0])+stressEconomics(plans[0])+'</div>';
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
@@ -709,9 +714,9 @@ summary{cursor:pointer}
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+ruleLine+
-      '<p class="reason">店頭ではギリギリライン以下なら仕入れ候補（状態Aが前提）。超えたら見送り。</p>'+
+      '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
-      explanation('<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。下げの見通しどおりに下がると ±0</p><p>'+esc(note)+'</p>'+cautionNote+
+      explanation('<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+popNote+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
