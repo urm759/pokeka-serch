@@ -4,12 +4,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const vm = require('node:vm');
 const { build: buildDigest, jstDate } = require('./build_daily_digest');
-const build = (root, now) => buildDigest(root, now, () => []);
+const build = (root, now) => buildDigest(root, now, (_root, at, baseline, reportPrices) => {
+  const entries = Object.entries(reportPrices.get('value') || {});
+  return entries.length ? [{id:'fixture-value', originalUrl:'/?psaPlan=value', plan:{purchaseMin:0}, rows:[],
+    prices:Object.fromEntries(entries.map(([id, buys]) => [id, Object.fromEntries(buys.map(buy => [buy, []]))])),
+    storeSheetLimits:Object.fromEntries(entries.map(([id]) => [id, {cap:18000}]))}] : [];
+});
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-'));
 fs.mkdirSync(path.join(root, 'data'));
 const row = (id, qualified, extra = {}) => ({ id, name: `カード${id} SAR [SV9 001/100](拡張パック「テスト」)`, qualified, reasons: qualified ? [] : ['利益条件'], buy: 20000, profit: 6000, roi: 24, annual: 41.25, go: '価格次第', priority: Number(id.replace(/\D/g, '')),
   metrics: { purchase: { price: 20000, source: 'トレカキャンプ状態A', url: 'https://torecacamp-pokemon.com/products/x', fresh: true, priceObservedAt: '2026-11-24T01:00:00Z' }, decision: { operationalLimit: 18000, verdict: '価格次第' } }, ...extra });
-const audit = rows => ({ at: '2026-11-24T01:00:00Z', profiles: [{ urlOnly: { id: 'B', reportName: '条件プライオリティ', originalUrl: 'https://urm759.github.io/pokeka-serch/?x=1', rows } }],
+const audit = rows => ({ at: '2026-11-24T01:00:00Z', profiles: [{ urlOnly: { id: 'B', reportName: '条件プライオリティ', originalUrl: 'https://urm759.github.io/pokeka-serch/?psaPlan=value', rows } }],
   pendingDepartures: [{ id: 'pk-3', profile: 'B', reasons: ['在庫なし'] }] });
 const put = rows => fs.writeFileSync(path.join(root, 'data/priority-search-profile-audit.json'), JSON.stringify(audit(rows)));
 const read = () => JSON.parse(fs.readFileSync(path.join(root, 'data/daily-digest.json'), 'utf8'));
@@ -465,7 +470,7 @@ const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy
 assert.match(oldSheet, /旧カード.*ギリギリライン.*¥6,500/);
 // Owner 12-13: the store-based cap is not shown; at a shop the owner looks for the ギリギリライン.
 assert.doesNotMatch(oldSheet, /店舗基準|店舗上限|¥6,000/);
-assert.match(oldSheet, /店頭ではギリギリライン以下なら仕入れ候補/);
+assert.match(oldSheet, /店頭では対象買値の下限からギリギリラインまでが仕入れ候補/);
 assert.doesNotMatch(oldSheet, /NaN|undefined|今の値段なし/);
 const limits = {store:6000,online:5000,stress:6500};
 const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',buy:5000,plans:[

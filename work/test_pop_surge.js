@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { build } = require('./build_store_sheet');
+const { assemble: build } = require('./build_store_sheet');
 const popModel = require('../gemrate-pop-model');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pop-surge-'));
