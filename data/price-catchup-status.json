@@ -1,21 +1,21 @@
 {
-  "startedAt": "2026-12-18T20:38:48.509Z",
-  "runId": "50383586307",
+  "startedAt": "2026-12-19T00:23:59.425Z",
+  "runId": "50417605351",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8047889,
+  "ageMs": 13482816,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-18T20:55:53.241Z",
-  "durationMs": 1024732,
+  "endedAt": "2026-12-19T00:40:57.979Z",
+  "durationMs": 1018554,
   "outcomes": {
-    "baselineAt": "2026-12-18T20:38:48.509Z",
+    "baselineAt": "2026-12-19T00:23:59.425Z",
     "commonCards": 13460,
     "addedCards": 0,
     "removedCards": 0,
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 59
+        "freshnessRecovered": 75
       },
       "yuyutei": {
         "newLinked": 0,
@@ -50,7 +50,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 34
+        "freshnessRecovered": 59
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +66,9 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "buybackExitEvidence": 671
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
