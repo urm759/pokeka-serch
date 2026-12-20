@@ -378,8 +378,12 @@ const profile = {...user, url:'https://example.com/?psaPlan=value&lock=147',plan
   candidates:[...user.candidates,{id:'legacy',name:'旧JSON参考',buy:13000},
     {id:'warn',name:'大きな損 SR[SM9 107/095]',buy:12000,psa9Loss:'PSA9 なら 約−7,200円（買値の60%・推定）',shinsokuPsa9:{price:9000,pct:133.3}}],
   challenge:{count:2,url:'https://example.com/?psaPlan=value&challenge=1',candidates:[{id:'trial',eye:true,required:0.8},{id:stockWatch.id,eye:true,required:0.8}],answer:{pending:0,settled:0,missing:0}}};
-vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
+let resolveMarketSource;
+const marketSourceModule = new Promise(resolve => { resolveMarketSource = resolve; });
+const pageScript = page.match(/<script>([\s\S]*)<\/script>/)[1];
+vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')", 'marketSourceModule'), {
   URL,
+  marketSourceModule,
   location, history:{replaceState(_state,_title,url){replacedUrl=url;}},
   document:{getElementById:id=>elements[id],querySelectorAll:()=>rows},
   fetch:async url=>{
@@ -400,7 +404,7 @@ vm.runInNewContext(page.match(/<script>([\s\S]*)<\/script>/)[1], {
     })};
   }
 });
-setImmediate(()=>{
+setImmediate(async ()=>{
   const rendered=elements.list.innerHTML;
   const sellChip='<span class="chip check" title="出品10件・7日の取引1件・相場の9割以上で買う店 0店（確かめた店2店）">売れ行き遅い（在庫70日分）</span>';
   const visibleSheet=rendered.match(/<ul id="storeSheetList">(.*?)<\/ul>/)[1];
@@ -502,6 +506,12 @@ setImmediate(()=>{
   assert.equal(replacedUrl,'/digest.html?test=1');
   assert.doesNotMatch(rendered,/採点 0件/);
   assert.doesNotMatch(rendered,/古い/);
+  const check = elements['market-source-check'] = { dataset: { prefix: '／' }, parentElement: { hidden: false } };
+  const frozenText = '相場は12/18時点（元サイトの更新停止中）';
+  resolveMarketSource({ loadFrozenNote: async () => frozenText });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(check.textContent, '／' + frozenText);
+  assert.equal(elements.list.innerHTML, rendered, 'late freshness data updates only the existing check line');
   console.log('PASS 日報の基準日、背景、店舗シート、候補の重複、分析リンク、注意');
 });
 
@@ -511,6 +521,22 @@ const helpers=vm.runInNewContext(script.slice(0,script.indexOf('  prepareOffline
   URL, Date:class extends Date {static now(){return Date.parse('2026-12-07T15:00:00Z');}}
 });
 assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/✗ 外れた/);
+{
+  const { frozenNote } = require('../market-source-freshness.mjs');
+  const saved = require('../data/market-source-freshness.json');
+  const firstSeenAt = '2026-12-18T12:55:35.577Z';
+  const evaluate = (stale, lastCheckedAt) => helpers.headlineHtml({ market: { stale } }, [], new Map(), new Map(),
+    frozenNote({ ...saved, firstSeenAt, lastCheckedAt }));
+  const frozen = evaluate(true, '2026-12-19T13:55:35.577Z');
+  assert.equal((frozen.match(/<li class="check"/g) || []).length, 1);
+  assert.match(frozen, /<li class="check"><b>確認<\/b> <span[^>]*>相場は12\/18時点（元サイトの更新停止中）<\/span><\/li>/);
+  assert.doesNotMatch(frozen, /相場の集計が更新遅れ|class="warn"/);
+  assert.match(evaluate(false, '2026-12-19T13:55:35.577Z'), /相場は12\/18時点（元サイトの更新停止中）/);
+  const fresh = evaluate(true, '2026-12-19T11:55:35.577Z');
+  assert.match(fresh, /相場の集計が更新遅れ/);
+  assert.doesNotMatch(fresh, /元サイトの更新停止中/);
+  assert.match(evaluate(false, '2026-12-19T11:55:35.577Z'), /<li class="check" hidden>/);
+}
 {
   const sylveon={id:'pk-23008',name:'ニンフィアVMAX CSR'}, pika={id:'pk-14592',name:'ピカチュウV SR'};
   const own=[

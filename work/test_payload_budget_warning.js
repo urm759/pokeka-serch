@@ -17,6 +17,7 @@ assert.equal(violations({ startupBytes: 24000000 }, { maximum: { startupBytes: 2
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/ui/manifest.json'), 'utf8'));
 const extra = startupFiles(root, manifest);
 assert(extra.includes('data/ui/manifest.json') && extra.includes('data/update-health-banner.json'));
+assert(extra.includes('data/market-source-freshness.json'));
 assert(extra.includes(manifest.aliases['data/gemrate-reference-summary.json'] || 'data/gemrate-reference-summary.json'));
 const shards = fs.readdirSync(path.join(root, 'data/psa-pop-glance')).filter(n => n.endsWith('.json'));
 assert.equal(extra.filter(f => f.startsWith('data/psa-pop-glance/')).length, shards.length, 'all glance shards counted as an upper bound');

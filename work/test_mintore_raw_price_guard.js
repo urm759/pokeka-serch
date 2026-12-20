@@ -143,6 +143,10 @@ async function importFixture() {
     assert.equal(ordinary.rawPriceGuard, undefined);
     assert.notEqual(ordinary.priceObservedAt, savedAt);
     const receipt = get('psa10-observation-receipt.json');
+    assert.deepEqual(get('market-source-freshness.json'), {
+      version: 1, source: 'toreca-souba', payloadHash: receipt.payloadHash,
+      firstSeenAt: receipt.observedAt, lastCheckedAt: receipt.observedAt,
+    });
     assert.equal(receipt.rawCards[held.id], undefined);
     assert.equal(receipt.rawCards[ordinary.id][1], 7000);
     assert.equal(receipt.cards[held.id][1], 24000);

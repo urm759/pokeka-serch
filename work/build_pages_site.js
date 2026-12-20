@@ -67,7 +67,7 @@ function collectFiles(sourceRoot) {
   // in inline scripts and HTML templates. Bare JS paths are accepted only at
   // URL-loading call sites (e.g. the service worker's registration scope).
   for (const file of files) {
-    if (!/\.(html|js|css|webmanifest)$/i.test(file)) continue;
+    if (!/\.(html|m?js|css|webmanifest)$/i.test(file)) continue;
     const source = read(file);
     for (const [, value] of source.matchAll(/(?:\b(?:src|href|poster)\s*=|\burl\(\s*)["']([a-z0-9_./-][a-z0-9_./:%?&=#-]*)["']/gi)) {
       addUrl(value, file);
