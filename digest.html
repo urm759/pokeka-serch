@@ -858,7 +858,17 @@ summary{cursor:pointer}
     if(!candidates.length)return null;
     var list=candidates.map(function(c){return rate==null?c.profit:profitAtRate(c.ownRateEconomics,rate);});
     var value=list.every(Number.isFinite)?list.reduce(function(a,b){return a+b;},0)/list.length:null;
-    return {value:value,count:list.length};
+    // Owner 12-20: profit per yen tied up (purchase + grading fee) of today's candidates, to scale a typed average.
+    var fee=Number(p&&p.plan&&p.plan.fee)||0,cost=candidates.reduce(function(s,c){return s+(Number(c.buy)||0)+fee;},0);
+    var yieldRate=value!=null&&cost>0&&candidates.every(function(c){return Number(c.buy)>0;})?list.reduce(function(a,b){return a+b;},0)/cost:null;
+    return {value:value,count:list.length,yieldRate:yieldRate};
+  }
+  // Owner 12-20 (A): a typed average purchase shows a range. Low = today's average profit as before, high = the
+  // same profit rate on the typed cost. The lower of the two is kept in value, so targets are judged on it.
+  function withTyped(profit,row){
+    if(!profit||profit.value==null||!row||!row.typed||profit.yieldRate==null)return profit;
+    var alt=profit.yieldRate*row.per;
+    return Object.assign({},profit,{today:profit.value,value:Math.min(profit.value,alt),high:Math.max(profit.value,alt),scaled:alt});
   }
   function allocation(profiles,funds,mixWanted,rate){
     var rows=capacityRows(profiles,funds),find=function(id){return rows.find(function(r){return r.id===id&&r.per>0;});};
@@ -870,12 +880,14 @@ summary{cursor:pointer}
     var mixP=p?Math.min(mixWanted==null?MIX_PRIORITY:mixWanted,maxP):0;
     var own=function(id){return plannedProfiles(profiles).find(function(x){return x.id===id;});};
     return {p:p,v:v,tie:tie,maxP:maxP,valueOnly:valueFor(usable),mix:mixP>0?{p:mixP,v:valueFor(usable-mixP*tie(p))}:null,combos:combos,
-      profitP:averageProfit(own('user-priority'),rate),profitV:averageProfit(own('user-value'),rate)};
+      profitP:withTyped(averageProfit(own('user-priority'),rate),p),profitV:withTyped(averageProfit(own('user-value'),rate),v)};
   }
   // Monthly profit of a weekly split, and the split/funds a monthly target needs (expected profit of today's candidates).
-  function monthly(a,pc,vc){
+  // high=true gives the upper end of a typed-average range; without a typed average both ends are the same.
+  function monthly(a,pc,vc,high){
     if(a.profitV?.value==null||(pc&&a.profitP?.value==null))return null;
-    return (pc*(pc?a.profitP.value:0)+vc*a.profitV.value)*WEEKS_PER_MONTH;
+    var per=function(x){return high&&x.high!=null?x.high:x.value;};
+    return (pc*(pc?per(a.profitP):0)+vc*per(a.profitV))*WEEKS_PER_MONTH;
   }
   function needFor(a,target,pc){
     if(!(a.profitV?.value>0)||(pc&&a.profitP?.value==null))return null;
@@ -900,7 +912,8 @@ summary{cursor:pointer}
         var short=need.funds-funds;
         needs.push(label+' '+(need.p?split(need.p,need.v):need.v+'枚')+(short>0?'（資金 あと'+(short<5000?'1万未満':man(short))+'）':''));
       }
-      var profit=m==null?'—':'<span'+(m<0?' class="loss"':'')+'>約'+(m<0?'−':'')+man(m)+'</span>';
+      var mh=vc==null?null:monthly(a,pc,vc,true),ranged=m!=null&&mh!=null&&man(mh)!==man(m)&&mh>m;
+      var profit=m==null?'—':'<span'+(m<0?' class="loss"':'')+'>約'+(m<0?'−':'')+man(m)+(ranged?'〜'+(mh<0?'−':'')+man(mh):'')+'</span>';
       return '<tr><th scope="row">'+label+'</th><td>'+(vc==null?'—':(pc?split(pc,vc):vc+'枚'))+'</td><td>'+profit+'</td><td>'+goal+'</td></tr>';
     };
     var mixed=a.p&&mixWanted>0;
@@ -914,14 +927,18 @@ summary{cursor:pointer}
     return '<div class="market-scroll"><table><thead><tr><th scope="col">出し方</th><th scope="col">資金内で毎週</th><th scope="col">月の利益</th><th scope="col">目標まで</th></tr></thead><tbody>'+
       rowsHtml+'</tbody></table></div>'+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
       (a.p?' <span>P＝プライオリティ、V＝バリュー</span>':' <span>V＝バリュー</span>')+' '+rateMark+
-      (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+'</p>';
+      (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+
+      (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは今日の候補と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';
   }
   function capacityHtml(profiles){
     var saved=loadFunds(),funds=saved||DEFAULT_FUNDS,rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
     if(!rows.length)return '';
     var target=loadNumber(TARGET_KEY,DEFAULT_TARGET),mixWanted=loadNumber(MIXP_KEY,MIX_PRIORITY,true);
     var a=allocation(profiles,funds,mixWanted,ownRate);
-    var month=function(pc,vc){var m=monthly(a,pc,vc);return m==null?'':'<span class="reason"> → 月の利益の見込み '+yen(Math.round(m/1000)*1000)+'</span>';};
+    var month=function(pc,vc){
+      var m=monthly(a,pc,vc),mh=monthly(a,pc,vc,true),k=function(x){return Math.round(x/1000)*1000;};
+      return m==null?'':'<span class="reason"> → 月の利益の見込み '+yen(k(m))+(mh!=null&&k(mh)>k(m)?'〜'+yen(k(mh)):'')+'</span>';
+    };
     var inputs='<div class="row calc-inputs"><label>資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+funds+'"> 円</label>'+
       '<span aria-hidden="true">・</span><label>月の目標 <input id="target" type="number" inputmode="numeric" min="0" step="10000" value="'+target+'"> 円</label></div>';
     var conditions='<details class="report-explanation calc-conditions"><summary>条件を変える</summary><div class="row">'+
@@ -933,8 +950,11 @@ summary{cursor:pointer}
       '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p>'+
       (saved?'':'<p class="legend">資金は未入力のため450万円で計算</p>')+'</details>';
     var profitBasis=a?'<p class="reason">1枚あたりの利益は今日の候補の見込み利益の平均：'+
-      (a.profitP?'プライオリティ '+yen(a.profitP.value)+'（'+a.profitP.count+'枚）':'プライオリティ 候補なし')+'／'+
-      (a.profitV?'バリュー '+yen(a.profitV.value)+'（'+a.profitV.count+'枚）':'バリュー 候補なし')+'。最初の返却（バリューは約5か月後）までは利益が入りません。</p>':'';
+      (a.profitP?'プライオリティ '+yen(a.profitP.today??a.profitP.value)+'（'+a.profitP.count+'枚）':'プライオリティ 候補なし')+'／'+
+      (a.profitV?'バリュー '+yen(a.profitV.today??a.profitV.value)+'（'+a.profitV.count+'枚）':'バリュー 候補なし')+'。'+
+      [['プライオリティ',a.profitP],['バリュー',a.profitV]].filter(function(x){return x[1]&&x[1].scaled!=null;}).map(function(x){
+        return x[0]+'は入力した平均仕入れなので、今日の候補と同じ利益率（'+Math.round(x[1].yieldRate*100)+'%）なら1枚 '+yen(Math.round(x[1].scaled))+'。月の利益はこの2つの幅で出し、目標は低いほうで判定します。';
+      }).join('')+'最初の返却（バリューは約5か月後）までは利益が入りません。</p>':'';
     var combos=a&&a.combos.length?'<h3>組み合わせ（1週間）</h3><ul class="alloc-combos">'+a.combos.map(function(c){
       return '<li'+(a.mix&&c.p===a.mix.p?' class="key"':'')+'>プライオリティ '+c.p+'枚＋バリュー '+c.v+'枚（合計 '+(c.p+c.v)+'枚）'+month(c.p,c.v)+'</li>';
     }).join('')+'</ul>':'';

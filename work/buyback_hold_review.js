@@ -1,17 +1,20 @@
 const {buybackDropConfirmed, buybackListingWithdrawn} = require('../market-analysis');
+const slots = require('./torecabank_slots');
 const HOUR = 3600000;
 const UNKNOWN = '不明（記録開始前）';
 
-function nextAttempt(meta) {
+function nextAttempt(meta, shopId) {
+  if (shopId === 'torecabank' && meta?.reviewStatus === 'count-drop-review') return slots.nextAfter(meta);
   const last = Date.parse(meta?.lastAttempt);
   return meta?.reviewStatus === 'count-drop-review' && Number.isFinite(last)
     ? new Date(last + 24 * HOUR).toISOString() : null;
 }
 
-function canAttempt(meta, now, legacyHomura) {
+function canAttempt(meta, now, legacyHomura, shopId) {
   if (!meta?.reviewStatus) return true;
   if (meta.reviewStatus === 'format-review') return Boolean(legacyHomura);
-  const next = nextAttempt(meta);
+  if (shopId === 'torecabank' && meta.reviewStatus === 'count-drop-review') return slots.due(meta, now);
+  const next = nextAttempt(meta, shopId);
   return next !== null && now >= Date.parse(next);
 }
 
@@ -28,19 +31,31 @@ function transition(previous, attempt) {
   const change = {reviewStatus:status, lastAttempt:at,
     holdStartedAt:status ? (previous.reviewStatus === status ? heldSince(previous) : at) : null};
   if (!status && attempt.success) change.lastGoodPages = pageEvidence;
+  if (attempt.slot) {
+    change.slotGoodCounts = attempt.success ? {...previous.slotGoodCounts,[attempt.slot]:{count, at}} : previous.slotGoodCounts;
+    change.slotLowCounts = {...previous.slotLowCounts,[attempt.slot]:attempt.low || []};
+  }
   const withdrawn = buybackListingWithdrawn(previous);
-  if (priorDrop || withdrawn || status === 'count-drop-review') {
+  if (priorDrop || withdrawn || status === 'count-drop-review' || attempt.accepted) {
     const old = priorDrop || withdrawn ? previous.countDropReview : null;
     change.countDropReview = {
       startedAt: old?.startedAt || (priorDrop ? heldSince(previous) : at),
-      lastGoodCount: old?.lastGoodCount ?? previous.fetched,
-      lastGoodPages: old?.lastGoodPages ?? previous.lastGoodPages ?? UNKNOWN,
+      lastGoodCount: attempt.slot ? attempt.slotPreviousCount : old?.lastGoodCount ?? previous.fetched,
+      lastGoodPages: attempt.slot ? UNKNOWN : old?.lastGoodPages ?? previous.lastGoodPages ?? UNKNOWN,
       first: old?.first || event, latest:event, resolvedAt:attempt.success ? at : null,
     };
     // latest is overwritten on every attempt, so keep the confirming response.
+    const candidates = attempt.slot ? [event] : [old?.latest, event];
     const confirmed = !attempt.success && (old?.confirmed
-      || [old?.latest, event].find(e => buybackDropConfirmed(change.countDropReview, e)));
+      || (attempt.slot && buybackDropConfirmed(old, old?.latest) ? old.latest : null)
+      || candidates.find(e => buybackDropConfirmed(change.countDropReview, e)));
     if (confirmed) change.countDropReview.confirmed = confirmed;
+    const acceptance = attempt.accepted ? {acceptedAt:at, acceptedReason:slots.acceptedReason, acceptedSlot:attempt.slot}
+      : previous.countDropReview;
+    if (acceptance?.acceptedAt) {
+      const {acceptedAt, acceptedReason, acceptedSlot} = acceptance;
+      Object.assign(change.countDropReview, {acceptedAt, acceptedReason, acceptedSlot});
+    }
   }
   return change;
 }
@@ -59,6 +74,11 @@ function receipt(results, failures, recheck) {
 function warnings(summary, deadlines, now) {
   const issues = [];
   for (const [id,meta] of Object.entries(summary.shops || {})) {
+    const {acceptedAt, acceptedReason, acceptedSlot} = meta.countDropReview || {};
+    const age = now - Date.parse(acceptedAt);
+    if (id === 'torecabank' && age >= 0 && age < 24 * HOUR && acceptedReason) {
+      issues.push({key:'buyback-count-accepted:'+id+':'+acceptedAt, shopId:id, acceptedAt, acceptedSlot, reason:acceptedReason});
+    }
     if (!meta.reviewStatus && meta.acquisitionPermission !== 'pending') continue;
     let within24 = 0, within48 = 0;
     for (const card of Object.values(summary.cards || {})) {
@@ -71,7 +91,7 @@ function warnings(summary, deadlines, now) {
     const formalCount = (deadlines.formal || []).filter(card => card.dependencies?.some(
       dep => dep.field === 'buybackExitEvidence' && dep.shopId === id)).length;
     const started = heldSince(meta) || meta.permissionCheckedAt || '不明';
-    const name = meta.name || id, next = nextAttempt(meta);
+    const name = meta.name || id, next = nextAttempt(meta, id);
     const details = {shopId:id,started,lastSuccess:meta.lastSuccess || null,nextAttempt:next,
       lastGoodCount:meta.countDropReview?.lastGoodCount ?? meta.fetched ?? null,within24,within48,formalCount};
     issues.push({key:'buyback-hold:'+id+':'+started, ...details,

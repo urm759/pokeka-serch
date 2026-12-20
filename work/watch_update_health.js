@@ -240,6 +240,7 @@ async function main() {
     console.log('::warning::magi の永続台帳を読み込めません: ' + error.message);
   }
   watchIssues.push(...require('./update_magi_stock').issues(magiStatus));
+  watchIssues.push(...require('./update_daily_purchase_shops').issues(ROOT));
   const issues = [...dailyIssues, ...backfills.issues, ...sourceIssues, ...priceIssues, ...watchIssues].map(issue => ({ ...issue,
     category: require('../update-health-model.js').issueCategory(issue) }));
   const previousKeys = new Set(current?.activeAlertKeys || []);

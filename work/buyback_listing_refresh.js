@@ -1,7 +1,14 @@
 const { calendarDay } = require('./psa10_observation_evidence');
 
 const complete = result => result.fullListing === true || result.coverageComplete === true;
-const absenceKnown = result => complete(result) && !(result.unmatched || []).length && !(result.matched || []).some(r=>r.availabilityUnknown);
+const quotaGrace = result => result.shop?.id === 'torecabank';
+const absenceKnown = result => !quotaGrace(result) && complete(result) && !(result.unmatched || []).length && !(result.matched || []).some(r=>r.availabilityUnknown);
+const PRICE_WINDOW_MS = 48 * 3600000;
+const quoteAge = (row, now) => now - Date.parse(row?.observedAt || row?.priceDate || '');
+function withinPriceWindow(row, now) {
+  const age = quoteAge(row, now);
+  return age >= 0 && age <= PRICE_WINDOW_MS;
+}
 function link(item, fallbackDay) {
   return { url:item.itemUrl || '', date:item.observedDate || calendarDay(item.observedAt) || fallbackDay,
     price:item.price, active:item.active === true ? true : item.active === false ? false : null,
@@ -66,7 +73,7 @@ function refresh(history, result, today, priorItems = []) {
   for (const [id, values] of Object.entries(entries)) {
     while (values.length < targetDates.length) values.push(null);
     // A partial page cannot erase a card it did not actually observe.
-    const dates = absenceKnown(result) || invalidated.has(id) ? observedDates : datesById.get(id) || [];
+    const dates = absenceKnown(result) || invalidated.has(id) ? observedDates : quotaGrace(result) ? [] : datesById.get(id) || [];
     for (const date of dates) { const i = targetDates.indexOf(date); if (i >= 0) values[i] = null; }
   }
   for (const item of result.matched.filter(item => item.active)) {
@@ -76,8 +83,9 @@ function refresh(history, result, today, priorItems = []) {
   }
   return links;
 }
-function unavailable(result, links, id, previous) {
+function unavailable(result, links, id, previous, now = Date.now()) {
+  const graceExpired = result && quotaGrace(result) && !result.savedReplay && !links?.has(id) && quoteAge(previous, now) > PRICE_WINDOW_MS;
   return Boolean(result && (absenceKnown(result) && !links?.has(id) || links?.get(id)?.active === false || links?.get(id)?.identityHeld
-    || links?.get(id)?.availabilityHeld || !links?.has(id) && (previous?.listingActive === false || previous?.identityHeld === true || previous?.availabilityHeld === true)));
+    || links?.get(id)?.availabilityHeld || graceExpired || !links?.has(id) && (previous?.listingActive === false || previous?.identityHeld === true || previous?.availabilityHeld === true)));
 }
-module.exports = { complete, currentLinks, refresh, unavailable };
+module.exports = { complete, currentLinks, refresh, unavailable, withinPriceWindow };

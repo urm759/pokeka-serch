@@ -126,5 +126,41 @@ function build() {
     example:report.example,marketplaceExample:report.marketplaceExample}));
   return report;
 }
-if(require.main===module)build();
-module.exports={load,build,specifiedUrl};
+// Check current browser inputs against the digest's uncompressed inputs. The historical
+// 7efb1da4 migration audit above remains a separate, unchanged comparison.
+function checkDailyShops(at = new Date().toISOString(), options = {}) {
+  const {project} = require('./build_ui_data');
+  const codec = require('../ui-data-codec');
+  const {cardFacts} = require('./profile_candidate_evidence');
+  const {digestPurchase} = require('./build_daily_digest');
+  const source = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const search = load(source, at, options), digest = load(source, at, options);
+  const ids = new Set();
+  for (const id of ['cardlabo', 'fukufuku']) {
+    const key = id + 'Stock', name = id + '-stock-summary';
+    const original = {cards:digest.state[key]};
+    for (const cardId of Object.keys(original.cards)) ids.add(cardId);
+    search.state[key] = codec.decode(codec.encode(project(name, original), {version:2})).cards;
+  }
+  const selected = api => api.state.cards.filter(c => ids.has(c.id));
+  const browser = search.prepareCalculatedCards(selected(search));
+  const reports = digest.prepareCalculatedCards(selected(digest));
+  let purchases = 0;
+  for (const [i, card] of browser.entries()) {
+    const row = reports[i];
+    assert.equal(card.id, row.id);
+    assert.deepEqual(JSON.stringify(card.priceAggregation), JSON.stringify(row.priceAggregation), card.id);
+    assert.equal(JSON.stringify(search.cardSearchExclusions(card)), JSON.stringify(digest.cardSearchExclusions(row)), card.id);
+    assert.equal(JSON.stringify(search.searchProfitView(card)), JSON.stringify(digest.searchProfitView(row)), card.id);
+    const metrics = cardFacts(digest, row), purchase = digestPurchase({metrics});
+    assert.equal(purchase.buy, card.currentStoreOffer?.value ?? null, card.id);
+    assert.equal(metrics.purchase?.url, card.currentStoreOffer?.url, card.id);
+    if (['カードラボ','福福トレカ通販'].includes(metrics.purchase?.source)) purchases++;
+  }
+  return {checked:browser.length, purchases};
+}
+module.exports={load,build,specifiedUrl,checkDailyShops};
+if(require.main===module) {
+  if (process.argv.includes('--daily-shops')) console.log(JSON.stringify(checkDailyShops()));
+  else build();
+}

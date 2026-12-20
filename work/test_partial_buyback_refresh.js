@@ -42,7 +42,7 @@ for (const shop of require('./update_shop_buybacks').SHOPS) {
   const sourceResult={shop,items:[item],matched:[item],fullListing:false};
   const linked=refresh(history,sourceResult,day);
   assert.equal(history.shops[shop.id].absent[0],109000,`${shop.id}: partial absence retains observed history`);
-  assert.equal(history.shops[shop.id].seen[0],8000,`${shop.id}: observed price change is adopted`);
+  assert.equal(history.shops[shop.id].seen[0],shop.id === 'torecabank' ? 10000 : 8000,`${shop.id}: same-day price history follows the store's policy`);
   assert.equal(unavailable(sourceResult,linked,'absent'),false);
 }
 console.log('PASS partial/full listings, actual price decline, explicit withdrawal, saved replay and duplicate products');

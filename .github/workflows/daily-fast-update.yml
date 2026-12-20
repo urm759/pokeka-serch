@@ -64,7 +64,8 @@ jobs:
     runs-on: ubuntu-latest
     # Keep the existing source budgets and allow the five extra magi PSA10 pages.
     # 12-16: +2 minutes for the once-a-day シンソク PSA9 list (at most 19 pages, 3 s apart).
-    timeout-minutes: 36
+    # 新規販売2店は順番を変えず末尾に追加。6秒間隔と応答時間を確保。
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +92,7 @@ jobs:
           CANDIDATE_SHOP_MODE: "deadline"
           CANDIDATE_SHOP_TIME_MS: "180000"
           MAGI_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
+          NEW_SHOPS_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           SHINSOKU_PSA9_DAILY: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '1' || '0' }}
           MAGI_RELEASE: ${{ inputs.magi_release == true && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
@@ -152,6 +154,7 @@ jobs:
             node work/test_magi_stock.js
             node work/test_magi_psa10_reference.js
             node work/test_shinsoku_psa9.js
+            node work/test_daily_purchase_shops.js
             node work/test_market_trend.js
             node work/test_homura_public_feed.js
             node work/test_postpass_cadence.js
@@ -159,6 +162,7 @@ jobs:
             node work/test_bulk_individual_freshness.js
             node work/test_catalog_history_retention.js
             node work/test_partial_buyback_refresh.js
+            node work/test_torecabank_slots.js
             node work/test_partial_buyback_recovery.js
             node work/test_saved_camp_recovery.js
             node work/test_monitor_isolation.js

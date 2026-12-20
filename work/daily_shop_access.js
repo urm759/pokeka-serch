@@ -1,0 +1,56 @@
+const INTERVAL_MS = 6000;
+const day = now => new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+const due = (at, now) => !at || day(Date.parse(at)) < day(now);
+const BOT = /captcha|cf-chl|challenge-platform|Just a moment|アクセスが集中|ロボットではありません|bot detection|Access Denied|安全な接続を確認中|人間であることを確認|verify you are human/i;
+
+// Exact allowlist reviewed against robots.txt on 2026-12-20 for PokecaBuyingGuide.
+// Card Labo restricts other named crawlers. FukuFuku disallows CSV, cart,
+// shopping and mypage. 151 returned 404 for robots.txt. No discovery or redirects.
+function pages(id) {
+  if (id === 'cardshop151-store') return ['https://cardshop151.com/api/items'];
+  if (id === 'cardlabo') {
+    const groups = [2727,1685,2342,2309,1504,1686,2855,2376,2375,1775,2200,1776,2264];
+    const url = group => 'https://www.c-labo-online.jp/product-group/' + group + '/0/photo?num=120&available=1&sort=price-desc&Submit=1';
+    return [...groups.map(url), ...[2,3,4].map(n => url(2727) + '&page=' + n)];
+  }
+  if (id === 'fukufuku') {
+    const url = 'https://pokemon.fukufukutoreka.com/products/list?';
+    const list = (prefix, count) => Array.from({length: count}, (_, i) =>
+      url + prefix + 'disp_number=5&orderby=0&pageno=' + (i + 1));
+    return [...list('name=PSA10&', 2), ...list('', 12)];
+  }
+  throw Error('未承認の取得先');
+}
+
+async function claim(id, now, env = process.env, request = fetch) {
+  if (env.GITHUB_ACTIONS !== 'true') return true;
+  const {acquire} = await require('./claim_daily_slot').claimDailySlot(env, request, day(now) + '-' + id);
+  return acquire;
+}
+
+async function readPages(id, consume, {fetchImpl = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = Date.now} = {}) {
+  const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1}[id];
+  if (urls.length > limit) throw Error('ページ上限超過');
+  const startDay = day(now());
+  for (const [i, url] of urls.entries()) {
+    if (i) await wait(INTERVAL_MS);
+    if (day(now()) !== startDay) throw Error('日付変更のため取得停止');
+    const response = await fetchImpl(url, {redirect: 'manual', signal: AbortSignal.timeout(12000),
+      headers: {'user-agent': 'PokecaBuyingGuide/1.0 (+read-only; low-rate)', 'accept-language': 'ja'}});
+    if (response.status !== 200) throw Object.assign(Error('HTTP ' + response.status), {status: response.status});
+    const body = await response.text();
+    if (BOT.test(body)) throw Error('ボット確認画面のため取得停止');
+    await consume(body, new Date(now()).toISOString());
+  }
+  return urls.length;
+}
+
+async function readApi(url, options) {
+  if (url !== pages('cardshop151-store')[0]) throw Error('未承認のAPI');
+  let json;
+  await readPages('cardshop151-store', body => { json = body; }, options);
+  return json;
+}
+
+module.exports = {day, due, pages, claim, readPages, readApi};

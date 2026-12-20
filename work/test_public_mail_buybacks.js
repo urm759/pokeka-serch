@@ -24,6 +24,7 @@ const shop=require('./update_shop_buybacks').SHOPS.find(s=>s.id==='fukufuku-mail
 assert.equal(shop.fulfilment,'mail');assert.equal(shop.merchantId,'fukufuku');
 assert.match(shop.conditions,/持込不可/);
 const permissions=require('./buyback-source-permissions.json').sources;
+assert.equal(require('./update_shop_buybacks').SHOPS.find(s=>s.id==='cardshop151-store').fulfilment,'both');
 const cancelled=['otachu-akiba5-mail','kaitori-toban-mail'];
 for(const id of cancelled){
   assert.equal(permissions[id].status,'retired');assert.equal(permissions[id].cancelledByUser,true);

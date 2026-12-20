@@ -15,7 +15,7 @@ const rocket = 'bluerocket';
 const bank = 'torecabank';
 const today = '2026-11-30';
 const stop = policy.sources[rocket].acquisitionPausedFrom;
-const now = Date.parse('2026-11-30T05:36:37+09:00');
+const now = Date.parse('2026-11-30T03:36:37+09:00');
 const paused = new Map([[rocket, stop]]);
 const dayMs = 86400000;
 
@@ -129,6 +129,7 @@ test('collector skips the paused adapter, advances a no-result window and still 
   const historyFile = 'work/shop_buyback_history.json';
   const catalogFile = 'work/shop_buyback_catalog.json';
   save(policyFile, {sources});
+  summary.shops[bank] = {slotGoodCounts:{A:{count:1, at:'2026-11-29'}}};
   save(summaryFile, summary);
   save(historyFile, history);
   save(catalogFile, {shops:{[rocket]:[{shopItemId:'rocket-1', cardId:'shared', price:300}]}});
@@ -149,7 +150,7 @@ test('collector skips the paused adapter, advances a no-result window and still 
   assert.deepEqual(archived.prices, history.shops[rocket]);
   assert.deepEqual(archived.observations, observations);
   assert.deepEqual(saved(historyFile).observedByShop, history.observedByShop);
-  assert.deepEqual(retirements.apply(root), {retired:['cardshop151-store','otachu-akiba5-mail','kaitori-toban-mail'],changed:false});
+  assert.deepEqual(retirements.apply(root), {retired:['otachu-akiba5-mail','kaitori-toban-mail'],changed:false});
   assert.deepEqual(saved(summaryFile), noResult);
 
   delete process.env.SHOP_BUYBACK_SOURCE_ONLY;
