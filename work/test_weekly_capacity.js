@@ -118,10 +118,14 @@ async function test() {
   assert.doesNotMatch(own, /<th scope="row">P/);
   const low = await render(withProfit, '500000');
   assert.match(low, /混ぜる<\/th><td>—<\/td><td>—<\/td><td>—<\/td>[\s\S]*目標に届く枚数：[^<]*混ぜる P2＋V8（資金 あと529万）/);
-  // A typed average purchase (a dearer value mix) replaces today's candidates for counts and funds, not for profit.
+  // A typed average purchase (a dearer value mix) replaces today's candidates for counts and funds.
   // Value 30,000 + 5,500 = 35,500 x 22.43 weeks = 796,214; 4,050,000 / 796,214 -> 5 a week.
   const typed = await renderWith(withProfit, { 'pokeka-digest-buy-user-value': '30000' });
-  assert.match(typed, /バリューだけ<\/th><td>5枚<\/td><td><span>約22万<\/span><\/td>/);
+  // Owner 12-20 (A): profit is a range. Low = today's 10,000 a card; high = today's rate 10,000 / (15,000 + 5,500)
+  // = 48.8% on 35,500 = 17,317 a card. 5 x 17,317 x 52/12 = 375,203. The target is judged on the low end (43%).
+  assert.match(typed, /バリューだけ<\/th><td>5枚<\/td><td><span>約22万〜38万<\/span><\/td><td><span>目標の43%<\/span><\/td>/);
+  assert.match(typed, /入力した平均は幅で表示（高いほうは今日の候補と同じ利益率と仮定）。目標は低いほうで判定/);
+  assert.match(typed, /バリューは入力した平均仕入れなので、今日の候補と同じ利益率（49%）なら1枚 ¥17,317/);
   assert.match(typed, /仕入れ平均 V ¥30,000（入力）・P ¥40,000（今日の候補）/);
   assert.match(typed, /1枚あたり <b>¥35,500<\/b>（仕入れ ¥30,000＋鑑定費 ¥5,500）/);
   assert.match(typed, /仕入れ値は入力した平均（今日の候補の平均は ¥15,000）/);
