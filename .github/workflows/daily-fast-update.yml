@@ -122,6 +122,14 @@ jobs:
           node work/run_tracked_update.js marketAnalysis work/build_market_analysis.js
       - name: Audit state-A price conflicts and sale evidence
         run: node work/audit_state_a_prices.js
+      - name: Fetch psa-index PSA10 snapshot
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! node work/update_psa10_cross_source.js; then
+            echo "::warning::PSA10 cross-source snapshot failed"
+          fi
       - name: Rebuild catalog and shared purchase-limit audit
         run: |
           node work/build_card_completion.js
@@ -143,6 +151,12 @@ jobs:
           path: work/unpublished-recovery/
           retention-days: 7
           if-no-files-found: error
+      - name: Compare owner candidates with blended PSA10 prices
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        run: |
+          if ! node work/build_psa10_cross_source_shadow.js; then
+            echo "::warning::PSA10 cross-source shadow comparison failed"
+          fi
       - name: Run fast regression tests
         run: |
           if [ "$(node work/update_validation.js --mode)" = "regression" ]; then
@@ -155,6 +169,7 @@ jobs:
             node work/test_magi_psa10_reference.js
             node work/test_shinsoku_psa9.js
             node work/test_daily_purchase_shops.js
+            node work/test_psa10_cross_source.js
             node work/test_market_trend.js
             node work/test_homura_public_feed.js
             node work/test_postpass_cadence.js

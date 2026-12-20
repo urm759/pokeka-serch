@@ -468,6 +468,11 @@ summary{cursor:pointer}
   // PSA10 rate by era and card kind (4-J AH, display only): cards in a group with a low median get a caution mark.
   var RATE_REF={};
   var SELL_CAUTIONS={};
+  var PSA10_CROSS_SOURCE_CAUTIONS={};
+  function psa10CrossSourceHtml(id){
+    var prices=PSA10_CROSS_SOURCE_CAUTIONS[id];
+    return prices?'<div class="reason"><span class="chip check">PSA10 の値段が元どうしで食い違い（みんトレ '+yen(prices[0])+'／psa-index '+yen(prices[1])+'）</span></div>':'';
+  }
   function sellCautionHtml(id){
     var c=SELL_CAUTIONS[id];
     if(!c?.warning)return '';
@@ -494,7 +499,7 @@ summary{cursor:pointer}
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?'<span class="chip check">上限超 +'+yen(gap)+'</span>':'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
-      (warn&&loss?loss:'')+(c.singleShop&&(warn||loss)?singleShopHtml(c.singleShop):'')+'</div>'+soldHtml+'</li>';
+      (warn&&loss?loss:'')+(c.singleShop&&(warn||loss)?singleShopHtml(c.singleShop):'')+'</div>'+psa10CrossSourceHtml(c.id)+soldHtml+'</li>';
   }
   function gainedCards(d,own){
     var gained=new Map();
@@ -1095,6 +1100,7 @@ summary{cursor:pointer}
   function renderDigest(d){
     RATE_REF=(d.psa10RateRef&&d.psa10RateRef.cards)||{};
     SELL_CAUTIONS=d.sellCautions||{};
+    PSA10_CROSS_SOURCE_CAUTIONS=d.psa10CrossSourceCautions||{};
     FORMAL_IDS=new Set();
     Object.entries(d.current?.ids||{}).forEach(function(e){if(!/^user-/.test(e[0])&&Array.isArray(e[1]))e[1].forEach(function(id){FORMAL_IDS.add(id);});});
     document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）';

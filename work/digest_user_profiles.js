@@ -16,7 +16,7 @@ const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, check
 function publicSingleShop(x) {
   return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
 }
-function evaluate(root, profile, at, before, reportPrices = {}) {
+function evaluate(root, profile, at, before, reportPrices = {}, shadow) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
   const challengeUrl = url.href;
@@ -26,7 +26,8 @@ function evaluate(root, profile, at, before, reportPrices = {}) {
   }
   url.searchParams.delete('listingCurrentMax');
   const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-  const api = load(source, at, {url: url.href});
+  const api = load(shadow?.prepareSource?.(source) ?? source, at, {url: url.href});
+  shadow?.projectState?.(api.state);
   // The digest runs before the new UI manifest is built. Read the same saved history as that build.
   if (api.state.dropGuard === 'b') api.state.dropGuardRecoveryRecent = require('./build_drop_guard_recovery').buildRecent(root);
   const payload = JSON.parse(fs.readFileSync(path.join(root, 'data/mintore-listing-summary.json'), 'utf8'));
@@ -35,11 +36,11 @@ function evaluate(root, profile, at, before, reportPrices = {}) {
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const priceRefresh = profile.priceRefresh !== false;
+  const priceRefresh = !shadow && profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {};
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
-    if (c.magiStock) {
+    if (!shadow && c.magiStock) {
       const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
       if (stores.some(row => row.source === 'magi状態A')) magiShops[c.id] = stores.length;
     }
@@ -54,7 +55,7 @@ function evaluate(root, profile, at, before, reportPrices = {}) {
       if (target) nearMisses.push(target);
     }
     const atPrice = minimumAtPrice(api, c);
-    const trial = api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons,
+    const trial = !shadow && api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons,
       listingCount: views.psa10.current?.stale === false ? views.psa10.current.lower : 0});
     if (trial && !atPrice(trial.basis.buy).reasons.length) challenge.set(c, trial);
     reasons.push(...listingReasons);
@@ -70,6 +71,10 @@ function evaluate(root, profile, at, before, reportPrices = {}) {
         stockWatch: Boolean(api.stockWatchBadge(c)), buy: api.cardEfficiency(c).purchasePrice}).buy;
       reasons.push(...atPrice(buy).regularReasons);
     }
+    if (shadow) {
+      rows.push({id: c.id, name: c.name, qualified: !reasons.length, psa10: Number.isFinite(c.psa10) ? c.psa10 : null, reasons});
+      continue;
+    }
     if (!reasons.length || challenge.has(c) || checkedReportPrice)
       storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
     // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
@@ -83,6 +88,7 @@ function evaluate(root, profile, at, before, reportPrices = {}) {
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
+  if (shadow) return {rows};
   for (const c of selected.sort(api.sorters[api.state.sort])) {
     const efficiency = api.cardEfficiency(c);
     const row = {id: c.id, name: c.name, qualified: true, metrics: cardFacts(api, c),
