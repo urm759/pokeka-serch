@@ -644,6 +644,7 @@ const startedAt = Date.now();
     fs.writeFileSync(receiptPath+'.tmp',JSON.stringify(observationReceipt));
     fs.renameSync(receiptPath+'.tmp',receiptPath);
   }
+  require('./record_market_source_freshness').recordFreshness(resolveSiteRoot(), observationReceipt);
   if (FAST_UPDATE && changedIds.length === 0) {
     require('./update_yuyutei_torecacamp').reconcileCampPriceChecks(resolveSiteRoot(), sitePokemon);
     require('./mintore_listing_observations').build(resolveSiteRoot());

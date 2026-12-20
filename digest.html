@@ -510,7 +510,7 @@ summary{cursor:pointer}
   }
   function lastListed(date){return '（'+date.slice(5).split('-').map(Number).join('/')+'まで載っていた）';}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
-  function headlineHtml(d,own,gained,sheetRows){
+  function headlineHtml(d,own,gained,sheetRows,sourceNote){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     var headName=function(c,p){return sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p);};
     var previousDay=d.date&&addDays(d.date,-1);
@@ -570,12 +570,14 @@ summary{cursor:pointer}
         changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</li>');
     }
     var warns=headlineWarnings(own);
-    if(m&&m.stale)warns.push('相場の集計が更新遅れ');
     // Owner 12-16: only loss risks are red; stale prices, stock and late data are things to check.
     var lossWarns=warns.filter(function(w){return /損/.test(w);}),checks=warns.filter(function(w){return !/損/.test(w);});
     if(lossWarns.length)lines.push('<li class="warn"><b>⚠ 赤字の注意</b> '+esc(lossWarns.join('／'))+'</li>');
-    if(checks.length)lines.push('<li class="check"><b>確認</b> '+esc(checks.join('／'))+'</li>');
-    if(!warns.length)lines.push('<li><b>注意</b> なし</li>');
+    var marketCheck=sourceNote||(m&&m.stale?'相場の集計が更新遅れ':'');
+    var prefix=checks.length?'／':'';
+    lines.push('<li class="check"'+(checks.length||marketCheck?'':' hidden')+'><b>確認</b> '+esc(checks.join('／'))+
+      '<span id="market-source-check" data-prefix="'+prefix+'">'+(marketCheck?esc(prefix+marketCheck):'')+'</span></li>');
+    if(!warns.length)lines.push('<li id="no-warning-line"'+(marketCheck?' hidden':'')+'><b>注意</b> なし</li>');
     return '<section id="headline" class="headline"><h2>今日の見出し</h2>'+backToToc()+'<ul class="lead">'+lines.join('')+'</ul>'+
       explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝赤字の注意　黄＝確認　灰＝情報</p><p>P＝プライオリティ、V＝バリュー、XP＝エクスプレス。追加には戻ったカードも含みます。</p>')+'</section>';
   }
@@ -1109,7 +1111,7 @@ summary{cursor:pointer}
     var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
     var planning=returnHtml(returns);
     var front=[
-      ['headline','見出し',headlineHtml(d,own,gained,sheetRows)],
+      ['headline','見出し',headlineHtml(d,own,gained,sheetRows,marketSourceNote)],
       // Owner 12-18: the submission calculator stays visible with its own contents entry.
       ['capacity','提出の配分（簡易計算）',capacityHtml(profiles)],
       // Owner 12-18: folded on ordinary days, open when a plan's sale month has a rise or fall in view
@@ -1184,7 +1186,7 @@ summary{cursor:pointer}
       sw.register('./digest-sw.js',{scope:'./digest.html'}).then(function(){if(sw.controller)done();},done);
     });
   }
-  var refreshing,shown,shownAt;
+  var refreshing,shown,shownAt,marketSourceNote;
   async function loadDigest(){
     try{
       var sw=typeof navigator!=='undefined'&&navigator.serviceWorker;
@@ -1229,6 +1231,16 @@ summary{cursor:pointer}
     }
     return refreshDigest();
   });
+  import('./market-source-freshness.mjs').then(function(source){return source.loadFrozenNote();}).then(function(text){
+    if(!text)return;
+    marketSourceNote=text;
+    var check=document.getElementById('market-source-check');
+    if(check){
+      check.textContent=check.dataset.prefix+text;
+      check.parentElement.hidden=false;
+      var none=document.getElementById('no-warning-line');if(none)none.hidden=true;
+    }
+  }).catch(function(){});
 })();
 </script>
 </body>

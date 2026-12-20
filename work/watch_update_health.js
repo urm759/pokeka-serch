@@ -1,7 +1,7 @@
 const { readHistory } = require('./history_partitions');
 const fs = require("node:fs");
 const path = require("node:path");
-const { evaluate } = require("../update-health-model.js");
+const { evaluate, issueCategory, isMarketSourceCaution } = require("../update-health-model.js");
 const backfillModel = require("./backfill_health_model.js");
 const backfillRate = require("./backfill_rate.js");
 const { listPublishedRuns } = require('./pages_release_runs');
@@ -47,8 +47,9 @@ async function main() {
   const observation=require('./monitor_observation');
   if(process.argv.includes('--report-alerts')) {
     const saved=JSON.parse(fs.readFileSync(path.join(ROOT,'data/monitor-observation.json'),'utf8'));
-    if(String(saved.runId||'')===String(process.env.GITHUB_RUN_ID||'') && saved.newIssueCount>0) {
-      console.error(`::error::New monitor alerts: ${saved.newIssueCount}. See saved health details.`);process.exitCode=1;
+    const failureIssueCount = saved.newFailureIssueCount ?? saved.newIssueCount;
+    if(String(saved.runId||'')===String(process.env.GITHUB_RUN_ID||'') && failureIssueCount>0) {
+      console.error(`::error::New monitor alerts: ${failureIssueCount}. See saved health details.`);process.exitCode=1;
     }
     return;
   }
@@ -209,6 +210,9 @@ async function main() {
   const formalTargets=JSON.parse(fs.readFileSync(path.join(ROOT,'work/search-profile-targets.json'),'utf8'));
   const formalProfiles=JSON.parse(fs.readFileSync(path.join(ROOT,'work/priority-search-profiles.json'),'utf8'));
   const clockAt=Date.now();
+  const { readFreshness } = require('./record_market_source_freshness');
+  const { payloadUnchangedIssues } = require('../market-source-freshness.mjs');
+  watchIssues.push(...payloadUnchangedIssues(readFreshness(ROOT), clockAt));
   const buybackSummary = JSON.parse(fs.readFileSync(path.join(ROOT,'data/shop-buyback-summary.json'),'utf8'));
   const formalDeadlines = JSON.parse(fs.readFileSync(path.join(ROOT,'data/formal-freshness-deadlines.json'),'utf8'));
   watchIssues.push(...require('./buyback_hold_review').warnings(buybackSummary,formalDeadlines,clockAt));
@@ -242,9 +246,10 @@ async function main() {
   watchIssues.push(...require('./update_magi_stock').issues(magiStatus));
   watchIssues.push(...require('./update_daily_purchase_shops').issues(ROOT));
   const issues = [...dailyIssues, ...backfills.issues, ...sourceIssues, ...priceIssues, ...watchIssues].map(issue => ({ ...issue,
-    category: require('../update-health-model.js').issueCategory(issue) }));
+    category: issueCategory(issue) }));
   const previousKeys = new Set(current?.activeAlertKeys || []);
   const newlyDetected = issues.filter((issue) => !previousKeys.has(issue.key));
+  const newFailureIssueCount = newlyDetected.filter(issue => !isMarketSourceCaution(issue)).length;
   const samples = backfillRate.read().samples;
   const rateAudit = Object.fromEntries(["yuyutei", "priceEvidence", "torecacamp", "pokedata"].filter(source=>source!=='pokedata'||!overseasCancelled).map((source) => {
     const recent = samples.filter((row) => row.source === source).slice(-2);
@@ -280,7 +285,7 @@ async function main() {
   } catch(error) {
     trendAudit={status:'isolated-error',error:error.message};
   }
-  observation.record(ROOT,'observed',{newIssueCount:newlyDetected.length,unpublishedData,trendAudit,
+  observation.record(ROOT,'observed',{newIssueCount:newlyDetected.length,newFailureIssueCount,unpublishedData,trendAudit,
     liveSearch,
     postPublication:postPublication?{status:postPublication.status,head:postPublication.head,durationMs:postPublication.durationMs}:null,
     lastMonitorRun:lastWatch?{id:lastWatch.id,conclusion:lastWatch.conclusion,url:lastWatch.html_url}:null,
