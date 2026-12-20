@@ -12,9 +12,9 @@ const iso = hours=>new Date(now + hours*HOUR).toISOString();
 const hold = require('./buyback_hold_review');
 const {due,sourceRunRecord} = require('./run_priority_price_refresh');
 const daily = require('./run_daily_sources');
-const bank = 'torecabank', rocket = 'bluerocket';
+const bank = 'bluerocket', rocket = 'toreca-lounge';
 function fixture(mode, elapsed, count, http) {
-  const shops = {[bank]:{name:'bank',fetched:20,lastSuccess:iso(-144),lastAttempt:iso(-elapsed),reviewStatus:'count-drop-review'},
+  const shops = {[bank]:{name:'held shop',fetched:20,lastSuccess:iso(-144),lastAttempt:iso(-elapsed),reviewStatus:'count-drop-review'},
     [rocket]:{fetched:2,lastSuccess:iso(-144),lastAttempt:iso(-144)}};
   if (mode === 'first') shops[bank].reviewStatus = null;
   if (mode === 'format') shops[bank].reviewStatus = 'format-review';
@@ -25,18 +25,21 @@ function fixture(mode, elapsed, count, http) {
   write('work/buyback-source-permissions.json',{sources:mode==='permission'?{[bank]:{status:'pending',reason:'fixture'}}:{}});
   // Only these two actual adapters are enabled. Replace every HTTP request at the process boundary.
   const preload = path.join(root,'offline.cjs');
+  const lounge = Array.from({length:2}, (_,i) => JSON.stringify({productFormat:'PSA',brand:'POKEMON',grade:'PSA10',
+    productId:String(i),productName:'test'+i,buyPrice:50}).replaceAll('"','\\"')).join('');
+  const heldHtml = Array.from({length:count}, (_,i) => '<div data-product-id="'+i+'" data-product-name="PSA 10 test'+i+'" data-product-price="100">').join('');
   fs.writeFileSync(preload,[
     "const RealDate=Date;global.Date=class extends RealDate{constructor(...a){super(...(a.length?a:["+now+"]))}static now(){return "+now+"}};",
     "global.fetch=async url=>{url=String(url);require('fs').appendFileSync("+JSON.stringify(path.join(root,'calls'))+",url+'\\n');",
-    "if(url.includes('bluerocket'))return new Response("+JSON.stringify([1,2].map(i=>'<div data-product-id="'+i+'" data-product-name="PSA 10 test'+i+'" data-product-price="50">').join(''))+");",
-    "if(!url.includes('torecabank'))throw Error('unexpected fixture URL');return new Response("+JSON.stringify(Array.from({length:count},(_,i)=>'<li class="item" data-id="'+i+'" data-max="1"><p class="name">name</p><p class="tag">PSA10</p><p class="price">100</p></li>').join(''))+",{status:"+http+"});};"
+    "if(url.includes('toreca-lounge'))return new Response("+JSON.stringify(lounge)+");",
+    "if(!url.includes('bluerocket'))throw Error('unexpected fixture URL');return new Response("+JSON.stringify(heldHtml)+",{status:"+http+"});};"
   ].join('\n'));
   fs.writeFileSync(path.join(root,'calls'),'');
   const env = {...process.env, NODE_OPTIONS:'--require '+JSON.stringify(preload), SHOP_BUYBACK_SOURCE_ONLY:bank};
   if(mode==='mixed') {
     delete env.SHOP_BUYBACK_SOURCE_ONLY;
     const permissions={};
-    for(const id of ['toreca-lounge','shinsoku','torecaclub','toreca-birth-mail','kaitori-homura-mail','fukufuku-mail']) permissions[id]={status:'pending',reason:'fixture'};
+    for(const id of ['torecabank','shinsoku','torecaclub','toreca-birth-mail','kaitori-homura-mail','fukufuku-mail']) permissions[id]={status:'pending',reason:'fixture'};
     write('work/buyback-source-permissions.json',{sources:permissions});
   }
   const child = spawnSync(process.execPath,['work/run_tracked_update.js','shopBuyback','work/update_shop_buybacks.js'],{cwd:root,env,encoding:'utf8'});

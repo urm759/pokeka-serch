@@ -60,7 +60,8 @@ function sourceRunRecord(script,args,child,at,role) {
   let details = null;
   for (const line of String(child.stdout || "").trim().split(/\r?\n/).reverse()) { try { details = JSON.parse(line); break; } catch { /* Non-JSON progress text. */ } }
   const processStatus = child.status === 0 && !child.error ? "success" : "failed";
-  return { script, ...(args[0] === 'shopBuyback' && details?.shopBuyback ? {shopBuyback:details.shopBuyback} : {}), startedAt: new Date(at).toISOString(), endedAt: new Date().toISOString(), durationMs: Date.now() - at,
+  return { script, ...(details?.shopBuyback && (args[0] === 'shopBuyback' || script === 'work/update_shop_buybacks.js')
+    ? {shopBuyback:details.shopBuyback} : {}), startedAt: new Date(at).toISOString(), endedAt: new Date().toISOString(), durationMs: Date.now() - at,
     processStatus, failureClass:processStatus==='failed'?(role==='source'?'source-acquisition':'required-calculation'):null,
     status: processStatus === "failed" ? "failed" : details?.status || details?.completionStatus || "process-success",
     attempted: details?.attemptedCount ?? null, refreshed: details?.refreshedCount ?? null, changed: details?.changedCount ?? null,
@@ -106,6 +107,7 @@ function main() {
         return false;
       }
       env = plan.env; timeout = plan.timeout;
+      if (script === 'work/update_shop_buybacks.js') timeout = Math.min(timeout, Number(env.TRACKED_TIMEOUT_MS));
     }
     const child = spawnSync(process.execPath, [path.join(ROOT, script), ...args], { cwd: ROOT,
       env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout });
@@ -136,9 +138,14 @@ function main() {
     const formalEvidenceDue=dueForFormalEvidence(sources[source],deadlines,now,config);
     const ready=formalEvidenceDue||(source==='toreca'?marketBeforeBuyback(sources.toreca,sources.shopBuyback,now,config,pairPlan):due(sources[source],now,config));
     const calendarRequest=source==='toreca'&&ready&&pairPlan.marketDay!==pairPlan.today?{PRICE_PAIR_RECHECK_DAY:pairPlan.today}:{};
+    const bankMeta = source === 'shopBuyback' && !ready ? read('data/shop-buyback-summary.json').shops?.torecabank : null;
+    const bankOnly = source === 'shopBuyback' && !ready && require('./torecabank_slots').due(bankMeta, now)
+      && require('./buyback_hold_review').canAttempt(bankMeta, now, false, 'torecabank');
     if (ready) run(script,args,{...env,...calendarRequest},'source');
+    // A store-only run keeps the shared buyback batch's success and retry clocks intact.
+    if (bankOnly) run('work/update_shop_buybacks.js',[],{...env,SHOP_BUYBACK_SOURCE_ONLY:'torecabank'},'source');
     const evidenceAfter=require('./efficiency_evidence_queue').pending(read('data/pokemon-cards.json',[]),read('data/shop-buyback-summary.json'));
-    runs.push({source,field:key,status:ready?'補完ルート実処理後の監査':'確認期限・再試行間隔待ち',formalEvidenceDue,pendingBefore:evidenceBefore[key].length,pendingAfter:evidenceAfter[key].length,
+    runs.push({source,field:key,status:ready||bankOnly?'補完ルート実処理後の監査':'確認期限・再試行間隔待ち',formalEvidenceDue,pendingBefore:evidenceBefore[key].length,pendingAfter:evidenceAfter[key].length,
       recovered:evidenceBefore[key].filter(id=>!evidenceAfter[key].includes(id)).length,
       reason:'一括取得で価格と確認日時を保存。集計確認を実成約取得として数えない。出現しない値は未取得のまま',llmCalls:0,codexCalls:0});
     save();

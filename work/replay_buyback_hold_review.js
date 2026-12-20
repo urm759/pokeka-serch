@@ -29,7 +29,7 @@ try {
     const at='2026-11-'+day+'T'+hour+':00:00Z', now=Date.parse(at);
     const issues=warnings(summary,deadlines,now);
     const row=held.map(([id,shop])=>{
-      const due=canAttempt(shop,now,false), issue=issues.find(i=>i.shopId===id);
+      const due=canAttempt(shop,now,false,id), issue=issues.find(i=>i.shopId===id);
       // Fixed hypothetical opportunities, with each due source still nonempty and below half.
       if (due) shop.lastAttempt=at;
       return [id,due,issue.within24,issue.within48,issue.formalCount];

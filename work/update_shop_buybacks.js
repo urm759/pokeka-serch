@@ -6,6 +6,8 @@ const marketModel = require("../market-analysis.js");
 
 const ROOT = path.join(__dirname, "..");
 const holdReview = require('./buyback_hold_review');
+const bankSlots = require('./torecabank_slots');
+const listingRefresh = require('./buyback_listing_refresh');
 const printedNumber = require('./buyback_printed_number');
 let responseCapture = null;
 function preserveFailedResponses(shopId, capture, root = ROOT) {
@@ -37,6 +39,7 @@ const SHOPS = [
   {
     id: "torecabank",
     name: "トレカバンク",
+    slotsJst: bankSlots.slotsJst,
     url: "https://store.torecabank.com/mail_buy_list?keyword=&category=1&types%5B%5D=1&min_price=0&max_price=&sort=price_asc",
     fetchItems: fetchTorecaBank,
   },
@@ -230,7 +233,13 @@ async function fetchHtmlPages(shop, parse, pagePattern) {
   return {pages:pageCount, pageCounts, lastPageSeen, items:[...items.values()]};
 }
 function fetchTorecaBank(shop) {
-  return fetchHtmlPages(shop,parseTorecaBankItems,/[?&]page=(\d+)/g);
+  return fetchHtmlPages(shop, html => {
+    const rows = parseTorecaBankItems(html);
+    if (!rows.length && /cf-chl|challenge-platform|<title>\s*(?:Just a moment|Access Denied)|verify you are human/i.test(html)) {
+      throw Object.assign(new Error('トレカバンク: アクセス確認ページのため停止'), {accessPage:true});
+    }
+    return rows;
+  },/[?&]page=(\d+)/g);
 }
 
 async function fetchTorecaLounge(shop) {
@@ -579,10 +588,9 @@ function savedMatchConfidence(match) {
   return decisionModel.matchConfidenceLabel(score);
 }
 function freshUsablePrice(row,meta,now=Date.now()) {
-  const at=Date.parse(row?.observedAt || row?.priceDate || '');
   return row?.listingActive===true && row.price>0 && row.matchConfidence==='high' && !row.quarantined
     && !meta?.reviewStatus && !['pending','retired'].includes(meta?.acquisitionPermission)
-    && Number.isFinite(at) && at<=now && now-at<=48*3600000;
+    && listingRefresh.withinPriceWindow(row, now);
 }
 
 function buildPriceTrust(history, cards, results) {
@@ -700,13 +708,21 @@ async function main({ rebuildSaved = false } = {}) {
     }
     const review=previousSummary.shops?.[shop.id];
     if (shop.dailyOnly && (process.env.NEW_SHOPS_DAILY !== '1' || permission?.status !== 'public-page')) continue;
+    const now = Date.now();
+    const slot = shop.slotsJst && bankSlots.slotAt(now);
+    if (shop.slotsJst && !adapterRefreshDue(shop,review,now,adapterTiming)) {
+      console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,
+        reason:slot ? 'トレカバンクは日本時間のこの時間帯で取得試行済み' : 'トレカバンクは1日3回の決まった時間帯だけ取得'}));
+      if (review?.reviewStatus) failures.push({source:shop.id,error:review.error,reviewWait:true});
+      continue;
+    }
     const legacyHomura=shop.adapterVersion?.startsWith('homura-public-') && (shop.adapterVersion!==review?.reviewAdapterVersion
       || /公開一覧の欠落・重複/.test(review?.error||'') && readJson(path.join(__dirname,'homura-public-checkpoint.json'),{}).nextPage>readJson(path.join(__dirname,'homura-public-checkpoint.json'),{}).pages);
-    if (!holdReview.canAttempt(review, Date.now(), legacyHomura)) {
+    if (!holdReview.canAttempt(review, now, legacyHomura, shop.id)) {
       failures.push({source:shop.id,error:review.error,reviewWait:true});
       continue;
     }
-    if(!adapterRefreshDue(shop,review,Date.now(),adapterTiming)){
+    if(!shop.slotsJst && !adapterRefreshDue(shop,review,Date.now(),adapterTiming)){
       console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,reason:shop.dailyOnly ? '日本時間で本日取得試行済み' : '既存の期限前更新と2時間再試行間隔。日付だけで終日skipしない'}));
       continue;
     }
@@ -719,12 +735,17 @@ async function main({ rebuildSaved = false } = {}) {
       }
     }
     const priorDrop = review?.reviewStatus === 'count-drop-review';
-    const at = new Date().toISOString();
+    const at = new Date(slot ? now : Date.now()).toISOString();
+    const slotGoodCounts = slot ? bankSlots.goodCounts(review) : null;
+    const previousCount = slot ? bankSlots.goodCount(slotGoodCounts, slot)
+      : priorDrop ? (review.countDropReview?.lastGoodCount ?? review.fetched) : review?.fetched;
+    const slotEvidence = slot ? {slot, slotPreviousCount:previousCount} : {};
     let fetched;
-    if (priorDrop || shop.dailyOnly) {
+    let lowReview;
+    if (slot || priorDrop || shop.dailyOnly) {
       // Persist the attempted window before I/O so a killed worker cannot immediately retry it.
       previousSummary.shops[shop.id] = {...review, holdStartedAt:priorDrop ? review.holdStartedAt || review.lastAttempt : null,
-        lastAttempt:at, refreshed:false};
+        lastAttempt:at, refreshed:false, ...(slot ? {slotGoodCounts} : {})};
       require('./acquisition_retry').atomicWrite(SUMMARY_PATH,previousSummary,0);
     }
     try {
@@ -735,8 +756,15 @@ async function main({ rebuildSaved = false } = {}) {
         failures.push({source:shop.id,error:review.error,reviewWait:true});
         continue;
       }
-      const previousCount = priorDrop ? (review.countDropReview?.lastGoodCount ?? review.fetched) : review?.fetched;
-      validateListingCount(previousCount,fetched);
+      const evidence = pageEvidence(fetched,responseCapture);
+      try {
+        validateListingCount(previousCount,fetched);
+      } catch (error) {
+        if (!slot || !error.countDrop) throw error;
+        lowReview = bankSlots.reviewLow(review || {},slot,at,fetched.items.length,evidence);
+        if (!lowReview.accepted) throw error;
+        console.log(bankSlots.acceptedReason + '（' + slot + '枠、' + fetched.items.length + '件）');
+      }
       const matched = [];
       const unmatched = [];
       for (const item of fetched.items) {
@@ -772,7 +800,8 @@ async function main({ rebuildSaved = false } = {}) {
         }
         else unmatched.push(item);
       }
-      const outcome = {at,success:true,status:null,count:fetched.items.length,pageEvidence:pageEvidence(fetched,responseCapture)};
+      const outcome = {at,success:true,status:null,count:fetched.items.length,pageEvidence:evidence,...slotEvidence,
+        ...(lowReview?.accepted ? {accepted:true} : {})};
       attempts.set(shop.id, outcome);
       if (priorDrop) recheck.push({source:shop.id,at,result:'released',count:outcome.count});
       results.push({ shop, ...fetched, matched, unmatched });
@@ -780,7 +809,7 @@ async function main({ rebuildSaved = false } = {}) {
     } catch (error) {
       const empty = error.emptyListing === true;
       if (shop.dailyOnly && error.status) responseCapture.httpStatuses.push(error.status);
-      const access = [401,403].includes(error.status) || /HTTP\s+(401|403)/.test(error.message);
+      const access = error.accessPage || [401,403].includes(error.status) || /HTTP\s+(401|403)/.test(error.message);
       const drop = error.countDrop || (empty && priorDrop);
       const format = /形式変更/.test(error.message) && !drop;
       const status = access ? 'access-review' : format ? 'format-review' : drop || priorDrop ? 'count-drop-review' : null;
@@ -788,7 +817,8 @@ async function main({ rebuildSaved = false } = {}) {
       const evidence = pageEvidence(fetched,responseCapture);
       if (empty && evidence.pages > 0 && !evidence.pageCounts) evidence.pageCounts = Array(evidence.pages).fill(0);
       if (drop || empty) preserveFailedResponses(shop.id,responseCapture);
-      attempts.set(shop.id,{at,status,count,pageEvidence:evidence});
+      attempts.set(shop.id,{at,status,count,pageEvidence:evidence,...slotEvidence,
+        ...(slot ? {low:lowReview?.low} : {})});
       failures.push({source:shop.id,attemptedAt:at,error:String(error.message || error),knownDrop:Boolean(priorDrop && drop && !access && !format)});
       if (priorDrop) recheck.push({source:shop.id,at,result:access || format ? status : drop ? 'still-low' : 'failed',count});
       console.warn(`${shop.name}: existing data was preserved: ${error.message || error}`);
@@ -838,7 +868,7 @@ async function main({ rebuildSaved = false } = {}) {
       && !results.some(r => r.shop.id === shop.id)) activeShopIds.delete(shop.id);
   const currentLinksByShop = {};
   for (const result of results) {
-    currentLinksByShop[result.shop.id] = require('./buyback_listing_refresh').refresh(history, result, today, previousCatalog[result.shop.id]);
+    currentLinksByShop[result.shop.id] = listingRefresh.refresh(history, result, today, previousCatalog[result.shop.id]);
   }
 
   const priceTrust = buildPriceTrust(history, cards, results);
@@ -874,11 +904,15 @@ async function main({ rebuildSaved = false } = {}) {
       }
       if (!c7 && !c30 && !c90 && !(numberHeldThrough && countRecent(savedValues, indexes90))) continue;
       const latestPriceIndex = values.findLastIndex((value) => Number(value) > 0);
-      const currentListingAbsent = (shopId === 'cardshop151-store' && !currentLinksByShop[shopId]?.has(card.id))
-        || require('./buyback_listing_refresh').unavailable(results.find(result => result.shop.id === shopId), currentLinksByShop[shopId], card.id, preserved);
-      const currentPrice = currentListingAbsent ? null : latestPriceIndex >= 0 ? Number(values[latestPriceIndex]) : null;
-      const previousMatch = previousSummary.cards?.[card.id]?.shops?.[shopId];
-      const currentMatch = currentLinksByShop[shopId]?.get(card.id) || (previousMatch ? { ...previousMatch, matchScore: previousMatch.matchScore } : null);
+      const latestLink = currentLinksByShop[shopId]?.get(card.id);
+      const currentListingAbsent = (shopId === 'cardshop151-store' && !latestLink)
+        || listingRefresh.unavailable(results.find(result => result.shop.id === shopId), currentLinksByShop[shopId], card.id, preserved);
+      const priceDate = latestPriceIndex >= 0 ? history.dates[latestPriceIndex] : null;
+      const currentMatch = latestLink || preserved;
+      // The day's peak stays in history. The usable quote carries the price seen at its own timestamp.
+      const bankQuote = shopId === 'torecabank';
+      const currentPrice = currentListingAbsent ? null : bankQuote ? currentMatch?.price ?? null
+        : latestPriceIndex >= 0 ? Number(values[latestPriceIndex]) : null;
       const identityHeld=heldNow || currentMatch?.identityHeld === true || !currentLinksByShop[shopId]?.has(card.id) && preserved?.identityHeld === true;
       const availabilityHeld=currentMatch?.availabilityHeld === true;
       const quarantined = quarantine[`${shopId}:${card.id}`] || (identityHeld && numberHeldThrough ? {reason:'商品名のカード番号が不一致・照合保留。旧対応を価格・平均へ採用しない'} : identityHeld ? {reason:'最新取得で商品照合が変更・保留。旧対応を価格へ再採用しない'} : availabilityHeld ? {reason:'受付数量の項目未取得・0件や買取終了とは別保留'} : null);
@@ -886,7 +920,7 @@ async function main({ rebuildSaved = false } = {}) {
         c7, c30, c90, price: currentPrice,
         listingActive: identityHeld || availabilityHeld ? null : currentListingAbsent ? false : currentPrice > 0 ? true : null,
         fulfilment: SHOPS.find((s) => s.id === shopId)?.fulfilment || "mail",
-        priceDate: latestPriceIndex >= 0 ? history.dates[latestPriceIndex] : null,
+        priceDate: bankQuote ? latestLink?.date || preserved?.priceDate || priceDate : priceDate,
         observedAt:currentMatch?.observedAt || null,
         sourceUpdatedAt:currentMatch?.sourceUpdatedAt || null,
         ...(currentMatch?.pageUpdatedAt ? {pageUpdatedAt:currentMatch.pageUpdatedAt,quoteUpdatedAt:currentMatch.quoteUpdatedAt || null} : {}),
@@ -985,6 +1019,8 @@ async function main({ rebuildSaved = false } = {}) {
       reviewStatus:previous.reviewStatus || null, holdStartedAt:previous.holdStartedAt || null,
       ...(previous.lastGoodPages ? {lastGoodPages:previous.lastGoodPages} : {}),
       ...(previous.countDropReview ? {countDropReview:previous.countDropReview} : {}),
+      ...(previous.slotGoodCounts ? {slotGoodCounts:previous.slotGoodCounts} : {}),
+      ...(previous.slotLowCounts ? {slotLowCounts:previous.slotLowCounts} : {}),
       ...holdReview.transition(previous,attempts.get(shop.id)),
       adapterVersion:result?.adapterVersion || previous.adapterVersion || null,
       coverageComplete:result?result.fullListing===true:previous.coverageComplete ?? null,
@@ -1063,6 +1099,7 @@ if (require.main === module) main({rebuildSaved:process.argv.includes('--rebuild
   process.exitCode = 1;
 });
 function adapterRefreshDue(shop,review,now=Date.now(),config={}){
+  if (shop.slotsJst) return bankSlots.due(review,now);
   if (shop.dailyOnly) return require('./daily_shop_access').due(review?.lastAttempt, now);
   if(!shop.adapterVersion||shop.adapterVersion!==review?.adapterVersion)return true;
   const success=Date.parse(review.lastSuccess),attempt=Date.parse(review.lastAttempt);
