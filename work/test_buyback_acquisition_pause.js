@@ -149,7 +149,7 @@ test('collector skips the paused adapter, advances a no-result window and still 
   assert.deepEqual(archived.prices, history.shops[rocket]);
   assert.deepEqual(archived.observations, observations);
   assert.deepEqual(saved(historyFile).observedByShop, history.observedByShop);
-  assert.deepEqual(retirements.apply(root), {retired:['cardshop151-store','otachu-akiba5-mail','kaitori-toban-mail'],changed:false});
+  assert.deepEqual(retirements.apply(root), {retired:['otachu-akiba5-mail','kaitori-toban-mail'],changed:false});
   assert.deepEqual(saved(summaryFile), noResult);
 
   delete process.env.SHOP_BUYBACK_SOURCE_ONLY;

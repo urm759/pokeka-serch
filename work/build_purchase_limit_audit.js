@@ -78,6 +78,9 @@ state.hareruya2Stock = sourceFiles.hareruya2.cards || {};
 state.yuyuteiStock = sourceFiles.yuyutei.cards || {};
 state.torecacampStock = sourceFiles.torecacamp.cards || {};
 state.magiStock = sourceFiles.magi.held ? {} : sourceFiles.magi.cards || {};
+for (const id of ['cardlabo', 'fukufuku']) {
+  state[id + 'Stock'] = loadCards('data/' + id + '-stock-summary.json').cards || {};
+}
 state.shopBuybacks = sourceFiles.buyback.cards || {};
 state.buybackShops = sourceFiles.buyback.shops || {};
 state.buybackDates = sourceFiles.buyback.dates || [];

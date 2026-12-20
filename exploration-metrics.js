@@ -206,6 +206,8 @@
     const direct=host==='hareruya2.com'&&/晴れる屋/.test(source)&&/^\/products\/[^/]+\/?$/.test(url.pathname)
       ||host==='torecacamp-pokemon.com'&&/トレカキャンプ/.test(source)&&/^\/products\/[^/]+\/?$/.test(url.pathname)
       ||host==='cardrush-pokemon.jp'&&/ラッシュ/.test(source)&&/^\/product\/\d+\/?$/.test(url.pathname)
+      ||url.origin==='https://www.c-labo-online.jp'&&source==='カードラボ'&&/^\/product\/\d+$/.test(url.pathname)
+      ||url.origin==='https://pokemon.fukufukutoreka.com'&&source==='福福トレカ通販'&&/^\/products\/detail\/\d+$/.test(url.pathname)
       ||host==='magicardshop.jp'&&source==='magi状態A'&&/^\/product\/\d+\/?$/.test(url.pathname)
       ||host==='yuyu-tei.jp'&&/遊々亭/.test(source)&&/^\/sell\/poc\/card\/[^/]+\/[^/]+\/?$/.test(url.pathname);
     return direct?url.href:null;

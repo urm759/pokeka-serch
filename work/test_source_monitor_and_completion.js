@@ -55,6 +55,6 @@ if (sourceSummary.shops["cardshop151-store"]?.refreshed) {
 for (const item of catalog) {
   const match = resolve({ genre: "ポケモンカード", type: "PSA10", name: item.identityEvidence.name, listNo: item.identityEvidence.number }, cards);
   assert.equal(match.cardId, item.cardId, "saved CardShop151 identity must revalidate");
-  assert.equal(item.fulfilment, "store");
+  assert.equal(item.fulfilment, sourceSummary.shops["cardshop151-store"]?.lastSuccess ? "both" : "store");
 }
 console.log(JSON.stringify({ monitor: "passed", completionPriority: "passed", buybackSettings: "passed", cardshop151Audited: catalog.length }));

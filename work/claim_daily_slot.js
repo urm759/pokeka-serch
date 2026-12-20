@@ -1,9 +1,9 @@
 const fs = require('node:fs');
 const {slotForEvent} = require('./daily_slots');
 
-async function claimDailySlot(env, request = fetch) {
+async function claimDailySlot(env, request = fetch, shopDay = null) {
   const {GITHUB_EVENT_NAME: event, DAILY_SCHEDULE: schedule, DAILY_SLOT: input} = env;
-  if (event === 'workflow_dispatch' && !input) return {acquire: true};
+  if (!shopDay && event === 'workflow_dispatch' && !input) return {acquire: true};
   const {GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId, GITHUB_SHA: sha, GH_TOKEN: token} = env;
   if (env.GITHUB_REF !== 'refs/heads/main' || !/^[\w.-]+\/[\w.-]+$/.test(repo || '')
       || !/^\d+$/.test(runId || '') || !/^[a-f0-9]{40}$/.test(sha || '') || !token) {
@@ -25,7 +25,8 @@ async function claimDailySlot(env, request = fetch) {
   if (String(run.id) !== runId || run.event !== event || run.head_branch !== 'main') {
     throw Error('Daily run identity could not be verified');
   }
-  const {key} = slotForEvent(event, schedule, input, run.created_at);
+  // A store day spans both timer slots and manual retries, including failed publications.
+  const key = shopDay || slotForEvent(event, schedule, input, run.created_at).key;
   const tag = `tags/daily-slots/${key}`;
   const ref = `refs/${tag}`;
 

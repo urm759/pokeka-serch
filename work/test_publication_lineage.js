@@ -16,6 +16,13 @@ try{
   write('data/update-status.json',{unifiedMonitor:{outcomes:outcome}});
   const initial=p.snapshot(root);p.seal(root,initial);p.verify(root);
   const prior=p.verify(root);
+  for (const id of ['cardlabo','fukufuku']) {
+    const file = 'data/' + id + '-stock-summary.json';
+    write(file,{cards:{}});
+    assert.throws(()=>p.verify(root),/source revision/);
+    assert.throws(()=>p.seal(root,initial),/during finalization/);
+    fs.unlinkSync(path.join(root,file));
+  }
   write('data/card-catalog-completion.json',{summary:{total:1,analyzable:1},unrelatedChange:true});
   assert.throws(()=>p.seal(root,initial,{unchangedDerivedFrom:prior}),/financial summaries/,'a reference-only seal must not hide changed analysis');
   write('data/card-catalog-completion.json',{summary:{total:1,analyzable:1}});

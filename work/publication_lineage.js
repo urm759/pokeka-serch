@@ -4,6 +4,16 @@ const SOURCES=['pokemon-cards','psa-official-populations','psa-population-summar
   'cardrush-stock-summary','hareruya2-stock-summary','yuyutei-stock-summary','torecacamp-stock-summary',
   'magi-stock-summary',
   'state-a-price-evidence','state-a-price-audit'].map(n=>'data/'+n+'.json');
+// Old publications predate these optional feeds. Once present, pin their exact revision too.
+const PURCHASE_ONLY = ['data/cardlabo-stock-summary.json','data/fukufuku-stock-summary.json'];
+function sourceHashes(read) {
+  const result = hashes(read, SOURCES);
+  for (const file of PURCHASE_ONLY) {
+    const text = read(file);
+    if (text !== null) result[file] = digest(text);
+  }
+  return result;
+}
 const DERIVED=['data/card-catalog-completion.json','data/completion-outcomes.json','data/modern-high-rarity-audit.json'];
 const FILE='data/publication-lineage.json';
 const digest=x=>crypto.createHash('sha256').update(x.replace(/\r\n/g,'\n')).digest('hex');
@@ -30,7 +40,7 @@ function coherent(read){
     &&require('./completion_price_consistency').mismatches(catalog,completion,priceAudit,priceEvidence).length)throw Error('Publication version mismatch: completion and price-audit inputs');
   return true;
 }
-function snapshot(root){return hashes(reader(root),SOURCES);}
+function snapshot(root){return sourceHashes(reader(root));}
 function generationCode(root){
   // A checkout must produce the same fingerprint locally and on Actions.
   // Scratch scripts outside Git are not deployable generation inputs.
@@ -44,14 +54,14 @@ function generationCode(root){
 function reuseInputs(root){
   const read=reader(root),manifest=read('data/ui/manifest.json');
   const summaries=manifest?JSON.parse(manifest).detailSources||[]:[];
-  const files=[...new Set([...SOURCES,...summaries.filter(f=>f!=='data/update-status.json'),
+  const files=[...new Set([...SOURCES,...PURCHASE_ONLY,...summaries.filter(f=>f!=='data/update-status.json'),
     'data/psa-japan-services.json','data/gemrate-reference-summary.json','work/gemrate-confirmed-reference-registry.json','work/camp-fixed-cohort.json','work/raw-price-observations-manifest.json',...['cardrush_catalog','hareruya2_catalog','yuyutei_catalog','torecacamp_catalog',
     'shop_buyback_catalog','priority_psa_rows','snkr_english_names'].map(n=>'work/'+n+'.json')])].sort();
   return digest(JSON.stringify(hashes(read,files)));
 }
 function seal(root,expected,{unchangedDerivedFrom=null}={}){
   const read=reader(root);coherent(read);
-  const actual=snapshot(root),changed=SOURCES.filter(f=>actual[f]!==expected[f]);
+  const actual=snapshot(root),changed=[...SOURCES,...PURCHASE_ONLY].filter(f=>actual[f]!==expected[f]);
   if(changed.length)throw Error('Publication version mismatch: sources changed during finalization: '+changed.join(', '));
   const derived=hashes(read,DERIVED);
   if(unchangedDerivedFrom){
@@ -69,7 +79,7 @@ function verify(root,{staged=false}={}){
   if(!present)return null; // Tiny publication fixtures without catalog data have no lineage to validate.
   const t=read(FILE);if(t===null)throw Error('Publication version mismatch: finalization lineage missing');
   const record=JSON.parse(t);if(record.version!==1)throw Error('Publication lineage schema unsupported');
-  same(hashes(read,SOURCES),record.sources,'source revision changed after finalization');
+  same(sourceHashes(read),record.sources,'source revision changed after finalization');
   same(hashes(read,DERIVED),record.derived,'summary revision changed after finalization');
   return record;
 }

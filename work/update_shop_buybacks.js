@@ -88,6 +88,15 @@ const SHOPS = [
     adapterVersion:require('./public_mail_buybacks').VERSION,
     fetchItems:shop=>require('./public_mail_buybacks').fetchFukufuku(shop,fetchText,readJson(path.join(ROOT,'data/pokemon-cards.json'),[])),
   },
+  {
+    id: 'cardshop151-store', name: 'CardShop151', fulfilment: 'both', dailyOnly: true,
+    url: 'https://cardshop151.com/', acceptanceUrl: 'https://cardshop151.com/kaitori-kiyaku',
+    conditions: '店頭・郵送受付。掲載額は申込時の目安、到着後査定・発送と返送の送料は自己負担',
+    fetchItems: shop => require('./cardshop151').fetchItems(shop, async url => {
+      const body = await require('./daily_shop_access').readApi(url);
+      try { return JSON.parse(body); } catch { throw Error('CardShop151: API形式変更'); }
+    }, readJson(path.join(ROOT, 'data/pokemon-cards.json'), [])),
+  },
 ];
 const HISTORY_DAYS = 365;
 const DAY_MS = 86400000;
@@ -676,6 +685,8 @@ async function main({ rebuildSaved = false } = {}) {
     if (pausedShops.has(shop.id)) continue;
     const permission = permissions[shop.id];
     if (rebuildSaved) {
+      // Never replay the retired catalogue before the first new listing was confirmed.
+      if (shop.dailyOnly && !previousSummary.shops?.[shop.id]?.lastSuccess) continue;
       const saved=['pending','retired'].includes(permission?.status)?{matched:previousCatalog[shop.id]||[],unmatched:previousUnmatched[shop.id]||[],recovered:[]}:
         require('./reconcile_saved_buyback_items').reconcile(previousCatalog[shop.id]||[],previousUnmatched[shop.id]||[],cards);
       if (previousCatalog[shop.id]) results.push({shop, savedReplay:true, savedIdentityRecovered:saved.recovered,
@@ -688,6 +699,7 @@ async function main({ rebuildSaved = false } = {}) {
       continue;
     }
     const review=previousSummary.shops?.[shop.id];
+    if (shop.dailyOnly && (process.env.NEW_SHOPS_DAILY !== '1' || permission?.status !== 'public-page')) continue;
     const legacyHomura=shop.adapterVersion?.startsWith('homura-public-') && (shop.adapterVersion!==review?.reviewAdapterVersion
       || /公開一覧の欠落・重複/.test(review?.error||'') && readJson(path.join(__dirname,'homura-public-checkpoint.json'),{}).nextPage>readJson(path.join(__dirname,'homura-public-checkpoint.json'),{}).pages);
     if (!holdReview.canAttempt(review, Date.now(), legacyHomura)) {
@@ -695,21 +707,30 @@ async function main({ rebuildSaved = false } = {}) {
       continue;
     }
     if(!adapterRefreshDue(shop,review,Date.now(),adapterTiming)){
-      console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,reason:'既存の期限前更新と2時間再試行間隔。日付だけで終日skipしない'}));
+      console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,reason:shop.dailyOnly ? '日本時間で本日取得試行済み' : '既存の期限前更新と2時間再試行間隔。日付だけで終日skipしない'}));
       continue;
+    }
+    if (shop.dailyOnly) {
+      try {
+        if (!await require('./daily_shop_access').claim(shop.id, Date.now())) continue;
+      } catch (error) {
+        failures.push({source:shop.id, error:'日次取得枠を確認できず停止・' + error.message});
+        continue;
+      }
     }
     const priorDrop = review?.reviewStatus === 'count-drop-review';
     const at = new Date().toISOString();
     let fetched;
-    if (priorDrop) {
+    if (priorDrop || shop.dailyOnly) {
       // Persist the attempted window before I/O so a killed worker cannot immediately retry it.
-      previousSummary.shops[shop.id] = {...review, holdStartedAt:review.holdStartedAt || review.lastAttempt,
+      previousSummary.shops[shop.id] = {...review, holdStartedAt:priorDrop ? review.holdStartedAt || review.lastAttempt : null,
         lastAttempt:at, refreshed:false};
       require('./acquisition_retry').atomicWrite(SUMMARY_PATH,previousSummary,0);
     }
     try {
       responseCapture={responses:[],bytes:0,omitted:0,httpStatuses:[],pagesReceived:0};
       fetched = await shop.fetchItems(shop);
+      if (shop.dailyOnly) responseCapture.httpStatuses.push(200);
       if (priorDrop && fetched.recoveredSavedPages) {
         failures.push({source:shop.id,error:review.error,reviewWait:true});
         continue;
@@ -758,6 +779,7 @@ async function main({ rebuildSaved = false } = {}) {
       console.log(`${shop.name}: pages=${fetched.pages}, items=${fetched.items.length}, matched=${matched.length}, activeMatched=${matched.filter((item) => item.active).length}, unmatched=${unmatched.length}`);
     } catch (error) {
       const empty = error.emptyListing === true;
+      if (shop.dailyOnly && error.status) responseCapture.httpStatuses.push(error.status);
       const access = [401,403].includes(error.status) || /HTTP\s+(401|403)/.test(error.message);
       const drop = error.countDrop || (empty && priorDrop);
       const format = /形式変更/.test(error.message) && !drop;
@@ -811,6 +833,9 @@ async function main({ rebuildSaved = false } = {}) {
     }
     history.dates = targetDates;
   }
+  // Retain historical observations, but never revive a retired quote on an unrelated refresh.
+  for (const shop of SHOPS) if (shop.dailyOnly && !previousSummary.shops?.[shop.id]?.lastSuccess
+      && !results.some(r => r.shop.id === shop.id)) activeShopIds.delete(shop.id);
   const currentLinksByShop = {};
   for (const result of results) {
     currentLinksByShop[result.shop.id] = require('./buyback_listing_refresh').refresh(history, result, today, previousCatalog[result.shop.id]);
@@ -849,7 +874,8 @@ async function main({ rebuildSaved = false } = {}) {
       }
       if (!c7 && !c30 && !c90 && !(numberHeldThrough && countRecent(savedValues, indexes90))) continue;
       const latestPriceIndex = values.findLastIndex((value) => Number(value) > 0);
-      const currentListingAbsent = require('./buyback_listing_refresh').unavailable(results.find(result => result.shop.id === shopId), currentLinksByShop[shopId], card.id, preserved);
+      const currentListingAbsent = (shopId === 'cardshop151-store' && !currentLinksByShop[shopId]?.has(card.id))
+        || require('./buyback_listing_refresh').unavailable(results.find(result => result.shop.id === shopId), currentLinksByShop[shopId], card.id, preserved);
       const currentPrice = currentListingAbsent ? null : latestPriceIndex >= 0 ? Number(values[latestPriceIndex]) : null;
       const previousMatch = previousSummary.cards?.[card.id]?.shops?.[shopId];
       const currentMatch = currentLinksByShop[shopId]?.get(card.id) || (previousMatch ? { ...previousMatch, matchScore: previousMatch.matchScore } : null);
@@ -920,6 +946,7 @@ async function main({ rebuildSaved = false } = {}) {
   const shopMeta = {};
   for (const shop of SHOPS) {
     const result = results.find((entry) => entry.shop.id === shop.id);
+    if (shop.dailyOnly && !result && !previousSummary.shops?.[shop.id] && !failures.some(f => f.source === shop.id)) continue;
     const confirmedAt = result?.recoveredSavedPages ? result.confirmedAt : new Date().toISOString();
     const previous = previousSummary.shops?.[shop.id] || {};
     if (rebuildSaved && pausedShops.has(shop.id) && previousSummary.shops?.[shop.id]) {
@@ -1036,6 +1063,7 @@ if (require.main === module) main({rebuildSaved:process.argv.includes('--rebuild
   process.exitCode = 1;
 });
 function adapterRefreshDue(shop,review,now=Date.now(),config={}){
+  if (shop.dailyOnly) return require('./daily_shop_access').due(review?.lastAttempt, now);
   if(!shop.adapterVersion||shop.adapterVersion!==review?.adapterVersion)return true;
   const success=Date.parse(review.lastSuccess),attempt=Date.parse(review.lastAttempt);
   if(success>now||attempt>now)return false;
