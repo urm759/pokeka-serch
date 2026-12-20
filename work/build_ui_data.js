@@ -104,7 +104,9 @@ function build(root = ROOT) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target + '.tmp', text); fs.renameSync(target + '.tmp', target);
   };
-  for (const name of SUMMARY) {
+  const summaries = [...SUMMARY, ...['cardlabo-stock-summary','fukufuku-stock-summary']
+    .filter(name => fs.existsSync(path.join(root, 'data', name + '.json')))];
+  for (const name of summaries) {
     const original = `data/${name}.json`, file = `data/ui/${name}.json`;
     if (!fs.existsSync(path.join(root, original))) continue;
     const text = fs.readFileSync(path.join(root, original), 'utf8');
@@ -142,7 +144,7 @@ function build(root = ROOT) {
   scan('data');
   const revision = crypto.createHash('sha256').update(JSON.stringify(hashes)).digest('hex');
   const result = { version: 1, revision, hashes, aliases, bytes, hashNormalization: 'UTF-8 text; CRLF normalized to LF (Git checkout safe)',
-    detailSources: SUMMARY.map(name => `data/${name}.json`),
+    detailSources: summaries.map(name => `data/${name}.json`),
     referenceDisplayIds: fs.existsSync(path.join(root,'data/gemrate-reference-summary.json'))
       ? Object.keys(JSON.parse(fs.readFileSync(path.join(root,'data/gemrate-reference-summary.json'),'utf8')).cards).sort() : [],
     psa9RecentSaleIds: fs.existsSync(path.join(root,'data/psa9-provenance-audit.json'))

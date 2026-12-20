@@ -51,7 +51,7 @@ async function fetchItems(shop, fetchJson, cards) {
     return { shopItemId: row.id, name: `${row.name} ${row.listNo}`, number: row.listNo,
       price: Number.isFinite(price) && price > 0 ? price : null,
       active: !row.acceptStopped && Number.isFinite(price) && price > 0,
-      itemUrl: shop.url, imageUrl: row.imageUrl || null, fulfilment: "store",
+      itemUrl: shop.url, imageUrl: row.imageUrl || null, fulfilment: "both",
       sourceUpdatedAt: null, observedAt: new Date().toISOString(), verifiedCardId: match.cardId || null,
       identityStatus: match.status, mismatchReason: match.reason || null, candidateIds: match.candidates || [],
       matchMethod: match.method || null, identityEvidence: match.evidence || null, strictIdentity: true };

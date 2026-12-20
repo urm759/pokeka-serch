@@ -98,7 +98,7 @@ let uiDataError = null;
 const uiFetchCache = new Map();
 const uiLoadMetrics = [];
 const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","efficiencySaleDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
-const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
+const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","cardlaboStock","fukufukuStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
 function computationKey() {
   return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>key === "efficiencySaleDays" && !state.floorCalibration ? null : state[key]),
     psaPlanProblem(),psaPlanSubmissionProblem(),
@@ -208,6 +208,8 @@ const state = {
   yuyuteiStock: Object.create(null),
   torecacampStock: Object.create(null),
   magiStock: Object.create(null),
+  cardlaboStock: Object.create(null),
+  fukufukuStock: Object.create(null),
   shopBuybacks: Object.create(null),
   buybackShops: Object.create(null),
   buybackDates: [],
@@ -1798,7 +1800,7 @@ function compactStatsHtml(card, view, psa9Loss) {
       ${lossSub ? `<li>PSA9の損益 ${escapeHtml(lossSub)}</li>` : ""}
       ${guard?.threshold == null ? "" : `<li>下落ガードの基準 ${guard.threshold.toFixed(1)}%・${escapeHtml(guard.label || "")}</li>`}
       <li>拘束 ${efficiency.days ?? "—"}日 ・ 4期間の資金効率 ${percent(periods.annual)}（平均・採用${periods.adopted}/4${periods.reference ? "・参考" : ""}）</li>
-      <li>最高買取 ${highest ? `${escapeHtml(highest.name)}・${highest.fulfilment === "store" ? "店頭" : "郵送"}` : escapeHtml(support.reason || "比較不足")} ・ 75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店</li>
+      <li>最高買取 ${highest ? `${escapeHtml(highest.name)}・${fulfilmentLabel(highest.fulfilment)}` : escapeHtml(support.reason || "比較不足")} ・ 75日平均 ${Number.isFinite(w75?.mean) ? `${w75.mean.toFixed(3)}倍` : "—"}・${support.meanCount ?? 0}店</li>
       ${periodWarning ? `<li>${escapeHtml(periodWarning)}</li>` : ""}
     </ul>`,
   };
@@ -3626,6 +3628,26 @@ function rawReferenceSameAsPsa10Min(card) {
 }
 const RAW_REFERENCE_PSA10_HOLD = "PSA10最安値と同額・素体価格として不使用";
 
+// These listings are purchase options only. Never pass them to price integrity or aggregation.
+const purchaseOnlyShops = {cardlabo: 'カードラボ', fukufuku: '福福トレカ通販'};
+function purchaseOnlyOffers(card) {
+  const entries = [];
+  for (const [id, source] of Object.entries(purchaseOnlyShops)) {
+    const row = state[id + 'Stock'][card.id];
+    if (!row || row.identityVerified !== true || !row.identityKey || row.identityKey !== card.identityKey
+        || card.identityReviewRequired || row.conditionAccepted !== true || row.grade !== 'raw') continue;
+    const url = explorationMetrics.purchaseProductUrl({source, url: row.detailUrl});
+    if (!url) continue;
+    const known = Number.isInteger(row.stock) && row.stock >= 0;
+    entries.push({source, value: row.price, kind: '販売価格', purchaseOnly: true, condition: '美品扱い・購入先のみ',
+      conditionAccepted: true, identityVerified: true, valid: true, url, stock: row.stock,
+      inventoryKnown: known, available: known && row.stock > 0 && row.available !== false,
+      sourceBlocked: state.updateStatus?.unifiedMonitor?.rows?.[id]?.stopReason || null,
+      updatedAt: row.observedAt, inventoryAt: row.observedAt});
+  }
+  return entries;
+}
+
 function calc(card) {
   if (rawReferenceSameAsPsa10Min(card)) card = { ...card, price: null, rawReferenceHeldPrice: Number(card.price), rawReferenceHoldReason: RAW_REFERENCE_PSA10_HOLD };
   const torecaPrice = Number(card.price);
@@ -3735,7 +3757,7 @@ function calc(card) {
   const buybackShops = Number(buyback?.shop30 || 0);
   const psaTx30d = Number(card.p10tv30 || 0);
   const psaTx7d = Number(card.p10tv7 || 0);
-  const storePriceAudit = decisionModel.storeOffers(priceEntries, priceAggregation);
+  const storePriceAudit = decisionModel.storeOffers(priceEntries.concat(purchaseOnlyOffers(card)), priceAggregation);
   const currentStoreOffer = storePriceAudit.offer;
   // Keep every saved quote visible in details, including expired and undated observations.
   card = { ...card, storePriceAudit: storePriceAudit.rows, purchasePriceStatus: storePriceAudit.state,
@@ -5587,6 +5609,9 @@ function postingCoverage(card) {
   return explorationMetrics.coverage(state.buybackPostingCoverage,card.id,state.buybackStoreMode,state.selectedBuybackStores || []);
 }
 const buybackSupportCache = new WeakMap();
+function fulfilmentLabel(mode) {
+  return mode === 'both' ? '店頭・郵送' : mode === 'store' ? '店頭' : '郵送';
+}
 const buybackSupportDetails = new Map(), buybackSupportDetailRequests = new Map();
 function cardBuybackSupport(card, now = Date.now(), detailed = false) {
   const summary = state.buybackObservationSummary;
@@ -5631,8 +5656,8 @@ function buybackSupportHtml(card, detailed = false) {
   const recent=value.recentReference,ref=recent?.highestQuote;
   const referenceText=!highest&&ref?`<div class="buyback-recent-reference"><small>直近比較成立時の参考・${escapeHtml(recent.date)}</small><span>最高 ${ref.ratio.toFixed(3)}倍・${escapeHtml(ref.name)}／平均 ${recent.mean.toFixed(3)}倍（${recent.count}店）</span><small>当時の提示・相場による参考。現在の価格・受付へ代用しません。</small></div>`:'';
   const pendingText=highest?'':`<span class="reference-warning buyback-current-pending">現在の最高買取倍率 — <small>${escapeHtml(value.reason)}</small></span>`;
-  if (!detailed) return `<div class="buyback-support-compact" aria-label="減額前の需要倍率・採算用出口とは別" data-buyback-support="${escapeHtml(card.id)}">${highest ? `<span class="buyback-quote-stat">${buybackRatioMarkup(highest.ratio,'最高買取倍率 ')}<span>${escapeHtml(highest.name)}・${highest.fulfilment==='store'?'店頭':'郵送'}</span></span>` : pendingText}${meanText}<small class="buyback-scope">${coverageText}</small>${mean75Text}${referenceText}</div>`;
-  const highestText = highest ? `${buybackRatioMarkup(highest.ratio,'最高買取 ')}<span>${escapeHtml(highest.name)}・${highest.fulfilment==='store'?'店頭':'郵送'}｜同店・他カードの通常倍率 ${buybackRatioMarkup(highest.standard)}${highest.reference?'<span class="reference-warning">・参考</span>':''}｜通常比 ${pct(highest.premium)}${Number.isFinite(highest.topPct)?`｜同店内上位${highest.topPct.toFixed(1)}%`:''}</span><small>確認 ${escapeHtml(highest.at)}｜比較${highest.samples}枚${highest.reference?'・標本不足/参考':''}｜減額前・同日同価格帯。他カード比較で、実買取件数・GOの保証ではありません。</small>` : '<b class="reference-warning">最高買取 比較不足</b><small class="reference-warning">選択中の受付に新鮮な同日・同仕様の提示なし（古値・停止・保留は対象外）</small>';
+  if (!detailed) return `<div class="buyback-support-compact" aria-label="減額前の需要倍率・採算用出口とは別" data-buyback-support="${escapeHtml(card.id)}">${highest ? `<span class="buyback-quote-stat">${buybackRatioMarkup(highest.ratio,'最高買取倍率 ')}<span>${escapeHtml(highest.name)}・${fulfilmentLabel(highest.fulfilment)}</span></span>` : pendingText}${meanText}<small class="buyback-scope">${coverageText}</small>${mean75Text}${referenceText}</div>`;
+  const highestText = highest ? `${buybackRatioMarkup(highest.ratio,'最高買取 ')}<span>${escapeHtml(highest.name)}・${fulfilmentLabel(highest.fulfilment)}｜同店・他カードの通常倍率 ${buybackRatioMarkup(highest.standard)}${highest.reference?'<span class="reference-warning">・参考</span>':''}｜通常比 ${pct(highest.premium)}${Number.isFinite(highest.topPct)?`｜同店内上位${highest.topPct.toFixed(1)}%`:''}</span><small>確認 ${escapeHtml(highest.at)}｜比較${highest.samples}枚${highest.reference?'・標本不足/参考':''}｜減額前・同日同価格帯。他カード比較で、実買取件数・GOの保証ではありません。</small>` : '<b class="reference-warning">最高買取 比較不足</b><small class="reference-warning">選択中の受付に新鮮な同日・同仕様の提示なし（古値・停止・保留は対象外）</small>';
   const windows = [7,30].map(days=>{
     const w=value.windows[days];
     return `<span>${days}日 日次中央値の平均 ${buybackRatioMarkup(w.mean)}／相場以上 ${w.aboveRate==null?'未取得':w.aboveRate.toFixed(1)+'%'} <small>${w.days}/${days}観測日・${w.stores}店・最終${escapeHtml(w.lastDate || '未取得')}${w.reference?'・蓄積中/参考':''}</small></span>`;
@@ -5644,7 +5669,7 @@ function buybackSupportHtml(card, detailed = false) {
   const timingEvidence=value.rows.map(r=>`${escapeHtml(r.name)}：提示日 ${escapeHtml(r.priceDate||'未確認')}／実確認 ${escapeHtml(r.at)}／相場確認 ${escapeHtml(r.marketAt)}／時差 ${Number.isFinite(r.timeSkewHours)?r.timeSkewHours.toFixed(2)+'時間':'未確認'}`).join('<br>');
   highestPeriods += `<small>${timingEvidence}。現在比較の確認差6時間以内。超過は通常倍率から除外し履歴として保持。</small>`;
   const bandLabel = {under30k:'PSA10 3万円未満',from30kTo100k:'PSA10 3万～10万円未満',over100k:'PSA10 10万円以上'};
-  const rows = value.rows.map(r=>`<tr><th>${escapeHtml(r.name)}<small>${r.fulfilment==='store'?'店頭':'郵送'}／${escapeHtml(r.date)}</small></th><td class="${r.valid?'':'reference-warning'}">${r.valid?buybackRatioMarkup(r.ratio):r.lastComparable?'直近参考 '+r.lastComparable.ratio.toFixed(3)+'倍（'+escapeHtml(r.lastComparable.date)+'）':'倍率根拠不足'}<small>照合対象：提示 ¥${fmt.format(r.price)} / 国内PSA10 ¥${fmt.format(r.marketPrice)}</small><small>提示確認 ${escapeHtml(r.at)} / 相場確認 ${escapeHtml(r.marketAt)}</small>${!r.valid&&r.latestQuote?`<small>最新提示 ${Number.isFinite(r.latestQuote.price)?"¥"+fmt.format(r.latestQuote.price):"未取得"}／受付${r.latestQuote.active===false?"終了":r.latestQuote.active===true?"有効":"未確認"}／提示日 ${escapeHtml(r.latestQuote.date||"未確認")}／実確認 ${escapeHtml(r.latestQuote.at||"未確認")}</small>`:""}</td><td>${buybackRatioMarkup(r.standard)}<small>${r.samples}枚・${r.cohort==='common'?'複数店共通カード群':'同店の同価格帯'}・自身/別IDの同一カード除外・外れ値${r.excluded}枚・${escapeHtml(bandLabel[r.band] || '価格帯未確認')}${r.reference?'・標本不足/参考':''}</small></td><td>${pct(r.premium)}<small>${r.reason?escapeHtml(r.reason):'同店の通常水準との比較（実額の有利さとは別）'}</small></td><td>${[7,30].map(days=>{const p=r.premiumPeriods?.[days];return `${days}日 ${pct(p?.[0])} / ${p?.[1]??0}日${p?.[3]?'・参考':''}`;}).join('<br>')}<small>上乗せ率を計算できた日だけ採用</small></td></tr>`).join('');
+  const rows = value.rows.map(r=>`<tr><th>${escapeHtml(r.name)}<small>${fulfilmentLabel(r.fulfilment)}／${escapeHtml(r.date)}</small></th><td class="${r.valid?'':'reference-warning'}">${r.valid?buybackRatioMarkup(r.ratio):r.lastComparable?'直近参考 '+r.lastComparable.ratio.toFixed(3)+'倍（'+escapeHtml(r.lastComparable.date)+'）':'倍率根拠不足'}<small>照合対象：提示 ¥${fmt.format(r.price)} / 国内PSA10 ¥${fmt.format(r.marketPrice)}</small><small>提示確認 ${escapeHtml(r.at)} / 相場確認 ${escapeHtml(r.marketAt)}</small>${!r.valid&&r.latestQuote?`<small>最新提示 ${Number.isFinite(r.latestQuote.price)?"¥"+fmt.format(r.latestQuote.price):"未取得"}／受付${r.latestQuote.active===false?"終了":r.latestQuote.active===true?"有効":"未確認"}／提示日 ${escapeHtml(r.latestQuote.date||"未確認")}／実確認 ${escapeHtml(r.latestQuote.at||"未確認")}</small>`:""}</td><td>${buybackRatioMarkup(r.standard)}<small>${r.samples}枚・${r.cohort==='common'?'複数店共通カード群':'同店の同価格帯'}・自身/別IDの同一カード除外・外れ値${r.excluded}枚・${escapeHtml(bandLabel[r.band] || '価格帯未確認')}${r.reference?'・標本不足/参考':''}</small></td><td>${pct(r.premium)}<small>${r.reason?escapeHtml(r.reason):'同店の通常水準との比較（実額の有利さとは別）'}</small></td><td>${[7,30].map(days=>{const p=r.premiumPeriods?.[days];return `${days}日 ${pct(p?.[0])} / ${p?.[1]??0}日${p?.[3]?'・参考':''}`;}).join('<br>')}<small>上乗せ率を計算できた日だけ採用</small></td></tr>`).join('');
   const file=state.buybackObservationSummary?.support?.detailFiles?.[card.id];
   return `<section class="buyback-support-detail" data-buyback-support-detail="${escapeHtml(card.id)}"><strong>買取価格支持（点数・採算へ未反映）</strong><div class="buyback-support-compact">${highest?highestText:pendingText}${meanText}${referenceText}${historicalSearchText}${mean75Text}<small>${coverageText}。掲載確認${c.listed}店（倍率採用とは別）。</small></div><small>${c.rows.filter(r=>!r.comparable).map(r=>r.channels.map(ch=>escapeHtml(ch.name)+'：'+escapeHtml(ch.reason)).join('／')).join('；')}</small><strong>現在の最高提示と同じ受付の履歴</strong><div class="buyback-support-windows">${highestPeriods}</div><small>従来7・30日：店舗別保守側の日次中央値の平均</small><div class="buyback-support-windows">${windows}</div><small>検索用7・30・75日平均：日ごとに同一店の有効な最高提示を1件採用→店舗間単純平均→観測日の平均。同日・確認差6時間以内。欠測補完なし。対象店舗・受付の選択を反映。</small><p class="helper">1.000倍は同額、1.100倍は相場より10%高い減額前提示。色は0.98～1.02倍が中立、0.90未満／1.10以上を強調。取得不足・古値を未掲載と断定しません。全体平均はこのカードの選択店舗間の単純平均で、同一店は利用可能な最高提示1件。1店は参考。同店通常・日次中央値・採算用出口とは別です。標準は同日・同価格帯・対象自身/重複IDを除外した中央値。3枚未満は不可、10枚未満は参考。上位率は10枚以上の比較標本で同率を含む保守的順位（対象を含む順位/標本数+1）。未観測日は0にしません。最高提示を店舗別の保守集約や採算出口へ置換しません。</p>${state.buybackObservationSummary?.support?.compact && !buybackSupportDetails.has(card.id)?'<small>受付別の継続・比較根拠を読込中</small>':''}<div class="shop-rate-table-wrap"><table><thead><tr><th>店舗・観測日</th><th>相場に対して高いか</th><th>同店・他カードの通常倍率（中央値）</th><th>その店舗として高いか</th><th>上乗せ継続</th></tr></thead><tbody>${rows || '<tr><td colspan="5">同日・仕様・価格確認の根拠不足で算出不可</td></tr>'}</tbody></table></div>${file?`<a href="./${escapeHtml(file)}" target="_blank" rel="noreferrer">同日照合の原票・取得日時（必要時のみ読込）</a>`:''}<small>減額・手数料・交通費は実際の採算で別途適用。単独高値を消さず表示しますが、実需要・相場上昇・購入GOの保証ではありません。</small></section>`;
 }
@@ -5668,7 +5693,7 @@ function buybackAdditionalExclusion(card){
 function buybackAdditionalCsv(card){const v=explorationMetrics.buybackSearch(cardBuybackSupport(card),state);return [state.buybackMeanMin??'',state.buyback7RatioMin??'',state.buyback30RatioMin??'',state.buyback75RatioMin??'',state.buybackRatioDaysMin??'',state.buybackRatioReference?1:0,...[7,30].flatMap(d=>[v.periods[d]?.mean??'',v.periods[d]?.days??'',v.periods[d]?.lastAt||'']),v.reasons.join('／')];}
 function buybackSupportCsvFields(card) {
   const value = cardBuybackSupport(card), q=value.highestQuote, ref=value.recentReference;
-  return [q?.ratio ?? '',q?.name || '',q ? q.fulfilment === 'store' ? '店頭' : '郵送' : '',q?.at || '',q?.standard ?? '',q?.samples ?? '',state.buybackHighestMin ?? '',q?.priceDate || '',q?.marketAt || '',q?.timeSkewHours ?? '',value.mean ?? '',value.meanCount || '',value.coverage.target ?? '',value.coverage.comparable,value.coverage.above,value.coverage.listed,value.meanWindows?.[75]?.mean??'',value.meanWindows?.[75]?.days??'',75,value.meanWindows?.[75]?.stores??'',value.meanWindows?.[75]?.lastDate||'',value.meanWindows?.[75]?.reference??'','日次店舗間平均の観測日平均（減額前・同店最高1件）',ref?.highestQuote?.ratio??'',ref?.mean??'',ref?.date||'',ref?.count??'',ref?.highestQuote?.name||'',q?'':value.reason].concat(buybackAdditionalCsv(card),[value.meanWindows?.[75]?.status||'',value.meanWindows?.[75]?.sourceAsOf||'',value.meanWindows?.[75]?.calculatedAt||'',value.meanWindows?.[75]?.previous?.mean??'']);
+  return [q?.ratio ?? '',q?.name || '',q ? fulfilmentLabel(q.fulfilment) : '',q?.at || '',q?.standard ?? '',q?.samples ?? '',state.buybackHighestMin ?? '',q?.priceDate || '',q?.marketAt || '',q?.timeSkewHours ?? '',value.mean ?? '',value.meanCount || '',value.coverage.target ?? '',value.coverage.comparable,value.coverage.above,value.coverage.listed,value.meanWindows?.[75]?.mean??'',value.meanWindows?.[75]?.days??'',75,value.meanWindows?.[75]?.stores??'',value.meanWindows?.[75]?.lastDate||'',value.meanWindows?.[75]?.reference??'','日次店舗間平均の観測日平均（減額前・同店最高1件）',ref?.highestQuote?.ratio??'',ref?.mean??'',ref?.date||'',ref?.count??'',ref?.highestQuote?.name||'',q?'':value.reason].concat(buybackAdditionalCsv(card),[value.meanWindows?.[75]?.status||'',value.meanWindows?.[75]?.sourceAsOf||'',value.meanWindows?.[75]?.calculatedAt||'',value.meanWindows?.[75]?.previous?.mean??'']);
 }
 let selectedPeriodLoad=null,selectedPeriodError=null,selectedPeriodAttempted=new WeakMap();
 function ensureSelectedBuybackPeriods(cards) {
@@ -8161,6 +8186,10 @@ function buildLookupPeers(cards, now) {
       checkShopDate(observed.priceAt);
       checkShopDate(observed.inventoryAt);
     }
+    for (const id of Object.keys(purchaseOnlyShops)) {
+      const row = state[id + 'Stock'][card.id];
+      if (row) checkShopDate(row.observedAt);
+    }
     if (magi) checkShopDate(decisionModel.shopObservation(magi).priceAt);
     expires = Math.min(expires,freshnessDeadline([{id:card.id,psa10ObservedAt:card.psa10ObservedAt,
       official:state.psaPopulation[card.id],psa10Audit,psa9Audit:buildPsa9Audit(card,0,psa10),
@@ -8611,6 +8640,8 @@ function renderContent() {
       card.torecacampUrl
         ? `<a class="market-link torecacamp" href="${card.torecacampUrl}" target="_blank" rel="noreferrer"><span>ショップ・状態A</span><strong>トレカキャンプ直リンク</strong></a>`
         : "",
+      ...(card.storePriceAudit || []).filter(row => row.purchaseOnly && row.purchaseEligible)
+        .map(row => '<a class="market-link" href="' + escapeHtml(row.url) + '" target="_blank" rel="noopener noreferrer"><span>購入先・在庫あり</span><strong>' + escapeHtml(row.source) + '直リンク</strong></a>'),
     ].join("") : '';
     const demandClass = stock?.demand === "買う人が多い" ? "risk-high" : stock?.demand === "普通" ? "risk-medium" : stock?.demand === "少ない" ? "risk-low" : "pending";
     const demandBadge = stock?.demand && stock.demand !== "蓄積中" ? `<b>在庫減少ペース：${stock.demand}</b>` : "";
@@ -8654,7 +8685,7 @@ function renderContent() {
       const differenceText = differencePct == null ? "-" : `${differencePct >= 0 ? "+" : ""}${differencePct.toFixed(1)}%`;
       const rowClass = !shop.valid ? "invalid" : shop.stale ? "stale" : shop.outlier ? "outlier" : "trusted";
       return `<div class="buyback-shop-row ${index === 0 ? "buyback-shop-primary" : ""} ${rowClass}">
-        <div>${leadLabel}<strong>${shopName}</strong><small>${shop.fulfilment === "store" ? "店頭価格" : "郵送価格"} / ID: ${escapeHtml(shop.shopId)}${shop.withdrawn ? " / 出口対象外" : card.buybackAnalysis?.rows?.some((r) => r.shopId === shop.shopId) ? " / 出口対象" : " / 設定により出口対象外"}</small>${warning ? `<small class="buyback-warning">${escapeHtml(warning)}</small>` : ""}</div>
+        <div>${leadLabel}<strong>${shopName}</strong><small>${fulfilmentLabel(shop.fulfilment) + "価格"} / ID: ${escapeHtml(shop.shopId)}${shop.withdrawn ? " / 出口対象外" : card.buybackAnalysis?.rows?.some((r) => r.shopId === shop.shopId) ? " / 出口対象" : " / 設定により出口対象外"}</small>${warning ? `<small class="buyback-warning">${escapeHtml(warning)}</small>` : ""}</div>
         <div><span>店舗買取 / 確認</span><b>${shop.buybackPrice ? `¥${fmt.format(shop.buybackPrice)}` : "-"}</b><small>${escapeHtml(shop.observedAt ? formatJstTimestamp(shop.observedAt) : shop.priceDate || "未取得")}</small>${shopMeta.conditions ? `<small>${escapeHtml(shopMeta.conditions)}</small>` : ''}</div>
         <div><span>相場比買取率</span><b>${ratioLabel(shop.marketRatio)}</b><small>市場 ¥${shop.marketPrice ? fmt.format(shop.marketPrice) : "-"}</small></div>
         <div><span>相場差率</span><b>${ratioLabel(shop.marketDifference)}</b><small>${differenceText}</small></div>
@@ -9749,11 +9780,15 @@ async function init() {
     loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
     const magiFile = "data/magi-stock-summary.json";
     const hasMagi = Boolean(uiDataManifest.hashes[uiDataManifest.aliases?.[magiFile] || magiFile]);
+    const purchaseFiles = Object.keys(purchaseOnlyShops).filter(id => {
+      const file = 'data/' + id + '-stock-summary.json';
+      return uiDataManifest.hashes[uiDataManifest.aliases?.[file] || file];
+    });
     const initialFiles = ["update-status", "psa-japan-services", "evaluation-model", "evaluation-governance",
       "pokemon-cards-meta", "card-catalog-completion", "state-a-price-evidence", "operational-limit-history",
       "card-catalog/manifest", "card-catalog/search-index", "card-catalog/analysis",
       "cardrush-stock-summary", "hareruya2-stock-summary", "yuyutei-stock-summary", "torecacamp-stock-summary",
-      ...(hasMagi ? ["magi-stock-summary"] : []),
+      ...(hasMagi ? ["magi-stock-summary"] : []), ...purchaseFiles.map(id => id + '-stock-summary'),
       "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "floor-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
@@ -9819,6 +9854,10 @@ async function init() {
     const torecacampData = await fetchJsonMaybe("./data/torecacamp-stock-summary.json");
     state.torecacampStock = torecacampData?.cards || Object.create(null);
     state.sourceUpdates.torecacamp = torecacampData?.updatedAt || null;
+    for (const id of purchaseFiles) {
+      const summary = await fetchJsonMaybe('./data/' + id + '-stock-summary.json');
+      state[id + 'Stock'] = summary?.cards || Object.create(null);
+    }
     const magiData = hasMagi ? await fetchJsonMaybe("./data/magi-stock-summary.json") : null;
     state.magiStock = magiData?.held ? Object.create(null) : magiData?.cards || Object.create(null);
     state.sourceUpdates.toreca = meta.updatedAt || meta.generatedAt || null;

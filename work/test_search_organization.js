@@ -79,6 +79,10 @@ assert.equal(app.replace(/\r\n/g,'\n').split(approvedWithdrawal).length-1,1,'app
 const withdrawalModel=fs.readFileSync('market-analysis.js','utf8').replace(/\r\n/g,'\n');
 assert.equal(crypto.createHash('sha256').update(withdrawalModel.slice(withdrawalModel.indexOf('  function buybackDropConfirmed('),withdrawalModel.indexOf('  function buybackMetrics('))).digest('hex'),
   'b858830ca326e5954ca25fa6b6daf9308c3a87fe030ce5b675c53779bb6bf310','changing the approved withdrawal rule needs a new owner approval');
+// 2026-12-20: only the list supplied to storeOffers changes. test_daily_purchase_shops
+// verifies the two listings cannot affect the median or price conflicts.
+const purchaseInput = 'decisionModel.storeOffers(priceEntries.concat(purchaseOnlyOffers(card)), priceAggregation)';
+assert.equal(functionBody(app,'calc').split(purchaseInput).length-1,1);
 const normalizedApp=app.replace(/\r\n/g,'\n');
 // The opt-in display pass supplies explicit numeric bounds. The strict caller still uses state.
 const filterBody=functionBody(normalizedApp,'computeCardSearchExclusions');
@@ -152,6 +156,7 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
       }
 `,'')
   .replace('  // Written only when on, so existing condition URLs and their fingerprints stay the same.\n  if (state.storeNearCap) url.searchParams.set("nearCap", "1"); else url.searchParams.delete("nearCap");\n','')
+  .replace(purchaseInput, 'decisionModel.storeOffers(priceEntries, priceAggregation)')
   // The approved magi input is exercised in test_magi_stock. Check the remaining
   // calculation against the same reviewed formulas and store inputs.
   .replace(/  const magiRow = state\.magiStock\[card\.id\];\n  const magiStock = .+[\s\S]*?fresh: true\}\) != null\);\n/,'')

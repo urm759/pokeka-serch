@@ -66,6 +66,13 @@ function build(root, sources, previous = {}, now = Date.now(), options = {}) {
       fulfilment: shop.fulfilment || "mail", sourceUpdatedAt: shop.sourceUpdatedAt || null,
       note: "最終成功は当サイトの取得日時。元サイト更新日時は未公表ならnull。未紐付けは取得不存在ではない" };
   }
+  for (const id of ['cardlabo', 'fukufuku']) {
+    const summary = read(root, 'data/' + id + '-stock-summary.json', null);
+    if (!summary) continue;
+    const available = Object.values(summary.cards).filter(row => row.available && fresh(row.observedAt, now, 48));
+    rows[id] = {label:summary.source, lastAttempt:summary.lastAttemptAt, lastSuccess:summary.updatedAt || null,
+      freshCards:available.length, stopReason:summary.lastStop || null, status:summary.lastStop ? 'held' : 'success'};
+  }
   const storedPsaProgress = read(root, "work/psa-fetch-progress.json");
   const psaAccess = require('./psa_access_policy').decision(require('./psa_access_policy').read(root));
   if (rows.psaOfficial && !psaAccess.allowed) Object.assign(rows.psaOfficial, {status:'permission-wait',stopReason:psaAccess.reason});

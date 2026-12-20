@@ -3,7 +3,7 @@ function cardFacts(api,card) {
   const offer=card.currentStoreOffer,eff=api.cardEfficiency(card),ratio=api.state.efficiencyBuy==='reference-min'?api.purchasePsa9Ratio(card,eff.purchasePrice,'reference-min'):api.purchasePsa9Ratio(card);
   const profit=api.searchProfitView(card);
   const sources={};
-  for(const source of ['cardrush','hareruya2','torecacamp','yuyutei','magi']){
+  for(const source of ['cardrush','hareruya2','torecacamp','yuyutei','magi','cardlabo','fukufuku']){
     const r=source==='magi'?card.magiStock:api.state[source+'Stock']?.[card.id];if(!r)continue;
     sources[source]={price:r[source+'Price']??r.price??null,stock:r.stock??null,available:r.available??null,
       priceObservedAt:r.priceObservedAt||r.observedAt||r.updatedAt||null,
