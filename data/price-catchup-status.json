@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-12-20T22:13:08.394Z",
-  "runId": "50683329290",
+  "startedAt": "2026-12-21T01:53:50.642Z",
+  "runId": "50710391272",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 19134469,
+  "ageMs": 13207793,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-20T22:30:58.172Z",
-  "durationMs": 1069778,
+  "endedAt": "2026-12-21T02:08:26.511Z",
+  "durationMs": 875869,
   "outcomes": {
-    "baselineAt": "2026-12-20T22:13:08.394Z",
+    "baselineAt": "2026-12-21T01:53:50.642Z",
     "commonCards": 13460,
-    "addedCards": 0,
+    "addedCards": 20,
     "removedCards": 0,
-    "newlyAnalyzable": 0,
-    "lostAnalyzable": 0,
-    "filledCards": 0,
-    "filledItems": 0,
+    "newlyAnalyzable": 10,
+    "lostAnalyzable": 4,
+    "filledCards": 72,
+    "filledItems": 75,
     "sources": {
       "cardrush": {
-        "newLinked": 0,
-        "validAdded": 0,
-        "validLost": 0,
+        "newLinked": 1,
+        "validAdded": 1,
+        "validLost": 1,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 138
+        "freshnessRecovered": 70
       },
       "yuyutei": {
         "newLinked": 0,
@@ -48,9 +48,9 @@
       "torecacamp": {
         "newLinked": 0,
         "validAdded": 0,
-        "validLost": 0,
-        "usableNet": 0,
-        "freshnessRecovered": 208
+        "validLost": 1,
+        "usableNet": -1,
+        "freshnessRecovered": 1
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +66,10 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "buybackExitEvidence": 676,
+      "psa9Evidence": 19
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
