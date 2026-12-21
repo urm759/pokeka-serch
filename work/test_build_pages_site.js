@@ -34,6 +34,7 @@ try {
     'assets/site-mark.svg', 'assets/digest-icon-32.png', 'assets/digest-touch-icon.png',
     'market.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
+    'data/holdings-economics.json', 'data/holdings-card-index.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',
     'data/gemrate-collector-config.json', 'data/yuyutei-stock-summary.json',
     ...Object.values(manifest.aliases), ...[...catalog.files, ...pokedata.sets].map(entry => entry.file),

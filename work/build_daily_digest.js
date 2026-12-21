@@ -502,6 +502,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     console.warn('::warning::sell cautions not built: ' + error.message);
   }
   psa10CrossSourceCautions(root, digest);
+  require('./digest_holdings').write(root, personal, digest.auditAt);
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }
