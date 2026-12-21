@@ -248,10 +248,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     return '<button type="button" class="check-toggle" data-check-id="'+esc(card.id)+'" data-check-name="'+esc(card.name||card.id)+'"'+
       (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>';
   }
-  function paintChecks(){
-    const list=document.getElementById('checked-list');
-    if(!list)return;
-    const report=document.getElementById('list');
+  function paintCheckMarks(report){
     report.querySelectorAll('button[data-check-id]').forEach(function(button){
       const on=checkState.cards[button.dataset.checkId]?.on===true;
       button.setAttribute('aria-pressed',String(on));
@@ -260,6 +257,11 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     report.querySelectorAll('.change-line > span[data-card-id]').forEach(function(card){
       card.classList.toggle('is-checked',checkState.cards[card.dataset.cardId]?.on===true);
     });
+  }
+  function paintChecks(){
+    const list=document.getElementById('checked-list');
+    if(!list)return;
+    paintCheckMarks(document.getElementById('list'));
     const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
       .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
@@ -1000,12 +1002,13 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
         if(own&&planId&&(!planOwners.has(key)||c.cap<planOwners.get(key).cap))planOwners.set(key,{profile:p,cap:c.cap});
       });
     });
-    function stressEconomics(p){
+    function stressEconomics(p,showPlan){
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
       var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
       var roi=p.stressRoi.toFixed(1)+'%';
-      return ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>（期待利益率 <b'+
-        (p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>）</span>';
+      return '<div class="sheet-lines">'+(showPlan&&p.label?esc(p.label)+'：':'')+'ギリギリライン '+yen(p.limits.stress)+
+        ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>（期待利益率 <b'+
+        (p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>）</span></div>';
     }
     // Same expected-profit view at today's cheapest online price, when the shop price is known.
     function currentEconomics(p,x){
@@ -1017,7 +1020,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     function planLines(p,limits,label,x){
       var range=p?.minimumBuy>1?'対象買値 '+yen(p.minimumBuy)+'以上':'';
       var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
-      return '<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+stressEconomics(p)+'</div>'+currentEconomics(p,x)+
+      return '<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span></div>'+currentEconomics(p,x)+
         (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':'');
     }
     function singleSourceChip(e){
@@ -1075,20 +1078,23 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
+      var stress=plans.map(function(p){return stressEconomics(p,multi);}).join('');
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
       var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
         '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
-        (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+'</details>':'<div class="sheet-facts">'+facts+'</div>')+'</div></li>';
+        (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+stress+'</details>':
+          '<div class="sheet-facts">'+facts+'</div>'+(stress?explanation(stress,'詳しく'):''))+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings||outOfStock||x.singleSource||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
       return {html:html,folded:folded,risk:!!hasRisk};
     }
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
-    return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+explanation(ruleLine+
+    return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+
+      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
       '<p>通販は通販基準の上限です。PSA10率には、このカードのPSA公式実績などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
@@ -1547,7 +1553,10 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     market.textContent=holdingsIssue||(holdingsContext?.auditAt===null?'この日報には手持ちの相場データがありません。':'相場データを読み込み中…');
     document.getElementById('holdings-retry').hidden=market.hidden||!holdingsIssue;
     var headline=document.getElementById('headline');
-    if(headline&&holdingsContext)headline.outerHTML=holdingsContext.headline(holdingsHeadline(results));
+    if(headline&&holdingsContext){
+      headline.outerHTML=holdingsContext.headline(holdingsHeadline(results));
+      paintCheckMarks(document.getElementById('headline'));
+    }
   }
   function queueHoldings(){
     if(holdingsQueued||!holdings.length||!holdingsContext||!document.getElementById('holdings'))return;
