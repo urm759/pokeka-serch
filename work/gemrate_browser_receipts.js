@@ -41,7 +41,7 @@ function scopes(root){
   collector.checkRoutes(registered);
   const expansion=require('./gemrate_collection_expansion');
   const byCode=new Map(registered.map(s=>[s.setCode,s]));
-  for(const s of expansion.active(expansion.load(root))){
+  for(const s of expansion.effective(root)){
     const known=byCode.get(s.setCode);
     if(!known)byCode.set(s.setCode,{...s,provisional:true});
     else if(!collector.sameRoute(known,s))throw Error('Collector receipt scope disagrees with staged page '+s.setCode);
@@ -80,9 +80,12 @@ function validate(meta,bytes,root,now=Date.now()){
 function validateHold(meta,root,now=Date.now()){
   // Old hold receipts carry no config block and cannot supply a CSV. Keep
   // their exact page evidence for review under the same URL checks.
-  const matches=s=>s.setCode===meta.setCode&&collector.samePage(meta.url,s);
+  const matches=s=>s.setCode===meta.setCode&&(collector.samePage(meta.url,s)
+    ||[s.previousSetName,s.configuredSetName].some(name=>name&&collector.samePage(meta.url,{...s,set:name})));
   const s=scopes(root).find(matches)||retiredStageSets.find(matches);
   if(meta.version!==1||meta.kind!=='gemrate-source-hold-v1'||!uuid(meta.jobId)||!s||!Number.isFinite(Date.parse(meta.at))||Date.parse(meta.at)>now+120000)throw Error('Unproven collector hold');
+  if(meta.setOptions!==undefined&&(!collector.nameMismatch(meta)||meta.temporary!==false
+    ||!require('./gemrate_collection_expansion').validSetOptions(meta.setOptions,s)))throw Error('Unproven collector set options');
 }
 function recoverLooseReceipts(root,store,downloads,now=new Date().toISOString()){
   const paths=directories(root,store,downloads),file=path.join(store,'loose-receipt-recovery.json'),index=fs.existsSync(file)?read(file):{version:1,receipts:{}},results=[];

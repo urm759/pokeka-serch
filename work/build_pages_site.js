@@ -54,6 +54,8 @@ function collectFiles(sourceRoot) {
   // These URLs are already used by installed clients. Keep the extension's
   // settings and the PC bridge's exact (including receipt SHA) price rows.
   add('data/gemrate-collector-config.json', 'work/gemrate-collector-extension/service-worker.js');
+  const gemrateProgress = 'data/gemrate-expansion-progress.json';
+  if (Object.hasOwn(manifest.hashes, gemrateProgress)) add(gemrateProgress, manifestFile);
   add('data/yuyutei-stock-summary.json', 'work/run_pc_freshness_bridge.js');
   add(manifestFile, 'app.js');
   for (const [original, alias] of Object.entries(manifest.aliases)) {

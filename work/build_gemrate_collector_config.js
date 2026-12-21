@@ -7,14 +7,18 @@ function build(root=path.join(__dirname,'..')){
  const focus=new Set((optional('work/pop-focus-targets.json',{rows:[]}).rows||[]).map(r=>r.setCode));
  const targets=core.groups(read('work/gemrate-reviewed-sets.json'),read('data/gemrate-reference-summary.json'),optional('work/gemrate-collection-sets.json',{version:1,sets:[]}))
    .map(s=>({...s,priority:focus.has(s.printedSetCode??s.setCode)?1:0})).sort((a,b)=>a.setCode.localeCompare(b.setCode));
- const result={schema:1,version:digest(targets),targets};
- const plan=expansion.load(root),ranked=expansion.active(plan);
+ const result={schema:1,version:null,targets};
+ const plan=expansion.load(root),ranked=expansion.effective(root,plan);
  if(ranked.length){
+   const {counts,coverage}=expansion.candidateQueue(root,[...targets,...ranked]);
    const byCode=new Map(targets.map(s=>[s.setCode,s]));
    const staged=ranked.map(({setCode,expansionRank,cadenceDays,...scope})=>{
      const known=byCode.get(setCode);
      if(known&&!core.sameRoute(known,scope))throw Error('Staged GemRate scope disagrees with registered set '+setCode);
-     return known?{setCode,expansionRank,cadenceDays}:{setCode,...scope,url:core.url(scope),cards:0,baselineDate:null,expansionRank,cadenceDays,provisional:true};
+     const candidateCount=counts.get(setCode);
+     if(known&&!known.cards&&candidateCount)known.candidateCount=candidateCount;
+     return known?{setCode,expansionRank,cadenceDays}:{setCode,...scope,url:core.url(scope),cards:0,baselineDate:null,
+       expansionRank,cadenceDays,provisional:true,...(candidateCount?{candidateCount}:{})};
    });
    const pack=rows=>({version:digest(core.withExpansion(targets,rows)),targets:rows});
    if(staged.some(s=>s.printedSetCode)){
@@ -22,7 +26,9 @@ function build(root=path.join(__dirname,'..')){
      result.weeklyExpansion=pack(staged.slice(0,plan.stageEnds[0]));
      result.advancedExpansion=pack(staged);
    }else result.weeklyExpansion=pack(staged);
+   expansion.writeCandidateCoverage(root,coverage);
  }
+ result.version=digest(targets);
  const file=path.join(root,'data/gemrate-collector-config.json'),text=JSON.stringify(result);if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text)fs.writeFileSync(file,text);
  return result;
 }
