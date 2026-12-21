@@ -53,21 +53,23 @@ function popSurgeComparison(pop, summary, referenceDay) {
   return referenceDay !== null && age >= 0 && age <= 30 ? recent : null;
 }
 
-function popSurgeSignal(id, gemrate, referenceDay) {
+function popSurgeSignal(id, gemrate, referenceDay, trades30 = 0) {
   const pop = gemrate?.cards?.[id], summary = gemrate?.population?.cards?.[id];
   const recent = popSurgeComparison(pop, summary, referenceDay);
   if (!recent || recent.rate < POP_SURGE_MIN_PCT) return null;
   const w30 = summary[3][1], w75 = summary[3][2];
   const earlierSpan = w75 ? (popModel.day(w30[0]) - popModel.day(w75[0])) / DAY : 0;
   return {pct30: recent.rate, recentDaily: recent.daily,
-    earlierDaily: earlierSpan >= 7 ? (w30[1] - w75[1]) / earlierSpan : null, asOf: pop[3]};
+    earlierDaily: earlierSpan >= 7 ? (w30[1] - w75[1]) / earlierSpan : null, asOf: pop[3],
+    span: recent.span, increase: recent.delta, trades30,
+    monthlyIncrease: recent.daily * 30, monthlyGrowthRate: recent.daily * 30 / pop[1] * 100};
 }
 
-function addPopSurges(rows, gemrate, date) {
+function addPopSurges(rows, gemrate, date, cards) {
   const candidates = [];
   const referenceDay = popModel.day(date);
   for (const row of rows) {
-    const signal = popSurgeSignal(row.id, gemrate, referenceDay);
+    const signal = popSurgeSignal(row.id, gemrate, referenceDay, Number(cards.get(row.id)?.p10tv30 || 0));
     if (signal) candidates.push({row, signal});
   }
 
@@ -265,7 +267,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       // at a shop the owner looks for that line), or over the cap when no line exists, or no online price at all.
       reach: r.buy == null || r.buy <= (Math.max(0, ...plans.filter(p => !p.singleSource).map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
   }).sort(compareRows);
-  const popSurgeRule = addPopSurges(rows, gemrate, digest.date);
+  const popSurgeRule = addPopSurges(rows, gemrate, digest.date, cards);
   return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows, popSurgeRule,
     note: '上限は状態Aで見た目に問題がない1枚が前提です。店頭の実質買値（ポイント・クーポン後）がプランの対象買値の下限からギリギリラインの間なら仕入れ候補です。上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。表示だけで、計算・上限・条件は変えません。',
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };

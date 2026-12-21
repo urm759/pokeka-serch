@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { classify } = require('./gemrate_candidate_coverage');
 const { evaluate } = require('./progress_watch');
 const fixture = require('./fixtures/gemrate-digest-candidates-20261222.json');
-const config = require('../data/gemrate-collector-config.json');
+const config = require('./fixtures/gemrate-collector-config-20261222.json');
 const reasons = require('./gemrate-candidate-reasons.json');
 const reference = { cards: Object.fromEntries(fixture.linkedIds.map(id => [id, true])) };
 const progress = { sets: {

@@ -49,8 +49,10 @@ function load(appSource, at, options = {}) {
     if ('dropGuardRecoveryRecent' in state) state.dropGuardRecoveryRecent=read('data/drop-guard-recovery-recent.json');
     state.buybackObservationSummary=read('data/buyback-observation-summary.json');`);
   const missing=[],cache=new Map();
+  const psaServices = options.psaServices == null ? null : Buffer.from(JSON.stringify(options.psaServices));
   const historical=file=>{
     const relative=path.relative(ROOT,String(file)).replace(/\\/g,'/');
+    if (relative === 'data/psa-japan-services.json' && psaServices) return psaServices;
     if(options.dataDirectory && relative.startsWith('data/')) {
       if(!cache.has(relative)) {
         const saved=path.join(options.dataDirectory,relative);
@@ -108,8 +110,9 @@ function build() {
   const variants={};
   for(const basis of ['limit','store','current']) {after.state.profitSearchBasis=basis;variants[basis]=after.searchProfitView(example);}
   after.state.profitSearchBasis='auto';
-  const plainCalculation = price => ({purchasePrice:price,psa10Price:33000,net:30360,fee:10980,
-    profit:30360-price-10980,psa10Roi:(30360-price-10980)/(price+10980)*100});
+  const specifiedFee = Number(new URL(specifiedUrl).searchParams.get('fee'));
+  const plainCalculation = price => ({purchasePrice:price,psa10Price:33000,net:30360,fee:specifiedFee,
+    profit:30360-price-specifiedFee,psa10Roi:(30360-price-specifiedFee)/(price+specifiedFee)*100});
   const privateFields=new Set(['cap','locked','reserve','maxShare','batch']);
   const report={version:1,referenceCommit:'7efb1da4',at,checkedUrlHash:crypto.createHash('sha256').update(specifiedUrl).digest('hex'),
     parameters:Object.fromEntries([...new URL(specifiedUrl).searchParams].filter(([key])=>!privateFields.has(key))),

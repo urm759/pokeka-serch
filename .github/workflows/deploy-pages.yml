@@ -77,6 +77,7 @@ jobs:
         with:
           node-version: '24'
       - run: |
+          node work/test_psa_plan_sources.js
           node work/test_build_pages_site.js
           node work/build_pages_site.js
         if: steps.source.outputs.artifact != ''

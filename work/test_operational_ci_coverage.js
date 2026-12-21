@@ -6,7 +6,9 @@ for(const test of plan.required)assert(tests.has(test),'mandatory publication te
 assert(plan.workflows['watch-data-health.yml'].includes('work/test_watch_catchup_trigger.js'));assert(tests.has('work/test_watch_catchup_trigger.js'));
 assert(plan.workflows['watch-data-health.yml'].includes('work/test_post_publication_recovery.js'));assert(tests.has('work/test_post_publication_recovery.js'),'publication failure/cancellation matrix is part of the operational union');
 const text=fs.readFileSync(path.join(root,'.github/workflows/operational-path-checks.yml'),'utf8');
-for(const filter of ["'.github/workflows/**'","'work/**/*.js'","'*.js'"])assert(text.includes(filter),'runtime/code changes must trigger operational CI');
+for(const filter of ["'.github/workflows/**'","'work/**/*.js'","'*.js'","'data/psa-japan-services.json'"])
+  assert(text.includes(filter),'runtime/code and PSA plan changes must trigger operational CI');
+assert(tests.has('work/test_psa_plan_sources.js'),'PSA plan guard must run in the operational suite');
 assert.equal(jobProperty(text,'operational-regressions','if'),null,'prepublication suite must not silently skip a PR');
 assert(text.includes('run: node work/run_operational_regressions.js'));assert(!text.includes('continue-on-error'));
 console.log('PASS dynamic prepublication union of all Watch/Priority/Daily/Safe tests and mandatory checks; workflow/code triggers and no failure suppression');

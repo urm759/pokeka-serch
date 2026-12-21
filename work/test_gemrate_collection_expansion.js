@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const vm = require('node:vm');
 const previous = require('./fixtures/gemrate-v0.1.5');
+const config = require('./fixtures/gemrate-collector-config-20261222.json');
 const core = require('./gemrate-collector-extension/core');
 const { build } = require('./build_gemrate_collector_config');
 const expansion = require('./gemrate_collection_expansion');
@@ -16,7 +17,6 @@ const { assessExpansion } = require('./gemrate_promotion_review');
 const ROOT = path.resolve(__dirname, '..');
 const PLAN = 'work/gemrate-collection-expansion.json';
 const plan = expansion.load(ROOT);
-const config = require('../data/gemrate-collector-config.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const oldTargets = [...previous.base, ...previous.staged];
 assert.equal(config.expansion, undefined, 'the previous worker only reads the existing targets');
@@ -25,7 +25,7 @@ const stage1Targets = core.withExpansion(config.targets, config.weeklyExpansion.
 assert.equal(hash(JSON.stringify(config.targets)), config.version);
 assert.equal(hash(JSON.stringify(stage1Targets)), config.weeklyExpansion.version);
 assert.equal(hash(JSON.stringify(targets)), config.advancedExpansion.version);
-const expected = expansion.effective(ROOT, plan);
+const expected = expansion.effective(ROOT, plan, null);
 assert.deepEqual(config.advancedExpansion.targets.map(s => s.setCode), expected.map(s => s.setCode));
 const pending = targets.filter(s => s.provisional);
 assert.deepEqual(pending.map(s => s.setCode), expected.filter(s => !config.targets.some(r=>r.setCode===s.setCode)).map(s => s.setCode));
@@ -636,5 +636,12 @@ require('node:test').test('the collector writes mismatch evidence from the loade
   assert.equal(downloaded[0].kind, 'gemrate-source-hold-v1');
   assert.equal(downloaded[0].reason, 'set-option-mismatch');
   assert.deepEqual(downloaded[0].setOptions, { url: set.url, year: set.year, grader: 'psa', category: 'tcg-cards', names: [japanese] });
-  receipts.validateHold(downloaded[0], ROOT);
+  const receiptRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gemrate-hold-'));
+  try {
+    write(path.join(receiptRoot, PLAN), { ...plan, activeStage: 1 });
+    write(path.join(receiptRoot, 'work/gemrate-reviewed-sets.json'), { version: 1, sets: [] });
+    receipts.validateHold(downloaded[0], receiptRoot);
+  } finally {
+    fs.rmSync(receiptRoot, { recursive: true, force: true });
+  }
 });

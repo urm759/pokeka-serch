@@ -43,10 +43,11 @@ for (const card of cards) {
   });
 }
 const cardsById = new Map(cards.map((card) => [card.id, card]));
+const gradingFee = require('../psa-plan-model').auditFee(read('data/psa-japan-services.json'));
 const priority = (row) => {
   const card = cardsById.get(row.id);
   const currentCandidate = Number(card?.snkPsa10Price) > 0 && Number(card?.tv30) >= 30
-    && Number(card.snkPsa10Price) * 0.92 - Number(card.price) - 12980 >= 0;
+    && gradingFee != null && Number(card.snkPsa10Price) * 0.92 - Number(card.price) - gradingFee >= 0;
   return currentCandidate ? 0 : completion[row.id]?.a === 1 ? 1 : 2;
 };
 suspects.sort((a, b) => priority(a) - priority(b) || Math.abs(Math.log(b.ratio)) - Math.abs(Math.log(a.ratio)));

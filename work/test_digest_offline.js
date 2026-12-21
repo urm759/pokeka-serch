@@ -10,12 +10,16 @@ const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
 const syncUrl = new URL('./personal-sync.js?v=1', pageUrl).href;
 const oldCard = {id:'pk-1', name:'保存済みカード', buy:15000, cap:10000};
+const expiryNote = 'PSA の納期・料金が変わりました（2026-12-07）：プライオリティ';
+const activeNote = 'PSA の納期・料金が変わりました（2026-12-08）：スタンダード';
 const old = {generatedAt:'2026-12-13T23:38:20.663Z',
+  psaServices:{changeDate:'2026-12-07', note:expiryNote},
   profiles:[{id:'user-value', name:'バリュー', candidates:[oldCard], gained:[oldCard]}],
   storeSheet:{rows:[{...oldCard, limits:{stress:12000}, plans:[
     {plan:'value', buy:15000, limits:{stress:12000}, profit:3500, roi:23.3},
   ]}]}};
-const latest = {generatedAt:'2026-12-14T02:20:36.444Z', profiles:[]};
+const latest = {generatedAt:'2026-12-14T02:20:36.444Z', profiles:[],
+  psaServices:{changeDate:'2026-12-08', note:activeNote}};
 const worker = new Map(), cachesByName = new Map(), requests = [];
 let offline = false, storageUnavailable = false, digest = latest;
 const cachedAt = {'X-Digest-Saved-At':old.generatedAt};
@@ -110,7 +114,8 @@ async function run() {
   const window = {addEventListener:document.addEventListener};
   const settle = () => new Promise(resolve => setImmediate(resolve));
   let response = () => Response.json(old,{headers:cachedAt}), pageFetches = 0;
-  vm.runInNewContext(script, {URL, document, window, fetch:async (url, options) => {
+  class PageDate extends Date { static now() { return Date.parse(latest.generatedAt); } }
+  vm.runInNewContext(script, {URL, Date:PageDate, document, window, fetch:async (url, options) => {
     pageFetches++;
     assert.match(url, /^\.\/data\/daily-digest\.json\?ts=/);
     assert.equal(options.cache, 'no-store');
@@ -118,6 +123,7 @@ async function run() {
   }});
   await settle();
   assert.match(elements.meta.textContent, /08:38/);
+  assert(!elements.meta.textContent.includes(expiryNote), 'a cached notice expires on the seventh day');
   assert.equal(elements['offline-banner'].hidden, false);
   assert.equal((elements.list.innerHTML.match(/class="check-toggle"/g)||[]).length, 1);
   const cachedRow = elements.list.innerHTML.match(/<li id="sheet-pk-1".*?<\/li>/)[0];
@@ -137,6 +143,7 @@ async function run() {
   await settle();
   assert.equal(pageFetches, 2, 'resume events share a pending fetch');
   assert.match(elements.meta.textContent, /11:20/);
+  assert(elements.meta.textContent.endsWith('\n'+activeNote), 'a notice is visible through the sixth day');
   assert.equal(elements['offline-banner'].hidden, true);
   response = () => Response.json(old);
   await pageEvents.get('online')();

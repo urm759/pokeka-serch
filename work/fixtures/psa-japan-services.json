@@ -1,0 +1,12 @@
+{
+  "updatedAt": "2026-12-18",
+  "handlingFee": 1000,
+  "submissionFees": {"handlingFee": 550, "insurance": 3400},
+  "plans": [
+    {"id": "standard", "name": "スタンダード", "price": 9980, "businessDays": 60, "calendarDays": 84, "declaredValueMax": 150000, "available": true},
+    {"id": "priority", "name": "プライオリティ", "price": 11980, "businessDays": 45, "calendarDays": 63, "declaredValueMax": 250000, "available": true},
+    {"id": "express", "name": "エクスプレス", "price": 29980, "businessDays": 25, "calendarDays": 35, "declaredValueMax": 400000, "available": true},
+    {"id": "value", "name": "バリュー", "price": 4980, "businessDays": 75, "calendarDays": 105, "declaredValueMax": 80000, "available": true, "acceptingFrom": "2026-10-30T00:00:00+09:00", "verifiedAt": "2026-12-18", "verificationMethod": "official-announcement"},
+    {"id": "bulk", "name": "バルク", "price": 3980, "businessDays": 90, "calendarDays": 126, "declaredValueMax": 80000, "available": true, "membershipRequired": true, "membershipAnnualFee": 29980, "minCardsPerSubmission": 15, "maxCardsPerMonth": 50}
+  ]
+}

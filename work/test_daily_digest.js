@@ -85,7 +85,7 @@ assert.equal(c.roi, 24);
 assert.equal(d.storeSheet.rows[0].plans[0].roi, 24);
 const challengeConfig = require('../data/challenge-tier-config.json');
 assert.deepEqual(d.challengeRules, {share: challengeConfig.challengeShare,
-  cardShare: challengeConfig.challengeCardPct, plans: Object.keys(challengeConfig.returnDays)});
+  cardShare: challengeConfig.challengeCardPct, plans: challengeConfig.plans});
 put([
   row('pk-1', true, {buy: 21000, onlineEconomics: {buy: 20000, profit: 7000, roi: 28}}),
   row('pk-2', true, {buy: 21000}),

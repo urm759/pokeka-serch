@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const {addWarningRegistry} = require('./build_daily_digest');
 
 // Each warning, its visible wording and colour, and the lists where it applies.
-const cardFacts = ['crossSource', 'sell', 'lowRate', 'popSurge', 'psa9NearPsa10', 'psa9Jump', 'ceiling'];
+const cardFacts = ['crossSource', 'sell', 'lowRate', 'supplyPressure', 'psa9NearPsa10', 'psa9Jump', 'ceiling'];
 const atBuy = ['shopPsa9', 'psa9Loss'];
 const purchase = ['stock', 'stale', 'boundary', 'aboveCap'];
 const sheetChecks = ['singleSource', 'sheetSkip', 'sheetBoundary', 'sheetEye', 'declared'];
@@ -17,8 +17,7 @@ const parity = {
     sell: ['check', /^売れ行き遅い（在庫70日分）$/],
     shopPsa9: ['check', /^店のPSA9が安い（シンソク [\d,]+円・比率 \d+%）$/],
     lowRate: ['check', /^(?:PSA10取得率が低い|⚠ PSA10取得率が低い種類)$/],
-    popSurge: ['check', /^PSA10が急に増加$/],
-    supplyPressure: ['check', /^PSA10 供給多め$/],
+    supplyPressure: ['check', /^PSA10 (?:増加|増えすぎ)$/],
     psa9NearPsa10: ['check', /^⚠ PSA9≒PSA10$/],
     psa9Jump: ['check', /^⚠ PSA9 が急に上がった$/],
     ceiling: ['check', /^天井の印$/],
@@ -44,13 +43,13 @@ const parity = {
   },
   lists: {
     // Each source can supply a row to the same per-plan list, in this precedence order.
-    candidates: [...cardFacts, ...atBuy, ...purchase, 'supplyPressure'],
-    gained: [...cardFacts, ...atBuy, ...purchase, 'supplyPressure'],
-    challenge: [...cardFacts, ...atBuy, ...purchase, 'supplyPressure'],
+    candidates: [...cardFacts, ...atBuy, ...purchase],
+    gained: [...cardFacts, ...atBuy, ...purchase],
+    challenge: [...cardFacts, ...atBuy, ...purchase],
     'ai-picks': [...cardFacts, ...atBuy, 'aiDecline'],
-    'store-near': [...cardFacts, ...atBuy, ...sheetChecks, 'cheap', 'sheetNoLimit', 'sheetStock', 'supplyPressure'],
+    'store-near': [...cardFacts, ...atBuy, ...sheetChecks, 'cheap', 'sheetNoLimit', 'sheetStock'],
     // Slow sales, very cheap cards and online stockouts are promoted out of the fold.
-    'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit', 'supplyPressure'],
+    'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit'],
     'bottom-watch': [...cardFacts, ...atBuy, 'watchNoCap', 'watchGap'],
     'ceiling-watch': ['ceiling'],
     // Departures have no current row buy or plan economics to support buy-dependent warnings.
@@ -73,8 +72,8 @@ const script = Array.from(page.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)
 const renderScript = script.slice(0, script.indexOf('  prepareOffline().then'));
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 const registryFields = [...builder.matchAll(/\bwarning\.(\w+)\s*=/g)].map(match => match[1]);
-assert.deepEqual([...new Set(registryFields)].sort(), Object.keys(parity.warnings)
-  .filter(key => cardFacts.includes(key) || ['shopPsa9', 'supplyPressure'].includes(key)).sort(), 'cover every published warning type');
+assert.deepEqual([...new Set(registryFields)].sort(), [...cardFacts, 'shopPsa9', 'popSurge'].sort(),
+  'cover every published warning type, including popSurge evidence for supplyPressure');
 
 // Follow card arrays in the published digest independently of the renderer markers.
 const dataLists = {
@@ -141,7 +140,7 @@ const departure = {id, name, reasons:['利益条件'], narrow:true, causes:[{kin
 const evidence = {source:'店', price:12000, observedAt:at};
 const ceilingTitle = '91日安値から+22%・14日の幅3%・出品 8→14・取引 30日 12→6';
 const flags = {crossSource:[10000,12000], sell:{stockDays:70, warning:'在庫の根拠'}, shopPsa9:7000,
-  lowRate:['SM・ポケモン',0.6,15], popSurge:{pct30:9,recentDaily:8,earlierDaily:1},
+  lowRate:['SM・ポケモン',0.6,15], popSurge:{pct30:9,span:30,increase:240,trades30:100,monthlyIncrease:240,monthlyGrowthRate:8},
   psa9NearPsa10:93, psa9Jump:[9000,14000], ceiling:ceilingTitle};
 
 function render(digest, sale) {
@@ -220,35 +219,52 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
     ...(variant === 'stock' ? [] : ['headline-holdings']),
     variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
 }
+const supplyCases = [
+  ['普通', 8, 495, 59, false, ''],
+  ['普通', 16, 47, 12, false, ''],
+  ['普通', 0, 0, 12, false, ''],
+  ['普通', 8, 495, 59, true, '増えすぎ'],
+  ['高い', 8, 460, 100, false, '増加'],
+  ['高い', 8, 495, 59, false, '増えすぎ'],
+  ['高い', 15.99, 99, 10, false, '増加'],
+  ['高い', 16, 99, 10, false, '増えすぎ'],
+  ['高い', 8, 100, 17, false, '増加'],
+  ['高い', 8, 102, 17, false, '増えすぎ'],
+  ['低い', 1, 4, 12, true, '増加'],
+  ['低い', 0.5, 4, 12, false, 'ゆるやか'],
+  ['低い', 0.49, 4, 12, false, '横ばい'],
+  ['低い', 0, -1, 12, true, ''],
+  ['未判定', null, null, 12, false, ''],
+];
 for (const variant of ['near', 'far']) {
-  for (const level of ['高い', '低い', '普通', '未判定']) {
-    for (const surge of [false, true]) {
-      const d = fixture(variant);
-      // Render a regular My Conditions candidate alongside a different formal candidate.
-      const regular = {...row, id:'own-candidate'};
-      d.profiles.push({id:'user-standard', url:profileUrl('standard'), count:1, candidates:[regular]});
-      const days = variant === 'far' ? 7 : 30;
-      d.cardWarnings[id].supplyPressure = {level, source:'GemRate', days, increase:24, trades30:12};
-      if (!surge) delete d.cardWarnings[id].popSurge;
-      d.cardWarnings[regular.id] = d.cardWarnings[id];
-      const tip = `title="GemRate ${days}日でPSA10 +24枚・30日取引 12件"`;
-      const caution = `<span class="chip check" data-card-warning="supplyPressure" ${tip}>PSA10 供給多め</span>`;
-      const good = `<span class="chip good" ${tip}>✓ 供給少なめ</span>`;
-      const covered = new Set();
-      for (const [, list, card, body] of render(d, 10000).matchAll(/<li\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
-        const eligible = parity.lists[list].includes('supplyPressure') && (list !== 'candidates' || card === regular.id);
-        const high = eligible && level === '高い' && !surge;
-        const low = eligible && level === '低い' && !surge;
-        assert.equal(body.split(caution).length - 1, Number(high), list + '/high');
-        assert.equal(body.split(good).length - 1, Number(low), list + '/low');
-        assert.equal(body.includes('PSA10 供給多め'), high, list + '/caution tooltip or scope');
-        assert.equal(body.includes('✓ 供給少なめ'), low, list + '/good tooltip or scope');
-        if (eligible && surge) assert.match(body, /data-card-warning="popSurge"/);
-        if (high) observed[list].add('supplyPressure');
-        if (eligible) covered.add(list);
+  for (const [level, rate, increase, trades30, surge, label] of supplyCases) {
+    const d = fixture(variant);
+    const regular = {...row, id:'own-candidate'};
+    d.profiles.push({id:'user-standard', url:profileUrl('standard'), count:1, candidates:[regular]});
+    const days = variant === 'far' ? 7 : 30, span = days === 7 ? 6 : 24;
+    d.cardWarnings[id].supplyPressure = {level, source:'GemRate', days, span, increase,
+      trades30, monthlyIncrease:increase, monthlyGrowthRate:rate};
+    if (!surge) delete d.cardWarnings[id].popSurge;
+    d.cardWarnings[regular.id] = d.cardWarnings[id];
+    const tip = `GemRate ${days}日（${span}日間の実測）でPSA10 +${increase}枚（月+${rate}%）・30日取引 ${trades30}件`;
+    const covered = new Set();
+    for (const [, list, card, body] of render(d, 10000).matchAll(/<li\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
+      const caution = label === '増加' || label === '増えすぎ';
+      const good = ['ゆるやか','横ばい'].includes(label);
+      const own = ['challenge','gained','store-' + variant].includes(list) || card === regular.id;
+      const expected = (caution && parity.lists[list].includes('supplyPressure')) || (good && own);
+      const chips = [...body.matchAll(/<span class="chip ([^"]+)"[^>]* title="([^"]*)">(✓ )?PSA10 (増えすぎ|増加|ゆるやか|横ばい)<\/span>/g)];
+      assert.equal(chips.length, Number(expected), [list, level, rate, increase, trades30, surge, label].join('/'));
+      if (expected) {
+        const [, tone, title, tick, text] = chips[0];
+        assert.equal(text, label);
+        assert.equal(title, tip);
+        assert.equal(tone, label === '増えすぎ' ? 'check supply-strong' : caution ? 'check' : 'good');
+        assert.equal(Boolean(tick), good);
       }
-      assert.deepEqual([...covered].sort(), ['candidates','challenge','gained','store-' + variant]);
+      if (own) covered.add(list);
     }
+    assert.deepEqual([...covered].sort(), ['candidates','challenge','gained','store-' + variant]);
   }
 }
 for (const [list, warnings] of Object.entries(parity.lists)) {
