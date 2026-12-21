@@ -117,6 +117,9 @@ summary{cursor:pointer}
 .check-toggle,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
 .check-toggle,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
 .check-toggle[aria-pressed="true"],.store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
+/* Owner 12-21: a card marked 買う予定 gets a thin accent frame, quiet enough not to crowd the others. */
+li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .name > .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--key-bg);border-radius:8px;padding-left:8px;padding-right:8px}
+.change-line:has(> .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:6px}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside{color:#626262}
