@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-12-21T01:53:50.642Z",
-  "runId": "50710391272",
+  "startedAt": "2026-12-21T04:08:46.967Z",
+  "runId": "50725853079",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 13207793,
+  "ageMs": 8076453,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-21T02:08:26.511Z",
-  "durationMs": 875869,
+  "endedAt": "2026-12-21T04:26:55.622Z",
+  "durationMs": 1088655,
   "outcomes": {
-    "baselineAt": "2026-12-21T01:53:50.642Z",
-    "commonCards": 13460,
-    "addedCards": 20,
+    "baselineAt": "2026-12-21T04:08:46.967Z",
+    "commonCards": 13480,
+    "addedCards": 0,
     "removedCards": 0,
-    "newlyAnalyzable": 10,
-    "lostAnalyzable": 4,
-    "filledCards": 72,
-    "filledItems": 75,
+    "newlyAnalyzable": 0,
+    "lostAnalyzable": 0,
+    "filledCards": 1,
+    "filledItems": 1,
     "sources": {
       "cardrush": {
-        "newLinked": 1,
-        "validAdded": 1,
-        "validLost": 1,
+        "newLinked": 0,
+        "validAdded": 0,
+        "validLost": 0,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -48,9 +48,9 @@
       "torecacamp": {
         "newLinked": 0,
         "validAdded": 0,
-        "validLost": 1,
-        "usableNet": -1,
-        "freshnessRecovered": 1
+        "validLost": 0,
+        "usableNet": 0,
+        "freshnessRecovered": 94
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,10 +66,6 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
-    },
-    "referenceEvidenceRecovered": {
-      "buybackExitEvidence": 676,
-      "psa9Evidence": 19
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
