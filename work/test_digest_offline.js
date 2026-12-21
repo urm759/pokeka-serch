@@ -70,6 +70,9 @@ async function run() {
   assert.equal(await navigation.text(), 'current HTML');
   assert.deepEqual(requests.at(-1), [pageUrl+'?open=1','no-cache']);
   assert.equal(workerEvent('fetch', {request:{url:pageUrl, method:'GET', mode:'same-origin'}}), undefined);
+  assert.equal(workerEvent('fetch', {request:new Request('https://checks.invalid/checks', {
+    headers:{Authorization:'Bearer fixture passphrase'},
+  })}), undefined, 'the service worker leaves authenticated sync requests to the network');
 
   digest = old;
   const stale = await fetchDigest(dataUrl+'?ts=3');

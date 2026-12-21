@@ -114,6 +114,13 @@ summary{cursor:pointer}
 .digest-recent h3{font-size:13px;margin:8px 0 0}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
+.check-toggle,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
+.check-toggle,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
+.check-toggle[aria-pressed="true"],.store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
+#check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
+#check-settings input{max-width:100%}#check-status{margin:6px 0 0}
+.check-outside{color:#626262}
+@media (prefers-color-scheme: dark){.check-toggle,.store-sheet .check-toggle,.check-outside{color:#b4b4b4}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
   .store-sheet .sheet-lines{font-size:14px}.sheet-facts{font-size:13px}
@@ -128,6 +135,16 @@ summary{cursor:pointer}
 <header class="masthead"><h1>ポケカ日報</h1><div class="sub">今日の相場と仕入れ</div></header>
 <p id="offline-banner" role="status" hidden></p>
 <div class="meta" id="meta">読み込み中…</div>
+<section id="check-settings">
+<details><summary>スマホとPCで ✓ を共有</summary>
+<label>合言葉 <input id="checks-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="半角文字で12文字以上"></label>
+<div class="row"><button id="checks-claim" type="button" disabled>はじめて設定する</button>
+<button id="checks-connect" type="button" disabled>この端末をつなぐ</button>
+<button id="checks-forget" type="button">この端末から消す</button></div>
+<p id="check-status" class="reason" role="status">つながっていません</p>
+</details>
+</section>
+<section id="checked-cards" hidden><h2>✓ をつけたカード</h2><ul id="checked-list"></ul></section>
 <div id="list"></div>
 <section id="holdings">
 <details class="formal"><summary>手持ちの見直し</summary>
@@ -155,6 +172,17 @@ summary{cursor:pointer}
 </main>
 <script>
 (function(){
+  const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
+  const CHECKS_STORAGE = 'pokeka-checks-v1', CHECKS_KEY = 'pokeka-checks-key-v1';
+  const CHECK_ID = /^[a-z]+-\d+$/;
+  let checkState = readCheckState(), checkCandidates, checkTimer, checkRun, checkGeneration = 0;
+  let checkKey = readCheckStorage(CHECKS_KEY), checkRetry = 5000;
+  if(typeof location!=='undefined'&&location.hash.startsWith('#checks-key=')){
+    try{
+      const key = decodeURIComponent(location.hash.slice('#checks-key='.length)).trim();
+      if(validCheckKey(key)&&writeCheckStorage(CHECKS_KEY,key))checkKey=key;
+    }catch(e){}
+  }
   // 古い日報リンクの #… は描画する前に外し、ページ上部から開く。
   dropHash();
   var yen=function(v){return Number.isFinite(v)?'¥'+Math.round(v).toLocaleString('ja-JP'):'—';};
@@ -173,6 +201,195 @@ summary{cursor:pointer}
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var safeUrl=function(u){try{var x=new URL(u);return /^https:$/.test(x.protocol)?x.href:null;}catch(e){return null;}};
   var jst=function(iso){if(!iso)return '—';var d=new Date(Date.parse(iso)+9*3600000);return d.toISOString().slice(5,16).replace('T',' ');};
+  function readCheckStorage(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+  function writeCheckStorage(key,value){
+    try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);return true;}catch(e){return false;}
+  }
+  function readCheckState(){
+    try{
+      const saved=JSON.parse(readCheckStorage(CHECKS_STORAGE));
+      if(saved?.cards&&Array.isArray(saved.pending))return {cards:saved.cards,pending:new Set(saved.pending)};
+    }catch(e){}
+    return {cards:{},pending:new Set()};
+  }
+  function saveCheckState(){
+    return writeCheckStorage(CHECKS_STORAGE,JSON.stringify({cards:checkState.cards,pending:[...checkState.pending]}));
+  }
+  function validCheckKey(key){return /^[\x20-\x7e]{12,}$/.test(key);}
+  function checkLabel(on){return on?'✓ 済み':'✓ 買う予定';}
+  function checkButton(card,plan){
+    if(!CHECK_ID.test(card.id))return '';
+    const on=checkState.cards[card.id]?.on===true;
+    return '<button type="button" class="check-toggle" data-check-id="'+esc(card.id)+'" data-check-name="'+esc(card.name||card.id)+'"'+
+      (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>';
+  }
+  function paintChecks(){
+    const list=document.getElementById('checked-list');
+    if(!list)return;
+    document.getElementById('list').querySelectorAll('button[data-check-id]').forEach(function(button){
+      const on=checkState.cards[button.dataset.checkId]?.on===true;
+      button.setAttribute('aria-pressed',String(on));
+      button.textContent=checkLabel(on);
+    });
+    const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
+      .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
+    const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
+    list.replaceChildren(...checked.map(function([id,card]){
+      const row=document.createElement('li'),date=document.createElement('span');
+      const name=card.name||id;
+      row.append(name+' ');
+      date.className='check-outside';
+      date.textContent=new Date(Date.parse(card.at)+9*3600000).toISOString().slice(0,10)+
+        (checkCandidates&&!checkCandidates.has(id)?' ・ 今日は候補外':'');
+      row.append(date);
+      const button=document.createElement('button');
+      button.type='button';button.className='check-toggle';button.dataset.checkId=id;
+      button.setAttribute('aria-pressed','true');button.textContent=checkLabel(true);
+      row.append(button);
+      return row;
+    }));
+    document.getElementById('checked-cards').hidden=!checked.length;
+    if(focused)list.querySelector('[data-check-id="'+focused+'"]')?.focus();
+  }
+  function checkStatus(message){
+    const status=document.getElementById('check-status');
+    if(status)status.textContent=message;
+  }
+  function scheduleChecks(delay=1000){
+    if(!CHECKS_URL||!checkKey)return;
+    clearTimeout(checkTimer);
+    checkTimer=setTimeout(function(){checkTimer=null;syncChecks();},delay);
+  }
+  function toggleCheck(button){
+    const {checkId:id,checkName:name,checkPlan:plan}=button.dataset;
+    if(!CHECK_ID.test(id))return;
+    checkState=readCheckState();
+    const previous=checkState.cards[id];
+    const at=new Date(Math.max(Date.now(),(Date.parse(previous?.at)||0)+1)).toISOString();
+    const card={on:!previous?.on,at,name:(name||previous?.name||id).slice(0,500)};
+    if(plan||previous?.plan)card.plan=(plan||previous.plan).slice(0,150);
+    checkState.cards[id]=card;
+    checkState.pending.add(id);
+    if(!saveCheckState()){
+      checkStatus('このブラウザーに ✓ を保存できませんでした');
+      return;
+    }
+    paintChecks();
+    scheduleChecks();
+  }
+  function checkBatch(){
+    const cards={},encoder=new TextEncoder();
+    let bytes=12,count=0;
+    for(const id of checkState.pending){
+      const card=checkState.cards[id];
+      if(!card)continue;
+      const entry=encoder.encode(JSON.stringify({[id]:card})).length-1;
+      if(bytes+entry>65536||count===2000)break;
+      cards[id]=card;
+      bytes+=entry;
+      count++;
+    }
+    return cards;
+  }
+  async function syncChecks(action){
+    if(!CHECKS_URL||!checkKey||checkRun)return;
+    if(navigator.onLine===false){checkStatus('つながっていません（オフライン）');return;}
+    const generation=checkGeneration,key=checkKey,run={};
+    checkRun=run;
+    const request=async function(path,method,body){
+      const headers={Authorization:'Bearer '+key};
+      if(body)headers['Content-Type']='application/json';
+      return fetch(CHECKS_URL+path,{method,headers,body,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+    };
+    let retry=false,flush=false;
+    try{
+      if(action==='claim'){
+        const claim=await request('/claim','POST');
+        if(generation!==checkGeneration)return;
+        if(claim.status===409){checkStatus('設定済みです。「この端末をつなぐ」を押してください');return;}
+        if(!claim.ok)throw claim;
+      }
+      checkState=readCheckState();
+      const sent=action?{}:checkBatch(),hasSent=Object.keys(sent).length>0;
+      const response=await request('/checks',hasSent?'PUT':'GET',hasSent?JSON.stringify({cards:sent}):undefined);
+      if(!response.ok)throw response;
+      const {cards}=await response.json();
+      if(generation!==checkGeneration)return;
+      if(!cards||typeof cards!=='object'||Array.isArray(cards))throw new Error('Invalid checks');
+      checkState=readCheckState();
+      for(const [id,card] of Object.entries(cards)){
+        if(!CHECK_ID.test(id)||typeof card?.on!=='boolean'||!Number.isFinite(Date.parse(card.at)))continue;
+        const local=checkState.cards[id];
+        if(!local||Date.parse(card.at)>=Date.parse(local.at)){
+          checkState.cards[id]=card;
+          checkState.pending.delete(id);
+        }
+      }
+      for(const [id,card] of Object.entries(sent)){
+        if(checkState.cards[id]?.at===card.at)checkState.pending.delete(id);
+      }
+      if(!saveCheckState()){checkStatus('このブラウザーに ✓ を保存できませんでした');return;}
+      paintChecks();
+      checkStatus('最終同期 '+new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit'}).format(new Date()));
+      flush=checkState.pending.size>0;
+      checkRetry=5000;
+    }catch(error){
+      if(generation!==checkGeneration)return;
+      checkStatus(error.status===401?'合言葉が違います':error.status===429?'つながっていません（時間をおいて再試行してください）':'つながっていません');
+      retry=!action&&(!error.status||error.status>=500);
+    }finally{
+      if(checkRun===run)checkRun=null;
+      if(generation===checkGeneration){
+        if(flush&&!checkTimer)scheduleChecks(1100);
+        if(retry&&!checkTimer){scheduleChecks(checkRetry);checkRetry=Math.min(60000,checkRetry*2);}
+      }
+    }
+  }
+  function useCheckKey(key){
+    checkKey=key;
+    checkGeneration++;
+    checkRun=null;
+    clearTimeout(checkTimer);
+    checkTimer=null;
+    checkRetry=5000;
+    checkStatus(CHECKS_URL?'つながっていません':'つながっていません（共有先は準備中です）');
+  }
+  function setCheckKey(key){
+    if(!writeCheckStorage(CHECKS_KEY,key)){checkStatus('このブラウザーに合言葉を保存できませんでした');return false;}
+    useCheckKey(key);
+    return true;
+  }
+  function bindChecks(){
+    if(typeof document==='undefined')return;
+    const input=document.getElementById('checks-key');
+    if(!input)return;
+    document.addEventListener('click',function(event){
+      const button=event.target.closest('button[data-check-id]');
+      if(button)toggleCheck(button);
+    });
+    if(typeof window!=='undefined')window.addEventListener('storage',function(event){
+      if(event.key===CHECKS_STORAGE){checkState=readCheckState();paintChecks();}
+      if(event.key===CHECKS_KEY){useCheckKey(readCheckStorage(CHECKS_KEY));syncChecks();}
+    });
+    document.getElementById('checks-forget').onclick=function(){if(setCheckKey(null))input.value='';};
+    const claim=document.getElementById('checks-claim'),connect=document.getElementById('checks-connect');
+    if(!CHECKS_URL)checkStatus('つながっていません（共有先は準備中です）');
+    else{
+      claim.disabled=connect.disabled=false;
+      const connectDevice=async function(action){
+        const key=input.value.trim();
+        if(!validCheckKey(key)){checkStatus('合言葉は半角文字で12文字以上にしてください');return;}
+        if(!setCheckKey(key))return;
+        input.value='';
+        claim.disabled=connect.disabled=true;
+        try{await syncChecks(action);}finally{claim.disabled=connect.disabled=false;}
+      };
+      claim.onclick=function(){return connectDevice('claim');};
+      connect.onclick=function(){return connectDevice('connect');};
+      syncChecks();
+    }
+    paintChecks();
+  }
   function explanation(html,label){return '<details class="report-explanation"><summary>'+esc(label||'説明')+'</summary>'+html+'</details>';}
   function backToToc(){return '<a class="back-toc" href="#digest-toc">↑目次</a>';}
   function shortName(name){
@@ -557,7 +774,7 @@ summary{cursor:pointer}
     var condition=(c.boundary?warningChip('boundary','境目'):'')+(c.conditionMargin?'<span class="chip">条件まで '+c.conditionMargin.pct.toFixed(1)+'%余裕（'+esc(c.conditionMargin.label)+'）</span>':'');
     var sold=c.soldOutBasis,soldRows=sold?.rows||[];
     var soldHtml=soldRows.length?'<details class="digest-sold"><summary>売り切れの値段を含む相場'+(sold.onlineUnavailable?'・通販在庫なし・店頭で'+(Number.isFinite(sold.storeCap)?'上限'+yen(sold.storeCap)+'まで':'上限算出不可'):'')+'</summary>'+soldRows.map(function(r){return '<div>'+esc(r.source)+' '+yen(r.price)+'（'+esc(jst(r.observedAt))+'）</div>';}).join('')+'</details>':'';
-    return '<li'+cardRowAttrs(list,c.id)+' class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+warn+singleShopHtml(c.singleShop)+condition+cardWarningsHtml(c)+'</div><div class="row">'+
+    return '<li'+cardRowAttrs(list,c.id)+' class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+badgeHtml(mark)+warn+singleShopHtml(c.singleShop)+condition+cardWarningsHtml(c)+checkButton(c,p.id)+'</div><div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?warningChip('aboveCap','上限超 +'+yen(gap)):'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
@@ -610,7 +827,7 @@ summary{cursor:pointer}
         plans.forEach(function(entry){
           var names=entry.last?back:added;
           if(entry.last)returned.add(entry.card.id);
-          names.push(headName(entry.card,entry.profile,entry.last?'headline-returned':'headline-gained')+(entry.last?lastListed(entry.last):'')+planLabel(entry.card.id,[entry.profile]));
+          names.push(headName(entry.card,entry.profile,entry.last?'headline-returned':'headline-gained')+(entry.last?lastListed(entry.last):'')+planLabel(entry.card.id,[entry.profile])+checkButton(entry.card,entry.profile.id));
         });
       });
     }
@@ -689,7 +906,7 @@ summary{cursor:pointer}
     var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
     var profile=profiles.find(function(p){return p.name===x.profile;});
     var name=sheetRow?sheetLink(x.id,shortName(x.name))+analysisLink(x,profile):nameHtml(x,profile);
-    return '<li'+cardRowAttrs('ai-picks',x.id)+formalTitle+'><div class="name">'+name+cardWarningsHtml(x)+'</div><details class="ai-reason"><summary>'+
+    return '<li'+cardRowAttrs('ai-picks',x.id)+formalTitle+'><div class="name">'+name+cardWarningsHtml(x)+checkButton(x,profile?.id||x.plan)+'</div><details class="ai-reason"><summary>'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span> ／ '+
       (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+' <small>選定理由</small></summary>'+
       '<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
@@ -821,7 +1038,7 @@ summary{cursor:pointer}
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
       var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
-        '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+chips+'</div>'+lines+
+        '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+'</details>':'<div class="sheet-facts">'+facts+'</div>')+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings||outOfStock||x.singleSource||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
@@ -1094,7 +1311,7 @@ summary{cursor:pointer}
     if(mg&&(mg.held||mg.lastStop))items.push('magi の取得が止まっています'+(mg.lastStop?'（'+esc(typeof mg.lastStop==='string'?mg.lastStop:JSON.stringify(mg.lastStop))+'）':'')+'。前の正常な値を使っています。');
     return items.length?'<section id="notices" class="notices"><h2>お知らせ</h2>'+backToToc()+'<ul class="lead">'+items.map(function(t){return '<li class="check">'+t+'</li>';}).join('')+'</ul></section>':'';
   }
-  function challengeHtml(c,before){
+  function challengeHtml(c,before,profileId){
     if(!c)return '';
     function answer(a,label){
       return a&&(a.pending||a.settled||a.missing)?'<p>'+label+' 返却待ち '+a.pending+'件 ・ 採点 '+a.settled+'件 ・ '+a.wins+'勝 '+a.losses+'敗'+
@@ -1106,7 +1323,7 @@ summary{cursor:pointer}
       var changed=(rows||[]).filter(function(row){return !ids.has(row.id);});
       return names.map(function(name,i){
         var row=changed[i],text=esc(shortName(name));
-        return row?.name===name?inlineCeilingCard(row,list,text):text;
+        return row?.name===name?inlineCeilingCard(row,list,text)+(list==='challenge-gained'?checkButton(row,profileId):''):text;
       }).join('、');
     }
     var changes=(c.gained?.length?'<p>追加 '+changeNames(c.gained,c.candidates,before,'challenge-gained')+'</p>':'')+
@@ -1167,7 +1384,7 @@ summary{cursor:pointer}
       marks.set(c.id,c);
       add(c,'challenge');
     });
-    var history=challengeHtml(p.challenge,before),lost=p.lost||[];
+    var history=challengeHtml(p.challenge,before,p.id),lost=p.lost||[];
     if(!rows.size&&!lost.length&&!history&&!p.entry)return '';
     var diff=p.previousCount==null?null:p.count-p.previousCount,cls=diff>0?'up':diff<0?'down':'';
     var url=safeUrl(p.url),full=url?'<div class="full"><a href="'+esc(url)+'" target="_blank" rel="noopener">サイトで開く</a></div>':'';
@@ -1401,6 +1618,10 @@ summary{cursor:pointer}
     list.innerHTML=toc+notices+front.map(function(s){return s[2];}).join('')+
       '<details class="digest-background"><summary>背景（毎日見なくてよい）</summary>'+
       background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
+    if(document.getElementById('checked-list')){
+      checkCandidates=new Set(Array.from(list.querySelectorAll('button[data-check-id]'),function(button){return button.dataset.checkId;}));
+      paintChecks();
+    }
     if(planning&&previous?.planningOpen)document.querySelector('#planning > details').open=true;
     bindFunds(profiles);bindStoreSheet(previous);
     renderHoldings();queueHoldings();
@@ -1480,15 +1701,19 @@ summary{cursor:pointer}
     return refreshing;
   }
   bindHoldings();
+  bindChecks();
   prepareOffline().then(function(){
     function refreshWhenVisible(){
       if(document.visibilityState==='visible')refreshDigest();
     }
-    document.addEventListener?.('visibilitychange',refreshWhenVisible);
+    document.addEventListener?.('visibilitychange',function(){
+      if(document.visibilityState==='visible')syncChecks();
+      refreshWhenVisible();
+    });
     if(typeof window!=='undefined'){
       window.addEventListener('focus',refreshWhenVisible);
       window.addEventListener('pageshow',function(event){if(event.persisted)refreshDigest();});
-      window.addEventListener('online',refreshDigest);
+      window.addEventListener('online',function(){syncChecks();return refreshDigest();});
     }
     return refreshDigest();
   });
