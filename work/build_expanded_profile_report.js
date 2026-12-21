@@ -29,7 +29,7 @@ function build() {
     performance:fs.existsSync(path.join(ROOT,'work/expanded-browser-performance-20261014.json'))?read('work/expanded-browser-performance-20261014.json').pairs:null,
     llmCalls:0,codexCalls:0,publication:'保存済み。Pages公開・JSON一致は別受領証',
     note:'全体補完と指定条件適合は別。新URLだけを有効値や初適合と数えない。原票新規と国内仕様照合も別。手動直後の鮮度回復を定期維持成功としない。'};
-  fs.writeFileSync(path.join(ROOT,'data/expanded-profile-outcomes.json'),JSON.stringify(report));
+  fs.writeFileSync(path.join(ROOT,'data/expanded-profile-outcomes.json'),require('./publication_privacy').publicJson(report));
   console.log(JSON.stringify({overall:report.overall,newListed:added,profiles:cycle.profiles.map(p=>({id:p.id,before:p.before,after:p.after,filled:p.profileFilledCards,firstQualified:p.firstQualified,freshnessRestored:p.freshnessRestored,lost:p.lost})),urls:newPurchaseUrls.length}));
   return report;
 }

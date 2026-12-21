@@ -16,7 +16,7 @@ for(const scale of [1,2]) {
   const compact={catalogCompletion:project(SUMMARY[0],full.catalogCompletion),operationalLimitHistory:project(SUMMARY[1],full.operationalLimitHistory),marketStabilityMeta:project(SUMMARY[2],full.marketStabilityMeta),marketResearch:project(SUMMARY[3],full.marketResearch)};
   if(scale===2) for(const data of [...Object.values(full),...Object.values(compact)]) for(const key of ['cards','comparisons']) if(data[key]) for(const [id,row] of Object.entries({...data[key]})) data[key]['scale-'+id]=structuredClone(row);
   state.cards=scale===1?baseCards:[...baseCards,...baseCards.map(c=>({...c,id:'scale-'+c.id}))];
-  for(const key of ['cardrushStock','hareruya2Stock','yuyuteiStock','torecacampStock','shopBuybacks','psaPopulation','snkrListingSummary','snkrRawFlipSummary']) if(scale===2) for(const [id,row] of Object.entries({...state[key]})) state[key]['scale-'+id]=structuredClone(row);
+  for(const key of ['cardrushStock','hareruya2Stock','yuyuteiStock','torecacampStock','shopBuybacks','psaPopulation','gemrateSupply','snkrListingSummary','snkrRawFlipSummary']) if(scale===2) for(const [id,row] of Object.entries({...state[key]})) state[key]['scale-'+id]=structuredClone(row);
   const fullText=JSON.stringify(full), slimText=JSON.stringify(codec.encode(compact));
   const parse={full:[],compact:[],decode:[]},calc={full:[],compact:[]},search=[];
   let reference=null,candidateIds=null;
