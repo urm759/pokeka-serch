@@ -544,6 +544,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/âœ
   ]};
   const gained=helpers.gainedCards(digest,own);
   const headline=helpers.headlineHtml(digest,own,gained,new Map())
+    .replace(/<button type="button" class="check-toggle"[^>]*>[^<]*<\/button>/g,'')
     .replace(/<span data-card-list="headline-[^"]+" data-card-id="[^"]+">([^<]*)<\/span>/g,'$1');
   const counts=helpers.headlineHtml({},[
     {id:'user-priority',count:4,previousCount:10},{id:'user-value',count:13,previousCount:19},{id:'user-xp',count:0}
