@@ -119,9 +119,17 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       const net = holdings?.cards[c.id] ? holdings.cards[c.id][1] : holdingsModel.psa9Net(api, c);
       if (Number.isFinite(net)) warningPsa9Net[c.id] = net;
     }
-    if (!reasons.length || checkedReportPrice || challenge.has(c) || storeSheetSingleSources.at(-1)?.id === c.id) {
-      const forecast = c.futurePriceForecast;
-      supplyByCard[c.id] = {level: forecast?.supplyPressure ?? '未判定', ...forecast?.supplyEvidence};
+    const forecast = c.futurePriceForecast, evidence = forecast?.supplyEvidence;
+    if (evidence) {
+      const window = evidence.source === 'GemRate'
+        ? api.state.gemrateSupply?.[c.id]?.['w' + evidence.days]
+        : c.official?.['w' + evidence.days];
+      supplyByCard[c.id] = {
+        level: forecast.supplyPressure, ...evidence,
+        span: Math.max(1, Number(window?.days || evidence.days)),
+        monthlyIncrease: forecast.monthlyPsa10Increase,
+        monthlyGrowthRate: forecast.monthlyGrowthRate,
+      };
     }
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
