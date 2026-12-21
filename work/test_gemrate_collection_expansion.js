@@ -25,7 +25,7 @@ const stage1Targets = core.withExpansion(config.targets, config.weeklyExpansion.
 assert.equal(hash(JSON.stringify(config.targets)), config.version);
 assert.equal(hash(JSON.stringify(stage1Targets)), config.weeklyExpansion.version);
 assert.equal(hash(JSON.stringify(targets)), config.advancedExpansion.version);
-const expected = expansion.active(plan);
+const expected = expansion.effective(ROOT, plan);
 assert.deepEqual(config.advancedExpansion.targets.map(s => s.setCode), expected.map(s => s.setCode));
 const pending = targets.filter(s => s.provisional);
 assert.deepEqual(pending.map(s => s.setCode), expected.filter(s => !config.targets.some(r=>r.setCode===s.setCode)).map(s => s.setCode));
@@ -36,17 +36,21 @@ const stage1Codes = ['M6A','M6','M5','M4','M3','M2A','M2','SV10','SV9A','SV9','S
 // 12-17 利用者承認：今の候補に効く未受領10セットを第2段の先頭に（名前は確認待ち）。
 const stage2Codes = ['SM2L','SM8A','SM11','SM12','S4','S8','S9','S10P','SV1V','CLL','SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019'];
 const stage2Targets = config.advancedExpansion.targets.slice(stage1Codes.length);
+const stage2Plan = expansion.active(plan).slice(stage1Codes.length);
 assert.deepEqual(config.weeklyExpansion.targets.map(s => s.setCode), stage1Codes);
 assert.deepEqual(config.weeklyExpansion.targets, config.advancedExpansion.targets.slice(0, stage1Codes.length));
 assert.deepEqual(stage2Targets.map(s => s.setCode), stage2Codes);
 assert(stage2Targets.every(s => s.cadenceDays === 7 && s.provisional));
-assert.deepEqual(stage2Targets.filter(s => s.nameStatus === 'needs-confirmation').map(s => s.setCode),
+assert.deepEqual(stage2Plan.filter(s => s.nameStatus === 'needs-confirmation').map(s => s.setCode),
   stage2Codes.filter(code => !code.startsWith('SM-P-')));
 assert.equal(new Set(targets.map(s => s.setCode)).size, 55);
 assert.deepEqual(sample.map(s => s.setCode), stage1Codes);
 assert(sample.every(s => s.cadenceDays === 7 && s.year >= 2017));
-assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.setCode), ['SM4+']);
-assert.equal(sample.filter(s => s.nameStatus === 'needs-confirmation').length, 10);
+assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.setCode), ['M2A', 'M2', 'SM4+']);
+assert.equal(sample.filter(s => s.nameStatus === 'needs-confirmation').length, 8);
+assert.equal(sample.find(s => s.setCode === 'M2A').set, 'Pokemon Japanese M2a-Mega Dream EX');
+assert.equal(sample.find(s => s.setCode === 'M2').set, 'Pokemon Japanese M2-Inferno X');
+assert.equal(stage2Plan.find(s => s.setCode === 'SM11').set, 'Pokemon Japanese Sun & Moon Miracle Twins');
 
 const start = Date.parse('2026-11-29T15:00:00Z');
 function replay(sets, days, chooser = core.choose, usesNewSetSlot = core.usesNewSetSlot) {
@@ -87,7 +91,8 @@ const initialCompletionDay = initial.schedule.findIndex(day => day.includes(stag
 const baseCodes = new Set(base.map(s => s.setCode));
 assert.deepEqual(new Set(previous.base.map(s => s.setCode)), baseCodes);
 const oldReplay = replay(oldTargets, 105, previous.choose, previous.usesNewSetSlot);
-const newReplay = replay(stage1Targets, 105);
+const withoutCandidatePriority = sets => sets.map(({ candidateCount, ...set }) => set);
+const newReplay = replay(withoutCandidatePriority(stage1Targets), 105);
 const patrolChanges = oldReplay.schedule.flatMap((oldDay, index) => {
   const newDay = newReplay.schedule[index];
   const added = newDay.filter(code => baseCodes.has(code) && !oldDay.includes(code));
@@ -102,8 +107,14 @@ for (const result of [initial, recurring]) {
     'all 24 existing sets are checked on the same days');
 }
 for (const set of sample) assert.equal(recurring.counts[set.setCode], 10, set.setCode);
-const stage2Initial = replay(targets, 105);
+const stage2Initial = replay(withoutCandidatePriority(targets), 105);
 assert.deepEqual(stage2Initial.first, [...stage1Codes, ...stage2Codes]);
+const prioritized = replay(targets, 105);
+assert.deepEqual(prioritized.first, [...pending].sort((a, b) => (b.candidateCount ?? 0) - (a.candidateCount ?? 0))
+  .map(s => s.setCode));
+assert.deepEqual(prioritized.starts, stage2Initial.starts, 'daily candidate ordering keeps the same number of starts');
+assert.deepEqual(prioritized.schedule.map(sets => sets.filter(code => baseCodes.has(code))),
+  stage2Initial.schedule.map(sets => sets.filter(code => baseCodes.has(code))), 'daily priority keeps the existing patrol');
 // Model the weekly load after reconciliation, including the three manual-review pages.
 const weekly = s => ({ ...s, provisional: false, cards: 1 });
 const stage2Recurring = replay([...base, ...[...sample, ...stage2Targets].map(weekly)], 105);
@@ -137,13 +148,59 @@ assert.equal(core.choose(targets, { attempts: Array(25).fill({ at }) }, at), nul
 assert(core.hasBudget({ attempts: Array(24).fill({ at }) }, at));
 assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + core.DAY).toISOString()));
 
+// Replay the 0.1.8 local state with a permanently held head and a newer
+// page-readiness failure. Both lose to an untried candidate even after
+// the first failure is old enough to retry.
+{
+  const [head, stalled, fresh] = sample;
+  const legacyHold = { stage: 'provider-check', at, reason: 'set-option-mismatch' };
+  const plusDays = days => new Date(start + days * core.DAY).toISOString();
+  const state = { sets: {
+    [head.setCode]: { hold: legacyHold },
+    [stalled.setCode]: { retryAt: start + 3600000, attemptDay: core.day(at), attempts: 2 }
+  } };
+  const queue = [head, stalled, fresh];
+  assert.equal(core.choose(queue, state, plusDays(14)), fresh);
+  core.startAttempt(state, fresh, plusDays(14));
+  state.sets[fresh.setCode] = { expansionFailure: { at: plusDays(14), reason: 'page-not-ready' } };
+  assert.equal(core.choose(queue, state, plusDays(14)), null, 'failed start still spends the slot');
+  assert.equal(core.choose([head, stalled], state, new Date(start + 14 * core.DAY - 1).toISOString()), null);
+  assert.equal(core.choose(queue, state, plusDays(15)), head);
+  core.startAttempt(state, head, plusDays(15));
+  assert.equal(core.choose(queue, state, plusDays(16)), stalled, 'resuming after a retry interrupted at launch respects cooldown');
+  assert.equal(core.choose([head], state, plusDays(28)), null);
+  assert.equal(core.choose([head], state, plusDays(29)), head);
+  assert.equal(core.choose(queue, { ...state, attempts: Array(25).fill({ at: plusDays(29) }) }, plusDays(29)), null);
+  assert.equal(core.choose(queue, { sets: { [head.setCode]: { hold: { ...legacyHold, reason: 'access-page-visible' } } } }, plusDays(29)), stalled);
+  const justBeforeMidnight = new Date(start - 1000).toISOString();
+  const overnight = { newSetDay: core.day(justBeforeMidnight), sets: {
+    [head.setCode]: { expansionFailure: { at, startedAt: justBeforeMidnight, reason: 'page-not-ready' } }
+  } };
+  assert.equal(core.choose(queue, overnight, at), stalled, 'an overnight completion belongs to the previous start day');
+
+  const sm11Plan = stage2Plan.find(s => s.setCode === 'SM11');
+  const sm11 = { ...sm11Plan, provisional: true, cards: 0, url: core.url(sm11Plan) };
+  const previous = { ...sm11, set: sm11.previousSetName };
+  const synced = core.applyConfig({ config: [previous], sets: { SM11: state.sets[stalled.setCode] } },
+    { schema: 1, version: config.advancedExpansion.version, targets: [sm11] }, plusDays(1));
+  assert.equal(synced.sets.SM11.hold, undefined, 'approved candidate spelling update keeps SM11 eligible');
+  assert.equal(core.choose([sm11], synced, plusDays(14)), sm11);
+  const oldSync = { config: [sm11], sets: { SM11: { ...state.sets[stalled.setCode], hold: {
+    stage: 'specification', at, reason: '公開設定の既存セット仕様変更・正規再照合待ち'
+  } } } };
+  const recovered = core.applyConfig(oldSync, { schema: 1, version: config.advancedExpansion.version,
+    targets: [sm11] }, plusDays(1));
+  assert.equal(recovered.sets.SM11.hold, undefined, 'reloading 0.1.9 after a prior config sync also recovers SM11');
+  assert.equal(core.choose([sm11], recovered, plusDays(14)), sm11);
+}
+
 // T4a may suggest a case/spacing match from the already rendered options.
 // A hint never satisfies the exact, selected option gate for CSV export.
 {
   const candidate = sample[0], hint = candidate.set.replace('CELEBRATION', 'Celebration');
   const validOption = { value: hint, selected: true };
   const fields = { grader: { value: 'psa' }, category: { value: 'tcg-cards' }, year: { value: candidate.year },
-    set_name: { value: hint, options: [validOption] }, csv_download: {} };
+    set_name: { value: hint, options: [validOption, { value: 'Pokemon English Fixture' }, { value: '' }] }, csv_download: {} };
   const doc = { body: { innerText: '' }, getElementById: id => fields[id],
     querySelectorAll: selector => [{ innerText: { small: 'Updated: 2026-11-30',
       h5: 'Total Gems 1 Total Grades 2', '.ag-status-bar': 'Rows: 1' }[selector] }] };
@@ -152,7 +209,14 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
     .runInNewContext({ document: doc, location });
   const page = readPage(candidate.set, candidate.year);
   assert.equal(page.setNameHint, hint);
+  assert.deepEqual(Array.from(page.setOptions.names), [hint]);
+  assert.equal(page.setOptions.year, candidate.year);
   assert.throws(() => core.decide(candidate, null, page), /set-option-mismatch.*Celebration/);
+  delete fields.csv_download;
+  const noGrid = readPage(candidate.set, candidate.year);
+  assert.equal(noGrid.error, 'page-not-ready');
+  assert.deepEqual(noGrid.setOptions, page.setOptions, 'the rendered dropdown still supplies evidence without CSV results');
+  fields.csv_download = {};
   const corrected = { ...candidate, set: hint, nameStatus: 'confirmed' };
   corrected.url = core.url(corrected);
   const sync = (target, row) => core.applyConfig({config: [candidate], sets: {[candidate.setCode]: row}},
@@ -161,7 +225,8 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
   const reopened = sync(corrected, {hold});
   assert.equal(reopened.sets[candidate.setCode].hold, undefined);
   assert.equal(reopened.sets[candidate.setCode].holdHistory[0].reason, hold.reason);
-  assert.equal(core.choose(reopened.config, reopened, at), corrected);
+  assert.equal(core.choose(reopened.config, reopened, at), null, 'correcting the name preserves the retry interval');
+  assert.equal(core.choose(reopened.config, reopened, new Date(start + 14 * core.DAY).toISOString()), corrected);
   location.href = corrected.url;
   assert(core.decide(corrected, reopened.sets[candidate.setCode], readPage(corrected.set, corrected.year)).exportCsv);
   assert.throws(() => core.decide(corrected, null, {...page, url: corrected.url}), /set-option-mismatch/);
@@ -178,10 +243,15 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
     assert.deepEqual(sync(target,row).sets[candidate.setCode].hold,row.hold);
   }
   assert.equal(readPage(candidate.set, candidate.year - 1).setNameHint, undefined);
+  assert.equal(readPage(candidate.set, candidate.year - 1).setOptions, undefined);
   assert.equal(readPage(candidate.set).setNameHint, undefined);
   fields.grader.value = 'cgc';
   assert.equal(readPage(candidate.set, candidate.year).setNameHint, undefined);
+  assert.equal(readPage(candidate.set, candidate.year).setOptions, undefined);
   fields.grader.value = 'psa';
+  fields.category.value = 'sports';
+  assert.equal(readPage(candidate.set, candidate.year).setOptions, undefined);
+  fields.category.value = 'tcg-cards';
   fields.set_name.options.push({ value: candidate.set });
   assert.equal(readPage(candidate.set, candidate.year).setNameHint, undefined);
   doc.body.innerText = 'Access denied';
@@ -261,12 +331,21 @@ try {
   assert.equal(expansion.load(root).activeStage, 1);
   const held = sample[0];
   const holdReceipt = { version: 1, kind: 'gemrate-source-hold-v1', jobId: job,
-    setCode: held.setCode, url: held.url, at, temporary: false, reason: 'set-option-mismatch' };
+    setCode: held.setCode, url: held.url, at, stage: 'provider-check', temporary: false, reason: 'set-option-mismatch' };
   const holdPath = path.join(store, 'browser-receipts', job + '.receipt.json');
   write(holdPath, holdReceipt);
   write(path.join(store, 'browser-receipts.json'), { receipts: {
-    [job]: { held: true, status: 'complete', setCode: held.setCode, metadataSha256: hash(fs.readFileSync(holdPath)) }
+    [job]: { held: true, status: 'complete', checkedAt: at, setCode: held.setCode, metadataSha256: hash(fs.readFileSync(holdPath)) }
   } });
+  const progress = expansion.buildProgress(root, store);
+  assert.deepEqual(progress.sets[held.setCode], { status: 'failed', at, reason: 'set-option-mismatch' });
+  assert.deepEqual(progress.sets[sample[1].setCode], { status: 'untried' });
+  assert.deepEqual(expansion.mergeProgress(root, progress, { version: 1, sets: { [held.setCode]: { status: 'untried' } } }), progress);
+  assert.throws(() => expansion.validateProgress(root, { version: 1, sets: {
+    [held.setCode]: { status: 'failed', at, reason: 'private path' }
+  } }), /Invalid/);
+  const m2a = sample.find(s => s.setCode === 'M2A');
+  receipts.validateHold({ ...holdReceipt, setCode: 'M2A', url: core.url({ ...m2a, set: m2a.previousSetName }) }, root);
   expansion.markReferenceOnly(root, store, held.setCode, job, 'No exact option');
   write(path.join(store, 'manifest.json'), { files: sample.slice(1).map(s => ({ status: 'review',
     context: { set: s.set, year: s.year }, expansionReview: { setCode: s.setCode, matched: 0, reason: 'fixture' } })) });
@@ -365,6 +444,7 @@ try {
   const received = receipts.receive(root, yearlyStore, downloads, at);
   assert.equal(received.queuedCsv, 3);
   assert.equal(received.summary.provisionalSets.confirmed, 3);
+  assert.deepEqual(expansion.buildProgress(root, yearlyStore).sets['SM-P-2017'], { status: 'matched', at });
   const row = { 'Card #': '141', Name: 'Same Name', Parallel: 'Base' };
   const identities = new Set();
   for (const result of received.results) {
@@ -396,6 +476,93 @@ try {
   const next = expansion.monitor(root, yearlyStore, { advance: true, at });
   assert.equal(next.status, 'reconciliation-hold');
   for (const s of yearly) assert(next.unresolved.includes(s.setCode));
+
+  const optionStore = path.join(temp, 'option-store'), optionDownloads = path.join(temp, 'option-downloads');
+  fs.mkdirSync(optionStore);
+  fs.writeFileSync(path.join(optionStore, '.gitignore'), '*\n');
+  const optionReceipts = [
+    ['M6A', ['Pokemon Japanese M6-Other Set', 'Pokemon Japanese m6A-Anniversary Set']],
+    ['M6', ['Pokemon Japanese M6-Storm Emerald', 'Pokemon Japanese m6-Storm Emerald Alternate']],
+    ['SM11', ['Pokemon Japanese Sun & Moon Miracle Twin Expansion', 'Pokemon Japanese Sun & Moon Lost Thunder']],
+    ['M5', ['Pokemon Japanese M5-Abyss Eye', 'Pokemon Japanese Other Set']],
+    ['S8', ['Pokemon Japanese Sword & Shield Fusion Art', 'Pokemon Japanese Sword & Shield Blue Sky Stream']],
+    ['SV9A', ['Pokemon Japanese Sv9a-Heatwave Arena', 'Pokemon Japanese Sv9a-Heatwave Arena']],
+    ['SV9', ['Pokemon Japanese Sv9a-Sibling', 'Pokemon Japanese SV9-Fixture']]
+  ].map(([code, names], index) => {
+    const target = secondTargets.find(s => s.setCode === code);
+    const jobId = '33333333-3333-4333-8333-33333333333' + index;
+    return { ...holdReceipt, jobId, setCode: code, url: target.url,
+      setOptions: { url: target.url, year: target.year, grader: 'psa', category: 'tcg-cards', names } };
+  });
+  const [unique] = optionReceipts;
+  assert.throws(() => receipts.validateHold({ ...unique, setOptions: { ...unique.setOptions, year: 2025 } }, root), /Unproven collector set options/);
+  assert.throws(() => receipts.validateHold({ ...unique, setOptions: { ...unique.setOptions, category: 'sports' } }, root), /Unproven collector set options/);
+  assert.throws(() => receipts.validateHold({ ...unique, setOptions: { ...unique.setOptions, url: 'https://example.invalid/item-details' } }, root), /Unproven collector set options/);
+  for (const receipt of optionReceipts) {
+    write(path.join(optionDownloads, 'GemRate-Auto', 'pending', receipt.jobId, 'receipt.json'), receipt);
+  }
+  assert.equal(receipts.receive(root, optionStore, optionDownloads, at).status, 'received');
+  const updated = expansion.buildProgress(root, optionStore);
+  assert.equal(updated.sets.M6A.status, 'untried');
+  assert.equal(updated.sets.M6A.correction.status, 'confirmed-from-page');
+  assert.equal(updated.sets.M6A.correction.set, 'Pokemon Japanese m6A-Anniversary Set');
+  assert.equal(updated.sets.SV9.correction.set, 'Pokemon Japanese SV9-Fixture', 'the hyphen prevents a sibling code from matching');
+  assert.deepEqual(updated.sets.M6.suggestion, { status: 'needs-confirmation', at, options: optionReceipts[1].setOptions.names });
+  assert.deepEqual(updated.sets.SM11.suggestion, { status: 'needs-confirmation', at, options: [optionReceipts[2].setOptions.names[0]] });
+  assert.deepEqual(updated.sets.S8.suggestion, { status: 'needs-confirmation', at, options: [optionReceipts[4].setOptions.names[0]] });
+  assert.deepEqual(updated.sets.SV9A.suggestion, { status: 'needs-confirmation', at, options: [optionReceipts[5].setOptions.names[0]] });
+  assert.equal(updated.sets.SV9A.correction, undefined, 'duplicate options are ambiguous even when their text is identical');
+  assert.equal(updated.sets.M5.status, 'failed', 'an existing exact name cannot reset the queue');
+  assert.equal(updated.sets.M5.correction, undefined);
+  assert.deepEqual(expansion.mergeProgress(root, progress, updated).sets.M6A, updated.sets.M6A, 'published correction resets failed status');
+  assert.deepEqual(expansion.mergeProgress(root, updated, progress).sets.M6A, updated.sets.M6A, 'stale receipts cannot undo a correction');
+  const newConfig = build(root);
+  const corrected = newConfig.advancedExpansion.targets.find(s => s.setCode === 'M6A');
+  assert.equal(corrected.set, updated.sets.M6A.correction.set);
+  assert.equal(corrected.nameStatus, 'confirmed-from-page');
+  assert.equal(newConfig.advancedExpansion.targets.find(s => s.setCode === 'SM11').set, stage2Plan.find(s => s.setCode === 'SM11').set);
+  const state = { config: secondTargets, newSetDay: core.day(at), sets: { M6A: {
+    expansionFailure: { at, stage: 'provider-check', reason: 'set-option-mismatch' },
+    expansionRetryStartedAt: at
+  } } };
+  core.applyConfig(state, { schema: 1, version: newConfig.advancedExpansion.version,
+    targets: core.withExpansion(newConfig.targets, newConfig.advancedExpansion.targets) }, at);
+  assert.equal(core.expansionFailure(state.sets.M6A), null);
+  assert.equal(core.choose([corrected], state, at), null, 'new name keeps the already spent daily slot');
+  assert.equal(core.choose([corrected], state, new Date(start + core.DAY).toISOString()), corrected);
+  assert.deepEqual(expansion.buildProgress(root, optionStore).sets.M6A, updated.sets.M6A, 'old mismatch does not reappear on rebuild');
+
+  const digestPath = path.join(root, 'data/daily-digest.json');
+  const candidateCard = (id, printed) => ({ id, name: `Fixture [${printed}]` });
+  const repeated = candidateCard('card-1', 'M6a 1/100'), tied = candidateCard('card-2', 'M6 1/100');
+  const digest = { date: '2026-12-20', profiles: [
+    { id: 'user-priority', candidates: [repeated, tied] },
+    { id: 'user-value', candidates: [repeated, candidateCard('card-3', 'M5 1/100')] },
+    { id: 'unrelated-profile', candidates: [candidateCard('ignore-me', 'M6a 2/100')] }
+  ], storeSheet: { rows: [repeated, candidateCard('card-4', 'm5 2/100'), candidateCard('card-5', 'S-P 140'),
+    candidateCard('card-6', 'SM-P 249'), candidateCard('card-7', 'SM3+ 1/100')] } };
+  write(digestPath, digest);
+  const today = build(root), queued = today.advancedExpansion.targets;
+  const refreshed = () => JSON.parse(fs.readFileSync(path.join(root, expansion.PROGRESS)));
+  assert.deepEqual(refreshed().candidateCoverage, { date: digest.date, total: 7, queued: 6, notQueued: 1,
+    notQueuedSets: [{ setCode: 'S-P', status: 'candidate set not queued', cardIds: ['card-5'] }] });
+  assert.equal(queued.find(s => s.setCode === 'SM3+').candidateCount, 1);
+  assert(queued.filter(s => s.printedSetCode === 'SM-P').every(s => s.candidateCount === undefined));
+  assert.equal(core.choose(queued, {}, at).setCode, 'M5', 'count includes both profile and store-sheet cards');
+  const failed = { sets: { M5: { expansionFailure: { at: new Date(start - core.DAY).toISOString(), reason: 'page-not-ready' } } } };
+  assert.equal(core.choose(queued, failed, at).setCode, 'M6A', 'skip failures and break count ties by the original order');
+  const firstCoverage = refreshed().candidateCoverage;
+  digest.date = '2026-12-21';
+  digest.storeSheet.rows = [candidateCard('card-8', 'M6 2/100'), candidateCard('card-9', 'S7R 1/100')];
+  write(digestPath, digest);
+  const tomorrow = build(root);
+  assert.equal(core.choose(tomorrow.advancedExpansion.targets, {}, at).setCode, 'M6', 'daily rebuild changes the priority');
+  assert.notEqual(tomorrow.advancedExpansion.version, today.advancedExpansion.version);
+  assert.deepEqual(refreshed().candidateCoverage.notQueuedSets, [{ setCode: 'S7R', status: 'candidate set not queued', cardIds: ['card-9'] }]);
+  assert.deepEqual(refreshed().sets.M6A, updated.sets.M6A);
+  assert.deepEqual(expansion.mergeProgress(root, refreshed(), { ...updated, candidateCoverage: firstCoverage }).candidateCoverage,
+    refreshed().candidateCoverage, 'older receipt checkpoints preserve the current daily coverage');
+  assert.deepEqual(expansion.buildProgress(root, optionStore).candidateCoverage, refreshed().candidateCoverage);
 } finally {
   assert.equal(path.dirname(temp), os.tmpdir());
   fs.rmSync(temp, { recursive: true, force: true });
@@ -413,3 +580,40 @@ console.log(JSON.stringify({ result: 'PASS', baselinePeak: baseline.largest, fir
     changedDays: patrolChanges.length, firstChanges: patrolChanges.slice(0, 5),
     added: patrolChanges.flatMap(row=>row.added).length, removed: patrolChanges.flatMap(row=>row.removed).length,
     oldPeak: oldReplay.largest, newPeak: newReplay.largest } }));
+
+require('node:test').test('the collector writes mismatch evidence from the loaded page', async () => {
+  const set = sample[0], jobId = '44444444-4444-4444-8444-444444444444';
+  const saved = { collector: { enabled: true, sets: {}, active: {
+    id: jobId, set, tabId: 42, openedAt: Date.now() - 65000, startedAt: new Date().toISOString()
+  } } };
+  const event = { addListener() {} };
+  const japanese = 'Pokemon Japanese M6a-Fixture';
+  const fields = { year: { value: String(set.year) }, grader: { value: 'psa' }, category: { value: 'tcg-cards' },
+    set_name: { value: japanese, options: [{ value: japanese, selected: true }, { value: 'Pokemon English Fixture' }] } };
+  const document = { getElementById: id => fields[id], querySelectorAll: () => [] };
+  const readPage = new vm.Script('(' + core.readPage.toString() + ')').runInNewContext({ document, location: { href: set.url } });
+  const downloaded = [], inspected = [], closed = [];
+  const chrome = {
+    alarms: { create() {}, onAlarm: event },
+    runtime: { getManifest: () => ({ version: '0.1.9' }), onStartup: event, onInstalled: event, onMessage: event },
+    storage: { local: { get: async key => ({ [key]: structuredClone(saved[key]) }), set: async fields => Object.assign(saved, fields) } },
+    scripting: { executeScript: async ({ target, func, args }) => {
+      assert.equal(func, core.readPage);
+      inspected.push(target.tabId);
+      return [{ result: readPage(...args) }];
+    } },
+    downloads: { onDeterminingFilename: event, onChanged: event, download: async ({ url }) => {
+      downloaded.push(JSON.parse(decodeURIComponent(url.split(',')[1])));
+    } },
+    tabs: { onUpdated: event, remove: async id => closed.push(id) }
+  };
+  const workerSource = fs.readFileSync(path.join(__dirname, 'gemrate-collector-extension/service-worker.js'), 'utf8');
+  await vm.runInNewContext(workerSource + '\ntick()', { chrome, importScripts() {}, GemRateCollector: core });
+  assert.deepEqual(inspected, [42]);
+  assert.deepEqual(closed, [42]);
+  assert.equal(downloaded.length, 1);
+  assert.equal(downloaded[0].kind, 'gemrate-source-hold-v1');
+  assert.equal(downloaded[0].reason, 'set-option-mismatch');
+  assert.deepEqual(downloaded[0].setOptions, { url: set.url, year: set.year, grader: 'psa', category: 'tcg-cards', names: [japanese] });
+  receipts.validateHold(downloaded[0], ROOT);
+});
