@@ -6,6 +6,7 @@ const challengeConfig = require('../data/challenge-tier-config.json');
 const { buildChallengeHistory } = require('./digest_challenge_history');
 const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
+const {blend} = require('./psa10_cross_source_blend');
 const DAY = 86400000;
 const DEPARTURE_REASON_LABELS = [
   [/^利益条件$/, '利益が足りない'],
@@ -68,6 +69,17 @@ function departureMoves(row, detail) {
 }
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
+function psa10CrossSourceCautions(root, digest) {
+  const snapshot = readJson(path.join(root, 'data/psa10-cross-source.json'), null);
+  if (snapshot?.input !== 'live' || snapshot.fetch?.status !== 'success' || snapshot.date !== digest.date
+      || !Array.isArray(snapshot.cards)) return;
+  const candidateIds = new Set(digest.profiles.flatMap(profile =>
+    [...profile.candidates, ...profile.gained, ...(profile.challenge?.candidates || [])].map(row => row.id)));
+  const cautions = Object.fromEntries(snapshot.cards
+    .filter(row => row && candidateIds.has(row.id) && blend(row.mintorePrice, row.psaIndexPrice).mismatch)
+    .map(row => [row.id, [row.mintorePrice, row.psaIndexPrice]]));
+  if (Object.keys(cautions).length) digest.psa10CrossSourceCautions = cautions;
+}
 function digestPurchase(row) {
   const p = row.metrics?.purchase || {};
   const shopPrice = row.stockWatch !== true && !row.baselineRetained && p.available !== false && Number.isFinite(p.price);
@@ -489,6 +501,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::sell cautions not built: ' + error.message);
   }
+  psa10CrossSourceCautions(root, digest);
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }
