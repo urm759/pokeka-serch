@@ -396,6 +396,10 @@ function addCeilingWatch(root, digest, now) {
     const result = require('./ceiling_watch').build(root, now);
     if (!result) return;
     if (result.frozenNote) digest.ceilingWatch = { frozenNote: result.frozenNote };
+    else if (result.cards.length) {
+      const cards = result.cards.sort((a, b) => b.risePct - a.risePct || a.id.localeCompare(b.id)).slice(0, 20);
+      digest.ceilingWatch = { asOf: result.asOf, cards };
+    }
     for (const [id, title] of Object.entries(result.marks)) {
       const warning = digest.cardWarnings[id] ||= {};
       warning.ceiling = title;

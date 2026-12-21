@@ -1138,6 +1138,16 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       '<ul>'+items+'</ul>'+explanation('<p>マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚のうち、値段が下げ止まり、ほかの印と合わせて3つ以上出ているカードです。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'</p>'+
       '<p>何円まで上がるかは出しません。印の期間と幅は、30・60・91日後の答え合わせで調整します（'+esc(b.asOf)+' の相場）。</p>')+'</section>';
   }
+  function ceilingWatchHtml(watch,profile){
+    if(!watch?.cards?.length&&!watch?.frozenNote)return '';
+    var title='天井圏ウォッチ（参考）',cards=watch.cards||[];
+    var items=cards.map(function(x){
+      var signals=cardWarningFacts(x).ceiling;
+      return '<li'+cardRowAttrs('ceiling-watch',x.id)+'><div class="name">'+nameHtml(x,profile)+ceilingChip(signals)+'</div><div class="row"><span>PSA10 <b>'+yen(x.psa10)+'</b></span><span>'+esc(signals||'')+'</span></div></li>';
+    }).join('');
+    return '<section id="ceiling-watch">'+(items?'<details class="formal"><summary>'+title+' '+cards.length+'枚</summary><ul>'+items+'</ul></details>':
+      '<h2>'+title+'</h2><p class="reason">'+esc(watch.frozenNote)+'</p>')+backToToc()+'</section>';
+  }
   // Weekly capacity (4-J AG): reference only. Funds are typed here and kept only in this browser (localStorage).
   // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
   var FUNDS_KEY='pokeka-digest-funds',DEFAULT_FUNDS=4500000,XP_CONCURRENT=3;
@@ -1632,6 +1642,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     var background=[
       ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p,challengeBefore.get(p.id))];}),
       ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles)],
+      ['ceiling-watch','天井圏',ceilingWatchHtml(d.ceilingWatch,own[0]||profiles[0])],
       ['formal','正式4条件',formalHtml]
     ];
     var toc='<nav id="digest-toc" aria-label="目次">'+front.concat(background,[['holdings','手持ちの見直し',true],['notices','お知らせ',notices]]).filter(function(s){return s[2];}).map(function(s){
@@ -1669,6 +1680,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       var background=target.closest('.digest-background');
       if(background)background.open=true;
       if(target.id==='planning'||target.id==='holdings')target.querySelector('details').open=true;
+      if(target.id==='ceiling-watch'&&target.querySelector('details'))target.querySelector('details').open=true;
       if(link.classList?.contains('sheet-jump')){
         var toggle=document.getElementById('storeSheetNew');
         if(toggle.getAttribute('aria-pressed')==='true')toggle.click();
