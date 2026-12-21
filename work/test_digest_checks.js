@@ -51,7 +51,8 @@ function element(tag = 'div') {
 function page({ storage = new Map(), online = true, enabled = true, hash = '', cached = false, initialDigest = digest } = {}) {
   const events = new Map(), timers = new Map(), requests = [], timeline = [];
   const elements = Object.fromEntries(['meta', 'list', 'offline-banner', 'checks-key', 'checks-claim',
-    'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list', 'checked-count'].map(id => [id, element()]));
+    'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list', 'checked-count',
+    'holdings-list', 'holdings-market', 'holdings-retry'].map(id => [id, element()]));
   elements['checks-claim'].disabled = elements['checks-connect'].disabled = true;
   let buttons = [], time = now, timerId = 0, remote = {}, workerStatus, putResponse;
   let shownDigest = initialDigest;
@@ -67,7 +68,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
       this.replaceChildren();
       const stack = [this];
       // Track the report ancestors that can hold a check button or a jump target.
-      const tags = /<(\/?)(details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>|<span\b[^>]* data-card-id="([^"]+)"[^>]*>/g;
+      const tags = /<(\/?)(section|details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>|<span\b[^>]* data-card-id="([^"]+)"[^>]*>/g;
       for (const [, closing, tag, attrs, id, name, plan, pressed, label, cardId] of markup.matchAll(tags)) {
         if (closing) {
           stack.pop();
@@ -81,6 +82,13 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
           stack.at(-1).append(node);
           stack.push(node);
           if (node.id.startsWith('sheet-')) reportRows.set(node.id, node);
+          if (node.id === 'headline') {
+            reportRows.set(node.id, node);
+            node.querySelectorAll = selector => this.querySelectorAll(selector).filter(child => node.contains(child));
+            Object.defineProperty(node, 'outerHTML', {
+              set: replacement => { this.innerHTML = markup.replace(/<section id="headline"[\s\S]*?<\/section>/, () => replacement); },
+            });
+          }
         } else if (cardId && stack.at(-1).classList.contains('change-line')) {
           const card = element('span');
           card.dataset.cardId = cardId;
@@ -185,9 +193,21 @@ async function run() {
   assert.ok(checkedSpan.classList.contains('is-checked'));
   assert.ok(!uncheckedSpan.classList.contains('is-checked'));
   assert.ok(!line.classList.contains('is-checked'));
-  const savedHeadline = page({ initialDigest: headlineDigest, storage: headline.storage });
+  const savedState = { cards: { 'pk-78744': { on: true, at: new Date(now).toISOString() } }, pending: [] };
+  const savedHeadline = page({ initialDigest: headlineDigest, online: false,
+    storage: new Map([[stateStorage, JSON.stringify(savedState)], [keyStorage, key]]) });
   await settle();
-  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [true, false]);
+  assert.equal(savedHeadline.buttons('pk-78744')[0].attributes['aria-pressed'], 'true');
+  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [true, false],
+    'saved checks highlight the headline after the holdings render replaces it');
+  const remoteAt = new Date(now + 1000).toISOString();
+  savedHeadline.setRemote({ 'pk-78744': { on: false, at: remoteAt }, 'pk-2242': { on: true, at: remoteAt } });
+  savedHeadline.navigator.onLine = true;
+  await savedHeadline.emit('online');
+  await settle();
+  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [false, true]);
+  assert.equal(savedHeadline.buttons('pk-78744')[0].attributes['aria-pressed'], 'false');
+  assert.equal(savedHeadline.buttons('pk-2242')[0].attributes['aria-pressed'], 'true');
   await headline.toggle(headlineButton);
   assert.ok(!checkedSpan.classList.contains('is-checked'));
 
