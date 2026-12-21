@@ -3,6 +3,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const decisionModel = require('../decision-model');
 const challengeConfig = require('../data/challenge-tier-config.json');
+const psaPublication = require('./psa_plan_publication');
 const { buildChallengeHistory } = require('./digest_challenge_history');
 const { readHistory } = require('./history_partitions');
 const marketTrend = require('./build_market_trend');
@@ -423,6 +424,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
   const file = path.join(root, 'data/daily-digest.json'), previous = readJson(file, null), today = jstDate(now);
+  const psaInputs = fs.existsSync(path.join(root, psaPublication.serviceFile)) ? psaPublication.readInputs(root) : null;
   const prior = previous?.current?.date !== today ? previous?.current : previous?.baselineState;
   const baseline = prior?.date === jstDate(now - DAY) ? prior : null;
   const planOf = url => url && new URL(url, 'https://example.invalid').searchParams.get('psaPlan');
@@ -493,6 +495,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     return transitionLog.find(e => e?.profile === profile && e.id === id && e.e === 'out' && e.at === at && e.name)?.name;
   }
   const digest = { version: 1, generatedAt: new Date(now).toISOString(), auditAt: audit.at || null, date: today,
+    ...(psaInputs && {psaServices: psaPublication.publication(psaInputs, previous?.psaServices, now)}),
     rule: '正式条件とマイ条件の候補。前日比は日本時間の前日の最後の状態と比べる', llmCalls: 0, sourceRequests: 0,
     baseline: baseline ? { date: baseline.date, at: baseline.at } : null,
     profiles: profiles.map(p => {
@@ -596,7 +599,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   digest.challengeRules = {
     share: challengeConfig.challengeShare,
     cardShare: challengeConfig.challengeCardPct,
-    plans: Object.keys(challengeConfig.returnDays),
+    plans: challengeConfig.plans,
   };
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;

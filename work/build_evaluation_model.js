@@ -61,7 +61,8 @@ function main() {
       ? ["x-141447"]
       : []
   );
-  const fee = 12980;
+  const fee = require('../psa-plan-model').auditFee(readJson('data/psa-japan-services.json'));
+  if (fee == null) throw new Error('PSA Japan audit fee is missing');
   const rows = cards.map((card) => {
     const raw = Number(card.price || 0);
     const psa10 = Number(card.snkPsa10Price || 0);

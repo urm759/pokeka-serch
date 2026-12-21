@@ -2,12 +2,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const model = require('../psa-plan-model');
-const services = require('../data/psa-japan-services.json');
+const services = require('./fixtures/psa-japan-services.json');
 const { load } = require('./audit_search_profit_consistency');
 
 const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const at = '2026-12-02T12:00:00+09:00';
-const open = query => load(app, at, { url: 'https://example.test/?' + query, fixedModelClock: true });
+const open = query => load(app, at, { url: 'https://example.test/?' + query, fixedModelClock: true, psaServices: services });
 const unaffiliated = 'Collectors Club 未入会・バルクは比較試算のみ';
 const minimum = 'バルクは1回15枚以上が必要';
 

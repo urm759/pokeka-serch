@@ -28,7 +28,7 @@ probeButton.onclick=()=>setTimeout(async()=>{
   Object.assign(state,{minRoi:null,minExpectedProfitFilter:null,minExpectedRoiFilter:null,minStressExpectedProfitFilter:null,minStressExpectedRoiFilter:null,
     minPrice:null,maxPrice:null,minPsa10:0,maxPsa10:null,psa9RatioMin:null,psa9RatioMax:null,minPurchaseLimitRatio:null,
     hideThinDemand:false,hideReview:false,fundingOnly:false,officialOnly:false,year2020:false,
-    fee:10980,lockDays:147,exitPolicy:'both',saleFeeRate:8,saleExtraCost:0,buybackDeductionRate:5,minExpectedProfit:0,minExpectedRoi:10,minAnnualEfficiency:40});
+    exitPolicy:'both',saleFeeRate:8,saleExtraCost:0,buybackDeductionRate:5,minExpectedProfit:0,minExpectedRoi:10,minAnnualEfficiency:40});
   state.showSkipped=true;state.efficiencyIncludeReference=true;
   for(let i=0;i<3;i++){
     await new Promise(resolve=>setTimeout(resolve,0));

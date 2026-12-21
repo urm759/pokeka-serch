@@ -31,6 +31,14 @@ for (const [name, hash] of Object.entries(protectedHashes)) {
     assert.equal(source.split(input).length, 2);
     source = source.replace(input, 'decisionModel.storeOffers(priceEntries, priceAggregation)');
   }
+  if (name === 'buildShareUrl') {
+    // The PSA defaults follow the plan JSON. Keep the remaining share behavior hash-pinned.
+    source = source.replace(`  if (state.lockDays != null && (url.searchParams.has("lock") || state.lockDays !== psaPlanLockDays(selectedPsaPlan()))) {
+    url.searchParams.set("lock", String(state.lockDays));
+  } else url.searchParams.delete("lock");`, '  url.searchParams.set("lock", String(state.lockDays));')
+      .replace(`  if (els.gradingReserveInput.value !== "") url.searchParams.set("reserve", String(state.gradingReserve));
+  else url.searchParams.delete("reserve");`, '  url.searchParams.set("reserve", String(state.gradingReserve));');
+  }
   assert.equal(createHash('sha256').update(source).digest('hex'), hash, name);
 }
 

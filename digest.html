@@ -16,7 +16,8 @@
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--loss:#b3261e;--accent:#2b5fab;--caution-bg:#fff1cc}
 @media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#ffffff;--line:#34342f;--up:#5cc584;--down:#f5c860;--loss:#f08a80;--accent:#8ab4f8;--caution-bg:#3d3112}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
-main{max-width:720px;margin:0 auto;padding:12px 16px 40px}h1{font-size:19px;margin:8px 0 2px}.meta{color:var(--muted);font-size:13px;margin-bottom:12px}
+main{max-width:720px;margin:0 auto;padding:12px 16px 40px}h1{font-size:19px;margin:8px 0 2px}.meta{color:#6b6b66;font-size:13px;margin-bottom:12px;white-space:pre-line}
+@media (prefers-color-scheme: dark){.meta{color:#b8b8b1}}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
 h2{font-size:16px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .count{font-variant-numeric:tabular-nums}.up{color:var(--up)}.down{color:var(--down)}
@@ -472,7 +473,7 @@ summary{cursor:pointer}
       return Number(b.id==='user-value')-Number(a.id==='user-value');
     }).map(function(p){
       var sale=addDays(date,p.plan.lockDays);
-      return {name:planName(p),returned:junLabel(jun(addDays(date,p.plan.lockDays-7))),
+      return {name:planName(p),returned:junLabel(jun(addDays(date,p.plan.calendarDays ?? p.plan.lockDays-7))),
         start:junLabel(jun(sale)),window:saleWindow(sale),good:seasonal(sale),outlook:outlookFor(d.marketOutlook,sale)};
     });
   }
@@ -1192,7 +1193,7 @@ summary{cursor:pointer}
   function usableFunds(funds){return funds*(1-FUNDS_RESERVE);}
   function loadFunds(){try{var v=Number(localStorage.getItem(FUNDS_KEY));return v>0?v:null;}catch(e){return null;}}
   function planName(p){return String(p.name).replace(/^マイ条件・/,'');}
-  function plannedProfiles(profiles){return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.lockDays>0;});}
+  function plannedProfiles(profiles){return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.available!==false&&p.plan.lockDays>0;});}
   function capacityRows(profiles,funds){
     return plannedProfiles(profiles).map(function(p){
       // The selling cost (extraCost) is paid out of the sale, so it does not tie up money during the return period.
@@ -1658,7 +1659,10 @@ summary{cursor:pointer}
     LEGACY_WARNINGS=d;
     FORMAL_IDS=new Set();
     Object.entries(d.current?.ids||{}).forEach(function(e){if(!/^user-/.test(e[0])&&Array.isArray(e[1]))e[1].forEach(function(id){FORMAL_IDS.add(id);});});
-    document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）';
+    var meta=document.getElementById('meta'),psa=d.psaServices;
+    meta.textContent='更新 '+jst(d.generatedAt)+'（日本時間）';
+    var daysSincePsa=(Date.parse(jstDay())-Date.parse(psa?.changeDate))/86400000;
+    if(psa?.note&&daysSincePsa>=0&&daysSincePsa<7)meta.textContent+='\n'+psa.note;
     var profiles=d.profiles||[],own=profiles.filter(function(p){return /^user-/.test(p.id||'');});
     var formal=profiles.filter(function(p){return !own.includes(p);});
     var challengeBefore=new Map((d.challengeBaseline||[]).map(function(p){return [p.id,p.challenge?.candidates];}));

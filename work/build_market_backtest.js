@@ -5,6 +5,7 @@ const marketModel = require("../market-analysis.js");
 const backtestModel = require("../backtest-model.js");
 const gemRateModel = require("../gemrate-pop-model.js");
 const { buildFloorCalibration } = require("./floor_calibration");
+const psaPlanModel = require("../psa-plan-model");
 
 const ROOT = path.join(__dirname, "..");
 const HISTORY_PATH = path.join(__dirname, "market_backtest_history.json");
@@ -211,16 +212,14 @@ function buildDemand(card, buybackCard, buybackData) {
   return marketModel.evaluateStoreDemand({ rows, psaTx30: card.p10tv30 });
 }
 
-function standardSettings(services) {
-  const plan = services?.plans?.find((entry) => entry.id === "regular" && entry.available !== false)
-    || services?.plans?.find((entry) => entry.available !== false)
-    || { price: 11980, calendarDays: 84 };
-  // Same rule as app.js psaSubmissionShare: per-submission handling and insurance over the default 10 cards.
-  const fees = services?.submissionFees, perSubmission = Number(fees?.handlingFee) + Number(fees?.insurance);
-  const handlingFee = Number.isFinite(perSubmission) && perSubmission >= 0 ? Math.ceil(perSubmission / 10) : Number(services?.handlingFee ?? 1000);
+function standardSettings(services, now) {
+  const plan = psaPlanModel.planById(services, "standard");
+  if (psaPlanModel.problem(plan) || psaPlanModel.submissionProblem(plan, now)) return null;
+  const {official: gradingFee} = psaPlanModel.costs(services, plan, psaPlanModel.defaultBatch, 1);
+  if (gradingFee == null) return null;
   return {
-    gradingFee: Math.max(0, Number(plan.price || 0) + handlingFee),
-    lockDays: Math.max(1, Number(plan.calendarDays || 84) + 7),
+    gradingFee,
+    lockDays: psaPlanModel.lockDays(plan),
     saleFeeRate: 0,
     saleExtraCost: 0,
   };
@@ -311,10 +310,11 @@ function main({ deferLimitForecasts = false } = {}) {
   const { disputedIds, isExcluded: isHistoryExcluded } = historyExclusions();
   const services = readJson(path.join(ROOT, "data", "psa-japan-services.json"), {});
   const marketHistory = readHistory(ROOT, 'work/market_stability_history.json');
-  const settings = standardSettings(services);
   const updatedAt = [dateOnly(meta.updatedAt || meta.generatedAt || floorData.updatedAt), dateOnly(marketHistory.dates?.at(-1))]
     .filter(Boolean).sort().at(-1);
   if (!updatedAt) throw new Error("更新日を特定できません");
+  if (marketHistory.dates?.length) require('./build_return_reference').buildHorizon(marketHistory, services, { reuse: true });
+  const settings = standardSettings(services, Date.parse(updatedAt + 'T23:59:59+09:00'));
   const { calibration, temperature } = buildFloorCalibration(cards, updatedAt, services, isHistoryExcluded, marketHistory);
   const gemRate = readJson(path.join(ROOT, "data", "gemrate-reference-summary.json"), {});
 
@@ -329,14 +329,21 @@ function main({ deferLimitForecasts = false } = {}) {
   marketModel.applyStoreDemandRelativeRanking(demandCards, { strongShare: 0.3 });
   const demandById = new Map(demandCards.map((entry) => [String(entry.id), entry.buybackAnalysis]));
 
-  const candidates = cards.filter((card) => !isHistoryExcluded(String(card.id))).map((card) => buildSnapshotCandidate(
+  const candidates = (settings ? cards : []).filter((card) => !isHistoryExcluded(String(card.id))).map((card) => buildSnapshotCandidate(
     card, floorData.cards?.[card.id], demandById.get(String(card.id)), officialData.cards?.[card.id], settings, updatedAt
   )).filter(Boolean)
     .filter((entry) => Number(entry.card.tv30 || 0) >= 3 || Number(entry.card.p10tv30 || 0) >= 3 || entry.demand.trustedCount > 0)
     .sort((left, right) => right.priority - left.priority)
     .slice(0, MAX_DAILY_CARDS);
 
-  const retentionDays = Math.max(100, settings.lockDays + 35);
+  const lockDaysColumn = backtestModel.SNAPSHOT_SCHEMA.indexOf('lockDays');
+  let retentionDays = Math.max(100, (settings?.lockDays ?? 0) + 35);
+  for (const rows of Object.values(history.cards)) {
+    for (const row of rows) {
+      const days = Number(Array.isArray(row) ? row[lockDaysColumn] : row.lockDays);
+      if (Number.isFinite(days)) retentionDays = Math.max(retentionDays, days + 35);
+    }
+  }
   const cutoff = Date.parse(`${updatedAt}T00:00:00Z`) - (retentionDays - 1) * DAY_MS;
   for (const entry of candidates) {
     const cardId = String(entry.card.id);
@@ -361,7 +368,8 @@ function main({ deferLimitForecasts = false } = {}) {
     record91Days(samples91,snapshots,asOf,cutoff);
     for (let index = 0; index < rows.length; index += 1) {
       const initial = snapshots[index];
-      const horizons = [{ type: "days7", days: 7 }, { type: "days30", days: 30 }, { type: "exit", days: Number(initial.lockDays || 91) }];
+      const horizons = [{ type: "days7", days: 7 }, { type: "days30", days: 30 }];
+      if (Number(initial.lockDays) > 0) horizons.push({ type: "exit", days: Number(initial.lockDays) });
       for (const horizon of horizons) {
         const future = findFuture(rows, index, horizon.days);
         const result = future ? backtestModel.buildOutcome(rows[index], future, horizon.days) : null;
@@ -405,11 +413,11 @@ function main({ deferLimitForecasts = false } = {}) {
     latestSnapshots, outcomes: outcomes.slice(0, 500),
     limitForecastCheckByInitialRatio,
   }), "utf8");
-  console.log(JSON.stringify({ updatedAt, candidates: candidates.length, snapshots: Object.values(history.cards).reduce((sum, rows) => sum + rows.length, 0), outcomes: outcomes.length, lockDays: settings.lockDays }));
+  console.log(JSON.stringify({ updatedAt, candidates: candidates.length, snapshots: Object.values(history.cards).reduce((sum, rows) => sum + rows.length, 0), outcomes: outcomes.length, lockDays: settings?.lockDays ?? null }));
 }
 
 if (require.main === module) {
   if (process.argv.includes("--record-limit-forecasts")) recordSavedLimitForecasts();
   else main({ deferLimitForecasts: process.argv.includes("--defer-limit-forecasts") });
 }
-module.exports = {forEachMarketChange,historyExclusions,record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts,recordFloorFeatures};
+module.exports = {forEachMarketChange,historyExclusions,record91Days,ratioSummary,ratioBands,buildLimitForecastCheck,appendLimitForecasts,recordSavedLimitForecasts,recordFloorFeatures,standardSettings};
