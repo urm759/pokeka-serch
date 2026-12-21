@@ -120,7 +120,8 @@ async function run() {
   assert.equal(lookup.ui.result().phase, 'ready');
   assert.deepEqual(Array.from(lookup.ui.result().ids), candidates.map(card => card.id));
 
-  for (const [id, psaPlan] of [['user-priority','priority'], ['user-value','value'], ['user-xp','express']]) {
+  assert.match(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), /<option value="express">エクスプレス<\/option>/);
+  for (const [id, psaPlan] of [['user-priority','priority'], ['user-value','value']]) {
     const profile = profiles.find(profile => profile.id === id);
     const plan = fixture(profile.url);
     plan.ui.boot();

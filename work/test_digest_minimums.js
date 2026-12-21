@@ -52,7 +52,7 @@ function verifyPlan(profile) {
     .filter(Boolean).map(JSON.parse).filter(r => r.date === digest.date && r.profile === own.id);
   assert.equal(own.challenge.count, challenge.length);
   assert.deepEqual(today.map(r => [r.id,r.basis.buy]), challenge.map(r => [r.id,r.buy]));
-  const label = own.name.replace('マイ条件・','').replace('XP（エクスプレス）','XP');
+  const label = own.name.replace('マイ条件・','');
   for (const c of digest.bottomWatch.cards.filter(c => c.plan === label)) {
     assert.equal(c.candidate, digest.current.ids[own.id].includes(c.id), '底値圏 ' + c.id);
   }

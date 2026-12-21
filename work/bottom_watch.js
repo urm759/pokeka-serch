@@ -23,7 +23,7 @@ const RULE = {
   minSignals: 3, maxCards: 20, historyDays: 120,
 };
 const SIGNALS = ['bottom', 'listing', 'trades', 'pop', 'raw'];
-const PLAN_LABELS = { 'user-priority': 'プライオリティ', 'user-value': 'バリュー', 'user-xp': 'XP' };
+const PLAN_LABELS = { 'user-priority': 'プライオリティ', 'user-value': 'バリュー' };
 
 const shift = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 const daysBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / DAY;
@@ -107,9 +107,10 @@ function build(root, now, personal) {
   if (!asOf) return null;
   const listings = listingDays(root, asOf);
   const gemrate = read(root, 'data/gemrate-reference-summary.json');
-  // One entry per card: the first of the owner's plans (priority, value, XP) whose price window holds it.
+  // One entry per card: the first of the owner's plans whose price window holds it.
   const entries = new Map();
   for (const profile of personal) {
+    if (!Object.hasOwn(PLAN_LABELS, profile.id)) continue;
     for (const w of profile.watch || []) if (!entries.has(w.id)) entries.set(w.id, { ...w, plan: profile.id });
   }
   let eligible = 0;
@@ -128,7 +129,7 @@ function build(root, now, personal) {
     if (s.values[0] !== true || s.count < RULE.minSignals) continue;
     recorded[id] = [s.count, bits(s.values), last[2], positive(last[1]) ? last[1] : null, ratio,
       s.detail.bottom.dropPct ?? null, s.detail.bottom.rangePct ?? null, entry.cap ?? null, entry.plan];
-    shown.push({ id, name: String(entry.name || '').replace(/\s*\(.*$/, '').slice(0, 60), plan: PLAN_LABELS[entry.plan] || entry.plan,
+    shown.push({ id, name: String(entry.name || '').replace(/\s*\(.*$/, '').slice(0, 60), plan: PLAN_LABELS[entry.plan],
       count: s.count, judged: s.judged, signals: bits(s.values), dropPct: s.detail.bottom.dropPct ?? null,
       psa10: last[2], buy: entry.buy ?? null, referenceBuy: entry.buy == null ? (positive(last[1]) ? last[1] : null) : null,
       cap: entry.cap > 0 ? entry.cap : null, candidate: entry.candidate === true, reasons: entry.candidate ? [] : (entry.reasons || []).slice(0, 2) });
@@ -146,7 +147,16 @@ function build(root, now, personal) {
 // Columns: [signals, bits, psa10, raw, psa10/raw, dropPct, rangePct, cap, plan].
 function writeHistory(root, asOf, cards) {
   const saved = read(root, HISTORY_FILE, null);
-  const days = (saved?.version === 1 ? saved.days : []).filter(d => d.date !== asOf && d.date > shift(asOf, -RULE.historyDays));
+  const savedDays = saved?.version === 1 ? saved.days : [];
+  const existing = savedDays.find(d => d.date === asOf);
+  const planColumn = saved?.columns?.indexOf('plan') ?? -1;
+  // Reruns may still use the same observation date after a plan is retired.
+  // Preserve that day's original record and let the live report use the new calculation.
+  if (planColumn >= 0 && Object.values(existing?.cards || {}).some(row => {
+    const plan = row?.[planColumn];
+    return typeof plan === 'string' && !Object.hasOwn(PLAN_LABELS, plan);
+  })) return;
+  const days = savedDays.filter(d => d.date !== asOf && d.date > shift(asOf, -RULE.historyDays));
   days.push({ date: asOf, cards });
   days.sort((a, b) => a.date.localeCompare(b.date));
   const file = path.join(root, HISTORY_FILE);

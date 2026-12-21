@@ -207,8 +207,8 @@ assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+
 assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
-assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
-for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
+assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
+for (const plan of ['value', 'priority']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('<details class="sheet-facts">'), 'PSA10 now is shown unfolded');
@@ -274,9 +274,10 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const result = sheet.assemble(root,{profiles},limits);
   const shared = result.rows.find(r => r.id === 'shared');
   assert.deepEqual(shared.plans.map(p => [p.plan,p.label,p.limits.online,p.limits.stress]), [
-    ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000], ['express','XP',26000,30000],
+    ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000],
   ]);
-  for (const [,plan] of plans) {
+  assert.equal(result.rows.some(r => r.id === 'express'), false);
+  for (const [,plan] of plans.slice(0, 2)) {
     assert.deepEqual(result.rows.find(r => r.id === plan).plans.map(p => p.plan), [plan]);
   }
 }

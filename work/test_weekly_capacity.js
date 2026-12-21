@@ -28,8 +28,6 @@ const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
     plan: { lockDays: 91, fee: 12980, extraCost: 450, purchaseMin: 20000, purchaseMax: 99999 } },
   { id: 'user-value', name: 'マイ条件・バリュー', count: 0, candidates: [],
     plan: { lockDays: 147, fee: 5500, extraCost: 450, purchaseMin: 0, purchaseMax: 30000 } },
-  { id: 'user-xp', name: 'マイ条件・XP（エクスプレス）', count: 1, candidates: [card(60000)],
-    plan: { lockDays: 91, fee: 30980, extraCost: 450, purchaseMin: 60000, purchaseMax: 250000 } },
   { id: 'formal', name: '正式', count: 0, candidates: [], plan: { lockDays: 91, fee: 1, extraCost: 0 } },
 ]};
 
@@ -46,7 +44,7 @@ async function test() {
   assert.doesNotMatch(front, /資金は未入力|1枚あたりの利益は|最初の返却|組み合わせ（1週間）|プランごと|月の利益 ＝/);
   const [conditions, details] = folded.split('</details>');
   assert.match(conditions, /^<summary>条件を変える<\/summary>/);
-  assert.deepEqual(inputIds(conditions), ['mixp', 'buy-user-priority', 'buy-user-value', 'buy-user-xp', 'own-rate']);
+  assert.deepEqual(inputIds(conditions), ['mixp', 'buy-user-priority', 'buy-user-value', 'own-rate']);
   assert.match(conditions, /資金は未入力のため450万円で計算/);
   assert.match(details, /<summary>組み合わせ・くわしく<\/summary>.*1枚あたりの利益は.*最初の返却.*組み合わせ（1週間）.*プランごと.*月の利益 ＝/);
   assert.match(html, /value="4500000"/);
@@ -60,8 +58,6 @@ async function test() {
   // Value: no candidates, the middle of the purchase window: 15,000 + 5,500 = 20,500; 4,050,000 / 22.43 weeks -> 8 cards.
   assert.match(html, /バリュー：今週 <span class="key-num"><b>8枚<\/b><\/span> まで/);
   assert.match(html, /今日は候補なし。仕入れ値は価格帯（¥0〜¥30,000）の中央/);
-  // XP: 91,430 per card -> 3 cards, not limited yet.
-  assert.match(html, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで<\/div>/);
   assert.doesNotMatch(html, /正式：今週/, 'formal URLs are not part of the owner capacity');
   // Owner 12-12 split, 12-13 B: each weekly card ties up cost x weeks out. Priority 52,980 x 14.43 = 764,425; value 20,500 x 22.43 = 459,786.
   // Value only: 4,050,000 / 459,786 -> 8. Two priority cards leave 2,521,149 -> 5 value cards.
@@ -77,12 +73,11 @@ async function test() {
   assert.match(details, /1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します/);
   assert.match(html, /<summary>組み合わせ・くわしく<\/summary>/);
   assert.match(html, /どこにも送りません/);
-  // Saved funds are used, and XP stops at three cards out at once.
+  // Saved funds are used.
   const rich = await render(digest, '10000000');
   assert.match(rich, /value="10000000"/);
   assert.doesNotMatch(rich, /未入力のため/);
   assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>11枚<\/b>/);
-  assert.match(rich, /XP（エクスプレス）：今週 <span class="key-num"><b>3枚<\/b><\/span> まで <span class="chip muted">同時3枚まで（出し直し中を含む）<\/span>/);
   // Owner 12-13 calculator: monthly profit and what a monthly target needs (expected profit of today's candidates).
   // Priority profit 20,000, value 10,000; a month is 52/12 weeks. Value only 8 a week -> 346,667 -> shown as 347,000.
   const withProfit = { ...digest, profiles: digest.profiles.map(p => p.id === 'user-priority' ? { ...p, candidates: p.candidates.map(c => ({ ...c, profit: 20000 })) }
@@ -135,7 +130,7 @@ async function test() {
   // Without plan data (an older digest) the section is left out.
   const old = await render({ ...digest, profiles: digest.profiles.map(({ plan, ...p }) => p) });
   assert.doesNotMatch(old, /提出の配分/);
-  console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, XP limit, local-only funds');
+  console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, local-only funds');
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });

@@ -163,13 +163,13 @@ function fixture(variant) {
   if (far) delete warnings.sell;
   return {date:at.slice(0,10), auditAt:at, generatedAt:at, cardWarnings:{[id]:warnings},
     profiles:[
-      {id:'user-priority', name:'プライオリティ', url:profileUrl('priority'), count:1, candidates:[purchaseRow], lost:[departure]},
+      {id:'user-priority', name:'プライオリティ', url:profileUrl('priority'), count:0, candidates:[], lost:[departure],
+        challenge:{count:1, candidates:[{...purchaseRow,eye:true}], gained:[name]}},
       {id:'user-value', name:'バリュー', url:profileUrl('value'), count:1, gained:[{...purchaseRow}], entry:{pendingCount:0,recentDepartures:[{...departure}]},
         challenge:{count:0, candidates:[], lost:[name]}},
-      {id:'user-xp', name:'XP', url:profileUrl('express'), count:0, challenge:{count:1, candidates:[{...purchaseRow,eye:true}], gained:[name]}},
       {id:'formal-value', name:'正式条件・バリュー', url:profileUrl('value'), count:1, candidates:[{...purchaseRow}]},
     ],
-    challengeBaseline:[{id:'user-value',challenge:{candidates:[{id,name}]}},{id:'user-xp',challenge:{candidates:[]}}],
+    challengeBaseline:[{id:'user-value',challenge:{candidates:[{id,name}]}},{id:'user-priority',challenge:{candidates:[]}}],
     marketCandidateHistory:stock ? [{date:'2026-12-18',ids:{'user-value':[id]}}] : [],
     storeSheet:{rows:[{...row, buy:stock||oneShop?null:12000, cap:noLimit||oneShop?null:20000, psa10:100000, reach:!far,
       caution:far?0:14000, limits:plan.limits, plans:[plan], singleSource:evidence,
@@ -213,7 +213,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
       assert.ok(chips.has(key), variant + ' ' + list + '/' + key + ' missing');
     }
   }
-  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','ceiling-watch','candidates','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
+  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','ceiling-watch','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
     variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
     ...(variant === 'stock' ? [] : ['headline-holdings']),
     variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
@@ -241,10 +241,9 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-warning-parity-'));
 try {
   fs.mkdirSync(path.join(root,'data'));
   const distinct = fixture('near');
-  const arrays = [distinct.profiles[0].candidates, distinct.profiles[0].lost,
+  const arrays = [distinct.profiles[0].challenge.candidates, distinct.profiles[0].lost,
     distinct.profiles[1].gained, distinct.profiles[1].entry.recentDepartures,
-    distinct.profiles[2].challenge.candidates, distinct.storeSheet.rows, distinct.aiPicks.picks, distinct.bottomWatch.cards,
-    distinct.profiles[3].candidates];
+    distinct.storeSheet.rows, distinct.aiPicks.picks, distinct.bottomWatch.cards, distinct.profiles[2].candidates];
   const ids = arrays.map(([card], i) => { card.id = 'card-' + i; return card.id; });
   distinct.storeSheet.rows[0].plans[0].psa9LossWarning = undefined;
   const shop = distinct.storeSheet.rows[0], watch = distinct.bottomWatch.cards[0];
