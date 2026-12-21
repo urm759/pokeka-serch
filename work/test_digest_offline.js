@@ -9,7 +9,12 @@ const root = path.join(__dirname, '..');
 const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
 const syncUrl = new URL('./personal-sync.js?v=1', pageUrl).href;
-const old = {generatedAt:'2026-12-13T23:38:20.663Z', profiles:[]};
+const oldCard = {id:'pk-1', name:'保存済みカード', buy:15000, cap:10000};
+const old = {generatedAt:'2026-12-13T23:38:20.663Z',
+  profiles:[{id:'user-value', name:'バリュー', candidates:[oldCard], gained:[oldCard]}],
+  storeSheet:{rows:[{...oldCard, limits:{stress:12000}, plans:[
+    {plan:'value', buy:15000, limits:{stress:12000}, profit:3500, roi:23.3},
+  ]}]}};
 const latest = {generatedAt:'2026-12-14T02:20:36.444Z', profiles:[]};
 const worker = new Map(), cachesByName = new Map(), requests = [];
 let offline = false, storageUnavailable = false, digest = latest;
@@ -114,6 +119,13 @@ async function run() {
   await settle();
   assert.match(elements.meta.textContent, /08:38/);
   assert.equal(elements['offline-banner'].hidden, false);
+  assert.equal((elements.list.innerHTML.match(/class="check-toggle"/g)||[]).length, 1);
+  const cachedRow = elements.list.innerHTML.match(/<li id="sheet-pk-1".*?<\/li>/)[0];
+  const [visible, details] = cachedRow.split('<details');
+  assert.match(visible, /class="check-toggle"/);
+  assert.match(visible, /今の最安 ¥15,000（ギリギリライン超え）/);
+  assert.doesNotMatch(visible, /期待利益/);
+  assert.match(details, /期待利益 <b>¥3,500<\/b>/);
   document.visibilityState = 'hidden';
   pageEvents.get('visibilitychange')();
   assert.equal(pageFetches, 1);
