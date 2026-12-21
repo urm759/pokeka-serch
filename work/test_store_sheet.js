@@ -265,7 +265,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
-  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10が急に増加']]) {
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10 増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
     assert.ok(item.split('<details')[0].includes(warning), warning + ' stays on the folded card, outside its details');
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
