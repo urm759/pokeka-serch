@@ -54,12 +54,56 @@
   const hasBudget=(state,at)=>(state.attempts||state.checks||[]).filter(c=>day(c.at)===day(at)).length<25;
   const checked=old=>old?.checkedAt||old?.checkedDay||'';
   const usesNewSetSlot=(set,old)=>!set.cards&&Boolean(set.expansionRank||!checked(old));
+  const isNewExpansion=(set,old)=>Boolean(set.expansionRank&&!set.cards&&!checked(old));
+  const nameMismatch=hold=>hold?.stage==='provider-check'&&/^set-option-mismatch(?: — (.+))?$/.exec(hold.reason);
+  const hasSetCodePrefix=(code,name)=>name.toLowerCase().startsWith('pokemon japanese '+code.toLowerCase()+'-');
+  const confirmedName=set=>['confirmed','confirmed-from-page'].includes(set.nameStatus);
+  function sameOptionsPage(value,set){
+    try{
+      const page=new URL(value);
+      return page.origin===ORIGIN&&page.pathname===pagePath(set)&&!page.hash
+        &&Object.entries({year:String(set.year),category:'tcg-cards',grader:'psa'}).every(([key,expected])=>
+          page.searchParams.getAll(key).every(v=>v===expected));
+    }catch{return false;}
+  }
+  const temporaryProviderError=reason=>/page-not-ready|読込期限超過|No tab with id/i.test(reason);
+  const specificationHold='公開設定の既存セット仕様変更・正規再照合待ち';
+  function expansionFailure(old){
+    if(old?.expansionFailure)return old.expansionFailure;
+    if(nameMismatch(old?.hold)&&Number.isFinite(Date.parse(old.hold.at)))return old.hold;
+    // Version 0.1.8 stored a one-hour deadline for readiness failures.
+    if(old?.retryAt&&old.attemptDay)return {at:new Date(old.retryAt-3600000).toISOString(),reason:'page-not-ready'};
+    const resolved=old?.holdHistory?.findLast(h=>['exact-option-corrected-in-config','set-code-confirmed-from-page'].includes(h.resolution));
+    return resolved?.resolution==='exact-option-corrected-in-config'&&nameMismatch(resolved)
+      &&Number.isFinite(Date.parse(resolved.at))?resolved:null;
+  }
+  function startAttempt(state,set,at){
+    const old=state.sets?.[set.setCode];
+    state.attempts=[...(state.attempts||state.checks||[]),{set:set.setCode,at}].slice(-100);
+    if(usesNewSetSlot(set,old))state.newSetDay=day(at);
+    if(isNewExpansion(set,old)&&expansionFailure(old)){
+      state.sets[set.setCode]={...old,expansionRetryStartedAt:at};
+    }
+  }
   function choose(sets,state,at){
     const verified=Boolean(state.runtimeVersion&&state.exportBindingVersion===state.runtimeVersion);
     const today=day(at), weekly=s=>Number.isInteger(s.year)&&s.year<=2019;
     if(!hasBudget(state,at))return null;
     const layered=sets.some(s=>s.expansionRank);
     const lastCheck=s=>checked(state.sets?.[s.setCode]);
+    const failures=new Map();
+    for(const s of sets){
+      const old=state.sets?.[s.setCode];
+      if(isNewExpansion(s,old)){
+        const failure=expansionFailure(old);
+        if(failure)failures.set(s.setCode,failure);
+      }
+    }
+    const newSetDone=state.newSetDay===today||[...failures.values()].some(f=>day(f.startedAt||f.at)===today);
+    const untried=sets.some(s=>{
+      const old=state.sets?.[s.setCode];
+      return isNewExpansion(s,old)&&!old?.hold&&!failures.has(s.setCode);
+    });
     const baseCollection=new Set(sets.filter(s=>!s.cards&&!s.expansionRank).map(s=>s.setCode));
     const baseCollectionDone=(state.checks||[]).some(c=>baseCollection.has(c.set)&&day(c.at)===today);
     const lane=s=>{
@@ -69,7 +113,13 @@
     };
     const due=sets.filter(s=>{
       const old=state.sets?.[s.setCode];
-      if(old?.hold&&old.hold.stage!=='csv-receipt'||old?.retryAt>Date.parse(at)||old?.attemptDay===today&&old.attempts>=2)return false;
+      const failure=failures.get(s.setCode);
+      if(old?.hold&&old.hold.stage!=='csv-receipt'&&!(failure&&nameMismatch(old.hold)))return false;
+      if(old?.retryAt>Date.parse(at)||old?.attemptDay===today&&old.attempts>=2)return false;
+      if(failure){
+        const lastFailure=Math.max(Date.parse(failure.at),Date.parse(old.expansionRetryStartedAt||failure.at));
+        if(untried||Date.parse(at)-lastFailure<14*DAY)return false;
+      }
       const last=old?.checkedDay||(old?.checkedAt&&day(old.checkedAt));
       if(s.provisional&&last)return false; // Collect one CSV while awaiting reconciliation.
       if(recoverableCsv(s,old,old?.sourceDate,verified))return true;
@@ -77,12 +127,18 @@
       return Date.parse(today)-Date.parse(last)>=(s.cadenceDays??(weekly(s)?7:1))*DAY;
     });
     const oldest=(a,b)=>lastCheck(a).localeCompare(lastCheck(b));
+    const untriedExpansion=s=>isNewExpansion(s,state.sets?.[s.setCode])&&!failures.has(s.setCode);
     // Keep the existing collection-only rotation at one check per day. Its
-    // rechecks run before expansion and leave the first-success slot available.
+    // rechecks run before expansion and leave the new-set slot available.
     return due.filter(s=>
       (!baseCollection.has(s.setCode)||!baseCollectionDone)
-      &&(!usesNewSetSlot(s,state.sets?.[s.setCode])||state.newSetDay!==today)).sort((a,b)=>
+      &&(!usesNewSetSlot(s,state.sets?.[s.setCode])||!newSetDone)).sort((a,b)=>
       (layered?lane(a)-lane(b):Number(b.cards>0)-Number(a.cards>0))
+      || (failures.has(a.setCode)&&failures.has(b.setCode)?
+        day(failures.get(a.setCode).at).localeCompare(day(failures.get(b.setCode).at))
+        || Number(confirmedName(b))-Number(confirmedName(a))
+        || failures.get(a.setCode).at.localeCompare(failures.get(b.setCode).at):0)
+      || (untriedExpansion(a)&&untriedExpansion(b)?(b.candidateCount??0)-(a.candidateCount??0):0)
       || (a.provisional&&b.provisional?a.expansionRank-b.expansionRank:oldest(a,b))
       || Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
   }
@@ -98,18 +154,39 @@
     state.sets||={};
     for(const s of config.targets){
       const old=state.config?.find(r=>r.setCode===s.setCode);
-      if(!old||sameRoute(old,s))continue;
+      if(!old)continue;
       const row=state.sets[s.setCode]||{};
-      const mismatch=row.hold?.stage==='provider-check'&&/^set-option-mismatch(?: — (.+))?$/.exec(row.hold.reason);
+      const unchanged=sameRoute(old,s);
+      const awaitingFirstMatch=old.provisional&&s.provisional&&!checked(row)&&!row.exportedDate&&!row.sourceDate;
+      // 0.1.8 may have synced the explicit correction before being reloaded.
+      const syncedCorrection=unchanged&&s.previousSetName&&old.previousSetName===s.previousSetName
+        &&row.hold?.stage==='specification'&&row.hold.reason===specificationHold;
+      const pageCorrection=s.nameStatus==='confirmed-from-page'&&hasSetCodePrefix(s.setCode,s.set)
+        &&(syncedCorrection||!unchanged&&sameRoute({...old,set:s.set},s)
+          &&(s.previousSetName===old.set||s.configuredSetName===old.set
+            ||old.nameStatus==='confirmed-from-page'&&s.configuredSetName===old.configuredSetName)
+          &&(!row.hold||nameMismatch(row.hold)));
+      if(pageCorrection&&awaitingFirstMatch){
+        const failure=expansionFailure(row)||row.hold;
+        const {hold,expansionFailure:oldFailure,expansionRetryStartedAt,retryAt,attemptDay,attempts,...rest}=row;
+        state.sets[s.setCode]={...rest,holdHistory:[...(row.holdHistory||[]),
+          {...failure,resolvedAt:at,resolution:'set-code-confirmed-from-page'}]};
+        continue;
+      }
+      if(unchanged&&!syncedCorrection)continue;
+      const mismatch=nameMismatch(row.hold);
       const sameSpelling=normalizedSetName(old.set)===normalizedSetName(s.set);
       const confirmed=old.nameStatus==='needs-confirmation'&&s.nameStatus==='confirmed';
-      if(mismatch&&old.provisional&&s.provisional&&!checked(row)&&!row.exportedDate&&!row.sourceDate
-        &&sameRoute({...old,set:s.set},s)
-        &&old.set!==s.set&&(sameSpelling||confirmed)&&(!mismatch[1]||mismatch[1]===s.set)){
+      const corrected=mismatch&&(sameSpelling||confirmed)&&(!mismatch[1]||mismatch[1]===s.set);
+      const previousName=s.previousSetName===old.set&&!row.hold;
+      const authorizedCorrection=!unchanged&&(corrected||previousName)&&sameRoute({...old,set:s.set},s);
+      if(awaitingFirstMatch&&(authorizedCorrection||syncedCorrection)){
         const {hold,...rest}=row;
-        state.sets[s.setCode]={...rest,holdHistory:[...(row.holdHistory||[]),{...hold,resolvedAt:at,resolution:'exact-option-corrected-in-config'}]};
+        const failure=expansionFailure(row);
+        state.sets[s.setCode]={...rest,...(failure?{expansionFailure:failure}:{}),
+          ...(hold?{holdHistory:[...(row.holdHistory||[]),{...hold,resolvedAt:at,resolution:'exact-option-corrected-in-config'}]}:{})};
       }else if(!row.hold){
-        state.sets[s.setCode]={...row,hold:{at,stage:'specification',reason:'公開設定の既存セット仕様変更・正規再照合待ち'}};
+        state.sets[s.setCode]={...row,hold:{at,stage:'specification',reason:specificationHold}};
       }
     }
     if(state.configVersion!==config.version){
@@ -181,20 +258,23 @@
     const h=Array.from(document.querySelectorAll('h5')).map(e=>e.innerText).join('\n');
     const number=re=>{const m=h.match(re);return m?Number(m[1].replaceAll(',','')):null;};
     const count=Array.from(document.querySelectorAll('.ag-status-bar')).map(e=>e.innerText).join('\n').match(/Rows\s*:\s*([\d,]+)/)?.[1];
-    if(!updated||!count||!document.getElementById('csv_download'))return {error:'page-not-ready'};
     const selector=document.getElementById('set_name');
     const options=Array.from(selector?.options||[]);
     const exact=expectedSet&&options.filter(o=>o.value===expectedSet);
     const selectedSet=exact?.length===1&&exact[0].selected?expectedSet:null;
     const grader=value('grader'),category=value('category'),year=Number(value('year'));
-    let setNameHint;
-    if(!selectedSet&&expectedSet&&lookupYear===year&&grader==='psa'&&category==='tcg-cards'){
+    let setNameHint,setOptions;
+    if(!selectedSet&&expectedSet&&options.length&&lookupYear===year&&grader==='psa'&&category==='tcg-cards'){
       const normalize=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
       const candidate=normalize(expectedSet);
       const matches=options.filter(o=>normalize(o.value)===candidate);
       if(matches.length===1)setNameHint=matches[0].value;
+      const names=options.map(o=>o.value).filter(name=>name.startsWith('Pokemon Japanese '));
+      setOptions={url:location.href,year,grader,category,names};
     }
-    return {url:location.href,...(expectedSet?{selectedSet}:{}),...(setNameHint?{setNameHint}:{}),grader,category,year,set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
+    const mismatchEvidence={...(setNameHint?{setNameHint}:{}),...(setOptions?{setOptions}:{})};
+    if(!updated||!count||!document.getElementById('csv_download'))return {error:'page-not-ready',...mismatchEvidence};
+    return {url:location.href,...(expectedSet?{selectedSet}:{}),...mismatchEvidence,grader,category,year,set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
   }
-  const api={day,url,samePage,validSetCode,validRoute,pagePath,sameRoute,checkRoutes,groups,withExpansion,hasBudget,usesNewSetSlot,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
+  const api={day,url,samePage,validSetCode,validRoute,pagePath,sameRoute,checkRoutes,groups,withExpansion,hasBudget,usesNewSetSlot,isNewExpansion,nameMismatch,hasSetCodePrefix,sameOptionsPage,temporaryProviderError,expansionFailure,startAttempt,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
 })(typeof self==='object'?self:globalThis);

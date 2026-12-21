@@ -36,7 +36,7 @@ try {
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
     'data/holdings-economics.json', 'data/holdings-card-index.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',
-    'data/gemrate-collector-config.json', 'data/yuyutei-stock-summary.json',
+    'data/gemrate-collector-config.json', 'data/gemrate-expansion-progress.json', 'data/yuyutei-stock-summary.json',
     ...Object.values(manifest.aliases), ...[...catalog.files, ...pokedata.sets].map(entry => entry.file),
     ...Object.values(receipt.support?.detailFiles || {}),
     ...Object.keys(manifest.hashes).filter(file => /^data\/(?:fixed-price-reference|overseas-glance|price-dynamics|psa-history|psa-pop-glance|psa-pop-recovered|psa10-periods|raw-condition-reference)\//.test(file)),
