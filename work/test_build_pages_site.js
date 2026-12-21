@@ -32,6 +32,7 @@ try {
   const expectedFiles = [
     'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'app.js', 'styles.css',
     'assets/site-mark.svg', 'assets/digest-icon-32.png', 'assets/digest-touch-icon.png',
+    'market.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',
     'data/gemrate-collector-config.json', 'data/yuyutei-stock-summary.json',
@@ -47,7 +48,7 @@ try {
   assert.deepEqual(files.filter(file => file.startsWith('work/')), ['work/digest-user-profiles.json']);
   for (const file of irrelevant) assert(!fs.existsSync(path.join(result.output, file)), file);
 
-  for (const file of ['digest-sw.js', 'data/daily-digest.json', 'data/ui/update-status.json',
+  for (const file of ['digest-sw.js', 'data/daily-digest.json', 'data/market-source-freshness.json', 'data/ui/update-status.json',
     'assets/overseas-search/12.json', 'data/psa10-periods/12.json', catalog.files[0].file]) {
     const input = path.join(root, file);
     fs.renameSync(input, input + '.missing');

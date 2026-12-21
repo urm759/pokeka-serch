@@ -66,7 +66,11 @@
       latestRunConclusion: health?.latestRunConclusion || null,
     });
   }
+  function isMarketSourceCaution(issue) {
+    return issue.key === 'source:toreca-souba:payload-unchanged';
+  }
   function issueCategory(issue) {
+    if (isMarketSourceCaution(issue)) return '確認が必要';
     const text = `${issue.key || ''} ${issue.reason || ''}`;
     if (/書き込み競合による後回し|公開工程で取り消し/.test(text)) return '公開の後回し・取り消し';
     if (/独立監視未登録/.test(text)) return 'アクセス・手動対応待ち';
@@ -110,5 +114,5 @@
     const failed=(execution.runs||[]).filter(r=>r.processStatus==='failed');
     return failed.length>0 && failed.every(r=>r.failureClass==='source-acquisition');
   }
-  return { evaluate, fingerprint, issueCategory, summarizeIssue, monitorIssues, sourceOnlyFailure };
+  return { evaluate, fingerprint, issueCategory, isMarketSourceCaution, summarizeIssue, monitorIssues, sourceOnlyFailure };
 });

@@ -16,7 +16,7 @@ function violations(result,limits=budgets){
 }
 function startupFiles(root,manifest){
   const glance=path.join(root,'data/psa-pop-glance');
-  const fixed=['data/ui/manifest.json','data/update-health-banner.json',manifest.aliases['data/gemrate-reference-summary.json']||'data/gemrate-reference-summary.json'];
+  const fixed=['data/ui/manifest.json','data/update-health-banner.json','data/market-source-freshness.json',manifest.aliases['data/gemrate-reference-summary.json']||'data/gemrate-reference-summary.json'];
   return [...fixed.filter(f=>fs.existsSync(path.join(root,f))),...(fs.existsSync(glance)?fs.readdirSync(glance).filter(n=>n.endsWith('.json')).sort().map(n=>'data/psa-pop-glance/'+n):[])];
 }
 function measure(){
@@ -84,7 +84,7 @@ function measure(){
     hardware:{cpu:os.cpus()[0]?.model||null,logicalCores:os.cpus().length,node:process.versions.node},
     codeFingerprint:comparison.fingerprint(root,[...fs.readdirSync(root).filter(f=>f.endsWith('.js')),'work/measure_performance_guard.js','work/performance_comparison.js','work/build_purchase_limit_audit.js','data/performance-budgets.json']),
     dataFingerprint:comparison.fingerprint(root,files.map(f=>manifest.aliases[f]||f)),
-    measurementScope:{initial:'JSON本文サイズ・解析（通信/ブラウザpaintは未計測）',startup:'起動時に読む全部の本文サイズ（計算用30本＋照合表・監視バナー・GemRate・PSA POP表示用シャード全部。シャードは上限）',search:'軽量インデックス固定検索',calculation:'本番計算・値一致',detail:'25件の率表示文字列。実DOM展開/描画は別の実画面試験で確認'},
+    measurementScope:{initial:'JSON本文サイズ・解析（通信/ブラウザpaintは未計測）',startup:'起動時に読む全部の本文サイズ（計算用30本＋照合表・監視バナー・相場元データの鮮度・GemRate・PSA POP表示用シャード全部。シャードは上限）',search:'軽量インデックス固定検索',calculation:'本番計算・値一致',detail:'25件の率表示文字列。実DOM展開/描画は別の実画面試験で確認'},
     limits:budgets.maximum,errors,status:errors.length?'regression':'pass',llmCalls:0,codexCalls:0};
 }
 if(require.main===module){

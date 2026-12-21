@@ -60,8 +60,8 @@ async function test(){let reads=0;const getJson=async url=>url.includes('receipt
    if(url.includes('github.io'))throw Error('Unexpected public JSON '+url);
    return getJson(url);
  };
- const slimText=(commit=custom.head_sha,manifest='{}',raw=text)=>async url=>{
-   if(url.includes('pages-release.json'))return JSON.stringify({commit,files:['data/ui/manifest.json',cardFile]});
+ const slimText=(commit=custom.head_sha,manifest='{}',raw=text,extras=[])=>async url=>{
+   if(url.includes('pages-release.json'))return JSON.stringify({commit,files:['data/ui/manifest.json',cardFile,...extras]});
    if(url.includes('github.io')){
      if(url.includes('manifest.json'))return manifest;
      assert(url.includes(cardFile),'only files in the deployed artifact are read from Pages');
@@ -81,6 +81,11 @@ async function test(){let reads=0;const getJson=async url=>url.includes('receipt
  ]);
  await assert.rejects(inspect({getJson:getSlimJson,getText:slimText(page.head_sha),at}),/not yet serving/);
  await assert.rejects(inspect({getJson:getSlimJson,getText:slimText(custom.head_sha,'{"wrong":true}'),at}),/manifest differs/);
+ const freshnessModule='market-source-freshness.mjs';
+ await assert.rejects(inspect({getJson:getSlimJson,getText:slimText(undefined,undefined,undefined,[freshnessModule]),at}),
+   /Pages artifact is missing data\/market-source-freshness\.json/);
+ assert.equal((await inspect({getJson:getSlimJson,
+   getText:slimText(undefined,undefined,undefined,[freshnessModule,'data/market-source-freshness.json']),at,targetRunId:1})).targetStatus,'confirmed');
  const mixed=await inspect({getJson:getSlimJson,getText:slimText(custom.head_sha,'{}','{"wrong":true}'),at,targetRunId:1});
  assert.equal(mixed.targetStatus,'pending');
  console.log('PASS public hash/Pages/real acquisition proof, pending/mixed version rejection, shared HTTP cache and previous confirmation retention');

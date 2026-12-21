@@ -298,6 +298,7 @@ jobs:
       - name: Validate independent monitor
         run: |
           node work/test_update_health.js
+          node work/test_market_source_freshness.js
           node work/test_monitor_isolation.js
           node work/test_cycle_observation_snapshot.js
       - name: Check workflow results and saved checkpoint holds
