@@ -1,4 +1,5 @@
 const MAX_BYTES = 64 * 1024;
+const MAX_SYNC_BYTES = 1024 * 1024;
 const MAX_CARDS = 2000;
 const FAILURE_LIMIT = 20;
 const FAILURE_WINDOW = 600;
@@ -75,8 +76,8 @@ function validCard(card) {
     ((key === 'name' || key === 'plan') && typeof card[key] === 'string'));
 }
 
-async function readCards(request) {
-  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return 413;
+async function readJson(request, maxBytes) {
+  if (Number(request.headers.get('Content-Length')) > maxBytes) return 413;
   if (!request.body) return 400;
   const reader = request.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -87,22 +88,87 @@ async function readCards(request) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel();
         return 413;
       }
       json += decoder.decode(value, { stream: true });
     }
     const body = JSON.parse(json + decoder.decode());
-    if (!isObject(body) || Object.keys(body).length !== 1 || !isObject(body.cards)) return 400;
-    const entries = Object.entries(body.cards);
-    if (entries.length > MAX_CARDS) return 413;
-    return entries.every(([id, card]) => CARD_ID.test(id) && validCard(card)) ? body.cards : 400;
+    return isObject(body) ? body : 400;
   } catch {
     return 400;
   } finally {
     reader.releaseLock();
   }
+}
+
+async function readCards(request) {
+  const body = await readJson(request, MAX_BYTES);
+  if (typeof body === 'number') return body;
+  if (Object.keys(body).length !== 1 || !isObject(body.cards)) return 400;
+  const entries = Object.entries(body.cards);
+  if (entries.length > MAX_CARDS) return 413;
+  return entries.every(([id, card]) => CARD_ID.test(id) && validCard(card)) ? body.cards : 400;
+}
+
+// Storage keys have to be enabled here and in personal-sync.js.
+const syncMaps = new Map([
+  ['pokeka-buy-favorites-v1', value => value === true],
+  ['pokeka-buy-favorite-quantities-v1', Number.isFinite],
+  ['pokeka-buy-favorite-costs-v1', Number.isFinite],
+  ['pokeka-buy-favorite-plans-v1', value => typeof value === 'string'],
+  ['pokeka-fixed-purchase-anchor-v1', isObject],
+  ['pokeka-backtest-actual-results-v1', isObject],
+  ['pokeka-grade-observations-v1', isObject],
+  ['pokeka-challenge-purchases-v1', (value, id) => isObject(value) && value.key === id],
+]);
+const syncScalars = new Map([
+  ['pokeka-quick-filter-preferences-v1', isObject],
+  ['pokeka-look-view', value => value === 'gallery' || value === 'list'],
+  ['pokeka-digest-holdings', Array.isArray],
+]);
+const numericSyncKey = /^pokeka-digest-(?:funds|target|mixp|own-psa10-rate|buy-user-[a-z0-9-]+)$/;
+
+function validSyncEntries(key, records) {
+  const mapValue = syncMaps.get(key);
+  const scalarValue = syncScalars.get(key) || (numericSyncKey.test(key) && (value =>
+    typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))));
+  if ((!mapValue && !scalarValue) || !isObject(records)) return false;
+  return Object.entries(records).every(([id, record]) => {
+    if (mapValue ? !id || ['__proto__', 'constructor', 'prototype'].includes(id) : id !== '') return false;
+    if (!isObject(record) || !Number.isSafeInteger(record.at) || record.at < 0 || Object.keys(record).length !== 2) return false;
+    if (Object.hasOwn(record, 'deleted')) return record.deleted === true;
+    return Object.hasOwn(record, 'value') && (mapValue || scalarValue)(record.value, id);
+  });
+}
+
+async function syncData(request, kv, reply) {
+  const load = async () => {
+    const saved = await kv.get('sync', 'json');
+    if (!saved) return { v: 1, items: {} };
+    if (saved.v !== 1 || !isObject(saved.items)) throw new Error('Unsupported sync state');
+    return saved;
+  };
+  if (request.method === 'GET') return reply(200, await load());
+  const body = await readJson(request, MAX_SYNC_BYTES);
+  if (typeof body === 'number') return reply(body);
+  if (body.v !== 1 || Object.keys(body).length !== 2 || !isObject(body.items) ||
+      !Object.entries(body.items).every(([key, records]) => validSyncEntries(key, records))) return reply(400);
+  return await serializeWrite(async () => {
+    const sync = await load();
+    let changed = false;
+    for (const [key, incoming] of Object.entries(body.items)) {
+      for (const [id, record] of Object.entries(incoming)) {
+        const current = sync.items[key]?.[id];
+        if (current && record.at <= current.at) continue;
+        (sync.items[key] ||= {})[id] = record;
+        changed = true;
+      }
+    }
+    if (changed) await kv.put('sync', JSON.stringify(sync));
+    return reply(200, sync);
+  });
 }
 
 function prune(cards) {
@@ -127,7 +193,7 @@ export default {
     const { method } = request;
     if (method === 'OPTIONS') return reply(204);
     const path = new URL(request.url).pathname;
-    const route = { '/health': ['GET'], '/claim': ['POST'], '/checks': ['GET', 'PUT'] }[path];
+    const route = { '/health': ['GET'], '/claim': ['POST'], '/checks': ['GET', 'PUT'], '/sync': ['GET', 'PUT'] }[path];
     if (!route) return reply(404);
     if (!route.includes(method)) return reply(405);
     try {
@@ -154,6 +220,7 @@ export default {
           return reply(201, { ok: true });
         });
       }
+      if (path === '/sync') return await syncData(request, CHECKS, reply);
       if (method === 'GET') return reply(200, { cards: prune((await CHECKS.get('state', 'json'))?.cards || {}) });
       const incoming = await readCards(request);
       if (typeof incoming === 'number') return reply(incoming);

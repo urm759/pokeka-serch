@@ -56,7 +56,7 @@ const profiles = fixtures.map((entries, i) => ({
 const digest = {generatedAt: new Date(now).toISOString(), profiles};
 const key = 'pokeka-digest-own-psa10-rate';
 
-async function openPage(storage = new Map(), data = digest) {
+async function openPage(storage = new Map(), data = digest, PokekaSync) {
   const requests = [], elements = {list: {innerHTML: ''}, meta: {}, 'offline-banner': {}};
   const details = [{open: false}, {open: false}];
   const input = {addEventListener(event, callback) { assert.equal(event, 'change'); this.change = callback; }};
@@ -64,14 +64,14 @@ async function openPage(storage = new Map(), data = digest) {
   Object.defineProperty(capacity, 'outerHTML', {set(html) { this.html = html; details.forEach(detail => {detail.open = false;}); }});
   elements['own-rate'] = input;
   elements.capacity = capacity;
-  const context = {URL, document: {getElementById: id => elements[id], querySelectorAll: () => []},
+  const context = {URL, PokekaSync, document: {getElementById: id => elements[id], querySelectorAll: () => []},
     localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
     fetch: async (...request) => {requests.push(request); return {ok: true, json: async () => data};}};
   vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   const initial = elements.list.innerHTML.match(/<section class="capacity"[\s\S]*?<\/section>/)[0];
   const change = value => {input.value = value; input.change(); return capacity.html;};
-  return {calc: context.calc, initial, change, requests, details};
+  return {calc: context.calc, initial, change, requests, details, capacity};
 }
 
 (async () => {
@@ -119,5 +119,21 @@ async function openPage(storage = new Map(), data = digest) {
   const legacyPage = await openPage(new Map([[key, '80']]), legacy);
   assert.match(legacyPage.initial, /算出できない見込みは日報の更新後に表示/);
   assert.equal(legacyPage.calc.allocation(legacy.profiles, 4500000, 2, 80).profitP.value, null);
-  console.log('Digest own-rate calculator and browser-local storage tests passed (offline).');
+  let applyRemote;
+  const writes = [];
+  const connected = await openPage(storage, digest, {
+    start: fn => { applyRemote = fn; },
+    changed: key => writes.push(key),
+  });
+  connected.details[0].open = true;
+  storage.set(key, '81.25');
+  storage.set('pokeka-digest-funds', '6300000');
+  applyRemote(new Set([key, 'pokeka-digest-funds']));
+  assert.match(connected.capacity.html, /id="funds"[^>]*value="6300000"/);
+  assert.match(connected.capacity.html, /自分の率 81\.25%で計算/);
+  assert.equal(connected.details[0].open, true);
+  assert.deepEqual(writes, [], 'redrawing on a pull does not publish an edit');
+  connected.change('75');
+  assert.deepEqual(writes, [key]);
+  console.log('PASS digest own-rate calculations, offline storage and synchronized calculator refresh');
 })().catch(error => { console.error(error); process.exitCode = 1; });

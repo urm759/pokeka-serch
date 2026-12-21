@@ -139,19 +139,20 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
 <p id="offline-banner" role="status" hidden></p>
 <div class="meta" id="meta">読み込み中…</div>
 <section id="check-settings">
-<details><summary>スマホとPCで ✓ を共有</summary>
+<details><summary>スマホとPCで ✓・記録・設定を共有</summary>
 <label>合言葉 <input id="checks-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="半角文字で12文字以上"></label>
 <div class="row"><button id="checks-claim" type="button" disabled>はじめて設定する</button>
 <button id="checks-connect" type="button" disabled>この端末をつなぐ</button>
 <button id="checks-forget" type="button">この端末から消す</button></div>
 <p id="check-status" class="reason" role="status">つながっていません</p>
+<p id="personal-sync-status" class="reason" role="status" hidden></p>
 </details>
 </section>
 <section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><ul id="checked-list"></ul></details></section>
 <div id="list"></div>
 <section id="holdings">
 <details class="formal"><summary>手持ちの見直し</summary>
-<p class="reason">買値と枚数はこのブラウザーに保存します。期待利益は、プライオリティとバリューで試算できるうち見込みが高い方を表示します。</p>
+<p class="reason">買値と枚数はこのブラウザーに保存し、接続中はほかの端末と共有します。期待利益は、プライオリティとバリューで試算できるうち見込みが高い方を表示します。</p>
 <form id="holdings-form">
 <label>カード名・型番 <input id="holdings-query" type="search" autocomplete="off" placeholder="例：ピカチュウ、M-P 020"></label>
 <label>検索結果 <select id="holdings-card" required><option value="">カード名・型番を入力</option></select></label>
@@ -173,6 +174,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
 <a class="back-toc" href="#digest-toc">↑目次</a>
 </section>
 </main>
+<script src="./personal-sync.js?v=1"></script>
 <script>
 (function(){
   const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
@@ -408,7 +410,9 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       if(event.key===CHECKS_STORAGE){checkState=readCheckState();paintChecks();}
       if(event.key===CHECKS_KEY){useCheckKey(readCheckStorage(CHECKS_KEY));syncChecks();}
     });
-    document.getElementById('checks-forget').onclick=function(){if(setCheckKey(null))input.value='';};
+    document.getElementById('checks-forget').onclick=function(){
+      if(setCheckKey(null)){input.value='';globalThis.PokekaSync?.connectionChanged();}
+    };
     const claim=document.getElementById('checks-claim'),connect=document.getElementById('checks-connect');
     if(!CHECKS_URL)checkStatus('つながっていません（共有先は準備中です）');
     else{
@@ -419,7 +423,10 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
         if(!setCheckKey(key))return;
         input.value='';
         claim.disabled=connect.disabled=true;
-        try{await syncChecks(action);}finally{claim.disabled=connect.disabled=false;}
+        try{await syncChecks(action);}finally{
+          claim.disabled=connect.disabled=false;
+          globalThis.PokekaSync?.connectionChanged();
+        }
       };
       claim.onclick=function(){return connectDevice('claim');};
       connect.onclick=function(){return connectDevice('connect');};
@@ -1158,7 +1165,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     return '<section id="ceiling-watch">'+(items?'<details class="formal"><summary>'+title+' '+cards.length+'枚</summary><ul>'+items+'</ul></details>':
       '<h2>'+title+'</h2><p class="reason">'+esc(watch.frozenNote)+'</p>')+backToToc()+'</section>';
   }
-  // Weekly capacity (4-J AG): reference only. Funds are typed here and kept only in this browser (localStorage).
+  // Weekly capacity (4-J AG): reference only. Funds are typed here and stored in localStorage.
   // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
   var FUNDS_KEY='pokeka-digest-funds',DEFAULT_FUNDS=4500000;
   // Owner 12-13 (option B): money stays out for the PSA period plus selling (7 days) and payout (3 days),
@@ -1190,7 +1197,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
   }
   // Owner 12-12/12-13: a small submission calculator. Each weekly card ties up (cost per card x weeks out)
   // until it comes back, so a mix spends funds on priority first and fills the rest with value.
-  // Calculator inputs stay in this browser's localStorage only.
+  // Calculator inputs are also available when offline.
   var TARGET_KEY='pokeka-digest-target',MIXP_KEY='pokeka-digest-mixp',BUY_KEY='pokeka-digest-buy-',DEFAULT_TARGET=500000,MIX_PRIORITY=2,WEEKS_PER_MONTH=52/12;
   var OWN_RATE_KEY='pokeka-digest-own-psa10-rate',ownRate=null;
   try{ownRate=readOwnRate(localStorage.getItem(OWN_RATE_KEY));}catch(e){}
@@ -1324,27 +1331,37 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
         '<p>毎週この枚数を出し続けても、資金が足りなくならない枚数です。1週間に出せる枚数 ＝ 資金の9割 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します。寝かせる期間は、PSA の日数に、売れるまでの7日と入金までの3日を足しています。組み合わせは、プライオリティに使う分（1枚あたりの費用×寝かせる週数×枚数）を引いた残りでバリューを数えます。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値です。売るときの送料は売上から出ます。</p>'+
         '<p>平均仕入れは、空なら今日の候補の平均です。高いカードも混ぜて出すなら、そのプランの平均を入れると、枚数と必要な資金を計算し直します。自分の PSA10 率が空欄なら、カードごとの公式の率で見込みを出します。</p>'+
         '<p>月の利益 ＝ 1週間の枚数 × 1枚あたりの見込み利益 × 52÷12週。目標に必要な資金は、その枚数を出し続けるのに寝かせるお金を9割で割った額です。見込み利益はふつうの見通しなので、相場が下がると減ります。</p>'+
-        '<p>入力を変えると、その場で計算し直します。入力はこの端末の中だけに保存し、どこにも送りません。</p>','組み合わせ・くわしく')+'</section>';
+        '<p>入力を変えると、その場で計算し直します。入力はこの端末に保存し、接続中はほかの端末と共有します。</p>','組み合わせ・くわしく')+'</section>';
+  }
+  var capacityProfiles;
+  function renderCapacity(profiles){
+    var box=document.getElementById('capacity');
+    if(!box)return;
+    var open=Array.from(box.querySelectorAll('details'),function(details){return details.open;});
+    box.outerHTML=capacityHtml(profiles);
+    document.getElementById('capacity').querySelectorAll('details').forEach(function(details,i){details.open=open[i];});
+    bindFunds(profiles);
   }
   function bindFunds(profiles){
-    [['funds',FUNDS_KEY,false],['target',TARGET_KEY,false],['mixp',MIXP_KEY,true],['own-rate',OWN_RATE_KEY,true]].concat(plannedProfiles(profiles).map(function(p){
-      return ['buy-'+p.id,BUY_KEY+p.id,false];
-    })).forEach(function(f){
+    capacityProfiles=profiles;
+    calculatorFields(profiles).forEach(function(f){
       var el=document.getElementById(f[0]);if(!el||!el.addEventListener)return;
       el.addEventListener('change',function(){
         var customRate=f[1]===OWN_RATE_KEY;
         var v=customRate?readOwnRate(el.value):Math.round(Number(el.value));
         if(customRate)ownRate=v;
-        try{if(v>0||(f[2]&&v===0))localStorage.setItem(f[1],String(v));else localStorage.removeItem(f[1]);}catch(e){}
-        var box=document.getElementById('capacity');
-        if(box){
-          var open=Array.from(box.querySelectorAll('details'),function(details){return details.open;});
-          box.outerHTML=capacityHtml(profiles);
-          document.getElementById('capacity').querySelectorAll('details').forEach(function(details,i){details.open=open[i];});
-        }
-        bindFunds(profiles);
+        try{
+          if(v>0||(f[2]&&v===0))localStorage.setItem(f[1],String(v));else localStorage.removeItem(f[1]);
+          globalThis.PokekaSync?.changed(f[1]);
+        }catch(e){}
+        renderCapacity(profiles);
       });
     });
+  }
+  function calculatorFields(profiles){
+    return [['funds',FUNDS_KEY,false],['target',TARGET_KEY,false],['mixp',MIXP_KEY,true],['own-rate',OWN_RATE_KEY,true]].concat(plannedProfiles(profiles).map(function(p){
+      return ['buy-'+p.id,BUY_KEY+p.id,false];
+    }));
   }
   function headlineWarnings(own){
     var stale=0,stock=0,loss=0,done={};
@@ -1471,6 +1488,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
   function saveHoldings(rows){
     var json=JSON.stringify(rows),validated=readHoldings(json);
     try{localStorage.setItem(HOLDINGS_KEY,json);}catch(e){throw new Error('このブラウザーに保存できませんでした');}
+    globalThis.PokekaSync?.changed(HOLDINGS_KEY);
     holdings=validated;
     renderHoldings();
     queueHoldings();
@@ -1762,6 +1780,24 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
   }
   bindHoldings();
   bindChecks();
+  globalThis.PokekaSync?.start(function(keys){
+    if(keys.has(HOLDINGS_KEY)){
+      try{holdings=readHoldings(readCheckStorage(HOLDINGS_KEY)||'[]');}catch(e){}
+      renderHoldings();queueHoldings();
+    }
+    if(keys.has(OWN_RATE_KEY))ownRate=readOwnRate(readCheckStorage(OWN_RATE_KEY));
+    if(capacityProfiles&&calculatorFields(capacityProfiles).some(function(field){return keys.has(field[1]);})){
+      var input=document.activeElement;
+      if(input?.matches('#capacity input')&&input.value!==input.defaultValue){
+        input.addEventListener('blur',function(){if(input.isConnected)renderCapacity(capacityProfiles);},{once:true});
+      }else renderCapacity(capacityProfiles);
+    }
+  },{url:CHECKS_URL,status:function(status){
+    var el=document.getElementById('personal-sync-status');
+    el.hidden=status==='disconnected';
+    el.textContent={synced:'記録と設定を同期しました',waiting:'記録と設定はこの端末に保存済み・同期待ち',
+      large:'記録と設定はこの端末に保存済み・同期できる容量を超えています',unavailable:'記録と設定の共有先は準備中です'}[status]||'';
+  }});
   prepareOffline().then(function(){
     function refreshWhenVisible(){
       if(document.visibilityState==='visible')refreshDigest();
