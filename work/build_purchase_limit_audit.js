@@ -39,6 +39,7 @@ const window = {
   SnkrRawFlipModel: require("../snkr-raw-flip-model.js"),
   CurrentMarketModel: require("../current-market-model.js"),
   LimitDisplayModel: require("../limit-display-model.js"),
+  GemRatePopModel: require("../gemrate-pop-model.js"),
   POKEMON_CARDS_META: meta,
 };
 const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
@@ -92,6 +93,9 @@ state.snkrListingSummary = sourceFiles.snkrListing.cards || {};
 state.snkrRawFlipSummary = sourceFiles.snkrRaw.cards || {};
 state.snkrRawFlipMeta = sourceFiles.snkrRaw;
 state.psaPopulation = sourceFiles.psa.cards || {};
+// Historical app revisions may predate the GemRate window calculation.
+const gemRateSupplyWindows = vm.runInContext("typeof gemRateSupplyWindows === 'function' ? gemRateSupplyWindows : null", context);
+if (gemRateSupplyWindows) state.gemrateSupply = gemRateSupplyWindows(read("data/gemrate-reference-summary.json"));
 state.marketResearch = read("data/market-research-summary.json");
 state.returnCalibration = read("data/return-horizon-calibration.json");
 state.floorCalibration = !process.argv?.includes("--verify") || recordedAudit.settings?.floorModelVersion

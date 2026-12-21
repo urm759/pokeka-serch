@@ -98,7 +98,7 @@ let uiDataError = null;
 const uiFetchCache = new Map();
 const uiLoadMetrics = [];
 const computationFields = ["fee","psaPlan","psaHandlingFee","guideMode","psaCapital","lockedCapital","lockDays","efficiencySaleDays","minExpectedProfit","minExpectedRoi","minAnnualEfficiency","maxCapitalShare","submissionCount","gradingReserve","saleFeeRate","saleExtraCost","buybackDeductionRate","exitPolicy","buybackStoreMode","selectedBuybackStores","storeTravelCost","snkrRawFeeRate","snkrRawShipping","snkrRawOtherCost","snkrRawMaxAgeHours"];
-const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","cardlaboStock","fukufukuStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
+const computationSources = ["catalogCompletion","priceEvidence","cardrushStock","hareruya2Stock","yuyuteiStock","torecacampStock","magiStock","cardlaboStock","fukufukuStock","shopBuybacks","buybackShops","buybackDates","buybackUpdatedAt","marketStability","marketStabilityMeta","psaPopulation","gemrateSupply","snkrListingSummary","snkrRawFlipSummary","snkrRawFlipMeta","pokedataSummary","psaServices","evaluationModel","evaluationGovernance","operationalLimitHistory","regulationPolicy","returnCalibration","floorCalibration","fixedPriceReference","marketResearch","supplyMaturityHypothesis","updateStatus"];
 function computationKey() {
   return JSON.stringify([loadedDataRevision,meta,computationFields.map(key=>key === "efficiencySaleDays" && !state.floorCalibration ? null : state[key]),
     psaPlanProblem(),psaPlanSubmissionProblem(),
@@ -125,6 +125,8 @@ function freshnessDeadline(cards, now) {
     consider(card.psa9Audit?.latestSaleAt || card.psa9Audit?.updatedAt,720);
     consider(card.psa10Audit?.lastTradeAt,720);
     consider(card.official?.f,48);
+    const gemrateExpiry = state.gemrateSupply?.[card.id]?.expiresAt;
+    if (gemrateExpiry > now) deadline = Math.min(deadline, gemrateExpiry);
     for (const row of card.priceAggregation?.comparison?.included || []) consider(row.updatedAt,48);
     for (const row of card.buybackAnalysis?.rows || []) consider(row.updatedAt || row.priceDate,168);
   }
@@ -2652,14 +2654,21 @@ function buildFuturePriceForecast(card, official, stock) {
   const convertibilityScore = Math.round(buybackPriceScore * 0.65 + shopCoverageScore * 0.35);
 
   const officialFresh = sourceAgeDays(official?.f) <= 2;
+  const gemrateEntry = state.gemrateSupply?.[card.id];
+  const gemrate = !officialFresh && gemrateEntry?.expiresAt > Date.now() ? gemrateEntry : null;
   const growthEntry = officialFresh
     ? [[30, official?.w30], [7, official?.w7], [90, official?.w90]].find(([, value]) => value)
-    : null;
+    : gemrate?.w30 ? [30, gemrate.w30] : gemrate?.w7 ? [7, gemrate.w7] : null;
   const growthWindow = growthEntry?.[1] || null;
   const growthDays = Math.max(1, Number(growthWindow?.days || growthEntry?.[0] || 0));
-  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthWindow.d10 || 0)) / growthDays * 30 : null;
-  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && Number(official?.ten) > 0
-    ? monthlyPsa10Increase / Number(official.ten) * 100
+  const growthIncrease = gemrate ? growthWindow?.observedD10 : growthWindow?.d10;
+  const supplySource = gemrate
+    ? `GemRate ${growthEntry[0]}日（${growthDays}日間の実測）で PSA10 +${fmt.format(growthIncrease)}枚`
+    : growthWindow ? `PSA公式 ${growthEntry[0]}日` : null;
+  const growthPopulation = Number(gemrate ? gemrate.psa10 : official?.ten);
+  const monthlyPsa10Increase = growthWindow ? Math.max(0, Number(growthIncrease || 0)) / growthDays * 30 : null;
+  const monthlyGrowthRate = Number.isFinite(monthlyPsa10Increase) && growthPopulation > 0
+    ? monthlyPsa10Increase / growthPopulation * 100
     : null;
   const supplyDemandRatio = Number.isFinite(monthlyPsa10Increase)
     ? monthlyPsa10Increase / Math.max(1, Number(card.psaTx30d || 0))
@@ -2726,7 +2735,9 @@ function buildFuturePriceForecast(card, official, stock) {
   else if (card.psaTx30d < 5) reasons.push("PSA10の売買が少ない");
   if (buybackRatio >= 0.75 && card.buybackShops > 0) reasons.push(supplyAbsorbed ? "店舗買取があり、供給吸収も確認" : "店舗買取需要は強いが、価格上昇根拠には未採用");
   if (psa10Rate != null && psa10Rate < 55) reasons.push(`PSA10取得率${psa10Rate.toFixed(1)}%で10の供給が限定的`);
-  if (Number.isFinite(monthlyPsa10Increase)) reasons.push(`PSA10は30日換算+${fmt.format(Math.round(monthlyPsa10Increase))}枚・供給圧力${supplyPressure}`);
+  const supplyReason = supplySource
+    ? `${supplySource}／PSA10は30日換算+${fmt.format(Math.round(monthlyPsa10Increase))}枚・供給圧力${supplyPressure}`
+    : null;
   if (downtrendRegime.active) reasons.unshift(...downtrendRegime.reasons);
   if (calibration) reasons.unshift(average ? "PSA10観測平均と学習した下げ幅" : "平均なし");
 
@@ -2749,6 +2760,13 @@ function buildFuturePriceForecast(card, official, stock) {
     monthlyGrowthRate,
     supplyDemandRatio,
     supplyPressure,
+    supplySource,
+    supplyEvidence: growthWindow ? {
+      source: gemrate ? "GemRate" : "PSA公式",
+      days: growthEntry[0],
+      increase: Number(growthIncrease || 0),
+      trades30: Number(card.psaTx30d || 0),
+    } : null,
     releaseYear: releaseMaturity.year,
     releaseAgeYears: releaseMaturity.ageYears,
     maturityKey: releaseMaturity.key,
@@ -2770,7 +2788,7 @@ function buildFuturePriceForecast(card, official, stock) {
     bottomRecovered: downtrendRegime.bottomRecovered,
     bottomRecoveryConditions: downtrendRegime.recoveryConditions,
     supplyPressureRatio7: downtrendRegime.pressureRatio,
-    reasons: reasons.slice(0, 4),
+    reasons: supplyReason ? [...reasons.slice(0, 3), supplyReason] : reasons.slice(0, 4),
     rawTrend30,
     rawTrend7,
   };
@@ -3014,7 +3032,8 @@ function buildSupplyPipeline(card) {
   const economics = decisionModel.expectedEconomics({ ...normalInput, purchasePrice: card.price });
   const fresh = sourceAgeDays(card.official?.f) <= 2 ? card.official : null;
   // 12-17 承認: PSA公式が古いときは、同じ印刷の GemRate 実測（週1・7日以内）の増え方で供給圧力比を出す。
-  const gemrate = fresh ? null : state.gemrateSupply?.[card.id] || null;
+  const gemrateEntry = state.gemrateSupply?.[card.id];
+  const gemrate = !fresh && gemrateEntry?.expiresAt > Date.now() ? gemrateEntry : null;
   const official = fresh || gemrate;
   const demandLabel = card.buybackAnalysis?.absoluteStrongEligible ? "強い" : card.buybackAnalysis?.label;
   const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock]
@@ -3058,7 +3077,7 @@ function buildSupplyPipeline(card) {
 }
 
 // GemRate の同じ印刷の実測から、7日・30日の PSA10 増加を期間の日数にそろえて出す。
-// 古い（7日超）・減った（訂正）・期間が短いものは使わない。
+// 古い（7日超）・減った（訂正）・比較できる実測がないものは使わない。
 function gemRateSupplyWindows(data, now = Date.now()) {
   const model = window.GemRatePopModel, result = Object.create(null);
   if (!model || data?.source !== "GemRate" || data?.grader !== "PSA"
@@ -3066,11 +3085,12 @@ function gemRateSupplyWindows(data, now = Date.now()) {
   for (const [id, row] of Object.entries(data.cards || {})) {
     const summary = data.population.cards?.[id];
     if (!model.valid(row, summary)) continue;
-    const entry = { date: row[3], source: "GemRate" };
+    const entry = { date: row[3], source: "GemRate", psa10: row[1], expiresAt: model.day(row[3]) + 7 * 86400000 + 1 };
     for (const days of [7, 30]) {
       const change = model.compare(row, summary, days, now);
       if (!change.available || change.stale || change.correction || !(change.span > 0)) continue;
-      entry[`w${days}`] = { d10: Math.round(change.delta * days / change.span), days: change.span, partial: false };
+      // The pipeline uses a window-scaled count; the forecast scales the observed delta itself.
+      entry[`w${days}`] = { d10: Math.round(change.delta * days / change.span), days: change.span, partial: false, observedD10: change.delta };
     }
     if (entry.w7 || entry.w30) result[id] = entry;
   }
@@ -4207,7 +4227,7 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
   // Callers cannot opt real financial inputs out of cache invalidation.
-  const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|gemrate-reference-summary\.json$|psa10-rate-reference\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
+  const displayOnly = /^data\/(?:overseas-glance\/|psa-pop-glance\/|psa-pop-recovered\/|psa-history\/|raw-condition-reference\/|price-dynamics\/|psa10-rate-reference\.json$|mintore-listing-summary\.json$|psa-verified-spec-links\.json$|link-coverage\.json$|previous-qualified-reference\.json$)/.test(original);
   const file = !detail && uiDataManifest?.aliases?.[original] || original;
   const cacheKey = `${uiDataManifest?.revision || "legacy"}:${file}`;
   if (uiFetchCache.has(cacheKey)) return uiFetchCache.get(cacheKey);
@@ -7460,7 +7480,7 @@ function gemRateGrowthPanel(card, now = Date.now()) {
   }).join('');
   return `<div class="pop-glance" aria-label="PSA10枚数の増加ペース">
     <span class="pop-glance-note">${title}</span>${periods}
-    <small class="pop-glance-note${value.stale ? ' price-stale' : ''}">${value.stale ? '基準日から7日超。' : ''}最新基準日 ${escapeHtml(value.date)}。枚数差と日平均は実測区間の値です。上限・GO・正式条件への適用なし。</small>
+    <small class="pop-glance-note${value.stale ? ' price-stale' : ''}">${value.stale ? '基準日から7日超。' : ''}最新基準日 ${escapeHtml(value.date)}。枚数差と日平均は実測区間の値です。PSA公式が古い場合、条件を満たす30日・7日枠を予測の供給圧力に使います。</small>
   </div>`;
 }
 function gemRatePopGlance(card,detail=false,now=Date.now()) {
@@ -7474,7 +7494,7 @@ function gemRatePopGlance(card,detail=false,now=Date.now()) {
     if(!c.available)return `<span class="pop-unavailable">${days}日枠<b>${escapeHtml(c.reason)}</b></span>`;
     return `<span class="${c.stale||c.partial||c.correction?'pop-reference':'pop-change'}">${days}日枠・${escapeHtml(c.label)}<b>${c.delta>0?'+':''}${fmt.format(c.delta)}枚${c.rate===null?'／率算出不可':`（${c.rate>0?'+':''}${c.rate.toFixed(2)}%）`}</b><small>実測${c.observed}基準日・${escapeHtml(c.start)}〜${escapeHtml(c.end)}（${c.span}日間）${c.partial?'・参考／期間未充足':''}${c.correction?'・訂正／分類変更も確認、供給減とは未確定':''}</small></span>`;
   }).join('');
-  return `<div class="pop-glance" data-pop-source="gemrate" aria-label="PSA10 POP・GemRate集計"><span>PSA10 POP・GemRate集計<b>${fmt.format(value.ten)}枚</b><small>総数 ${fmt.format(value.total)}枚・基準日 ${escapeHtml(value.date)} <a href="${escapeHtml(value.url)}" target="_blank" rel="noreferrer">出典</a></small></span>${cells}<small class="pop-glance-note ${value.stale?'price-stale':''}">${value.stale?'古値・更新待ち／':''}参考・同一取得元の実測のみ。${summary?`実測${summary[0]}日・開始 ${escapeHtml(summary[1])}／${gap}。`:''}${detail?'重複する期間は独立した根拠に数えません。':''}旧PSAとの差は増減に計上しません。計算・検索・GOへ不使用。</small></div>`;
+  return `<div class="pop-glance" data-pop-source="gemrate" aria-label="PSA10 POP・GemRate集計"><span>PSA10 POP・GemRate集計<b>${fmt.format(value.ten)}枚</b><small>総数 ${fmt.format(value.total)}枚・基準日 ${escapeHtml(value.date)} <a href="${escapeHtml(value.url)}" target="_blank" rel="noreferrer">出典</a></small></span>${cells}<small class="pop-glance-note ${value.stale?'price-stale':''}">${value.stale?'古値・更新待ち／':''}参考・同一取得元の実測のみ。${summary?`実測${summary[0]}日・開始 ${escapeHtml(summary[1])}／${gap}。`:''}${detail?'重複する期間は独立した根拠に数えません。':''}PSA公式が古い場合、条件を満たす30日・7日枠を予測の供給圧力に使います。</small></div>`;
 }
 function gemRatePopulationPanel(card) {
   const glance=gemRatePopGlance(card,true);if(!glance)return null;
@@ -7577,7 +7597,7 @@ async function ensureGemRateReference(cards) {
   if(gemRateReferenceRevision!==revision){gemRateReferenceRevision=revision;gemRateReferencePayload=null;gemRateReferenceRequest=null;gemRateReferenceFailed=false;}
   const ids=uiDataManifest?.referenceDisplayIds||[];
   if(!cards.some(c=>ids.includes(c.id)))return;
-  if(!gemRateReferenceRequest)gemRateReferenceRequest=fetchJsonMaybe('./data/gemrate-reference-summary.json',{affectsCalculation:false}).then(data=>{
+  if(!gemRateReferenceRequest)gemRateReferenceRequest=fetchJsonMaybe('./data/gemrate-reference-summary.json').then(data=>{
     if(!data||!((data.version===1&&data.scope==='received-csv-reference-50'&&ids.length===50)||(data.version===2&&data.scope==='reviewed-csv-reference'))||data.source!=='GemRate'||data.grader!=='PSA'
       ||!data.cards||Array.isArray(data.cards)||Object.keys(data.cards).length!==ids.length
       ||Object.keys(data.cards).some(id=>!ids.includes(id)))throw Error('Reference summary incompatible');
@@ -9160,7 +9180,7 @@ function renderContent() {
           <div><span>予測下落余地</span><strong>${forecast.downsidePct > 0 ? `-${forecast.downsidePct.toFixed(1)}%` : "ほぼなし"}</strong></div>
           <div><span>PSA10 ÷ 平均美品</span><strong>${forecast.gapRatio.toFixed(2)}倍</strong></div>
           <div><span>PSA10 30日換算増加</span><strong>${Number.isFinite(forecast.monthlyPsa10Increase) ? `+${fmt.format(Math.round(forecast.monthlyPsa10Increase))}枚` : "未判定"}</strong></div>
-          <div><span>PSA10供給圧力</span><strong>${escapeHtml(forecast.supplyPressure)}</strong></div>
+          <div><span>PSA10供給圧力</span><strong>${escapeHtml(forecast.supplyPressure)}</strong>${forecast.supplySource ? `<small>${escapeHtml(forecast.supplySource)}</small>` : ""}</div>
           <div><span>需要／供給の分類</span><strong>${escapeHtml(forecast.demandSupplyClass || "蓄積中")}</strong></div>
           <div><span>公式セット年</span><strong>${Number.isFinite(forecast.releaseYear) ? `${forecast.releaseYear}年` : "未取得"}</strong></div>
           <div><span>供給成熟度</span><strong>${escapeHtml(forecast.maturityLabel)}</strong></div>
@@ -9832,6 +9852,9 @@ function assertCalculationDependencies() {
     'PurchaseRatioModel.marketplaceAtGuide':purchaseRatioModel?.marketplaceAtGuide,
     'PurchaseRatioModel.guideSearchReasons':purchaseRatioModel?.guideSearchReasons,
     'FloorLearningModel.resolve':floorLearningModel?.resolve,
+    'GemRatePopModel.day':window.GemRatePopModel?.day,
+    'GemRatePopModel.valid':window.GemRatePopModel?.valid,
+    'GemRatePopModel.compare':window.GemRatePopModel?.compare,
     'Psa10ListingCounts.summarize':explorationMetrics?.listingCounts?.summarize,
     'Psa10ListingCounts.reasons':explorationMetrics?.listingCounts?.reasons,
     'Psa10ListingCounts.text':explorationMetrics?.listingCounts?.text,
@@ -10017,12 +10040,15 @@ async function init() {
       const links = Object.values(state.buybackShops).map((shop) => `<a href="${escapeHtml(shop.url)}" target="_blank" rel="noreferrer">${escapeHtml(shop.name)} 買取表</a>`).join("");
       els.shopReferenceLinks.innerHTML = links ? `<span>参照ショップ</span>${links}` : "";
     }
-    const psaData = await fetchJsonMaybe("./data/psa-population-summary.json");
+    // Load the pinned supply input before the initial search and forecast calculation.
+    const [psaData, gemrateData] = await Promise.all([
+      fetchJsonMaybe("./data/psa-population-summary.json"),
+      fetchJsonMaybe("./data/gemrate-reference-summary.json"),
+    ]);
     state.psaPopulation = psaData?.cards || Object.create(null);
     state.psaSpecificationHeld = psaData?.specificationHeld || Object.create(null);
     attachBundlePopulations(state.psaPopulation);
-    // 供給圧力比の入力（PSA公式が古いときの代わり）。表示用の読み込みと同じ取得を共有する。
-    state.gemrateSupply = gemRateSupplyWindows(await fetchJsonMaybe("./data/gemrate-reference-summary.json"));
+    state.gemrateSupply = gemRateSupplyWindows(gemrateData);
     if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
     // Apply the scope selected while initial data was loading. Query chunks are
     // scheduled by syncFromUI once the initial card snapshot is installed.
