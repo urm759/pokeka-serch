@@ -481,7 +481,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   markShinsokuPsa9(root, digest, now);
   try {
-    const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet);
+    const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet, previous?.date);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);

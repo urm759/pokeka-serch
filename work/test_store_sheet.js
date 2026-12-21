@@ -309,6 +309,11 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     assert.equal(url.searchParams.get('card'), row.id);
     assert.equal(url.searchParams.get('psaPlan'), row.plans[0].plan);
     url.searchParams.delete('card');
+    if (row.plans[0].singleSource) {
+      assert.ok(profiles.some(p => /^user-/.test(p.id) && p.url && new URL(p.url).href === url.href &&
+        !p.candidates.some(c => c.id === row.id)), row.id+' single-source analysis profile');
+      continue;
+    }
     assert.ok(profiles.some(p => {
       const source = url.searchParams.get('challenge') === '1' ? p.challenge : p;
       return source?.url && new URL(source.url).href === url.href && source.candidates.some(c => c.id === row.id);

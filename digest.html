@@ -679,9 +679,10 @@ summary{cursor:pointer}
     var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
     var popRule=s.popSurgeRule;
     var popNote=popRule?'<p>⚠ PSA10が急に増加＝このカードの PSA10 が30日で '+esc(popRule.thresholdPct)+'%以上増えた印（'+esc(popRule.measuredOn)+' の実測が基準・参考）。</p>':'';
-    var owners=new Map(),planOwners=new Map(),challengeOwners=new Map(),psa9Losses=new Set(),shinsokuLow=new Map();
+    var owners=new Map(),planOwners=new Map(),challengeOwners=new Map(),psa9Losses=new Set(),shinsokuLow=new Map(),ownerProfiles=new Map();
     profiles.forEach(function(p){
       var own=/^user-/.test(p.id||'');
+      if(own&&p.url)ownerProfiles.set(new URL(p.url,'https://example.invalid').searchParams.get('psaPlan'),p);
       (p.challenge?.candidates||[]).forEach(function(c){
         if(!challengeOwners.has(c.id))challengeOwners.set(c.id,{url:p.challenge.url||p.url,eye:false});
         if(c.eye)challengeOwners.get(c.id).eye=true;
@@ -719,6 +720,10 @@ summary{cursor:pointer}
       return '<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+stressEconomics(p)+'</div>'+currentEconomics(p,x)+
         (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':'');
     }
+    function singleSourceChip(e){
+      if(!e)return '';
+      return '<span class="chip check">値段の手がかりは1店だけ ・ '+esc(e.source)+' '+yen(e.price)+'（'+esc(jst(e.observedAt))+(e.soldOut?'・売り切れ':'')+'）</span>';
+    }
     function item(x){
       var outOfStock=x.cap>0&&x.buy==null;
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'';
@@ -728,7 +733,9 @@ summary{cursor:pointer}
       var limits=x.limits||{},name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);
       var plans=x.plans||[];
-      var profile=planOwners.get(x.id+'|'+plans[0]?.plan)?.profile||owners.get(x.id)?.profile||challenge;
+      var primary=plans[0];
+      var profile=primary?.singleSource?ownerProfiles.get(primary.plan):
+        planOwners.get(x.id+'|'+primary?.plan)?.profile||owners.get(x.id)?.profile||challenge;
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10取得率が低い']:[]);
       if(psa9Losses.has(x.id))risks.push('PSA9の損が大きい');
@@ -753,12 +760,14 @@ summary{cursor:pointer}
         (additions?Array.from(additions.values()).map(function(entry){
           return '<span class="chip '+(entry.last?'info':'good')+'"'+(entry.last?' title="'+esc(planName(entry.profile))+'に'+lastListed(entry.last).slice(1,-1)+'"':'')+'>'+(entry.last?'↩ 戻った':'✓ 新しく入った')+(multi||additions.size>1?' '+esc(planName(entry.profile)):'')+'</span>';
         }).join(''):'')+
+        (x.singleSourceAdded?'<span class="chip good">✓ 早見表に追加</span>':'')+
+        (multi?'':singleSourceChip(x.singleSource))+
         (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip info">挑戦枠</span>':'')+
         (formalOnly?'<span class="chip info" title="正式条件の候補で、マイ条件（いつもの3つのURL）には入っていません">正式条件のみ</span>':'')+
         (cheap?'<span class="chip check" title="目安 '+yen(x.caution)+' 未満">安すぎ・理由を確認</span>':'')+
         psa9Chips+(snkUrl?'<a class="analysis-link" href="'+esc(snkUrl)+'" target="_blank" rel="noopener">PSA9 の出品を見る</a>':'')+Array.from(new Set(risks)).map(function(r){return '<span class="chip '+(LOSS_RISKS.test(r)?'warn':/^挑戦枠のみ/.test(r)?'info':'check')+'">'+esc(r)+'</span>';}).join('')+popChip;
       var lines=multi?plans.map(function(p){
-        var label='<strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+' ';
+        var label='<strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+singleSourceChip(p.singleSource)+' ';
         return planLines(p,p.limits,label,x);
       }).join(''):planLines(plans[0],plans[0]?.limits||limits,'',x);
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
@@ -769,10 +778,10 @@ summary{cursor:pointer}
       chips+=sell;
       if(outOfStock)chips+='<span class="chip check">通販在庫なし</span>';
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
-      var html='<li id="sheet-'+esc(x.id)+'" data-name="'+esc(search)+'"'+(additions?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
+      var html='<li id="sheet-'+esc(x.id)+'" data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
         '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+chips+'</div>'+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+'</details>':'<div class="sheet-facts">'+facts+'</div>')+'</div></li>';
-      var hasRisk=risks.length||cheap||psa9Chips||popChip||outOfStock||
+      var hasRisk=risks.length||cheap||psa9Chips||popChip||outOfStock||x.singleSource||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       return {html:html,folded:x.reach===false&&!outOfStock&&!cheap&&!sell,risk:!!hasRisk};

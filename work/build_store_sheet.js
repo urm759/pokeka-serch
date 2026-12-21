@@ -1,8 +1,7 @@
 const { readHistory } = require('./history_partitions');
 'use strict';
 // Store sheet (店頭用の上限早見表): for buying at a real shop, one line per card with the price to stay under.
-// Cards: today's candidates of the formal and owner's conditions already in the digest, including ones the
-// online shops have no stock of or price above the cap (a shop sale can still be under the cap).
+// Cards: today's formal and owner candidates, plus owner cards with one shop price close to the store line.
 // Display only: the cap is the site's own operational limit; nothing here changes caps, verdicts or conditions.
 const fs = require('node:fs'), path = require('node:path');
 const popModel = require('../gemrate-pop-model');
@@ -71,10 +70,13 @@ function addPopSurges(rows, gemrate, date) {
     } });
   }
 
-  const maxMarked = Math.floor(rows.length / 5);
+  // Keep the ordinary sheet's warning threshold when single-shop rows are added.
+  const ordinary = row => row.plans.some(plan => !plan.singleSource);
+  const ordinarySurges = candidates.filter(({row}) => ordinary(row));
+  const maxMarked = Math.floor(rows.filter(ordinary).length / 5);
   let thresholdPct = POP_SURGE_MIN_PCT;
-  if (candidates.length > maxMarked) {
-    const firstExcluded = candidates.sort((a, b) => b.signal.pct30 - a.signal.pct30)[maxMarked].signal.pct30;
+  if (ordinarySurges.length > maxMarked) {
+    const firstExcluded = ordinarySurges.sort((a, b) => b.signal.pct30 - a.signal.pct30)[maxMarked].signal.pct30;
     // Raise the line to the next tenth of a point, including when several cards tie at the cutoff.
     thresholdPct = (Math.floor(firstExcluded * 10) + 1) / 10;
   }
@@ -84,7 +86,7 @@ function addPopSurges(rows, gemrate, date) {
   return { thresholdPct, measuredOn: POP_SURGE_MEASURED_ON };
 }
 
-function build(root, digest, owners, previousSheet) {
+function build(root, digest, owners, previousSheet, previousDate) {
   const profileLimits = new Map();
   const profiles = (digest?.profiles || []).map(p => {
     const owner = owners?.get(submissionPlan(p));
@@ -103,12 +105,14 @@ function build(root, digest, owners, previousSheet) {
         return [{...c, cap: cap >= (lines.minimumBuy ?? owner.plan.purchaseMin) ? cap : null}];
       });
     }
-    return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}})};
+    const candidateIds = new Set((p.candidates || []).concat(p.challenge?.candidates || []).map(c => c.id));
+    const singleSources = p.id === owner?.id ? (owner.storeSheetSingleSources || []).filter(c => !candidateIds.has(c.id)) : [];
+    return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}}), singleSources};
   });
-  return assemble(root, {...digest, profiles}, profileLimits, previousSheet);
+  return assemble(root, {...digest, profiles}, profileLimits, previousSheet, previousDate);
 }
 
-function assemble(root, digest, profileLimits = new Map(), previousSheet) {
+function assemble(root, digest, profileLimits = new Map(), previousSheet, previousDate) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
   const gemrate = read(root, 'data/gemrate-reference-summary.json', null);
@@ -168,6 +172,24 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet) {
       byId.set(c.id, { id: c.id, name: c.name, cap, buy: online, store: online != null ? c.store || null : null, from: [from] });
     }
   }
+  for (const profile of digest.profiles) {
+    const plan = submissionPlan(profile);
+    for (const {id, name, limits, singleSource, verdict} of profile.singleSources || []) {
+      const plans = plansById.get(id) || new Map();
+      if (plans.has(plan)) continue;
+      const source = {plan, own: true, cap: null, buy: null, profit: null, roi: null,
+        stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null,
+        limits: {store: amount(limits.store), online: amount(limits.online), stress: amount(limits.stress)},
+        minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, singleSource};
+      plans.set(plan, {source, from: new Set(['マイ条件'])});
+      plansById.set(id, plans);
+      if (!byId.has(id)) {
+        byId.set(id, {id, name, cap: null, buy: null, store: null, from: ['マイ条件']});
+        flags.set(id, {regular: true, steady: true, skip: verdict === '見送り'});
+        lineSources.set(id, source);
+      }
+    }
+  }
   // Card images from the site's own image bucket, so the sheet shows which card it is at a glance (owner 2026-12-11).
   const images = new Map(), cards = new Map();
   const previousRows = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
@@ -198,6 +220,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet) {
       ...(source.minimumBuy > 0 && {minimumBuy:source.minimumBuy}),
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
       stressProfit: source.stressProfit, stressRoi: source.stressRoi,
+      ...(source.singleSource && {singleSource: source.singleSource}),
     }));
     const flag = flags.get(r.id);
     const risks = [];
@@ -207,11 +230,17 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet) {
     const card = cards.get(r.id);
     const psa9 = amount(card?.snkPsa9Price), psa10 = last?.[2] > 0 ? last[2] : null;
     const previous = previousRows.get(r.id);
+    const singleSourcePlans = plans.filter(p => p.singleSource);
+    const singleSourceAdded = singleSourcePlans.length > 0 && (
+      singleSourcePlans.some(p => !previous?.plans?.some(old => old.plan === p.plan)) ||
+      previousDate === digest.date && previous?.singleSourceAdded);
     const oldPsa9 = amount(previous?.psa9), oldPsa10 = amount(previous?.psa10);
     const nearPsa10 = psa9 != null && psa10 != null && psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT;
     const psa9Jump = psa9 != null && psa10 != null && oldPsa9 != null && oldPsa10 != null &&
       psa9 * 100 > oldPsa9 * (100 + PSA9_JUMP_PCT) && psa10 * 100 < oldPsa10 * (100 + PSA10_JUMP_LIMIT_PCT);
     return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
+      ...(singleSourcePlans.length && {singleSource: singleSourcePlans[0].singleSource}),
+      ...(singleSourceAdded && {singleSourceAdded: true}),
       ...(nearPsa10 && { psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100) }),
       ...(psa9Jump && { previousPsa9: oldPsa9 }),
       ...((nearPsa10 || psa9Jump) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
@@ -226,7 +255,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet) {
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the highest ギリギリライン of the card's plans (owner 12-13:
       // at a shop the owner looks for that line), or over the cap when no line exists, or no online price at all.
-      reach: r.buy == null || r.buy <= (Math.max(0, ...plans.map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
+      reach: r.buy == null || r.buy <= (Math.max(0, ...plans.filter(p => !p.singleSource).map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
   }).sort(compareRows);
   const popSurgeRule = addPopSurges(rows, gemrate, digest.date);
   return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows, popSurgeRule,
