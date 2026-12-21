@@ -13,7 +13,8 @@ context.api.failSearch(Error('hash mismatch'));assert.equal(count.textContent,'�
 context.window.location.href+='&savedFilters=ignore';assert(context.api.urlOnlySearch());
 context.api.searchRuntime.count=17;context.api.searchResultStatus('ready');assert.match(status.innerHTML,/URLのみ.*保存保持/);
 assert.match(html,/id="countStat">—/);assert.match(html,/id="searchResultState"[^>]*data-phase="loading"/);
-for(const name of ['restoreQuickFilters','persistExplicitSearchSettings','saveQuickFilters'])assert(source.includes('function '+name+'() {\n  if (urlOnlySearch()) return;'),'URL-only never mutates saved filters: '+name);
+for(const name of ['restoreQuickFilters','persistExplicitSearchSettings','saveQuickFilters'])assert.match(source,
+ new RegExp('function '+name+'\\([^\\n]*\\) \\{\\n  if \\(urlOnlySearch\\(\\)\\) return;'),'URL-only never mutates saved filters: '+name);
 const probe=require('./search_runtime_probe');
 const fake=count=>()=>({state:{cards:[{id:'a'}]},prepareCalculatedCards:c=>c,cardSearchExclusions:()=>count?[]:['test']});
 const zero=probe.evaluate('2026-11-04T15:00:00Z',{load:fake(false)});assert(zero.profiles.every(r=>r.status==='zero'&&r.count===0));

@@ -280,7 +280,8 @@ for (const [rel, file] of [['icon', 'digest-icon-32.png'], ['apple-touch-icon', 
   assert.deepEqual([...fs.readFileSync(path.join(__dirname, '../assets', file)).subarray(1, 4)], [0x50, 0x4e, 0x47], `${file} is a PNG`);
 }
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
-assert.doesNotMatch(page, /<script[^>]+src=/, 'no external scripts');
+assert.deepEqual([...page.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]),
+  ['./personal-sync.js?v=1'], 'only the same-origin sync script is loaded');
 
 {
   const {load} = require('./audit_search_profit_consistency');
