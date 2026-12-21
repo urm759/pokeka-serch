@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const {addWarningRegistry} = require('./build_daily_digest');
 
 // Each warning, its visible wording and colour, and the lists where it applies.
-const cardFacts = ['crossSource', 'sell', 'lowRate', 'popSurge', 'psa9NearPsa10', 'psa9Jump'];
+const cardFacts = ['crossSource', 'sell', 'lowRate', 'popSurge', 'psa9NearPsa10', 'psa9Jump', 'ceiling'];
 const atBuy = ['shopPsa9', 'psa9Loss'];
 const purchase = ['stock', 'stale', 'boundary', 'aboveCap'];
 const sheetChecks = ['singleSource', 'sheetSkip', 'sheetBoundary', 'sheetEye', 'declared'];
@@ -20,6 +20,7 @@ const parity = {
     popSurge: ['check', /^PSA10が急に増加$/],
     psa9NearPsa10: ['check', /^⚠ PSA9≒PSA10$/],
     psa9Jump: ['check', /^⚠ PSA9 が急に上がった$/],
+    ceiling: ['check', /^天井の印$/],
     psa9Loss: ['warn', /^⚠ PSA9の損が大きい$/],
     stock: ['check', /^在庫なし$/],
     stale: ['check', /^価格が古い/],
@@ -53,13 +54,14 @@ const parity = {
     // Departures have no current row buy or plan economics to support buy-dependent warnings.
     lost: [...cardFacts, 'departureNarrow'],
     recent: [...cardFacts, 'departureNarrow'],
-    // Short inline headline indexes point to the full rows and carry only the existing change summary.
-    'headline-gained': [],
-    'headline-returned': [],
-    'headline-lost': [],
+    'headline-gained': ['ceiling'],
+    'headline-returned': ['ceiling'],
+    'headline-lost': ['ceiling'],
+    'headline-holdings': ['ceiling'],
+    'challenge-gained': ['ceiling'],
+    'challenge-lost': ['ceiling'],
     // Local holdings can be any catalog card and already show loss and PSA9 at the owner's actual buy.
-    holdings: ['holdingLoss', 'holdingReview'],
-    // Challenge change history renders plain names as a count/date reference.
+    holdings: ['holdingLoss', 'holdingReview', 'ceiling'],
     // The other contextual warnings are exclusive to their source (plan lines, cap gaps, departure moves, etc.).
   },
 };
@@ -134,9 +136,10 @@ const profileUrl = plan => 'https://example.invalid/?psaPlan=' + plan;
 const row = {id, name, buy:12000, cap:11000, store:'店', priceAt:at, boundary:true, psa9LossWarning:60};
 const departure = {id, name, reasons:['利益条件'], narrow:true, causes:[{kind:'buy', before:11900, after:12000, pct:0.8}]};
 const evidence = {source:'店', price:12000, observedAt:at};
+const ceilingTitle = '91日安値から+22%・14日の幅3%・出品 8→14・取引 30日 12→6';
 const flags = {crossSource:[10000,12000], sell:{stockDays:70, warning:'在庫の根拠'}, shopPsa9:7000,
   lowRate:['SM・ポケモン',0.6,15], popSurge:{pct30:9,recentDaily:8,earlierDaily:1},
-  psa9NearPsa10:93, psa9Jump:[9000,14000]};
+  psa9NearPsa10:93, psa9Jump:[9000,14000], ceiling:ceilingTitle};
 
 function render(digest, sale) {
   const elements = Object.fromEntries(['meta','list','holdings-list','holdings-market','holdings-retry'].map(key => [key, {}]));
@@ -159,10 +162,12 @@ function fixture(variant) {
   return {date:at.slice(0,10), auditAt:at, generatedAt:at, cardWarnings:{[id]:warnings},
     profiles:[
       {id:'user-priority', name:'プライオリティ', url:profileUrl('priority'), count:1, candidates:[purchaseRow], lost:[departure]},
-      {id:'user-value', name:'バリュー', url:profileUrl('value'), count:1, gained:[{...purchaseRow}], entry:{pendingCount:0,recentDepartures:[{...departure}]}},
-      {id:'user-xp', name:'XP', url:profileUrl('express'), count:0, challenge:{count:1, candidates:[{...purchaseRow,eye:true}]}},
+      {id:'user-value', name:'バリュー', url:profileUrl('value'), count:1, gained:[{...purchaseRow}], entry:{pendingCount:0,recentDepartures:[{...departure}]},
+        challenge:{count:0, candidates:[], lost:[name]}},
+      {id:'user-xp', name:'XP', url:profileUrl('express'), count:0, challenge:{count:1, candidates:[{...purchaseRow,eye:true}], gained:[name]}},
       {id:'formal-value', name:'正式条件・バリュー', url:profileUrl('value'), count:1, candidates:[{...purchaseRow}]},
     ],
+    challengeBaseline:[{id:'user-value',challenge:{candidates:[{id,name}]}},{id:'user-xp',challenge:{candidates:[]}}],
     marketCandidateHistory:stock ? [{date:'2026-12-18',ids:{'user-value':[id]}}] : [],
     storeSheet:{rows:[{...row, buy:stock||oneShop?null:12000, cap:noLimit||oneShop?null:20000, psa10:100000, reach:!far,
       caution:far?0:14000, limits:plan.limits, plans:[plan], singleSource:evidence,
@@ -178,10 +183,14 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
   checkCardArrays(digest);
   const html = render(digest, variant === 'stock' ? null : 10000);
   const seen = [];
-  for (const [,tag,list,card,body] of html.matchAll(/<(li|span)\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+  for (const match of html.matchAll(/<(li|span)\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>/g)) {
+    const [open,tag,list,card] = match;
+    const rest = html.slice(match.index + open.length);
+    const body = tag === 'li' ? rest.split('</li>', 1)[0]
+      : rest.match(/^(?:<span\b[^>]*>[^<]*<\/span>|(?!<\/span>)[\s\S])*/)[0];
     assert.equal(card, id);
     assert.ok(Object.hasOwn(parity.lists,list), 'unlisted card renderer: ' + list);
-    assert.equal(tag, list.startsWith('headline-') ? 'span' : 'li');
+    assert.equal(tag, list.startsWith('headline-') || ['challenge-gained','challenge-lost'].includes(list) ? 'span' : 'li');
     seen.push(list);
     const chips = new Set();
     for (const [,tone,key,label] of body.matchAll(/<span class="chip (check|warn)(?: [^"]*)?"([^>]*)>([^<]*)<\/span>/g)) {
@@ -190,6 +199,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
       assert.ok(parity.lists[list].includes(warning), list + ': warning outside its scope ' + warning);
       assert.equal(tone, parity.warnings[warning][0], list + '/' + warning + ' colour');
       assert.match(label, parity.warnings[warning][1], list + '/' + warning + ' text');
+      if (warning === 'ceiling') assert.ok(key.includes('title="' + ceilingTitle + '"'), list + '/ceiling values');
       assert.ok(!chips.has(warning), list + ': duplicate ' + warning);
       chips.add(warning);
       observed[list].add(warning);
@@ -200,8 +210,9 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
       assert.ok(chips.has(key), variant + ' ' + list + '/' + key + ' missing');
     }
   }
-  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','candidates','candidates','challenge','gained','headline-lost',
+  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','candidates','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
     variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
+    ...(variant === 'stock' ? [] : ['headline-holdings']),
     variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
 }
 for (const [list, warnings] of Object.entries(parity.lists)) {

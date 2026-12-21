@@ -384,6 +384,26 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
     markShinsokuPsa9(root, digest, now, shopPrices);
   }
 }
+
+function addCeilingWatch(root, digest, now) {
+  delete digest.ceilingWatch;
+  for (const [id, warning] of Object.entries(digest.cardWarnings)) {
+    if (!Object.hasOwn(warning, 'ceiling')) continue;
+    delete warning.ceiling;
+    if (!Object.keys(warning).length) delete digest.cardWarnings[id];
+  }
+  try {
+    const result = require('./ceiling_watch').build(root, now);
+    if (!result) return;
+    if (result.frozenNote) digest.ceilingWatch = { frozenNote: result.frozenNote };
+    for (const [id, title] of Object.entries(result.marks)) {
+      const warning = digest.cardWarnings[id] ||= {};
+      warning.ceiling = title;
+    }
+  } catch (error) {
+    console.warn('::warning::ceiling watch not built: ' + error.message);
+  }
+}
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
 function writeUserRefreshTargets(root, personal, now, formalIds) {
@@ -589,6 +609,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
   }
   addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
+  addCeilingWatch(root, digest, now);
   require('./digest_holdings').write(root, personal, digest.auditAt);
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
@@ -611,4 +632,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, addCeilingWatch, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
