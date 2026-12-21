@@ -64,20 +64,15 @@ function candidateQueue(root, targets) {
   const file = path.join(root, DAILY_DIGEST);
   const counts = new Map();
   if (!fs.existsSync(file)) return { counts };
-  const { extractIdentity, normalizeWidth } = require('./card_identity');
   const digest = read(file);
-  const candidates = digest.profiles?.filter(p => ['user-priority', 'user-value'].includes(p.id))
-    .flatMap(p => p.candidates ?? []) ?? [];
-  const cards = new Map([...candidates, ...(digest.storeSheet?.rows ?? [])].map(card => [card.id, card]));
+  const cards = digestCandidates(digest);
   // Count a covered promo by its printed code. Only an exact route code
   // contributes to a specific year's priority.
   const queuedCodes = new Set(targets.flatMap(set => set.printedSetCode ? [set.setCode, set.printedSetCode] : [set.setCode]));
   const missing = new Map();
   let queued = 0;
   for (const [id, card] of cards) {
-    const name = normalizeWidth(card.name);
-    const promo = name.match(/\[\s*([A-Z0-9]+-P)\s+\d+\s*\]/i);
-    const code = promo?.[1].toUpperCase() || extractIdentity(card).setCode || null;
+    const code = candidateSetCode(card);
     if (queuedCodes.has(code)) {
       counts.set(code, (counts.get(code) ?? 0) + 1);
       queued++;
@@ -89,6 +84,18 @@ function candidateQueue(root, targets) {
   const notQueuedSets = [...missing].sort(([a], [b]) => (a ?? '').localeCompare(b ?? ''))
     .map(([setCode, ids]) => ({ setCode, status: notQueuedStatus, cardIds: ids.sort() }));
   return { counts, coverage: { date: digest.date, total: cards.size, queued, notQueued: cards.size - queued, notQueuedSets } };
+}
+
+function digestCandidates(digest) {
+  const candidates = digest.profiles?.filter(p => ['user-priority', 'user-value'].includes(p.id))
+    .flatMap(p => p.candidates ?? []) ?? [];
+  return new Map([...candidates, ...(digest.storeSheet?.rows ?? [])].map(card => [card.id, card]));
+}
+
+function candidateSetCode(card) {
+  const { extractIdentity, normalizeWidth } = require('./card_identity');
+  const promo = normalizeWidth(card.name).match(/\[\s*([A-Z0-9]+-P)\s+\d+\s*\]/i);
+  return promo?.[1].toUpperCase() || extractIdentity(card).setCode || null;
 }
 
 function writeCandidateCoverage(root, coverage) {
@@ -438,4 +445,4 @@ if (require.main === module) {
   }
 }
 module.exports = { load, active, effective, monitor, estimate, publicBytes, bytes, markReferenceOnly, PROGRESS,
-  buildProgress, validateProgress, mergeProgress, validSetOptions, candidateQueue, writeCandidateCoverage };
+  buildProgress, validateProgress, mergeProgress, validSetOptions, candidateQueue, writeCandidateCoverage, digestCandidates, candidateSetCode };

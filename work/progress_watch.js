@@ -6,6 +6,7 @@ const { slotAt, slotsJst } = require('./torecabank_slots');
 const { SHOPS } = require('./update_shop_buybacks');
 const { unpack } = require('./audit_completion_outcomes');
 const { withExpansion } = require('./gemrate-collector-extension/core');
+const { classify } = require('./gemrate_candidate_coverage');
 
 const FILE = 'data/progress-watch.json';
 const HOUR = 3600000;
@@ -133,8 +134,15 @@ function publication(receipts, proof, now) {
 function evaluate(input, now, initialGemrateAt) {
   const checkedAt = new Date(now).toISOString();
   const firstCheckedAt = valid(input.previous?.firstCheckedAt, now) || checkedAt;
+  const gemrateExpansion = gemrate(input.gemrate, input.previous?.items?.gemrateExpansion, now, initialGemrateAt);
+  if (input.digest && input.gemrateReference && Array.isArray(input.gemrate?.targets)) {
+    const { date, total, ...groups } = classify(input.digest, input.gemrate, input.gemrateReference,
+      input.gemrateProgress, input.gemrateReasons);
+    gemrateExpansion.candidates = { date, total, ...Object.fromEntries(
+      Object.entries(groups).map(([status, ids]) => [status, ids.length])) };
+  }
   return { version: 1, checkedAt, firstCheckedAt, items: {
-    gemrateExpansion: gemrate(input.gemrate, input.previous?.items?.gemrateExpansion, now, initialGemrateAt),
+    gemrateExpansion,
     buyback: buyback(input.shops || {}, input.permissions || {}, now, firstCheckedAt),
     sourcePayload: sourcePayload(input.source, now),
     dailyIndex: dailyIndex(input.trend),
@@ -151,6 +159,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemra
   const links = [read('work/completion-outcomes-last.json')];
   for (let days = 9; days >= 0; days--) links.push(read(`work/completion-outcome-history/${jstDay(now - days * DAY)}.json`));
   const report = evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
+    digest: read('data/daily-digest.json'), gemrateReference: read('data/gemrate-reference-summary.json'),
+    gemrateProgress: read('data/gemrate-expansion-progress.json'), gemrateReasons: read('work/gemrate-candidate-reasons.json'),
     shops: read('data/shop-buyback-summary.json')?.shops, permissions: read('work/buyback-source-permissions.json')?.sources,
     source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
