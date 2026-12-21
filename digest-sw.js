@@ -29,11 +29,12 @@ self.addEventListener('message', event => {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
+  if (request.method !== 'GET' || request.headers?.has('Authorization')) return;
   const url = new URL(request.url);
   url.search = '';
   url.hash = '';
   const key = url.href;
-  if (request.method !== 'GET' || (key !== pageUrl && key !== dataUrl)) return;
+  if (key !== pageUrl && key !== dataUrl) return;
   if (key === pageUrl && request.mode !== 'navigate') return;
   event.respondWith(networkFirst(request, key));
 });
