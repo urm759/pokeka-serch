@@ -56,20 +56,18 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
   elements['checks-claim'].disabled = elements['checks-connect'].disabled = true;
   let buttons = [], time = now, timerId = 0, remote = {}, workerStatus, putResponse;
   let shownDigest = initialDigest;
-  const headlineCards = [];
   const reportRows = new Map();
   Object.defineProperty(elements.list, 'innerHTML', {
     get() { return this.markup; },
     set(markup) {
       this.markup = markup;
       buttons = [];
-      headlineCards.length = 0;
       reportRows.clear();
       this.replaceChildren();
       const stack = [this];
       // Track the report ancestors that can hold a check button or a jump target.
-      const tags = /<(\/?)(section|details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>|<span\b[^>]* data-card-id="([^"]+)"[^>]*>/g;
-      for (const [, closing, tag, attrs, id, name, plan, pressed, label, cardId] of markup.matchAll(tags)) {
+      const tags = /<(\/?)(section|details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>/g;
+      for (const [, closing, tag, attrs, id, name, plan, pressed, label] of markup.matchAll(tags)) {
         if (closing) {
           stack.pop();
         } else if (tag) {
@@ -84,16 +82,10 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
           if (node.id.startsWith('sheet-')) reportRows.set(node.id, node);
           if (node.id === 'headline') {
             reportRows.set(node.id, node);
-            node.querySelectorAll = selector => this.querySelectorAll(selector).filter(child => node.contains(child));
             Object.defineProperty(node, 'outerHTML', {
               set: replacement => { this.innerHTML = markup.replace(/<section id="headline"[\s\S]*?<\/section>/, () => replacement); },
             });
           }
-        } else if (cardId && stack.at(-1).classList.contains('change-line')) {
-          const card = element('span');
-          card.dataset.cardId = cardId;
-          stack.at(-1).append(card);
-          headlineCards.push(card);
         } else if (id) {
           const button = Object.assign(element('button'), {
             dataset: { checkId: id, checkName: name, checkPlan: plan }, attributes: { 'aria-pressed': pressed }, textContent: label,
@@ -106,12 +98,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
   });
   elements.list.querySelectorAll = selector => {
     if (selector === 'button[data-check-id]') return buttons;
-    if (selector === '.change-line > span[data-card-id]') return headlineCards;
     throw new Error('Unexpected selector: ' + selector);
-  };
-  elements.list.querySelector = selector => {
-    const id = selector.match(/^button\[data-check-id="([^"]+)"\]$/)?.[1];
-    return buttons.find(button => button.dataset.checkId === id) || null;
   };
   const addEventListener = (event, callback) => events.set(event, [...events.get(event) || [], callback]);
   const document = { addEventListener, getElementById: id => elements[id] || reportRows.get(id), createElement: element, visibilityState: 'visible' };
@@ -170,46 +157,8 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 async function run() {
   assert.match(html, /<section id="checked-cards" hidden>\s*<details>\s*<summary><h2>✓ をつけたカード<span id="checked-count"><\/span><\/h2><\/summary>\s*<ul id="checked-list"><\/ul>\s*<\/details>/,
     'the list starts folded and the count is in the summary');
-  assert.doesNotMatch(html, /\.change-line:has\(/, 'checking a card never frames the headline line');
-  const headlineDigest = structuredClone(digest);
-  for (const profile of headlineDigest.profiles) {
-    profile.gained = (profile.gained || []).filter(card =>
-      profile.id === 'user-value' && ['pk-78744', 'pk-2242'].includes(card.id));
-  }
-  const headline = page({ initialDigest: headlineDigest });
-  await settle();
-  function headlinePair(page) {
-    const spans = page.elements.list.querySelectorAll('.change-line > span[data-card-id]');
-    const checkedSpan = spans.find(card => card.dataset.cardId === 'pk-78744');
-    assert.ok(checkedSpan);
-    const pair = spans.filter(card => card.parentElement === checkedSpan.parentElement);
-    assert.deepEqual(pair.map(card => card.dataset.cardId), ['pk-78744', 'pk-2242']);
-    return pair;
-  }
-  const [checkedSpan, uncheckedSpan] = headlinePair(headline);
-  const line = checkedSpan.parentElement;
-  const headlineButton = headline.buttons(checkedSpan.dataset.cardId).find(button => button.parentElement === line);
-  await headline.toggle(headlineButton);
-  assert.ok(checkedSpan.classList.contains('is-checked'));
-  assert.ok(!uncheckedSpan.classList.contains('is-checked'));
-  assert.ok(!line.classList.contains('is-checked'));
-  const savedState = { cards: { 'pk-78744': { on: true, at: new Date(now).toISOString() } }, pending: [] };
-  const savedHeadline = page({ initialDigest: headlineDigest, online: false,
-    storage: new Map([[stateStorage, JSON.stringify(savedState)], [keyStorage, key]]) });
-  await settle();
-  assert.equal(savedHeadline.buttons('pk-78744')[0].attributes['aria-pressed'], 'true');
-  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [true, false],
-    'saved checks highlight the headline after the holdings render replaces it');
-  const remoteAt = new Date(now + 1000).toISOString();
-  savedHeadline.setRemote({ 'pk-78744': { on: false, at: remoteAt }, 'pk-2242': { on: true, at: remoteAt } });
-  savedHeadline.navigator.onLine = true;
-  await savedHeadline.emit('online');
-  await settle();
-  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [false, true]);
-  assert.equal(savedHeadline.buttons('pk-78744')[0].attributes['aria-pressed'], 'false');
-  assert.equal(savedHeadline.buttons('pk-2242')[0].attributes['aria-pressed'], 'true');
-  await headline.toggle(headlineButton);
-  assert.ok(!checkedSpan.classList.contains('is-checked'));
+  assert.doesNotMatch(html, /is-checked|li:has\(> \.name > \.check-toggle/);
+  assert.match(html, /\.store-sheet li:has\(> \.sheet-body > \.name > \.check-toggle\[aria-pressed="true"\]\)/);
 
   const first = page({ hash: '#checks-key=' + encodeURIComponent(key) });
   await settle();
@@ -222,12 +171,18 @@ async function run() {
   assert.match(first.elements['check-status'].textContent, /^最終同期 \d\d:\d\d$/);
 
   const copies = first.buttons(candidate);
-  assert.ok(copies.length > 1, 'the same card is shown in multiple lists');
   const markup = first.elements.list.innerHTML;
+  // Lists that depend on the day's data (e.g. headline-gained) are not required here.
   for (const list of ['candidates', 'challenge', 'ai-picks', 'store-near']) {
-    assert.ok(new RegExp('data-card-list="' + list + '"[^>]*>(?:(?!</li>).)*data-check-id=').test(markup), `✓ on ${list}`);
+    assert.ok(markup.includes('data-card-list="' + list + '"'), list + ' is rendered');
   }
-  assert.ok(/data-card-list="headline-gained"(?:(?!<\/div>).)*data-check-id=/.test(markup), '✓ on headline gained cards');
+  assert.equal(copies.length, 1, 'one check toggle even when the card appears in several lists');
+  const buttons = first.elements.list.querySelectorAll('button[data-check-id]');
+  assert.equal((markup.match(/class="check-toggle"/g)||[]).length, buttons.length);
+  for (const button of buttons) {
+    assert.equal(button.closest('li')?.id, 'sheet-' + button.dataset.checkId);
+    assert.equal(button.closest('section')?.id, 'store-sheet');
+  }
   assert.equal(copies[0].textContent, '✓ 買う予定');
   await first.toggle(copies[0]);
   assert.ok(copies.every(button => button.textContent === '✓ 済み' && button.attributes['aria-pressed'] === 'true'));
@@ -335,22 +290,33 @@ async function run() {
     'ギリギリライン プライオリティ ¥32,400 ／ バリュー ¥30,000');
   await disabled.toggle(disabled.buttons(multiPlan)[0]);
 
-  const challengeButton = disabled.buttons(challengeOnly)[0];
-  const fallbackRow = challengeButton.closest('li') || challengeButton.parentElement;
-  const fallbackId = 'check-at-' + challengeOnly;
-  await disabled.toggle(challengeButton);
-  const fallbackLink = disabled.elements['checked-list'].children.find(row => row.children.at(-1).dataset.checkId === challengeOnly).children[0];
-  assert.equal(fallbackLink.tagName, 'A');
-  assert.equal(fallbackLink.href, '#' + fallbackId);
-  assert.equal(fallbackRow.id, fallbackId);
-  const enclosingDetails = fallbackRow.closest('details');
+  const farDigest = structuredClone(digest);
+  farDigest.storeSheet.rows.find(row => row.id === candidate).reach = false;
+  const saved = { cards: {
+    [candidate]: { on: true, at: new Date(now).toISOString() },
+    [challengeOnly]: { on: true, at: new Date(now).toISOString() },
+  }, pending: [] };
+  const farPage = page({ initialDigest: farDigest, storage: new Map([[stateStorage, JSON.stringify(saved)]]) });
+  await settle();
+  assert.match(farPage.elements.list.innerHTML, new RegExp('data-card-list="challenge" data-card-id="' + challengeOnly + '"'));
+  assert.equal(farPage.buttons(challengeOnly).length, 0);
+  const [farCheck, challengeCheck] = farPage.elements['checked-list'].children;
+  assert.equal(challengeCheck.children[0].tagName, 'SPAN');
+  assert.equal(challengeCheck.children[0].href, undefined);
+  assert.match(challengeCheck.children[1].textContent, /今日は候補外/);
+  assert.equal(challengeCheck.children[2].className, 'check-remove');
+  const farLink = farCheck.children[0];
+  const farButton = farPage.buttons(candidate)[0];
+  assert.equal(farButton.attributes['aria-pressed'], 'true');
+  const farRow = farButton.closest('li');
+  assert.equal(farLink.href, '#' + farRow.id);
+  const enclosingDetails = farRow.closest('details');
   assert.equal(enclosingDetails?.open, false, 'the destination starts folded');
   let prevented = false;
-  fallbackLink.onclick({ preventDefault() { prevented = true; } });
+  farLink.onclick({ preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
   assert.equal(enclosingDetails.open, true);
-  assert.equal(fallbackRow.scrollOptions?.block, 'center');
-  await disabled.toggle(challengeButton);
+  assert.equal(farRow.scrollOptions?.block, 'center');
 
   disabled.setDigest({ profiles: [], generatedAt: '2026-12-22T10:00:00Z' });
   await disabled.emit('online');

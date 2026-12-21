@@ -133,7 +133,7 @@ for (const [,id] of renderScript.matchAll(/warningChip\('(\w+)'/g)) {
   assert.ok(Object.hasOwn(parity.warnings,id), 'register the warning ' + id);
 }
 
-const id = 'warning-parity', name = '警告テストカード', at = '2026-12-21T02:06:03.460Z';
+const id = 'pk-1', name = '警告テストカード', at = '2026-12-21T02:06:03.460Z';
 const profileUrl = plan => 'https://example.invalid/?psaPlan=' + plan;
 const row = {id, name, buy:12000, cap:11000, store:'店', priceAt:at, boundary:true, psa9LossWarning:60};
 const departure = {id, name, reasons:['利益条件'], narrow:true, causes:[{kind:'buy', before:11900, after:12000, pct:0.8}]};
@@ -194,6 +194,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
     assert.equal(card, id);
     assert.ok(Object.hasOwn(parity.lists,list), 'unlisted card renderer: ' + list);
     assert.equal(tag, list.startsWith('headline-') || ['challenge-gained','challenge-lost'].includes(list) ? 'span' : 'li');
+    assert.equal((body.match(/class="check-toggle"/g)||[]).length, list.startsWith('store-') ? 1 : 0, list);
     seen.push(list);
     const chips = new Set();
     for (const [,tone,key,label] of body.matchAll(/<span class="chip (check|warn)(?: [^"]*)?"([^>]*)>([^<]*)<\/span>/g)) {
