@@ -129,6 +129,18 @@ jobs:
         if: steps.catchup_plan.outputs.mode == 'acquire'
         run: |
           node work/run_priority_price_refresh.js --catchup
+      - name: Check a due Torecabank slot during the shared cooldown
+        if: steps.catchup_plan.outputs.mode == 'bank-only'
+        id: bank_slot
+        timeout-minutes: 6
+        env:
+          SHOP_BUYBACK_SOURCE_ONLY: torecabank
+        run: |
+          if timeout 5m node work/update_shop_buybacks.js; then
+            echo 'exit_code=0' >> "$GITHUB_OUTPUT"
+          else
+            echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          fi
       - name: Preserve compact acquired inputs before validation or publication conflicts
         if: steps.catchup_plan.outputs.mode != 'reuse'
         run: node work/capture_unpublished_data.js monitor-prevalidation
@@ -143,7 +155,7 @@ jobs:
       - name: Validate catchup data without changing purchase criteria
         id: catchup_validation
         run: |
-          if [ "${{ steps.catchup_plan.outputs.mode }}" = "rebuild" ]; then
+          if [[ "${{ steps.catchup_plan.outputs.mode }}" =~ ^(rebuild|bank-only)$ ]]; then
             PRICE_EVIDENCE_FETCH_LIMIT=0 node work/audit_state_a_prices.js
             node work/build_card_completion.js
             node work/finalize_update_status.js
@@ -202,6 +214,11 @@ jobs:
           fi
           if git diff --cached --quiet; then exit 0; fi
           node work/publish_data_checkpoint.js "Report data update health"
+      - name: Report a failed Torecabank slot after saving its checkpoint
+        if: always() && steps.bank_slot.outputs.exit_code != '' && steps.bank_slot.outputs.exit_code != '0'
+        env:
+          BANK_SLOT_EXIT_CODE: ${{ steps.bank_slot.outputs.exit_code }}
+        run: exit "$BANK_SLOT_EXIT_CODE"
       - name: Queue Pages before the catchup receipt is checked
         if: steps.publication.outcome == 'success' && steps.catchup_validation.outputs.receipt_run_id != ''
         env:
@@ -301,6 +318,7 @@ jobs:
           node work/test_market_source_freshness.js
           node work/test_monitor_isolation.js
           node work/test_cycle_observation_snapshot.js
+          node work/test_progress_watch.js
       - name: Check workflow results and saved checkpoint holds
         id: observation
         env:
@@ -310,6 +328,7 @@ jobs:
         id: publication
         if: always() && steps.observation.outcome == 'success'
         run: |
+          node work/progress_watch.js
           node work/build_ui_data.js
           node work/test_ui_data.js
           git config user.name "github-actions[bot]"

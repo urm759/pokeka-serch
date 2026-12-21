@@ -383,7 +383,8 @@ payload.focusMonitor = require("./focus_monitor.js").write(ROOT);
   payload.sourceAccessPolicy = JSON.parse(fs.readFileSync(path.join(ROOT, "data/snkr-access-policy.json"), "utf8"));
   require("child_process").execFileSync(process.execPath, [path.join(ROOT,"work/audit_proactive_refresh.js")], {cwd:ROOT});
 if(payload.sources?.psaOfficial)payload.sources.psaOfficial.popComparison=popCoverage;
-fs.writeFileSync(OUTPUT, JSON.stringify(payload), "utf8");
+const { publicJson } = require('./publication_privacy');
+fs.writeFileSync(OUTPUT, publicJson(payload), "utf8");
 const publishedHistory = { version: 1, updatedAt: runHistory.updatedAt || null, sources: {} };
 for (const sourceId of Object.keys(sources)) {
   publishedHistory.sources[sourceId] = (runHistory.sources?.[sourceId] || []).slice(-30);
@@ -405,10 +406,9 @@ for (const sourceId of Object.keys(sources)) {
     });
   }
 }
-fs.writeFileSync(HISTORY_OUTPUT, JSON.stringify(publishedHistory), "utf8");
+fs.writeFileSync(HISTORY_OUTPUT, publicJson(publishedHistory), "utf8");
 const gemrateRefresh=require('./build_gemrate_public_reference').refreshIfAvailable(ROOT);
 if(gemrateRefresh.status==='held')console.warn('GemRate参考要約は検証保留・正常な国内取得は継続：'+gemrateRefresh.errorCode);
-try{require('./build_gemrate_collector_config').build(ROOT);}catch(error){console.warn('GemRate取得設定の更新を保留・既存設定と国内取得を維持: '+error.message);}
 require('./build_camp_deadline_plan').build(ROOT);
 require('./build_camp_deadline_plan').writeFormalDeadlines(ROOT);
 {
@@ -432,6 +432,7 @@ require('node:child_process').execFileSync(process.execPath,[path.join(__dirname
 try { require('./build_market_backtest.js').recordSavedLimitForecasts(); }
 catch (error) { console.log(`::warning::limit forecast record skipped: ${String(error && error.message || error).slice(0, 300)}`); }
 require('./build_priority_search_targets.js').build(ROOT);
+try{require('./build_gemrate_collector_config').build(ROOT);}catch(error){console.warn('GemRate取得設定の更新を保留・既存設定と国内取得を維持: '+error.message);}
 require('./audit_25th_promo.js').build(ROOT);
 require('./monitor_observation').banner(ROOT);
 require('./build_runtime_availability').build(ROOT);

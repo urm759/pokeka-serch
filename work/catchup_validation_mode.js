@@ -9,6 +9,12 @@ function decide(root,now=Date.now()){
   const prior=read('data/priority-price-execution.json');
   const gate={...require('./price_refresh_gate').decision(prior,now,true),previousRefreshExecutionStartedAt:prior.startedAt||null,evaluatedAt:new Date(now).toISOString()};
   if(gate.allowed)return {mode:'acquire',reason:gate.reason,acquisitionGate:gate};
+  const bank=read('data/shop-buyback-summary.json').shops?.torecabank;
+  const slots=require('./torecabank_slots');
+  if(bank && Number.isFinite(gate.ageMs) && gate.ageMs>=0 && slots.due(bank,now)
+    && require('./buyback_hold_review').canAttempt(bank,now,false,'torecabank')) {
+    return {mode:'bank-only',slot:slots.slotAt(now),reason:'共通更新の待機中にトレカバンクの未試行枠を確認',acquisitionGate:gate};
+  }
   return saved.generationCode===lineage.generationCode(root)
     ?{mode:'reuse',reason:'取得なし・原票と生成コードは同一。必須検証は維持し全件再集計/再測定/補完受領証を省略',acquisitionGate:gate}
     :{mode:'rebuild',reason:'生成コードの変更または旧版。保存原票だけ再集計・新規通信なし',acquisitionGate:gate};

@@ -9,7 +9,7 @@ try{
  // A root-only *.js sparse checkout used to omit it despite full-checkout tests passing.
  write('work/gemrate-collector-extension/core.js',fs.readFileSync(path.join(__dirname,'gemrate-collector-extension/core.js'),'utf8'));
  write('work/run_gemrate_reference_pipeline.js',"const fs=require('fs'),p=require('path'),core=require('./gemrate-collector-extension/core');if(typeof core.bindingMatches!=='function')throw Error('export binding validator missing');if(!process.env.GEMRATE_PRIVATE_STORE)throw Error('private store missing');if(process.env.GEMRATE_FIXTURE_FAILURE==='yes')throw Error('fixture import failure');fs.writeFileSync(p.join(process.env.GEMRATE_PRIVATE_STORE,'fixture-worker-called.json'),JSON.stringify({cwd:process.cwd()}));fs.writeFileSync('data/gemrate-reference-summary.json','worker projection');console.log('fixture isolated pipeline called');");
- for(const name of ['run_gemrate_worker','acquisition_retry','gemrate_reference_checkpoint','gemrate_private_store','gemrate_csv_import','run_pc_freshness_bridge','pc_domestic_freshness_policy']){
+ for(const name of ['run_gemrate_worker','acquisition_retry','gemrate_reference_checkpoint','gemrate_collection_expansion','gemrate_private_store','gemrate_csv_import','run_pc_freshness_bridge','pc_domestic_freshness_policy']){
   write('work/'+name+'.js',fs.readFileSync(path.join(__dirname,name+'.js'),'utf8'));
  }
  write('work/pc_priority_watchdog.js',`exports.run=async()=>{

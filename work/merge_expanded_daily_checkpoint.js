@@ -80,6 +80,7 @@ function run() {
       assert(catalog.length>=Math.max(ca.length,ct.length));
     } else if(f==='data/shop-buyback-summary.json') {
       const stores={};for(const shop of new Set([...Object.keys(a.shops),...Object.keys(t.shops)]))stores[shop]=isOurs(shop)?a.shops[shop]:t.shops[shop];
+      if (stores.torecabank) stores.torecabank=require('./torecabank_slots').mergeMetadata(stores.torecabank,(isOurs('torecabank')?t:a).shops.torecabank);
       const cards={};for(const id of new Set([...Object.keys(a.cards),...Object.keys(t.cards)])) {
         const chosen={};for(const shop of new Set([...Object.keys(a.cards[id]?.shops||{}),...Object.keys(t.cards[id]?.shops||{})]))chosen[shop]=(isOurs(shop)?a:t).cards[id]?.shops?.[shop]|| (isOurs(shop)?t:a).cards[id]?.shops?.[shop];
         cards[id]={...(newestSource==='ours'?a:t).cards[id],shops:chosen};
@@ -115,7 +116,7 @@ function run() {
     if(history.supports(f))history.writeHistory(root,f,value,{previousRef:'HEAD'});
     else fs.writeFileSync(path.join(root,f),JSON.stringify(value));
   }
-  const result={at:new Date().toISOString(),local:git(['rev-parse','HEAD']).trim(),scheduled:git(['rev-parse','MERGE_HEAD']).trim(),files:files.length,backup:directory,networkRequests:0,requiresRebuild:true};
+  const result={at:new Date().toISOString(),local:git(['rev-parse','HEAD']).trim(),scheduled:git(['rev-parse','MERGE_HEAD']).trim(),files:files.length,backup:path.relative(root,directory).split(path.sep).join('/'),networkRequests:0,requiresRebuild:true};
   fs.writeFileSync(path.join(root,'work/expanded-daily-merge.json'),JSON.stringify(result));console.log(JSON.stringify(result));
   return result;
 }

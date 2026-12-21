@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { privateContent } = require('./publication_privacy');
 
 const root = path.resolve(__dirname, '..');
 const entries = ['index.html', 'digest.html', 'psa-market-trial.html'];
@@ -54,8 +55,12 @@ function collectFiles(sourceRoot) {
   // These URLs are already used by installed clients. Keep the extension's
   // settings and the PC bridge's exact (including receipt SHA) price rows.
   add('data/gemrate-collector-config.json', 'work/gemrate-collector-extension/service-worker.js');
+  const gemrateProgress = 'data/gemrate-expansion-progress.json';
+  if (Object.hasOwn(manifest.hashes, gemrateProgress)) add(gemrateProgress, manifestFile);
   add('data/yuyutei-stock-summary.json', 'work/run_pc_freshness_bridge.js');
   add(manifestFile, 'app.js');
+  const progress = 'data/progress-watch.json';
+  if (Object.hasOwn(manifest.hashes, progress)) add(progress, manifestFile);
   for (const [original, alias] of Object.entries(manifest.aliases)) {
     if (!alias.startsWith('data/ui/') || !manifest.hashes[alias]) {
       throw Error('Invalid UI alias ' + original + ' -> ' + alias);
@@ -160,9 +165,12 @@ function build(sourceRoot = root, commit = process.env.GITHUB_SHA) {
   const staging = fs.mkdtempSync(path.join(sourceRoot, '_site-'));
   try {
     for (const file of files) {
+      const bytes = fs.readFileSync(path.join(sourceRoot, file));
+      const finding = privateContent(bytes.toString('utf8'));
+      if (finding) throw Error('Private content in Pages file ' + file + ': ' + finding);
       const target = path.join(staging, file);
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(path.join(sourceRoot, file), target);
+      fs.writeFileSync(target, bytes);
     }
     // The observer binds the live artifact to the successful deployment SHA.
     if (commit) fs.writeFileSync(path.join(staging, releaseFile), JSON.stringify({ commit, files }));

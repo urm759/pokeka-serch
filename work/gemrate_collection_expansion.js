@@ -4,10 +4,12 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { atomicWrite, lock } = require('./acquisition_retry');
 const { outside } = require('./gemrate_private_store');
-const { validRoute, sameRoute } = require('./gemrate-collector-extension/core');
+const { validRoute, validSetCode, sameRoute, samePage, sameOptionsPage, nameMismatch, hasSetCodePrefix, temporaryProviderError } = require('./gemrate-collector-extension/core');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILE = 'work/gemrate-collection-expansion.json';
+const PROGRESS = 'data/gemrate-expansion-progress.json';
+const DAILY_DIGEST = 'data/daily-digest.json';
 const LEDGER = 'gemrate-expansion-capacity.json';
 const CADENCE = 10;
 const cadence = s => s.cadenceDays ?? (s.year <= 2019 ? CADENCE : 1);
@@ -32,6 +34,8 @@ function load(root) {
       || s.popOnly < s.ordinary || s.ordinary < 0
       || (s.cadenceDays != null && (!Number.isSafeInteger(s.cadenceDays) || s.cadenceDays <= 0))
       || (s.nameStatus != null && !['confirmed', 'needs-confirmation'].includes(s.nameStatus))
+      || (s.previousSetName != null && (typeof s.previousSetName !== 'string'
+        || !s.previousSetName.startsWith('Pokemon Japanese ') || s.previousSetName === s.set))
       || (s.denominator != null && (!Number.isSafeInteger(s.denominator) || s.denominator <= 0)))) {
     throw Error('Invalid GemRate expansion plan');
   }
@@ -40,12 +44,249 @@ function load(root) {
 
 function active(plan) {
   return (plan?.candidates.slice(0, plan.stageEnds[plan.activeStage - 1]) || [])
-    .map(({ setCode, set, year, denominator, nameStatus, cadenceDays, printedSetCode, pagePath }, index) => ({
+    .map(({ setCode, set, year, denominator, nameStatus, previousSetName, cadenceDays, printedSetCode, pagePath }, index) => ({
       setCode, set, year, denominator, language: 'Japanese', grader: 'PSA',
       ...(nameStatus ? { nameStatus } : {}),
+      ...(previousSetName ? { previousSetName } : {}),
       ...(printedSetCode ? { printedSetCode, pagePath } : {}),
       expansionRank: index + 1, cadenceDays: cadence({ year, cadenceDays })
     }));
+}
+
+const progressReasons = ['set-option-mismatch', 'page-not-ready', 'provider-check', 'csv-receipt'];
+const validTime = at => typeof at === 'string' && Number.isFinite(Date.parse(at)) && new Date(at).toISOString() === at;
+const optionName = name => typeof name === 'string' && name.length <= 256
+  && /^Pokemon Japanese [^\p{Cc}<>]+$/u.test(name) && name === name.trim();
+const readProgress = root => fs.existsSync(path.join(root, PROGRESS)) ? read(path.join(root, PROGRESS)) : null;
+const notQueuedStatus = 'candidate set not queued';
+
+function candidateQueue(root, targets) {
+  const file = path.join(root, DAILY_DIGEST);
+  const counts = new Map();
+  if (!fs.existsSync(file)) return { counts };
+  const { extractIdentity, normalizeWidth } = require('./card_identity');
+  const digest = read(file);
+  const candidates = digest.profiles?.filter(p => ['user-priority', 'user-value'].includes(p.id))
+    .flatMap(p => p.candidates ?? []) ?? [];
+  const cards = new Map([...candidates, ...(digest.storeSheet?.rows ?? [])].map(card => [card.id, card]));
+  // Count a covered promo by its printed code. Only an exact route code
+  // contributes to a specific year's priority.
+  const queuedCodes = new Set(targets.flatMap(set => set.printedSetCode ? [set.setCode, set.printedSetCode] : [set.setCode]));
+  const missing = new Map();
+  let queued = 0;
+  for (const [id, card] of cards) {
+    const name = normalizeWidth(card.name);
+    const promo = name.match(/\[\s*([A-Z0-9]+-P)\s+\d+\s*\]/i);
+    const code = promo?.[1].toUpperCase() || extractIdentity(card).setCode || null;
+    if (queuedCodes.has(code)) {
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+      queued++;
+    } else {
+      if (!missing.has(code)) missing.set(code, []);
+      missing.get(code).push(id);
+    }
+  }
+  const notQueuedSets = [...missing].sort(([a], [b]) => (a ?? '').localeCompare(b ?? ''))
+    .map(([setCode, ids]) => ({ setCode, status: notQueuedStatus, cardIds: ids.sort() }));
+  return { counts, coverage: { date: digest.date, total: cards.size, queued, notQueued: cards.size - queued, notQueuedSets } };
+}
+
+function writeCandidateCoverage(root, coverage) {
+  if (!coverage) return;
+  const progress = readProgress(root) ?? { version: 1, sets: {} };
+  if (JSON.stringify(progress.candidateCoverage) === JSON.stringify(coverage)) return;
+  const result = { ...progress, candidateCoverage: coverage };
+  validateProgress(root, result);
+  atomicWrite(path.join(root, PROGRESS), result, 0);
+}
+
+function validSetOptions(evidence, set) {
+  return evidence?.year === set.year && evidence.grader === 'psa' && evidence.category === 'tcg-cards'
+    && sameOptionsPage(evidence.url, set) && Array.isArray(evidence.names)
+    && evidence.names.every(optionName);
+}
+
+function effective(root, plan = load(root), progress = readProgress(root)) {
+  return active(plan).map(set => {
+    const correction = progress?.sets[set.setCode]?.correction;
+    if (!correction || set.printedSetCode || correction.configuredSetName !== set.set || correction.year !== set.year
+      || !optionName(correction.set) || !hasSetCodePrefix(set.setCode, correction.set)) return set;
+    return { ...set, set: correction.set, nameStatus: 'confirmed-from-page',
+      previousSetName: correction.previousSetName, configuredSetName: set.set };
+  });
+}
+
+const family = /^(?:Sun\s*&\s*Moon|Sword\s*&\s*Shield)\b/i;
+function title(name) {
+  return name.slice('Pokemon Japanese '.length).replace(/^[A-Z]+\d+[A-Z]*-\s*/i, '').replace(family, '')
+    .normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function similarity(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (const [i, char] of [...a].entries()) {
+    const previous = row;
+    row = [i + 1];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + Number(char !== b[j - 1]));
+    }
+  }
+  return 1 - row[b.length] / Math.max(a.length, b.length);
+}
+
+function proposeName(set, names) {
+  if (names.includes(set.set)) return {};
+  const prefixes = names.filter(name => hasSetCodePrefix(set.setCode, name));
+  if (prefixes.length === 1) return { byCode: prefixes[0] };
+  if (prefixes.length > 1) return { options: [...new Set(prefixes)].sort().slice(0, 3) };
+  if (!family.test(set.set.slice('Pokemon Japanese '.length))) return {};
+  const expected = title(set.set);
+  const scored = [...new Set(names)].filter(name => name !== set.set)
+    .map(name => ({ name, score: similarity(expected, title(name)) })).filter(row => row.score >= 0.5)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return { options: scored.filter(row => row.score === scored[0].score).slice(0, 3).map(row => row.name) };
+}
+
+function validateCoverage(coverage) {
+  const invalid = () => Error('Invalid GemRate candidate coverage');
+  if (!coverage || Object.keys(coverage).length !== 5 || !/^\d{4}-\d{2}-\d{2}$/.test(coverage.date)
+    || !['total', 'queued', 'notQueued'].every(key => Number.isSafeInteger(coverage[key]) && coverage[key] >= 0)
+    || coverage.total !== coverage.queued + coverage.notQueued || !Array.isArray(coverage.notQueuedSets)) throw invalid();
+  const codes = new Set(), cards = new Set();
+  for (const row of coverage.notQueuedSets) {
+    if (!row || Object.keys(row).length !== 3 || (row.setCode !== null && !validSetCode(row.setCode))
+      || codes.has(row.setCode) || row.status !== notQueuedStatus || !Array.isArray(row.cardIds) || !row.cardIds.length) throw invalid();
+    codes.add(row.setCode);
+    for (const id of row.cardIds) {
+      if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(id) || cards.has(id)) throw invalid();
+      cards.add(id);
+    }
+  }
+  if (cards.size !== coverage.notQueued) throw invalid();
+}
+
+function validateProgress(root, progress) {
+  const codes = new Set(load(root)?.candidates.map(s => s.setCode));
+  if (progress?.version !== 1 || Object.keys(progress).some(key => !['version', 'sets', 'candidateCoverage'].includes(key)) || !progress.sets
+    || typeof progress.sets !== 'object' || Array.isArray(progress.sets)) throw Error('Invalid GemRate expansion progress');
+  if (Object.hasOwn(progress, 'candidateCoverage')) validateCoverage(progress.candidateCoverage);
+  for (const [code, row] of Object.entries(progress.sets)) {
+    if (!codes.has(code) || !row || typeof row !== 'object') throw Error('Invalid GemRate expansion set status');
+    const { correction, suggestion, ...attempt } = row;
+    if (correction !== undefined && (!correction || Object.keys(correction).length !== 6
+      || correction.status !== 'confirmed-from-page' || !validTime(correction.at) || !Number.isSafeInteger(correction.year)
+      || !optionName(correction.configuredSetName) || !optionName(correction.previousSetName) || !optionName(correction.set)
+      || correction.previousSetName === correction.set || !hasSetCodePrefix(code, correction.set))) {
+      throw Error('Invalid GemRate expansion name correction');
+    }
+    if (suggestion !== undefined && (!suggestion || Object.keys(suggestion).length !== 3 || row.status !== 'failed'
+      || suggestion.status !== 'needs-confirmation' || !validTime(suggestion.at) || !Array.isArray(suggestion.options)
+      || suggestion.options.length < 1 || suggestion.options.length > 3 || !suggestion.options.every(optionName))) {
+      throw Error('Invalid GemRate expansion name suggestion');
+    }
+    const keys = Object.keys(attempt).length;
+    if (row.status === 'untried' && keys === 1) continue;
+    if (row.status === 'matched' && keys === 2 && validTime(row.at)) continue;
+    if (row.status === 'failed' && keys === 3 && validTime(row.at) && progressReasons.includes(row.reason)) continue;
+    throw Error('Invalid GemRate expansion set status');
+  }
+}
+
+function laterProgress(old, incoming) {
+  if (!old) return incoming;
+  if (old.correction?.at !== incoming.correction?.at) {
+    return (incoming.correction?.at || '') > (old.correction?.at || '') ? incoming : old;
+  }
+  if (old.status === 'untried') return incoming;
+  if (incoming.status === 'untried') return old;
+  if (old.status === 'matched') return incoming.status === 'matched' && incoming.at < old.at ? incoming : old;
+  if (incoming.status === 'matched') return incoming;
+  const latest = incoming.at > old.at ? incoming : old;
+  const suggestion = (incoming.suggestion?.at || '') > (old.suggestion?.at || '') ? incoming.suggestion : old.suggestion;
+  return suggestion ? { ...latest, suggestion } : latest;
+}
+
+function mergeProgress(root, existing, incoming) {
+  validateProgress(root, incoming);
+  const candidates = new Map(load(root).candidates.map(set => [set.setCode, set]));
+  const current = ([code, row]) => !row.correction || (row.correction.configuredSetName === candidates.get(code)?.set
+    && row.correction.year === candidates.get(code)?.year);
+  const sets = Object.fromEntries(Object.entries(existing?.sets || {}).filter(current));
+  for (const [code, row] of Object.entries(incoming.sets).filter(current)) sets[code] = laterProgress(sets[code], row);
+  // Daily report coverage belongs to the local config build. A receipt
+  // checkpoint may have been produced against an older daily report.
+  return { version: 1, sets, ...(existing?.candidateCoverage ? { candidateCoverage: existing.candidateCoverage } : {}) };
+}
+
+function buildProgress(root, store) {
+  const plan = load(root);
+  if (!plan) return null;
+  const existing = readProgress(root);
+  const activeSets = new Map(effective(root, plan, existing).map(set => [set.setCode, set]));
+  const corrections = new Map([...activeSets].filter(([, set]) => set.configuredSetName)
+    .map(([code]) => [code, existing.sets[code].correction]));
+  const sets = Object.fromEntries([...activeSets.keys()].map(code => [code, { status: 'untried',
+    ...(corrections.has(code) ? { correction: corrections.get(code) } : {}) }]));
+  const optionLists = new Map();
+  const indexFile = path.join(store, 'browser-receipts.json');
+  const receipts = fs.existsSync(indexFile) ? read(indexFile).receipts : {};
+  for (const [id, row] of Object.entries(receipts)) {
+    const set = activeSets.get(row.setCode);
+    if (!set || !['queued', 'complete'].includes(row.status) || !Number.isFinite(Date.parse(row.checkedAt))
+      || !/^[a-f0-9-]{36}$/i.test(id)) continue;
+    const file = path.join(store, 'browser-receipts', id + '.receipt.json');
+    if (!fs.existsSync(file)) continue;
+    const bytes = fs.readFileSync(file);
+    if (createHash('sha256').update(bytes).digest('hex') !== row.metadataSha256) continue;
+    const receipt = JSON.parse(bytes);
+    const at = new Date(row.checkedAt).toISOString();
+    let result;
+    if (row.held && receipt.kind === 'gemrate-source-hold-v1') {
+      const current = samePage(receipt.url, set);
+      if (!current && (corrections.has(row.setCode) || !set.previousSetName
+        || !samePage(receipt.url, { ...set, set: set.previousSetName }))) continue;
+      const reason = nameMismatch(receipt) ? 'set-option-mismatch'
+        : receipt.stage === 'csv-receipt' ? 'csv-receipt'
+          : temporaryProviderError(receipt.reason) ? 'page-not-ready' : 'provider-check';
+      if (current && reason === 'set-option-mismatch' && !receipt.temporary && validSetOptions(receipt.setOptions, set)
+        && (!optionLists.has(set.setCode) || at > optionLists.get(set.setCode).at)) {
+        optionLists.set(set.setCode, { at, names: receipt.setOptions.names });
+      }
+      result = { status: 'failed', at, reason };
+    } else if (!row.held && receipt.kind === 'gemrate-normal-csv-v1' && samePage(receipt.page?.url, set)) {
+      result = { status: 'matched', at };
+    }
+    if (result) sets[row.setCode] = laterProgress(sets[row.setCode], { ...result,
+      ...(corrections.has(row.setCode) ? { correction: corrections.get(row.setCode) } : {}) });
+  }
+  const result = mergeProgress(root, existing, { version: 1, sets });
+  const registered = ['gemrate-reviewed-sets.json', 'gemrate-collection-sets.json'].flatMap(file => {
+    const full = path.join(root, 'work', file);
+    return fs.existsSync(full) ? read(full).sets : [];
+  });
+  for (const [code, { at, names }] of optionLists) {
+    const set = activeSets.get(code);
+    const row = result.sets[code];
+    if (row.status !== 'failed' || row.reason !== 'set-option-mismatch' || row.at !== at
+      || (corrections.has(code) && at <= corrections.get(code).at)) continue;
+    const proposal = proposeName(set, names);
+    const taken = [...registered, ...activeSets.values()].some(other => other.setCode !== code
+      && other.year === set.year && other.set === proposal.byCode);
+    if (proposal.byCode && !taken && !set.printedSetCode && !registered.some(other => other.setCode === code)) {
+      const configuredSetName = set.configuredSetName ?? set.set;
+      result.sets[code] = { status: 'untried', correction: {
+        status: 'confirmed-from-page', configuredSetName, previousSetName: set.set, set: proposal.byCode, year: set.year, at
+      } };
+      activeSets.set(code, { ...set, set: proposal.byCode });
+    } else {
+      const options = proposal.byCode ? [proposal.byCode] : proposal.options;
+      if (options?.length && (!row.suggestion || at >= row.suggestion.at)) {
+        row.suggestion = { status: 'needs-confirmation', options, at };
+      }
+    }
+  }
+  atomicWrite(path.join(root, PROGRESS), result, 0);
+  return result;
 }
 
 function bytes(dir) {
@@ -106,7 +347,7 @@ function reconciliation(root, store, plan) {
   const receipts = fs.existsSync(file) ? read(file).files : [];
   const overrides = path.join(store, 'gemrate-expansion-reference-only.json');
   const referenceOnly = fs.existsSync(overrides) ? read(overrides) : {};
-  return active(plan).map(s => {
+  return effective(root, plan).map(s => {
     const promoted = !s.printedSetCode && reviewed.some(r => r.setCode === s.setCode && sameRoute(r, s)
       && r.automaticReference?.rule === 'exact-reviewed-set-v1');
     const receipt = receipts.findLast(r => ['processed', 'review'].includes(r.status)
@@ -132,13 +373,13 @@ function storePath(root, store) {
 
 function markReferenceOnly(root, store, code, job, reason) {
   const dir = storePath(root, store);
-  const set = active(load(root)).find(s => s.setCode === code);
+  const set = effective(root).find(s => s.setCode === code);
   if (!set || !/^[a-f0-9-]{36}$/i.test(job) || !reason?.trim()) throw Error('Set, collector job ID and reason required');
   const index = read(path.join(dir, 'browser-receipts.json')).receipts[job];
   const bytes = fs.readFileSync(path.join(dir, 'browser-receipts', job + '.receipt.json'));
   const receipt = JSON.parse(bytes);
   if (!index?.held || index.setCode !== code || index.status !== 'complete' || receipt.temporary
-    || index.metadataSha256 !== createHash('sha256').update(bytes).digest('hex')) {
+    || !samePage(receipt.url, set) || index.metadataSha256 !== createHash('sha256').update(bytes).digest('hex')) {
     throw Error('No completed permanent collector hold for this set');
   }
   require('./gemrate_browser_receipts').validateHold(receipt, root);
@@ -196,4 +437,5 @@ if (require.main === module) {
     if (action === '--advance' && !result?.advancedTo) process.exitCode = 1;
   }
 }
-module.exports = { load, active, monitor, estimate, publicBytes, bytes, markReferenceOnly };
+module.exports = { load, active, effective, monitor, estimate, publicBytes, bytes, markReferenceOnly, PROGRESS,
+  buildProgress, validateProgress, mergeProgress, validSetOptions, candidateQueue, writeCandidateCoverage };
