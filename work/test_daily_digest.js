@@ -517,8 +517,8 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   ]};
   const gained=helpers.gainedCards(digest,own);
   const headline=helpers.headlineHtml(digest,own,gained,new Map())
-    .replace(/<button type="button" class="check-toggle"[^>]*>[^<]*<\/button>/g,'')
     .replace(/<span data-card-list="headline-[^"]+" data-card-id="[^"]+">([^<]*)<\/span>/g,'$1');
+  assert.doesNotMatch(headline, /check-toggle/);
   const counts=helpers.headlineHtml({},[
     {id:'user-priority',count:4,previousCount:10},{id:'user-value',count:13,previousCount:19}
   ],new Map(),new Map());
@@ -528,6 +528,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small>、ニンフィアVMAX CSR（12\/11まで載っていた） <small>プライオリティ<\/small><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> イーブイ <small>プライオリティ（バリューには前から）<\/small>/);
   const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
+  assert.equal((sheet.match(/class="check-toggle"/g)||[]).length, 2);
   assert.match(sheet,/<span class="chip info" title="バリューに12\/15まで載っていた">↩ 戻った バリュー<\/span>/);
   assert.match(sheet,/<span class="chip good">✓ 新しく入った<\/span>/);
   assert.doesNotMatch(sheet,/まで載っていた）/);
@@ -570,6 +571,13 @@ const stressNote = 'ギリギリラインは期待利益率20%以上を守る上
 assert.equal(newSheet.split(stressNote).length - 1, 1);
 assert.ok(newSheet.split('<details')[0].includes(`<p class="reason">${stressNote}</p>`));
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
+const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', store:'トレカキャンプ状態A',
+  buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597}]};
+const zygardeHtml = helpers.storeSheetHtml({rows:[zygarde]}, []).match(/<li id="sheet-pk-78744".*?<\/li>/)[0];
+const [zygardeVisible, zygardeDetails] = zygardeHtml.split('<details class="sheet-facts">');
+assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ギリギリライン超え）<\/div>/);
+assert.doesNotMatch(zygardeVisible, /期待利益|60\.5%|で買うと/);
+assert.match(zygardeDetails, /^<summary>.*詳しく<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},

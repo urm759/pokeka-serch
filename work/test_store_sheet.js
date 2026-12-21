@@ -242,6 +242,16 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
   assert.match(visible,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
+
+  const priced = {...twoPlans.rows[0], id:'pk-200', buy:46000, store:'晴れる屋2状態A'};
+  priced.plans = priced.plans.map((plan,index) => ({...plan, buy:46000, profit:2000+index*1000, roi:25+index}));
+  const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
+  const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
+  assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ギリギリライン超え）<\/div>/);
+  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span><\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
+  assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%/);
+  assert.match(pricedDetails, /^<summary>.*詳しく<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
 // the fold and the fold title counts such cards. Out of stock (no price to judge) stays in front.

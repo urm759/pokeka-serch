@@ -68,8 +68,9 @@ const example = {version: 1, auditAt: at, fees: [100, 50], reasons: [['75日買�
     stock: [[1600, 500, 3, 2], [1450, 500, 1, 2]],
     candidate: [[1600, 500, 3, 0], [1450, 500, 1, 1]],
   }};
+const gained = {id:'pk-1', name:'追加カード'};
 const savedDigest = {auditAt: at, generatedAt: at, profiles: [
-  {id:'user-priority', name:'プライオリティ', count:1, candidates:[{id:'candidate',name:'条件内カード'}]},
+  {id:'user-priority', name:'プライオリティ', count:2, candidates:[{id:'candidate',name:'条件内カード'},gained], gained:[gained]},
 ]};
 function element(){return {innerHTML:'', value:'', handlers:{}, addEventListener(event, fn){this.handlers[event]=fn;}, focus(){}, select(){}};}
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -78,7 +79,6 @@ async function open(storage = new Map(), market = example) {
   const elements = Object.fromEntries(['list', 'meta', 'offline-banner','headline','holdings',
     ...['form','query','card','buy','count','json','message','list','market','retry','export','import'].map(name => 'holdings-'+name)
   ].map(id => [id,element()]));
-  elements.headline.querySelectorAll = () => [];
   elements['holdings-form'].reset = () => {elements['holdings-query'].value='';};
   const context = {
     URL, document: {getElementById: id => elements[id]},
@@ -119,6 +119,8 @@ async function open(storage = new Map(), market = example) {
   await page.flush();
   assert.match(holdings('list').innerHTML, /chip warn" data-card-warning="holdingLoss">赤字の見込み.*期待利益 <b>−¥200<\/b>／枚・2枚で −¥400.*PSA9 なら <b>−¥800/);
   assert.match(headline.outerHTML, /⚠ 赤字の注意<\/b> 手持ち ピカチュウ .*2枚/);
+  assert.match(headline.outerHTML, /data-card-list="headline-gained" data-card-id="pk-1"/);
+  assert.doesNotMatch(headline.outerHTML + holdings('list').innerHTML, /check-toggle|is-checked/);
   assert.doesNotMatch(headline.outerHTML, /id="no-warning-line"/);
   holdings('export').handlers.click();
   const second = await open(new Map([[key,holdings('json').value]]));
