@@ -80,10 +80,11 @@ state.saleExtraCost = 0;
 
 const warnings = cardMarketWarnings(card, { purchasePrice: 6840 }, at);
 assert.equal(warnings.length, 3);
-assert.equal([...marketWarningsHtml(warnings).matchAll(/<summary>/g)].length, 3);
-assert.equal([...marketWarningsHtml(warnings, true).matchAll(/<li>/g)].length, 3);
+const warningMarkup = marketWarningsHtml(warnings);
+assert.equal([...warningMarkup.matchAll(/<summary>/g)].length, 3);
+assert.equal([...warningMarkup.matchAll(/1回の値下がり局面に基づく参考の注意です。/g)].length, 3);
 assert.equal(marketWarningsHtml([]), '');
-assert.match(source, /goLimitNoteHtml\(card, chosenProfit, currentProfitGuide\(card\)\)\}\s*\$\{marketWarningsHtml\(marketWarnings\)\}/);
-assert.match(source, /class="card-details-body"[\s\S]*?marketWarningsHtml\(marketWarnings, true\)/);
+assert.match(source, /lookWarningMarkup\(buyWarnings, card.id, compact\?\.periodWarning\)[\s\S]*?marketWarningsHtml\(marketWarnings\)[\s\S]*?<details class="card-more"/);
+assert.equal([...source.matchAll(/marketWarningsHtml\(marketWarnings(?:[,)])/g)].length, 1);
 assert.match(html, /styles\.css\?v=2026\d{4}-[a-z0-9-]+"/, 'the stylesheet carries a cache-busting version');
 console.log('PASS market warning boundaries, missing and mismatched evidence, existing exit models, and card markup');
