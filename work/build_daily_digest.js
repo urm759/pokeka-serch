@@ -369,7 +369,7 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
     if (group?.low) lowGroups[id] = [group.label, group.median, group.cards];
     if (row?.low) warning.lowRate = [row.rateSource, row.rate];
     else if (lowGroups[id]) warning.lowRate = lowGroups[id];
-    const surge = row ? row.popSurge : popSurgeSignal(id, gemrate, referenceDay);
+    const surge = row ? row.popSurge : popSurgeSignal(id, gemrate, referenceDay, Number(card?.p10tv30 || 0));
     if (surge?.pct30 >= threshold) warning.popSurge = surge;
     if (supply.has(id)) warning.supplyPressure = supply.get(id);
     const market = row || psa9MarketWarnings(card?.snkPsa9Price, history?.[id]?.at(-1)?.[2], previous.get(id));
@@ -609,7 +609,6 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }
-if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
 function storeSheetPlanLimits(api, card) {
   // The PSA10 rate the limits were calculated with, so the store sheet shows the same rate (owner 12-13).
   const assumed = card.buyLimits?.clean?.assumptions;
@@ -628,3 +627,4 @@ function storeSheetPlanLimits(api, card) {
 }
 
 module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, addCeilingWatch, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
+if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
