@@ -51,6 +51,7 @@ const parity = {
     // Slow sales, very cheap cards and online stockouts are promoted out of the fold.
     'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit'],
     'bottom-watch': [...cardFacts, ...atBuy, 'watchNoCap', 'watchGap'],
+    'ceiling-watch': ['ceiling'],
     // Departures have no current row buy or plan economics to support buy-dependent warnings.
     lost: [...cardFacts, 'departureNarrow'],
     recent: [...cardFacts, 'departureNarrow'],
@@ -86,6 +87,7 @@ const dataLists = {
   'aiPicks.picks':'ai-picks',
   'aiPicks.waits':'ai-picks', // Waits are only shown if the sheet cap puts them in recommendations.
   'bottomWatch.cards':'bottom-watch',
+  'ceilingWatch.cards':'ceiling-watch',
   challengeBaseline:null, // Plan sections used to compare challenge counts.
   'challengeBaseline[].challenge.candidates':null, // Saved IDs for tomorrow's comparison.
 };
@@ -174,6 +176,7 @@ function fixture(variant) {
       risks:['サイト判定は見送り','条件から外れかけ（境目）']}]},
     aiPicks:{picks:[{...row, plan:'value', group:'up', groupLabel:'値上がり後', rate:0.6}]},
     bottomWatch:{cards:[{...row, cap:stock?null:11000, buy:null, referenceBuy:12000, count:4, plan:'バリュー'}]},
+    ceilingWatch:{cards:[{id, name, psa10:12300, risePct:22}]},
   };
 }
 
@@ -210,7 +213,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
       assert.ok(chips.has(key), variant + ' ' + list + '/' + key + ' missing');
     }
   }
-  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','candidates','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
+  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','ceiling-watch','candidates','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
     variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
     ...(variant === 'stock' ? [] : ['headline-holdings']),
     variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
@@ -218,6 +221,20 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
 for (const [list, warnings] of Object.entries(parity.lists)) {
   assert.deepEqual([...observed[list]].sort(), [...warnings].sort(), list + ' warning coverage');
 }
+
+const ceilingFixture = fixture('near');
+const ceilingHtml = render(ceilingFixture, 10000);
+assert.match(ceilingHtml, /href="#bottom-watch"[^>]*>底値圏<\/a><a href="#ceiling-watch">天井圏<\/a>/);
+const ceilingSection = ceilingHtml.split('<section id="ceiling-watch">')[1].split('</section>')[0];
+assert.match(ceilingSection, /^<details class="formal"><summary>天井圏ウォッチ（参考） 1枚<\/summary>/);
+assert.ok(ceilingSection.includes('card=' + id) && ceilingSection.includes('¥12,300'));
+assert.ok(ceilingSection.includes('<span>' + ceilingTitle + '</span>'));
+const frozenNote = '元サイトの更新停止中';
+ceilingFixture.ceilingWatch = {frozenNote};
+delete ceilingFixture.cardWarnings[id].ceiling;
+const frozenSection = render(ceilingFixture, 10000).split('<section id="ceiling-watch">')[1].split('</section>')[0];
+assert.ok(frozenSection.includes('<p class="reason">' + frozenNote + '</p>'));
+assert.ok(!frozenSection.includes('data-card-list='));
 
 // Distinct IDs catch a registry accidentally seeded from candidates, even when render parity passes.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-warning-parity-'));

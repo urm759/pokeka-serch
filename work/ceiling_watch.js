@@ -266,7 +266,7 @@ function build(root, now) {
   const active = input.market.frozenAt(now);
   if (active) return { frozenNote: frozenNote({ version: 1, source: SOURCE, payloadHash: active.hash,
     firstSeenAt: new Date(active.first).toISOString(), lastCheckedAt: new Date(active.last).toISOString() }), marks: {} };
-  const marks = {}, recorded = {};
+  const marks = {}, recorded = {}, cards = [];
   for (const [id, rows] of input.cards) {
     const result = signalsFor(id, rows, input, input.asOf);
     if (!result.marked) continue;
@@ -274,9 +274,10 @@ function build(root, now) {
     recorded[id] = [result.count, result.bits, psa10, positive(raw) ? raw : null,
       positive(raw) ? round(psa10 / raw) : null, result.detail];
     marks[id] = title(result);
+    cards.push({ id, name: input.catalog.get(id)?.name || id, psa10, risePct: result.detail.rise.pct });
   }
   writeHistory(root, input.asOf, recorded);
-  return { asOf: input.asOf, marks };
+  return { asOf: input.asOf, marks, cards };
 }
 
 module.exports = { build, load, marketFreshness, rowNear, signalsFor, shift, RULE, SIGNALS, HISTORY_FILE, GEMRATE_FILE };
