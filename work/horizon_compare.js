@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const { DAYS, quantile } = require('../return-horizon-model');
+const { lockDays: planLockDays, planById } = require('../psa-plan-model');
 const { SNAPSHOT_SCHEMA } = require('../backtest-model');
 const { ratioBands } = require('./build_market_backtest');
 const { readHistory } = require('./history_partitions');
@@ -160,7 +161,7 @@ function compareProfile(profile, at, source) {
   const api = require('./audit_search_profit_consistency').load(source, at, { url: profile.url });
   const { state } = api;
   const params = new URL(profile.url).searchParams;
-  const targetDays = { priority: 119, value: 147 }[params.get('psaPlan')] ?? null;
+  const targetDays = planLockDays(planById(state.psaServices, params.get('psaPlan')));
   const lockDays = Number(state.lockDays);
   const info = { id: profile.id, name: profile.reportName, urlSha256: sha256(profile.url),
     targetDays, lockDays, savedUrlLockDays: Number(params.get('lock')) || null };

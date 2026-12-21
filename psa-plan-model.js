@@ -12,8 +12,33 @@
     return null;
   }
   function submissionProblem(plan,now=Date.now()) {
+    if (!plan) return null;
     const opens=Date.parse(plan?.acceptingFrom||'');
     return Number.isFinite(opens)&&now<opens ? `PSA${plan.name}受付開始前（${plan.acceptingFrom}）・比較試算のみ` : null;
+  }
+  const transportDays = 7;
+  const defaultBatch = 10;
+  const planById = (services, id) => services?.plans?.find(plan => plan.id === (id === 'regular' ? 'priority' : id));
+  const lockDays = plan => positive(plan?.calendarDays) ? Number(plan.calendarDays) + transportDays : null;
+  function auditFee(services, plan = planById(services, 'priority')) {
+    if (!positive(plan?.price) || !Number.isFinite(services?.handlingFee) || services.handlingFee < 0) return null;
+    return Number(plan.price) + services.handlingFee;
+  }
+  function submissionShare(services, batch = defaultBatch) {
+    const fees = services?.submissionFees;
+    if ([fees?.handlingFee, fees?.insurance].every(value => Number.isFinite(value) && value >= 0)) {
+      const total = fees.handlingFee + fees.insurance;
+      const cards = Math.max(1, Number(batch) || 1);
+      return { perCard: Math.ceil(total / cards), total, cards };
+    }
+    return { perCard: services?.handlingFee ?? null };
+  }
+  function costs(services, plan, batch, annualCards) {
+    const share = submissionShare(services, batch);
+    const official = positive(plan?.price) && share.perCard != null ? Number(plan.price) + share.perCard : null;
+    const annual = plan?.membershipRequired ? Number(plan.membershipAnnualFee) : 0;
+    const perCard = Math.ceil(annual / annualCards);
+    return { official, annual, perCard, total: official == null || !Number.isFinite(perCard) ? null : official + perCard, share };
   }
   function parse(html) {
     const text = String(html).replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ')
@@ -36,5 +61,5 @@
       return {id,name,plan:unique.size===1 ? [...unique.values()][0] : null,reason:unique.size>1 ? '同一プランの料金・納期が対立' : '公式料金表のプラン項目を解析できない'};
     });
   }
-  return {definitions,problem,parse,submissionProblem};
+  return {definitions,problem,parse,submissionProblem,transportDays,defaultBatch,planById,lockDays,auditFee,submissionShare,costs};
 });

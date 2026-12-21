@@ -3,6 +3,7 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.ReturnHorizonModel = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  // Fixed comparison intervals retained for saved user scenarios. Current plan horizons are added by the builder.
   const DAYS = [42, 91, 119, 147], VERSION = "domestic-exact-horizon-v1";
   const positive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
   const band = (v) => v < 30000 ? "under30k" : v < 100000 ? "30to100k" : "over100k";
@@ -12,9 +13,9 @@
     const x = (a.length - 1) * p, i = Math.floor(x);
     return a[i] + (a[Math.ceil(x)] - a[i]) * (x - i);
   }
-  function calibrate(history, asOfDate) {
+  function calibrate(history, asOfDate, daysToCalibrate = DAYS) {
     const out = { version: VERSION, asOfDate, source: "みんトレ国内PSA10集計値の日次観測・個別実成約とは別", productionApproved: false, horizons: {} };
-    for (const days of DAYS) {
+    for (const days of daysToCalibrate) {
       const groups = { all: [], under30k: [], "30to100k": [], over100k: [] };
       for (const [id, raw] of Object.entries(history.cards || {})) {
         const daily = new Map(raw.filter(r => r[0] <= asOfDate && positive(r[2])).map(r => [r[0], r]));

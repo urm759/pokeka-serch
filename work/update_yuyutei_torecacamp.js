@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const gradingFee = require('../psa-plan-model').auditFee(require('../data/psa-japan-services.json'));
 const crypto = require("crypto");
 const { hasProductDetail, parseYuyuteiProduct, replayYuyuteiProduct } = require('./yuyutei_product_detail');
 
@@ -241,7 +242,7 @@ function setStock(history, cardId, index, value) {
 function yuyuteiPriority(card, buybackCards = {}, priorityContext = null) {
   const price = Number(card.price || 0);
   const psa10 = Number(card.snkPsa10Price || 0);
-  const expectedGross = psa10 > 0 && price > 0 ? psa10 * 0.92 - price - 12980 : -Infinity;
+  const expectedGross = psa10 > 0 && price > 0 && gradingFee != null ? psa10 * 0.92 - price - gradingFee : -Infinity;
   const currentCandidate = expectedGross >= 0 && Number(card.tv30 || 0) >= 30;
   const hasPsa10Market = psa10 > 0;
   const hasBuyback = Object.values(buybackCards[card.id]?.shops || {})

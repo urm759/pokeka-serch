@@ -20,8 +20,8 @@ assert.match(fast, /externalFetchedCards/);
 assert.match(fast, /recalculatedCards/);
 assert.match(fast, /unchangedCards/);
 assert.match(app, /state\.psaPlan === "regular" \? "priority"/);
-assert.match(index, /value="standard"/);
-assert.match(index, /value="priority"/);
-assert.match(index, /value="express"/);
+const planSelect = index.match(/<select id="psaPlanInput">([\s\S]*?)<\/select>/)[1];
+assert.match(planSelect, /<option value="">料金プランを読み込み中<\/option>/);
+assert.equal([...planSelect.matchAll(/<option\b/g)].length, 1, 'the browser builds the actual choices from the PSA JSON');
 
 console.log(JSON.stringify({ refreshDemandUi: "ok" }));

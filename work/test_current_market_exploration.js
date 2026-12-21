@@ -89,12 +89,16 @@ let saved = {};
 const document = { getElementById: id => { if (!elements.has(id)) elements.set(id, { value: '', checked: false }); return elements.get(id); }, querySelectorAll: () => [] };
 const context = vm.createContext({ window: { location: { href: 'https://example.test/' }, PurchaseDecisionModel: model,
   ExplorationMetrics:require('../exploration-metrics.js'),
+  PsaPlanModel: require('../psa-plan-model'),
   CurrentMarketModel: current, ReleaseYearFilter: require('../release-year-filter.js'),
   CandidateVisibility: require('../candidate-visibility.js'), PurchaseRatioModel: require('../purchase-ratio-model.js') },
   document, URL, URLSearchParams, console, setTimeout, clearTimeout,
   localStorage: { getItem: key => saved[key] ?? null, setItem: (key, value) => saved[key] = value } });
 vm.runInContext(source.split('// Browser event bindings start here;')[0] + '\nglobalThis.api={state,searchProfitView,cardSearchExclusions,readUrl,buildShareUrl,saveQuickFilters,restoreQuickFilters,sorters,gradeRateSummary,currentMarketProfitPanel,optionalConditionText,currentCapCsvFields};', context);
 const api = context.api, state = api.state;
+state.psaServices = require('../data/psa-japan-services.json');
+state.fee = input.fee;
+state.lockDays = input.lockDays;
 state.efficiencyBuy='auto'; // Preserve this test's actual-store scenario independently of reference-min defaults.
 assert.equal(api.optionalConditionText(null, '%'), '条件なし');
 assert.equal(api.optionalConditionText(0, '%'), '0%');

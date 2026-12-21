@@ -8,7 +8,8 @@ const listings = require('../psa10-listing-counts');
 const evidence = require('./psa10_observation_evidence');
 const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
-const definitions = require('./digest-user-profiles.json');
+const psa = require('../psa-plan-model');
+const {readInputs} = require('./psa_plan_publication');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 const holdingsModel = require('./digest_holdings');
 
@@ -146,7 +147,11 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   // Weekly capacity (4-J AG, reference only): the same grading fee, extra cost and return period this URL
   // calculates with, and its purchase window for days without candidates.
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
-  const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
+  const planId = api.state.psaPlan;
+  const servicePlan = psa.planById(api.state.psaServices, planId);
+  const available = !psa.problem(servicePlan) && !psa.submissionProblem(servicePlan, options.now);
+  const plan = {id: planId, available, calendarDays: servicePlan?.calendarDays ?? null,
+    lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
@@ -162,6 +167,7 @@ function refreshTarget(reasons) {
 
 function build(root, at, baseline, reportPrices) {
   // Release each search's card graph before loading the next plan.
+  const {profiles: definitions} = readInputs(root);
   return definitions.map(profile => JSON.parse(execFileSync(process.execPath, [__filename], {
     cwd: root, encoding: 'utf8', input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
       reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan')), includeHoldings: true}),

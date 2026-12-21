@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const model = require("../floor-learning-model");
 const { DAYS, quantile } = require("../return-horizon-model");
+const { lockDays } = require("../psa-plan-model");
 const { dailyRows } = require("./build_psa10_period_statistics");
 
 const ROOT = path.join(__dirname, "..");
@@ -17,9 +18,13 @@ const read = (file, fallback) => {
   return fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, "utf8")) : fallback;
 };
 
+function returnDays(services) {
+  const plans = (services?.plans || []).map(lockDays).filter(Number.isSafeInteger);
+  return [...new Set([...DAYS, ...plans])].sort((a, b) => a - b);
+}
+
 function horizonDays(services) {
-  const plans = (services?.plans || []).map(plan => Number(plan.calendarDays) + 7);
-  const base = [...DAYS, ...plans.filter(days => Number.isSafeInteger(days) && days > 7)];
+  const base = returnDays(services);
   return [...new Set([...base, ...base.map(days => days + model.DEFAULT_SALE_DAYS)])].sort((a, b) => a - b);
 }
 
@@ -151,4 +156,4 @@ function buildFloorCalibration(cards, updatedAt, services, isExcluded, history =
   return result;
 }
 
-module.exports = { calibrate, buildFloorCalibration, horizonDays, summarizeRates, summarizeTemperature };
+module.exports = { calibrate, buildFloorCalibration, returnDays, horizonDays, summarizeRates, summarizeTemperature };

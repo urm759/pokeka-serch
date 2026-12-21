@@ -30,9 +30,16 @@ async function main() {
     parsed = model.parse(html);
     if (parsed.some(p=>!p.plan)) throw new Error('PSA Japan format: '+parsed.filter(p=>!p.plan).map(p=>p.name+':'+p.reason).join('／'));
     const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+    const valueSuspended = /バリュー[^。\n]{0,100}受付[^。\n]{0,50}停止/.test(html);
     const inherited=Object.values(previous.announcedPlans||{}).filter(p=>!parsed.some(r=>r.id===p.id));
-    const value = {...previous,updatedAt:date,checkedAt:date,verifiedAt:at,lastAttemptAt:at,checkStatus:'success',fetchMethod:'official-direct',sourceUrl:URL,handlingFee:1000,
-      plans:[...parsed.map(p=>verified(p.plan)),...inherited],suspendedPlans:/バリュー.*受付.*停止/.test(html)?['バリュー']:[]};
+    const plans = [...parsed.map(p=>verified(p.plan)), ...inherited];
+    if (valueSuspended && !plans.some(plan => plan.id === 'value')) {
+      const lastValue = model.planById(previous, 'value');
+      if (lastValue) plans.push(lastValue);
+    }
+    const value = {...previous,updatedAt:date,checkedAt:date,verifiedAt:at,lastAttemptAt:at,checkStatus:'success',fetchMethod:'official-direct',sourceUrl:URL,
+      plans: plans.map(plan => valueSuspended && plan.id === 'value' ? {...plan, available:false} : plan),
+      suspendedPlans: valueSuspended ? ['バリュー'] : []};
     atomicWrite(OUTPUT,value,0); console.log(JSON.stringify({completionStatus:'success',acquired:parsed.length,updated:parsed.length}));
   } catch(error) {
     // An unavailable table cannot remove a previously verified plan or introduce an unlisted optional one.

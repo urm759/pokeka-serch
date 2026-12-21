@@ -9,10 +9,11 @@ const read = (file, fallback = null) => {
 };
 const write = (file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value), "utf8");
 const model = require("../decision-model.js");
+const psaPlanModel = require("../psa-plan-model.js");
 // Verification replays the audit's original instant, not a later freshness boundary.
 // Current data/model are still loaded and fully compared; live freshness has its own checks.
 const recordedAudit = process.argv?.includes('--verify') ? read('data/purchase-limit-model-audit.json',{}) : {};
-const evaluationAt = recordedAudit.evaluationAt || new Date().toISOString();
+const evaluationAt = recordedAudit.evaluationAt || process.env.PURCHASE_AUDIT_AT || new Date().toISOString();
 if (!Number.isFinite(Date.parse(evaluationAt))) throw new Error('Invalid purchase audit evaluation time');
 const NativeDate=Date;
 class AuditEvaluationDate extends NativeDate {
@@ -21,7 +22,7 @@ class AuditEvaluationDate extends NativeDate {
 }
 // Modules loaded with require() (decision-model and the other models) read the global clock, not the vm context.
 // In --verify the whole process replays the recorded instant, so a later 48-hour freshness boundary cannot flip a verdict.
-if (process.argv?.includes("--verify")) globalThis.Date = AuditEvaluationDate;
+if (process.argv?.includes("--verify") || process.env.PURCHASE_AUDIT_AT) globalThis.Date = AuditEvaluationDate;
 const candidateDailyAudit = require("../candidate-daily-audit.js");
 const candidateAvailabilityAudit = require("../candidate-availability-audit.js");
 const meta = read("data/pokemon-cards-meta.json", {});
@@ -109,9 +110,10 @@ state.sourceUpdates = {
   yuyutei: sourceFiles.yuyutei.updatedAt || null,
   torecacamp: sourceFiles.torecacamp.updatedAt || null,
 };
-state.fee = 12980;
-state.lockDays = 119;
-state.gradingReserve = 129800;
+const auditPlan = psaPlanModel.planById(state.psaServices, state.psaPlan);
+state.fee = psaPlanModel.auditFee(state.psaServices, auditPlan);
+state.lockDays = psaPlanModel.lockDays(auditPlan);
+state.gradingReserve = state.fee * state.submissionCount;
 const previous = read("data/operational-limit-history.json", null);
 const latestDecisionDate = [meta.updatedAt || meta.generatedAt, state.floorCalibration?.updatedAt].filter(Boolean)
   .map(date => String(date).slice(0, 10)).sort().at(-1);
@@ -119,7 +121,7 @@ const asOfDate = String(process.env.AUDIT_DATE || latestDecisionDate || new Date
 state.operationalLimitHistory = previous && previous.modelVersion === model.MODEL_VERSION
   ? { ...previous, currentDataDate: asOfDate }
   : { modelVersion: model.MODEL_VERSION, currentDataDate: asOfDate, settings: operationalSettings(), cards: {} };
-const startedAt = Date.now();
+const startedAt = performance.now();
 if (process.env.SHOP_EFFECT_AUDIT_REF) {
   const { execFileSync } = require("child_process");
   const baseline=require('./shop_effect_baseline').resolve(root,process.env.SHOP_EFFECT_AUDIT_REF);
@@ -212,14 +214,18 @@ audit.catalogCards = calculated.length;
 audit.notAnalyzable = calculated.length - audit.analyzedCards;
 audit.inputDate = asOfDate;
 audit.evaluationAt = evaluationAt;
-audit.durationMs = Date.now() - startedAt;
+audit.durationMs = Math.round(performance.now() - startedAt);
 const savedSettings = state.operationalLimitHistory.settings;
 const currentSettings = operationalSettings();
 const sameForecast = savedSettings?.floorModelVersion === currentSettings.floorModelVersion
+  && savedSettings?.fee === currentSettings.fee
   && savedSettings?.sellDays === currentSettings.sellDays
   && savedSettings?.floorHorizonDays === currentSettings.floorHorizonDays
   && (!currentSettings.floorModelVersion || savedSettings?.lockDays === currentSettings.lockDays);
-const previousCards = sameForecast ? state.operationalLimitHistory.cards || {} : {};
+const previousCards = state.operationalLimitHistory.cards || {};
+const comparableFrom = sameForecast ? previous?.comparableFrom : asOfDate;
+const canPublishLimits = !psaPlanModel.problem(auditPlan) && state.fee != null
+  && !psaPlanModel.submissionProblem(auditPlan, Date.parse(evaluationAt));
 const historyCards = {};
 for (const card of calculated) {
   if (card.catalogCompletion?.s !== "分析可能" || !card.buyLimits) continue;
@@ -230,13 +236,13 @@ for (const card of calculated) {
     const oldRows = Array.isArray(previousCards[card.id]?.[condition])
       ? previousCards[card.id][condition].filter((row) => String(row.date) < asOfDate).slice(-29)
       : [];
-    conditions[condition] = [...oldRows, {
+    conditions[condition] = canPublishLimits ? [...oldRows, {
       date: asOfDate,
       theoretical: scenario.theoreticalFinalMaxPrice,
       operational: scenario.finalMaxPrice,
       calculationVersion: model.MODEL_VERSION,
       signals: scenario.operationalSignals,
-    }];
+    }] : oldRows;
   }
   historyCards[card.id] = conditions;
 }
@@ -245,6 +251,7 @@ const history = {
   modelVersion: model.MODEL_VERSION,
   updatedAt: new Date().toISOString(),
   currentDataDate: asOfDate,
+  ...(comparableFrom && {comparableFrom}),
   settings: operationalSettings(),
   cards: historyCards,
 };
