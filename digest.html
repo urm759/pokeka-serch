@@ -497,6 +497,7 @@ summary{cursor:pointer}
   function largeLoss(c){var p=lossPct(c);return p!=null&&p>=LARGE_PSA9_LOSS_PCT;}
   var CARD_WARNING_TONES={
     crossSource:'check',sell:'check',shopPsa9:'check',lowRate:'check',popSurge:'check',
+    ceiling:'check',
     psa9NearPsa10:'check',psa9Jump:'check',psa9Loss:'warn',
     stock:'check',stale:'check',boundary:'check',aboveCap:'check',aiDecline:'check',singleSource:'check',
     cheap:'check',sheetSkip:'check',sheetBoundary:'check',sheetEye:'check',sheetNoLimit:'check',declared:'check',
@@ -518,8 +519,12 @@ summary{cursor:pointer}
       shopPsa9:row.shinsokuPsa9?.price,lowRate:row.low?[row.rateSource,row.rate]:r,popSurge:row.popSurge,
       psa9NearPsa10:row.psa9ToPsa10Pct,psa9Jump:row.previousPsa9==null?null:[row.previousPsa9,row.psa9]};
   }
+  function ceilingChip(title){return title?warningChip('ceiling','天井の印',title):'';}
+  function inlineCeilingCard(row,list,content){
+    return '<span'+cardRowAttrs(list,row.id)+'>'+content+ceilingChip(cardWarningFacts(row).ceiling)+'</span>';
+  }
   function cardWarningsHtml(row,bases){
-    var w=cardWarningFacts(row),out='',prices=w.crossSource,c=w.sell,r=w.lowRate,pop=w.popSurge,jump=w.psa9Jump;
+    var w=cardWarningFacts(row),out=ceilingChip(w.ceiling),prices=w.crossSource,c=w.sell,r=w.lowRate,pop=w.popSurge,jump=w.psa9Jump;
     if(prices)out+=warningChip('crossSource','PSA10 の値段が元どうしで食い違い（みんトレ '+yen(prices[0])+'／psa-index '+yen(prices[1])+'）');
     if(c?.warning)out+=warningChip('sell','売れ行き遅い（'+(c.stockDays===null?'売れていない':'在庫'+c.stockDays+'日分')+'）',c.warning);
     if(r)out+=warningChip('lowRate',r[2]==null?'PSA10取得率が低い':'⚠ PSA10取得率が低い種類',r[2]==null?r[0]+' '+Math.round(r[1]*100)+'%':
@@ -575,7 +580,7 @@ summary{cursor:pointer}
   function headlineHtml(d,own,gained,sheetRows,sourceNote,held){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     var headName=function(c,p,list){
-      return '<span'+cardRowAttrs(list,c.id)+'>'+(sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p))+'</span>';
+      return inlineCeilingCard(c,list,sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p));
     };
     var previousDay=d.date&&addDays(d.date,-1);
     var before=d.baselineState||(d.marketCandidateHistory||[]).find(function(s){return s.date===previousDay;});
@@ -635,11 +640,14 @@ summary{cursor:pointer}
     }
     var warns=headlineWarnings(own);
     // Owner 12-16: only loss risks are red; stale prices, stock and late data are things to check.
-    var lossWarns=warns.filter(function(w){return /損/.test(w);}),checks=warns.filter(function(w){return !/損/.test(w);});
-    if(held?.losses.length)lossWarns.push('手持ち '+held.losses.join('、'));
+    var lossWarns=warns.filter(function(w){return /損/.test(w);}).map(esc),checks=warns.filter(function(w){return !/損/.test(w);});
+    if(held?.losses.length)lossWarns.push('手持ち '+held.losses.map(function(row){
+      var name=esc(row.name+' '+row.count+'枚');
+      return cardWarningFacts(row).ceiling?inlineCeilingCard(row,'headline-holdings',name):name;
+    }).join('、'));
     if(held?.review)checks.push('手持ち '+held.review+'枚 見直し');
-    if(lossWarns.length)lines.push('<li class="warn"><b>⚠ 赤字の注意</b> '+esc(lossWarns.join('／'))+'</li>');
-    var marketCheck=sourceNote||(m&&m.stale?'相場の集計が更新遅れ':'');
+    if(lossWarns.length)lines.push('<li class="warn"><b>⚠ 赤字の注意</b> '+lossWarns.join('／')+'</li>');
+    var marketCheck=sourceNote||d.ceilingWatch?.frozenNote||(m&&m.stale?'相場の集計が更新遅れ':'');
     var prefix=checks.length?'／':'';
     lines.push('<li class="check"'+(checks.length||marketCheck?'':' hidden')+'><b>確認</b> '+esc(checks.join('／'))+
       '<span id="market-source-check" data-prefix="'+prefix+'">'+(marketCheck?esc(prefix+marketCheck):'')+'</span></li>');
@@ -1086,15 +1094,23 @@ summary{cursor:pointer}
     if(mg&&(mg.held||mg.lastStop))items.push('magi の取得が止まっています'+(mg.lastStop?'（'+esc(typeof mg.lastStop==='string'?mg.lastStop:JSON.stringify(mg.lastStop))+'）':'')+'。前の正常な値を使っています。');
     return items.length?'<section id="notices" class="notices"><h2>お知らせ</h2>'+backToToc()+'<ul class="lead">'+items.map(function(t){return '<li class="check">'+t+'</li>';}).join('')+'</ul></section>':'';
   }
-  function challengeHtml(c){
+  function challengeHtml(c,before){
     if(!c)return '';
     function answer(a,label){
       return a&&(a.pending||a.settled||a.missing)?'<p>'+label+' 返却待ち '+a.pending+'件 ・ 採点 '+a.settled+'件 ・ '+a.wins+'勝 '+a.losses+'敗'+
         (a.even?' '+a.even+'分':'')+' ・ 合計期待損益 '+yen(a.profit)+(a.missing?' ・ 相場なし '+a.missing+'件':'')+'</p>':'';
     }
     var url=safeUrl(c.url),diff=c.previousCount==null?null:c.count-c.previousCount;
-    var changes=(c.gained?.length?'<p>追加 '+esc(c.gained.map(shortName).join('、'))+'</p>':'')+
-      (c.lost?.length?'<p>外れた '+esc(c.lost.map(shortName).join('、'))+'</p>':'');
+    function changeNames(names,rows,other,list){
+      var ids=new Set((other||[]).map(function(row){return row.id;}));
+      var changed=(rows||[]).filter(function(row){return !ids.has(row.id);});
+      return names.map(function(name,i){
+        var row=changed[i],text=esc(shortName(name));
+        return row?.name===name?inlineCeilingCard(row,list,text):text;
+      }).join('、');
+    }
+    var changes=(c.gained?.length?'<p>追加 '+changeNames(c.gained,c.candidates,before,'challenge-gained')+'</p>':'')+
+      (c.lost?.length?'<p>外れた '+changeNames(c.lost,before,c.candidates,'challenge-lost')+'</p>':'');
     var history=changes+answer(c.answer,'挑戦枠')+answer(c.eyeAnswer,'目利きしだい（平均の率で採点）');
     if(!history&&!c.candidates?.length)return '';
     return explanation('<p>挑戦枠 '+c.count+'件'+(diff===null?'（前日の記録なし）':'（前日比 '+(diff>0?'+':'')+diff+'）')+
@@ -1142,7 +1158,7 @@ summary{cursor:pointer}
   // Owner 12-16: a card that left a my-condition list may still be a candidate under a formal condition (display only).
   var FORMAL_IDS=new Set();
   function formalMark(id,p){return p&&/^user-/.test(p.id||'')&&FORMAL_IDS.has(id)?'正式条件では候補':'';}
-  function profileSection(p){
+  function profileSection(p,before){
     var rows=new Map(),marks=new Map();
     function add(c,list){if(!rows.has(c.id))rows.set(c.id,{card:c,list:list});}
     (p.candidates||[]).forEach(function(c){add(c,'candidates');});
@@ -1151,7 +1167,7 @@ summary{cursor:pointer}
       marks.set(c.id,c);
       add(c,'challenge');
     });
-    var history=challengeHtml(p.challenge),lost=p.lost||[];
+    var history=challengeHtml(p.challenge,before),lost=p.lost||[];
     if(!rows.size&&!lost.length&&!history&&!p.entry)return '';
     var diff=p.previousCount==null?null:p.count-p.previousCount,cls=diff>0?'up':diff<0?'down':'';
     var url=safeUrl(p.url),full=url?'<div class="full"><a href="'+esc(url)+'" target="_blank" rel="noopener">サイトで開く</a></div>':'';
@@ -1221,7 +1237,7 @@ summary{cursor:pointer}
     var losses=[],review=0;
     results.forEach(function(result,i){
       var row=holdings[i];
-      if(result.tone==='warn')losses.push(row.name+' '+row.count+'枚');
+      if(result.tone==='warn')losses.push(row);
       if(result.tone==='check')review+=row.count;
     });
     return {losses:losses,review:review};
@@ -1242,7 +1258,7 @@ summary{cursor:pointer}
       }).join(''),'プランごとの試算と条件') : '';
       var status=result&&(result.tone==='warn'?warningChip('holdingLoss',result.label):result.tone==='check'?warningChip('holdingReview',result.label):
         '<span class="chip '+result.tone+'">'+result.label+'</span>');
-      return '<li'+cardRowAttrs('holdings',row.id)+'><span class="name">'+esc(row.name)+'</span> '+(status||'')+
+      return '<li'+cardRowAttrs('holdings',row.id)+'><span class="name">'+esc(row.name)+'</span> '+(status||'')+ceilingChip(cardWarningFacts(row).ceiling)+
         '<div class="row"><span>買値 '+yen(row.buy)+'／枚・'+row.count+'枚'+(plan?'・'+plan.name:'')+'</span> <button type="button" data-remove-holding="'+i+'">削除</button></div>'+amounts+details+'</li>';
     }).join('')||'<li class="empty">手持ちはまだありません。</li>';
     var ready=holdingsData&&holdingsData.auditAt===holdingsContext?.auditAt;
@@ -1341,8 +1357,9 @@ summary{cursor:pointer}
     document.getElementById('meta').textContent='更新 '+jst(d.generatedAt)+'（日本時間）';
     var profiles=d.profiles||[],own=profiles.filter(function(p){return /^user-/.test(p.id||'');});
     var formal=profiles.filter(function(p){return !own.includes(p);});
+    var challengeBefore=new Map((d.challengeBaseline||[]).map(function(p){return [p.id,p.challenge?.candidates];}));
     var formalCount=formal.reduce(function(n,p){return n+(Number(p.count)||0);},0);
-    var formalSections=formal.map(profileSection).join('');
+    var formalSections=formal.map(function(p){return profileSection(p,challengeBefore.get(p.id));}).join('');
     var formalHtml=formalSections?'<section id="formal"><details class="formal"><summary>正式4条件の候補（のべ'+formalCount+'件）</summary>'+formalSections+'</details>'+backToToc()+'</section>':'';
     var returns=returnRows(d,profiles);
     var gained=gainedCards(d,own),notices=noticesHtml(d);
@@ -1365,7 +1382,7 @@ summary{cursor:pointer}
       ['store-sheet','店舗シート',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[
-      ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p)];}),
+      ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p,challengeBefore.get(p.id))];}),
       ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles)],
       ['formal','正式4条件',formalHtml]
     ];

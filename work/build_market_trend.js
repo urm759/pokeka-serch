@@ -84,13 +84,14 @@ function marketDays(history, through) {
   return { dates, byDate };
 }
 
-function listingDays(root, through) {
+function listingDays(root, through, sourceReceipts = null) {
   const dir = 'work/mintore-listing-history';
   const days = new Map();
   const files = fs.existsSync(path.join(root, dir)) ? fs.readdirSync(path.join(root, dir)) : [];
   for (const name of files.filter(file => /^\d{4}-\d{2}\.json$/.test(file))) {
     const data = read(root, dir + '/' + name);
     if (data.source !== 'MINTORE' || data.version !== 1) continue;
+    if (sourceReceipts) sourceReceipts.push(...data.receipts);
     const receiptDates = data.receipts.map(receipt => calendarDay(receipt[0]));
     for (const [id, card] of Object.entries(data.cards)) {
       const proof = identity({ id, identityKey: card.identityKey });
@@ -98,7 +99,8 @@ function listingDays(root, through) {
         if (!isDate(date) || date > through) continue;
         const count = offset => receiptDates[row[offset]] === date && Number.isSafeInteger(row[offset + 1]) &&
           row[offset + 1] >= 0 && (row[offset + 2] === 0 || row[offset + 2] === 1)
-          ? { lower: row[offset + 1], exact: row[offset + 2] === 1 } : null;
+          ? { lower: row[offset + 1], exact: row[offset + 2] === 1,
+            ...(sourceReceipts && { observedAt: data.receipts[row[offset]][0] }) } : null;
         const psa = count(0), raw = count(3);
         if (!psa && !raw) continue;
         if (!days.has(date)) days.set(date, new Map());
