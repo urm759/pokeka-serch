@@ -349,6 +349,7 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
   const referenceDay = require('../gemrate-pop-model').day(digest.date);
   const threshold = digest.storeSheet?.popSurgeRule?.thresholdPct ?? POP_SURGE_MIN_PCT;
   const sheet = new Map((digest.storeSheet?.rows || []).map(row => [row.id, row]));
+  const supply = new Map(personal.flatMap(profile => Object.entries(profile.supplyByCard || {})));
   const previous = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
   let history;
   try {
@@ -370,6 +371,7 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
     else if (lowGroups[id]) warning.lowRate = lowGroups[id];
     const surge = row ? row.popSurge : popSurgeSignal(id, gemrate, referenceDay);
     if (surge?.pct30 >= threshold) warning.popSurge = surge;
+    if (supply.has(id)) warning.supplyPressure = supply.get(id);
     const market = row || psa9MarketWarnings(card?.snkPsa9Price, history?.[id]?.at(-1)?.[2], previous.get(id));
     if (market.psa9ToPsa10Pct != null) warning.psa9NearPsa10 = market.psa9ToPsa10Pct;
     if (market.previousPsa9 != null) warning.psa9Jump = [market.previousPsa9, row ? row.psa9 : card.snkPsa9Price];

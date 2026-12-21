@@ -57,7 +57,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const priceRefresh = !shadow;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
-  const warningPsa9Net = {};
+  const warningPsa9Net = {}, supplyByCard = {};
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, cards: {}, search: []} : null;
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
@@ -119,6 +119,10 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       const net = holdings?.cards[c.id] ? holdings.cards[c.id][1] : holdingsModel.psa9Net(api, c);
       if (Number.isFinite(net)) warningPsa9Net[c.id] = net;
     }
+    if (!reasons.length || checkedReportPrice || challenge.has(c) || storeSheetSingleSources.at(-1)?.id === c.id) {
+      const forecast = c.futurePriceForecast;
+      supplyByCard[c.id] = {level: forecast?.supplyPressure ?? '未判定', ...forecast?.supplyEvidence};
+    }
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
@@ -148,7 +152,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net, supplyByCard,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
