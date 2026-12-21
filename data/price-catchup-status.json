@@ -1,33 +1,33 @@
 {
-  "startedAt": "2026-12-21T12:54:00.664Z",
-  "runId": "50804872322",
+  "startedAt": "2026-12-21T15:08:55.522Z",
+  "runId": "50830102841",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8064482,
+  "ageMs": 8075282,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-21T13:08:33.768Z",
-  "durationMs": 873104,
+  "endedAt": "2026-12-21T15:26:39.476Z",
+  "durationMs": 1063954,
   "outcomes": {
-    "baselineAt": "2026-12-21T12:54:00.664Z",
-    "commonCards": 13480,
-    "addedCards": 1,
+    "baselineAt": "2026-12-21T15:08:55.522Z",
+    "commonCards": 13481,
+    "addedCards": 0,
     "removedCards": 0,
-    "newlyAnalyzable": 3,
-    "lostAnalyzable": 2,
-    "filledCards": 48,
-    "filledItems": 48,
+    "newlyAnalyzable": 1,
+    "lostAnalyzable": 0,
+    "filledCards": 2,
+    "filledItems": 2,
     "sources": {
       "cardrush": {
-        "newLinked": 1,
-        "validAdded": 1,
-        "validLost": 1,
+        "newLinked": 0,
+        "validAdded": 0,
+        "validLost": 0,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +36,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 64
+        "freshnessRecovered": 60
       },
       "yuyutei": {
         "newLinked": 0,
@@ -47,10 +47,10 @@
       },
       "torecacamp": {
         "newLinked": 0,
-        "validAdded": 1,
+        "validAdded": 0,
         "validLost": 0,
-        "usableNet": 1,
-        "freshnessRecovered": 35
+        "usableNet": 0,
+        "freshnessRecovered": 53
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,9 +66,6 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
-    },
-    "referenceEvidenceRecovered": {
-      "psa9Evidence": 47
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
