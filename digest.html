@@ -49,6 +49,9 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .chip.check{background:var(--caution-bg);color:var(--down)}.chip.info{background:var(--line);color:var(--text)}
 h3.good{color:var(--up)}h3.warn{color:var(--loss)}.reason.warn{color:var(--loss)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
+#holdings form{display:grid;gap:6px;margin:10px 0}#holdings :is(input,select,textarea,button){font:inherit;max-width:100%}
+#holdings :is(input[type=search],select,textarea){width:100%}#holdings input[type=number]{width:8em}
+#holdings textarea{display:block;min-height:5em;margin:4px 0}#holdings .row{align-items:center}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
@@ -126,6 +129,29 @@ summary{cursor:pointer}
 <p id="offline-banner" role="status" hidden></p>
 <div class="meta" id="meta">読み込み中…</div>
 <div id="list"></div>
+<section id="holdings">
+<details class="formal"><summary>手持ちの見直し</summary>
+<p class="reason">買値と枚数はこのブラウザーに保存します。期待利益は、プライオリティとバリューで試算できるうち見込みが高い方を表示します。</p>
+<form id="holdings-form">
+<label>カード名・型番 <input id="holdings-query" type="search" autocomplete="off" placeholder="例：ピカチュウ、M-P 020"></label>
+<label>検索結果 <select id="holdings-card" required><option value="">カード名・型番を入力</option></select></label>
+<div class="row"><label>1枚の買値 <input id="holdings-buy" type="number" inputmode="numeric" min="1" step="1" required> 円</label>
+<label>枚数 <input id="holdings-count" type="number" inputmode="numeric" min="1" step="1" value="1" required></label>
+<button type="submit">追加</button></div>
+</form>
+<p id="holdings-message" class="reason" role="status" hidden></p>
+<ul id="holdings-list"></ul>
+<p id="holdings-market" class="reason" role="status" hidden></p>
+<button id="holdings-retry" type="button" hidden>相場データを再読込</button>
+<details class="report-explanation"><summary>JSONで持ち出す・読み込む</summary>
+<label for="holdings-json">手持ちの一覧（JSON）</label>
+<textarea id="holdings-json" spellcheck="false"></textarea>
+<button id="holdings-export" type="button">JSONを書き出す</button>
+<button id="holdings-import" type="button">JSONで一覧を置き換える</button>
+</details>
+</details>
+<a class="back-toc" href="#digest-toc">↑目次</a>
+</section>
 </main>
 <script>
 (function(){
@@ -515,7 +541,7 @@ summary{cursor:pointer}
   }
   function lastListed(date){return '（'+date.slice(5).split('-').map(Number).join('/')+'まで載っていた）';}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
-  function headlineHtml(d,own,gained,sheetRows,sourceNote){
+  function headlineHtml(d,own,gained,sheetRows,sourceNote,held){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     var headName=function(c,p){return sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p);};
     var previousDay=d.date&&addDays(d.date,-1);
@@ -577,12 +603,14 @@ summary{cursor:pointer}
     var warns=headlineWarnings(own);
     // Owner 12-16: only loss risks are red; stale prices, stock and late data are things to check.
     var lossWarns=warns.filter(function(w){return /損/.test(w);}),checks=warns.filter(function(w){return !/損/.test(w);});
+    if(held?.losses.length)lossWarns.push('手持ち '+held.losses.join('、'));
+    if(held?.review)checks.push('手持ち '+held.review+'枚 見直し');
     if(lossWarns.length)lines.push('<li class="warn"><b>⚠ 赤字の注意</b> '+esc(lossWarns.join('／'))+'</li>');
     var marketCheck=sourceNote||(m&&m.stale?'相場の集計が更新遅れ':'');
     var prefix=checks.length?'／':'';
     lines.push('<li class="check"'+(checks.length||marketCheck?'':' hidden')+'><b>確認</b> '+esc(checks.join('／'))+
       '<span id="market-source-check" data-prefix="'+prefix+'">'+(marketCheck?esc(prefix+marketCheck):'')+'</span></li>');
-    if(!warns.length)lines.push('<li id="no-warning-line"'+(marketCheck?' hidden':'')+'><b>注意</b> なし</li>');
+    if(!lossWarns.length&&!checks.length)lines.push('<li id="no-warning-line"'+(marketCheck?' hidden':'')+'><b>注意</b> なし</li>');
     return '<section id="headline" class="headline"><h2>今日の見出し</h2>'+backToToc()+'<ul class="lead">'+lines.join('')+'</ul>'+
       explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝赤字の注意　黄＝確認　灰＝情報</p><p>P＝プライオリティ、V＝バリュー、XP＝エクスプレス。追加には戻ったカードも含みます。</p>')+'</section>';
   }
@@ -1099,6 +1127,164 @@ summary{cursor:pointer}
         return '<li title="'+esc(reasons.join('／'))+'">'+nameHtml(c,p)+' ・ '+esc(departureReason(reasons))+departureMoves(c)+formalNote(c)+'</li>';
       }).join('')+'</ul>','外れた '+lost.length+'枚'):'')+recentHtml+history+'</section>';
   }
+  var HOLDINGS_KEY='pokeka-digest-holdings',holdings=[],holdingsIssue='',holdingsContext,holdingsData,holdingsRequest,holdingsQueued=false;
+  var holdingsPlans=['プライオリティ','バリュー'],holdingsExits=['試算不可','フリマ','買取','買取・フリマの保守側'];
+  function readHoldings(json){
+    var rows=JSON.parse(json);
+    if(!Array.isArray(rows))throw new Error('手持ちの一覧ではありません');
+    return rows.map(function(row){
+      if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9-]+$/.test(row.id)||typeof row.name!=='string'||!row.name.trim()||
+        !Number.isSafeInteger(row.buy)||row.buy<=0||!Number.isSafeInteger(row.count)||row.count<=0)throw new Error('カード・買値・枚数を確認してください');
+      return {id:row.id,name:row.name,buy:row.buy,count:row.count};
+    });
+  }
+  function saveHoldings(rows){
+    var json=JSON.stringify(rows),validated=readHoldings(json);
+    try{localStorage.setItem(HOLDINGS_KEY,json);}catch(e){throw new Error('このブラウザーに保存できませんでした');}
+    holdings=validated;
+    renderHoldings();
+    queueHoldings();
+  }
+  function heldProfit(net,buy,fee){return Number.isFinite(net)?net-buy-fee:null;}
+  function holdingResult(row,data,candidates){
+    var card=Object.hasOwn(data.cards,row.id)?data.cards[row.id]:[];
+    var plans=holdingsPlans.map(function(name,i){
+      var [sale,psa9Net,exit=0,reasonSet]=card[i]||[],fee=data.fees[i];
+      return {name:name,profit:heldProfit(sale,row.buy,fee),psa9:heldProfit(psa9Net,row.buy,fee),
+        exit:holdingsExits[exit],reasons:(data.sets[reasonSet]||[]).map(function(id){return data.reasons[id];}),candidate:candidates[i].has(row.id)};
+    });
+    var best=plans.reduce(function(best,plan){return plan.profit!=null&&(best?.profit==null||plan.profit>best.profit)?plan:best;},null);
+    var reference=best||plans.find(function(plan){return plan.psa9!=null;});
+    // Judge by the plan that is shown (the best one at the owner's price). Price-dependent reasons were judged at
+    // the shop's current price, so only sell-side reasons mean the held card itself got worse.
+    var reasons=reference?reference.reasons:[];
+    var candidate=plans.some(function(plan){return plan.candidate;});
+    var tone='info',label='条件内';
+    if(best?.profit<0){tone='warn';label='赤字の見込み';}
+    else if(!best){tone='check';label='見直し';}
+    else if(candidate||!reasons.length){}
+    else if(reasons.every(function(reason){return reason[1]==='b';}))label='買う側の都合で外れただけ';
+    else{tone='check';label='見直し';}
+    return {tone:tone,label:label,plan:reference,plans:plans};
+  }
+  function holdingResults(){
+    if(!holdingsData||holdingsData.auditAt!==holdingsContext?.auditAt)return [];
+    return holdings.map(function(row){return holdingResult(row,holdingsData,holdingsContext.candidates);});
+  }
+  function holdingsHeadline(results){
+    var losses=[],review=0;
+    results.forEach(function(result,i){
+      var row=holdings[i];
+      if(result.tone==='warn')losses.push(row.name+' '+row.count+'枚');
+      if(result.tone==='check')review+=row.count;
+    });
+    return {losses:losses,review:review};
+  }
+  function heldYen(v){return Number.isFinite(v)?(v<0?'−':v>0?'+':'')+yen(Math.abs(v)):'試算不可';}
+  function renderHoldings(){
+    var list=document.getElementById('holdings-list');
+    if(!list)return;
+    var results=holdingResults();
+    list.innerHTML=holdings.map(function(row,i){
+      var result=results[i],plan=result?.plan,profit=plan?.profit,psa9=plan?.psa9;
+      var amounts=result?'<div class="row"><span>期待利益 <b>'+heldYen(profit)+'</b>／枚'+
+        (profit!=null?'・'+row.count+'枚で '+heldYen(profit*row.count):'')+'</span><span>PSA9 なら <b>'+heldYen(psa9)+'</b>／枚'+
+        (psa9!=null?'・'+row.count+'枚で '+heldYen(psa9*row.count):'')+'</span></div>':'';
+      var details=result?explanation(result.plans.map(function(p){
+        return '<p class="reason"><b>'+p.name+'</b>・'+(p.candidate?'候補内':'候補外')+'<br>出口 '+p.exit+'／期待利益 '+heldYen(p.profit)+
+          '／PSA9 なら '+heldYen(p.psa9)+(p.reasons.length?'<br>'+esc(p.reasons.map(function(r){return r[0];}).join('／')):'')+'</p>';
+      }).join(''),'プランごとの試算と条件') : '';
+      return '<li><span class="name">'+esc(row.name)+'</span> '+(result?'<span class="chip '+result.tone+'">'+result.label+'</span>':'')+
+        '<div class="row"><span>買値 '+yen(row.buy)+'／枚・'+row.count+'枚'+(plan?'・'+plan.name:'')+'</span> <button type="button" data-remove-holding="'+i+'">削除</button></div>'+amounts+details+'</li>';
+    }).join('')||'<li class="empty">手持ちはまだありません。</li>';
+    var ready=holdingsData&&holdingsData.auditAt===holdingsContext?.auditAt;
+    var market=document.getElementById('holdings-market');
+    market.hidden=!holdings.length||Boolean(ready);
+    market.textContent=holdingsIssue||(holdingsContext?.auditAt===null?'この日報には手持ちの相場データがありません。':'相場データを読み込み中…');
+    document.getElementById('holdings-retry').hidden=market.hidden||!holdingsIssue;
+    var headline=document.getElementById('headline');
+    if(headline&&holdingsContext)headline.outerHTML=holdingsContext.headline(holdingsHeadline(results));
+  }
+  function queueHoldings(){
+    if(holdingsQueued||!holdings.length||!holdingsContext||!document.getElementById('holdings'))return;
+    // Leave the initial digest render independent of the holdings payload, even with saved cards.
+    holdingsQueued=true;
+    setTimeout(function(){holdingsQueued=false;loadHoldingsMarket();},0);
+  }
+  async function loadHoldingsMarket(){
+    var at=holdingsContext?.auditAt;
+    if(!holdings.length||!at||holdingsData?.auditAt===at||holdingsRequest===at)return;
+    holdingsRequest=at;
+    holdingsIssue='';
+    renderHoldings();
+    try{
+      var response=await fetch('./data/holdings-economics.json',{cache:'no-cache'});
+      if(!response.ok)throw new Error();
+      var data=await response.json();
+      if(data.version!==1||data.auditAt!==at||!data.cards)throw new Error();
+      if(holdingsContext?.auditAt===at)holdingsData=data;
+    }catch(e){
+      if(holdingsContext?.auditAt===at)holdingsIssue='この日報の相場データが読めませんでした。';
+    }finally{
+      if(holdingsRequest===at)holdingsRequest=null;
+      if(holdingsContext?.auditAt===at)renderHoldings();
+    }
+  }
+  function bindHoldings(){
+    if(typeof document==='undefined')return;
+    var get=function(id){return document.getElementById('holdings-'+id);};
+    var form=get('form');
+    if(!form)return;
+    var query=get('query'),select=get('card'),buy=get('buy'),count=get('count'),json=get('json'),message=get('message'),index,request;
+    function tell(text){message.textContent=text;message.hidden=!text;}
+    function change(action){try{action();tell('');}catch(e){tell(e.message);}}
+    try{holdings=readHoldings(localStorage.getItem(HOLDINGS_KEY)||'[]');}catch(e){tell('保存された手持ちを読み込めませんでした。');}
+    function searchKey(s){return s.normalize('NFKC').toLowerCase().replace(/[\s/\-‐‑–—]/g,'');}
+    function showMatches(label,rows){
+      select.innerHTML='<option value="">'+label+'</option>'+rows.map(function(r){return '<option value="'+esc(r[0])+'">'+esc(r[1])+'</option>';}).join('');
+      if(rows.length===1)select.value=rows[0][0];
+    }
+    query.addEventListener('input',async function(){
+      if(!searchKey(query.value)){showMatches('カード名・型番を入力',[]);return;}
+      if(!index){
+        showMatches('検索データを読み込み中…',[]);
+        try{
+          request ||= fetch('./data/holdings-card-index.json').then(async function(response){
+            if(!response.ok)throw new Error();
+            var data=await response.json();
+            if(data.version!==1||!Array.isArray(data.cards))throw new Error();
+            return data.cards;
+          });
+          index=await request;
+        }catch(e){request=null;if(searchKey(query.value))showMatches('検索データを読めませんでした',[]);return;}
+      }
+      var key=searchKey(query.value);
+      if(!key)return;
+      var matches=index.filter(function(r){return [r[0],r[1],r[2]].some(function(value){return searchKey(value).includes(key);});});
+      showMatches(matches.length>20?'先頭20件・名前や型番で絞り込み':matches.length?'カードを選択':'見つかりませんでした',matches.slice(0,20));
+    });
+    form.addEventListener('submit',function(e){
+      e.preventDefault();
+      change(function(){
+        var card=index?.find(function(r){return r[0]===select.value;});
+        if(!card)throw new Error('検索結果からカードを選択してください');
+        saveHoldings(holdings.concat({id:card[0],name:card[1],buy:Number(buy.value),count:Number(count.value)}));
+        form.reset();showMatches('カード名・型番を入力',[]);
+      });
+    });
+    get('list').addEventListener('click',function(e){
+      var button=e.target.closest('[data-remove-holding]');
+      if(button)change(function(){saveHoldings(holdings.filter(function(row,i){return i!==Number(button.dataset.removeHolding);}));});
+    });
+    get('export').addEventListener('click',function(){json.value=JSON.stringify(holdings,null,2);json.focus();json.select();});
+    get('import').addEventListener('click',function(){change(function(){
+      var rows;
+      try{rows=readHoldings(json.value);}catch(e){throw new Error('JSONの形式、買値、枚数を確認してください。');}
+      saveHoldings(rows);
+    });});
+    get('retry').addEventListener('click',loadHoldingsMarket);
+    renderHoldings();
+  }
   function renderDigest(d){
     RATE_REF=(d.psa10RateRef&&d.psa10RateRef.cards)||{};
     SELL_CAUTIONS=d.sellCautions||{};
@@ -1114,10 +1300,13 @@ summary{cursor:pointer}
     var returns=returnRows(d,profiles);
     var gained=gainedCards(d,own),notices=noticesHtml(d);
     var sheetRows=new Map((d.storeSheet?.rows||[]).map(function(row){return [row.id,row];}));
+    holdingsContext={auditAt:d.auditAt,candidates:['user-priority','user-value'].map(function(id){
+      return new Set((profiles.find(function(p){return p.id===id;})?.candidates||[]).map(function(c){return c.id;}));
+    }),headline:function(held){return headlineHtml(d,own,gained,sheetRows,marketSourceNote,held);}};
     var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
     var planning=returnHtml(returns);
     var front=[
-      ['headline','見出し',headlineHtml(d,own,gained,sheetRows,marketSourceNote)],
+      ['headline','見出し',holdingsContext.headline(holdingsHeadline(holdingResults()))],
       // Owner 12-18: the submission calculator stays visible with its own contents entry.
       ['capacity','提出の配分（簡易計算）',capacityHtml(profiles)],
       // Owner 12-18: folded on ordinary days, open when a plan's sale month has a rise or fall in view
@@ -1133,7 +1322,7 @@ summary{cursor:pointer}
       ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles)],
       ['formal','正式4条件',formalHtml]
     ];
-    var toc='<nav id="digest-toc" aria-label="目次">'+front.concat(background,[['notices','お知らせ',notices]]).filter(function(s){return s[2];}).map(function(s){
+    var toc='<nav id="digest-toc" aria-label="目次">'+front.concat(background,[['holdings','手持ちの見直し',true],['notices','お知らせ',notices]]).filter(function(s){return s[2];}).map(function(s){
       return '<a href="#'+esc(s[0])+'">'+esc(s[1])+'</a>';
     }).join('')+'</nav>';
     var notes='<p>「サイトで開く」でプランの候補を表示します。カード名や「分析を見る」から判定根拠を確認できます。</p>'+
@@ -1150,6 +1339,7 @@ summary{cursor:pointer}
       background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
     if(planning&&previous?.planningOpen)document.querySelector('#planning > details').open=true;
     bindFunds(profiles);bindStoreSheet(previous);
+    renderHoldings();queueHoldings();
     list.onclick=function(event){
       var link=event.target.closest('#digest-toc a, a.back-toc, a.sheet-jump');
       if(!link)return;
@@ -1158,7 +1348,7 @@ summary{cursor:pointer}
       event.preventDefault();
       var background=target.closest('.digest-background');
       if(background)background.open=true;
-      if(target.id==='planning')target.querySelector('details').open=true;
+      if(target.id==='planning'||target.id==='holdings')target.querySelector('details').open=true;
       if(link.classList?.contains('sheet-jump')){
         var toggle=document.getElementById('storeSheetNew');
         if(toggle.getAttribute('aria-pressed')==='true')toggle.click();
@@ -1225,6 +1415,7 @@ summary{cursor:pointer}
     if(!refreshing)refreshing=loadDigest().finally(function(){refreshing=null;});
     return refreshing;
   }
+  bindHoldings();
   prepareOffline().then(function(){
     function refreshWhenVisible(){
       if(document.visibilityState==='visible')refreshDigest();

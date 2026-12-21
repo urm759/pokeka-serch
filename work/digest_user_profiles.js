@@ -10,13 +10,14 @@ const { nearMiss } = require('./user_near_miss');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const definitions = require('./digest-user-profiles.json');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
+const holdingsModel = require('./digest_holdings');
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
 function publicSingleShop(x) {
   return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
 }
-function evaluate(root, profile, at, before, reportPrices = {}, shadow) {
+function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
   const challengeUrl = url.href;
@@ -39,6 +40,8 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow) {
   const priceRefresh = !shadow && profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {};
+  const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
+    ? {fee: api.state.fee, cards: {}, search: []} : null;
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     if (!shadow && c.magiStock) {
       const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');
@@ -74,6 +77,10 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow) {
     if (shadow) {
       rows.push({id: c.id, name: c.name, qualified: !reasons.length, psa10: Number.isFinite(c.psa10) ? c.psa10 : null, reasons});
       continue;
+    }
+    if (holdings && c.language === 'ja' && c.psa10 > 0) {
+      holdings.cards[c.id] = holdingsModel.cardEconomics(api, c, reasons);
+      if (c.psa10 >= 10000) holdings.search.push(c.id);
     }
     if (!reasons.length || challenge.has(c) || checkedReportPrice)
       storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
@@ -115,7 +122,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow) {
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, prices,
-    ...(Object.keys(magiShops).length && {magiShops})};
+    ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only
@@ -130,13 +137,13 @@ function build(root, at, baseline, reportPrices) {
   // Release each search's card graph before loading the next plan.
   return definitions.map(profile => JSON.parse(execFileSync(process.execPath, [__filename], {
     cwd: root, encoding: 'utf8', input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
-      reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan'))}),
+      reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan')), includeHoldings: true}),
     maxBuffer: 16 * 1024 * 1024, timeout: 180000
   })));
 }
 
 if (require.main === module) {
-  const {profile, at, before, reportPrices} = JSON.parse(fs.readFileSync(0, 'utf8'));
-  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices)));
+  const {profile, at, before, reportPrices, includeHoldings} = JSON.parse(fs.readFileSync(0, 'utf8'));
+  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings)));
 }
 module.exports = {build, evaluate, refreshTarget, publicSingleShop};
