@@ -55,7 +55,14 @@ function testPriceIndex() {
     return read('index/data/market-trend.json').days;
   };
   const prefix = run(dates[2]);
+  const recovered = run(dates[5]);
+  assert.equal(recovered.at(-1).asOf, dates[5], 'the recovered snapshot is a real observation');
+  assert.equal(recovered.at(-1).day.compareDate, dates[4]);
+  assert.equal(recovered.at(-1).day.groups.all.compared, 200);
+  assert.equal(recovered.at(-1).index.all, null, 'a multiday return would change the daily index');
   const days = run(dates.at(-1));
+  assert.equal(days[7].day.compareDate, dates[5]);
+  assert.equal(days[7].index.all, 17.67767, 'the first new consecutive pair resumes the prior level');
   // Half double, half stay flat. One changed fingerprint leaves 199 pairs on 12/4.
   assert.equal(days[3].day.groups.all.compared, 199);
   assert.equal(days[5].stale, true);

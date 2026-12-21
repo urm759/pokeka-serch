@@ -76,7 +76,9 @@ jobs:
         if: steps.source.outputs.artifact != ''
         with:
           node-version: '24'
-      - run: node work/build_pages_site.js
+      - run: |
+          node work/test_build_pages_site.js
+          node work/build_pages_site.js
         if: steps.source.outputs.artifact != ''
       - uses: actions/upload-pages-artifact@v4
         if: steps.source.outputs.artifact != ''

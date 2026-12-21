@@ -12,6 +12,17 @@ async function main(){try{
  assert.equal(decide(root,now).acquisitionGate.minimumIntervalMs,2.5*3600000);
  assert.equal(decide(root,now).acquisitionGate.allowed,false);
  assert.equal(decide(root,now+2*3600000).mode,'acquire');
+ const cSlot=Date.parse('2026-10-24T13:47:00Z');
+ write('data/priority-price-execution.json',{startedAt:new Date(cSlot-3600000).toISOString()});
+ const bank={reviewStatus:'count-drop-review',lastAttempt:'2026-10-24T04:20:00Z'};
+ write('data/shop-buyback-summary.json',{shops:{torecabank:bank}});p.seal(root,p.snapshot(root));
+ assert.equal(decide(root,cSlot).mode,'bank-only','22:47 JST covers C while shared acquisition is cooling down');
+ assert.equal(decide(root,cSlot).slot,'C');
+ assert.equal(decide(root,cSlot-48*60000).mode,'reuse','21:59 is outside the configured slot');
+ write('data/shop-buyback-summary.json',{shops:{torecabank:{...bank,lastAttempt:'2026-10-24T13:10:00Z'}}});p.seal(root,p.snapshot(root));
+ assert.equal(decide(root,cSlot).mode,'reuse','one attempt per slot is retained');
+ write('data/priority-price-execution.json',{startedAt:new Date(now-3600000).toISOString()});
+ write('data/shop-buyback-summary.json',{shops:{}});p.seal(root,p.snapshot(root));
  const parent={name:'Daily Fast Update',event:'schedule',id:41,run_attempt:2,conclusion:'success'};
  const eventPath=path.join(root,'watch-event.json');
  write('watch-event.json',{workflow_run:parent});

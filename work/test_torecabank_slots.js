@@ -6,6 +6,7 @@ const {main, SHOPS, adapterRefreshDue, freshUsablePrice} = require('./update_sho
 const hold = require('./buyback_hold_review');
 const {refresh, unavailable} = require('./buyback_listing_refresh');
 const {sourceRunRecord} = require('./run_priority_price_refresh');
+const {mergeMetadata} = require('./torecabank_slots');
 
 const bank = SHOPS.find(shop => shop.id === 'torecabank');
 const root = path.dirname(__dirname);
@@ -141,6 +142,38 @@ test('three consecutive complete lows accept the latest count and publish a Japa
   const record = sourceRunRecord('work/update_shop_buybacks.js',[],{status:0,stdout:JSON.stringify({shopBuyback:outcome})},
     at(23,'01:20'),'source');
   assert.equal(record.shopBuyback.acquiredCount,130,'a Priority store-only run reports its own collector result');
+});
+
+test('C records its own complete lows and accepts only after three consecutive nights', async t => {
+  const f = collector(t);
+  await f.run(21,'21:59');
+  assert.equal((await f.run(21,'22:47',page(174))).acquiredCount,0);
+  assert.equal(f.meta().slotAttempts.C.status,'count-drop-review');
+  assert.deepEqual(f.meta().slotLowCounts.C,[{at:iso(21,'22:47'),count:174}]);
+  await f.run(21,'23:20');
+  assert.equal(f.calls(),1);
+  assert.equal((await f.run(22,'11:20',page(184))).acquiredCount,0);
+  assert.equal((await f.run(22,'22:47',page(184))).acquiredCount,0);
+  assert.equal((await f.run(23,'22:47',page(190))).acquiredCount,190);
+  assert.equal(f.meta().slotGoodCounts.C.count,190);
+  assert.equal(f.meta().slotAttempts.C.status,'accepted');
+  assert.deepEqual(f.meta().slotLowCounts.B,[{at:iso(22,'11:20'),count:184}]);
+});
+
+test('saved summary reconciliation preserves a newer hold and independently recorded slots', () => {
+  const a = {lastSuccess:iso(17,'22:27'), lastAttempt:iso(21,'01:20'),
+    slotLowCounts:{A:[{at:iso(21,'01:20'),count:174}]}};
+  const b = {lastSuccess:a.lastSuccess,lastAttempt:iso(21,'22:47'),reviewStatus:'count-drop-review',
+    slotLowCounts:{C:[{at:iso(21,'22:47'),count:184}]},
+    slotAttempts:{C:{at:iso(21,'22:47'),status:'count-drop-review'}}};
+  const merged=mergeMetadata(a,b);
+  assert.equal(merged.lastSuccess,a.lastSuccess);
+  assert.equal(merged.lastAttempt,b.lastAttempt);
+  assert.deepEqual(merged.slotLowCounts,{...a.slotLowCounts,...b.slotLowCounts});
+  assert.deepEqual(merged.slotAttempts,b.slotAttempts);
+  const reset={...b,lastAttempt:iso(22,'22:47'),slotLowCounts:{C:[]},
+    slotAttempts:{C:{at:iso(22,'22:47'),status:'access-review'}}};
+  assert.deepEqual(mergeMetadata(merged,reset).slotLowCounts,{...a.slotLowCounts,C:[]});
 });
 
 for (const [name,thirdDay,replies,review] of [

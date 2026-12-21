@@ -34,6 +34,9 @@ function transition(previous, attempt) {
   if (attempt.slot) {
     change.slotGoodCounts = attempt.success ? {...previous.slotGoodCounts,[attempt.slot]:{count, at}} : previous.slotGoodCounts;
     change.slotLowCounts = {...previous.slotLowCounts,[attempt.slot]:attempt.low || []};
+    change.slotAttempts = {...previous.slotAttempts,[attempt.slot]:{
+      at, count, status: attempt.success ? 'accepted' : status || 'failed', pageEvidence
+    }};
   }
   const withdrawn = buybackListingWithdrawn(previous);
   if (priorDrop || withdrawn || status === 'count-drop-review' || attempt.accepted) {

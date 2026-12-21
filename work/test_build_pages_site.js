@@ -37,6 +37,7 @@ try {
     'data/holdings-economics.json', 'data/holdings-card-index.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',
     'data/gemrate-collector-config.json', 'data/yuyutei-stock-summary.json',
+    'data/progress-watch.json',
     ...Object.values(manifest.aliases), ...[...catalog.files, ...pokedata.sets].map(entry => entry.file),
     ...Object.values(receipt.support?.detailFiles || {}),
     ...Object.keys(manifest.hashes).filter(file => /^data\/(?:fixed-price-reference|overseas-glance|price-dynamics|psa-history|psa-pop-glance|psa-pop-recovered|psa10-periods|raw-condition-reference)\//.test(file)),
@@ -48,6 +49,18 @@ try {
   }
   assert.deepEqual(files.filter(file => file.startsWith('work/')), ['work/digest-user-profiles.json']);
   for (const file of irrelevant) assert(!fs.existsSync(path.join(result.output, file)), file);
+
+  const privacyInput = 'data/ui/update-status.json';
+  const privacyPath = path.join(root, privacyInput);
+  const clean = fs.readFileSync(privacyPath);
+  for (const value of ['C:\\Users\\example\\site', '/Users/example/site', '/home/example/site',
+    'polar@example.test', 'urm759%40example.test']) {
+    fs.writeFileSync(privacyPath, JSON.stringify({ value }));
+    assert.throws(() => build(root, sha), error => error.message.includes('Private content in Pages file ' + privacyInput)
+      && !error.message.includes(value));
+    assert(fs.readFileSync(path.join(result.output, privacyInput)).equals(clean));
+  }
+  fs.writeFileSync(privacyPath, clean);
 
   for (const file of ['digest-sw.js', 'data/daily-digest.json', 'data/market-source-freshness.json', 'data/ui/update-status.json',
     'assets/overseas-search/12.json', 'data/psa10-periods/12.json', catalog.files[0].file]) {
