@@ -78,6 +78,7 @@ async function open(storage = new Map(), market = example) {
   const elements = Object.fromEntries(['list', 'meta', 'offline-banner','headline','holdings',
     ...['form','query','card','buy','count','json','message','list','market','retry','export','import'].map(name => 'holdings-'+name)
   ].map(id => [id,element()]));
+  elements.headline.querySelectorAll = () => [];
   elements['holdings-form'].reset = () => {elements['holdings-query'].value='';};
   const context = {
     URL, document: {getElementById: id => elements[id]},

@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
+const syncUrl = new URL('./personal-sync.js?v=1', pageUrl).href;
 const old = {generatedAt:'2026-12-13T23:38:20.663Z', profiles:[]};
 const latest = {generatedAt:'2026-12-14T02:20:36.444Z', profiles:[]};
 const worker = new Map(), cachesByName = new Map(), requests = [];
@@ -32,6 +33,7 @@ const caches = {
 async function network(request, init) {
   requests.push([request.url, init?.cache || request.cache]);
   if (offline) throw new Error('offline');
+  if (request.url === syncUrl) return new Response('sync script');
   return new URL(request.url).pathname.endsWith('/digest.html') ? new Response('current HTML') : Response.json(digest);
 }
 
@@ -65,7 +67,7 @@ async function run() {
   assert.deepEqual(await (await fetchDigest(dataUrl+'?ts=1')).json(), old, 'older saved data survives a worker install');
   offline = false;
   assert.deepEqual(await (await fetchDigest(dataUrl+'?ts=2')).json(), latest);
-  assert.deepEqual(await caches.keys(), ['other-service','pokeka-digest-v2']);
+  assert.deepEqual(await caches.keys(), ['other-service','pokeka-digest-v3']);
   const navigation = await workerEvent('fetch', {request:{url:pageUrl+'?open=1', method:'GET', mode:'navigate'}});
   assert.equal(await navigation.text(), 'current HTML');
   assert.deepEqual(requests.at(-1), [pageUrl+'?open=1','no-cache']);
@@ -73,6 +75,9 @@ async function run() {
   assert.equal(workerEvent('fetch', {request:new Request('https://checks.invalid/checks', {
     headers:{Authorization:'Bearer fixture passphrase'},
   })}), undefined, 'the service worker leaves authenticated sync requests to the network');
+  assert.equal(workerEvent('fetch', {request:new Request('https://checks.invalid/sync', {
+    headers:{Authorization:'Bearer fixture passphrase'},
+  })}), undefined);
 
   digest = old;
   const stale = await fetchDigest(dataUrl+'?ts=3');
@@ -84,6 +89,7 @@ async function run() {
   assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'invalid JSON payload falls back to saved data');
   offline = true;
   assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'offline uses the most recently saved version');
+  assert.equal(await (await fetchDigest(syncUrl)).text(), 'sync script', 'offline edits can be queued by the cached script');
   assert.equal(await (await workerEvent('fetch', {request:{url:pageUrl, method:'GET', mode:'navigate'}})).text(), 'current HTML');
   offline = false;
   storageUnavailable = true;

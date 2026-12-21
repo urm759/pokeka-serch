@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-// Weekly capacity (4-J AG) is display only: funds live in this browser's localStorage, never in the digest.
+// Weekly capacity (4-J AG) is display only: funds are loaded from localStorage, never from the digest.
 async function render(digest, stored) { return renderWith(digest, stored == null ? {} : { 'pokeka-digest-funds': stored }); }
 async function renderWith(digest, saved) {
   const elements = { meta: {}, list: {} };
@@ -72,7 +72,7 @@ async function test() {
   assert.match(html, /<li class="key">プライオリティ 2枚＋バリュー 5枚/);
   assert.match(details, /1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します/);
   assert.match(html, /<summary>組み合わせ・くわしく<\/summary>/);
-  assert.match(html, /どこにも送りません/);
+  assert.match(html, /この端末に保存し、接続中はほかの端末と共有します/);
   // Saved funds are used.
   const rich = await render(digest, '10000000');
   assert.match(rich, /value="10000000"/);
@@ -130,7 +130,7 @@ async function test() {
   // Without plan data (an older digest) the section is left out.
   const old = await render({ ...digest, profiles: digest.profiles.map(({ plan, ...p }) => p) });
   assert.doesNotMatch(old, /提出の配分/);
-  console.log('PASS weekly capacity: funds per week, lock weeks, cost per card, local-only funds');
+  console.log('PASS weekly capacity: funds per week, lock weeks, cost per card and locally stored inputs');
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });

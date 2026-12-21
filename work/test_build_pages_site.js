@@ -30,7 +30,7 @@ try {
   assert.deepEqual(walk(result.output), [...result.files].sort());
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(result.output, releaseFile))), {commit: sha, files});
   const expectedFiles = [
-    'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'app.js', 'styles.css',
+    'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'personal-sync.js', 'app.js', 'styles.css',
     'assets/site-mark.svg', 'assets/digest-icon-32.png', 'assets/digest-touch-icon.png',
     'market.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
