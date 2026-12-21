@@ -233,9 +233,14 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.doesNotMatch(two, /（下げの見通しなら ±0）/);
   assert.match(two, /<details class="report-explanation"><summary>説明<\/summary>.*?店頭では対象買値.*?並び：ギリギリライン.*?<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します<\/p>/);
   assert.doesNotMatch(two, /±0/);
-  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
+  const [visible] = li.split('<details');
+  assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);
+  assert.match(visible,/通販在庫なし/);
+  assert.doesNotMatch(visible,/で買っても/);
+  const fold = li.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
+  assert.match(fold,/プライオリティ：ギリギリライン ¥39,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー：ギリギリライン ¥46,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
-  assert.match(li,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
+  assert.match(visible,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside

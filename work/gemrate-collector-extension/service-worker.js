@@ -32,31 +32,52 @@ async function writeReceipt(receipt){
 async function finish(state,job,download=null){
   await jsonReceipt(job,download);
   const old=state.sets[job.set.setCode]||{};
-  state.sets[job.set.setCode]={...old,checkedAt:job.page.checkedAt,checkedDay:C.day(job.page.checkedAt),sourceDate:job.page.updated,totals:job.page.setTotals,...(download?{exportedDate:job.page.updated}:{})};
+  const next=state.sets[job.set.setCode]={...old,checkedAt:job.page.checkedAt,checkedDay:C.day(job.page.checkedAt),sourceDate:job.page.updated,totals:job.page.setTotals,...(download?{exportedDate:job.page.updated}:{})};
+  if(C.nameMismatch(old.hold)){
+    next.holdHistory=[...(old.holdHistory||[]),{...old.hold,resolvedAt:job.page.checkedAt,resolution:'exact-option-matched'}];
+    delete next.hold;
+  }
+  delete next.expansionFailure;
+  delete next.expansionRetryStartedAt;
   if(download?.state==='complete'&&download.fileSize>0&&C.bindingMatches(download,job)){
     state.exportBindingVersion=chrome.runtime.getManifest().version;
     if(old.hold?.stage==='csv-receipt'){
-      const next=state.sets[job.set.setCode];next.holdHistory=[...(old.holdHistory||[]),{...old.hold,resolvedAt:new Date().toISOString(),resolution:'new-exact-bound-download-complete',newJobId:job.id}];delete next.hold;
+      next.holdHistory=[...(old.holdHistory||[]),{...old.hold,resolvedAt:new Date().toISOString(),resolution:'new-exact-bound-download-complete',newJobId:job.id}];delete next.hold;
     }
   }
-  if(C.usesNewSetSlot(job.set,old))state.newSetDay=C.day(job.page.checkedAt);
+  // Complete a job started before the version that reserved the slot at launch.
+  if(job.startedAt===undefined&&C.usesNewSetSlot(job.set,old))state.newSetDay=C.day(new Date(job.openedAt).toISOString());
   state.checks=[...(state.checks||[]),{set:job.set.setCode,at:job.page.checkedAt,sourceDate:job.page.updated,csv:Boolean(download),newDate:job.decision.newSourceDate}].slice(-100);
   state.active=null;state.nextAllowedAt=Date.now()+60000;await save(state);await chrome.tabs.remove(job.tabId).catch(()=>{});
 }
-async function hold(state,job,reason){
+async function hold(state,job,reason,setOptions){
   const at=new Date().toISOString(),stage=job.exportRequestedAt?'csv-receipt':'provider-check',old=state.sets[job.set.setCode]||{};
-  const temporary=!job.exportRequestedAt&&/page-not-ready|読込期限超過|No tab with id/i.test(reason);
-  state.sets[job.set.setCode]={...old,...(temporary?{retryAt:Date.now()+3600000,attemptDay:C.day(at),attempts:(old.attemptDay===C.day(at)?old.attempts||0:0)+1}:{...(old.hold?{holdHistory:[...(old.holdHistory||[]),old.hold]}:{}),hold:{at,stage,reason}})};
-  await writeReceipt({version:1,kind:'gemrate-source-hold-v1',jobId:job.id,setCode:job.set.setCode,url:job.set.url,at,stage,reason,temporary}).catch(()=>{});
+  const temporary=!job.exportRequestedAt&&C.temporaryProviderError(reason);
+  const failure={at,stage,reason},defer=C.isNewExpansion(job.set,old)&&(temporary||C.nameMismatch(failure));
+  if(defer){
+    const {hold,...rest}=old;
+    state.sets[job.set.setCode]={...rest,expansionFailure:{...failure,startedAt:job.startedAt},
+      ...(hold?{holdHistory:[...(old.holdHistory||[]),hold]}:{})};
+  }else{
+    state.sets[job.set.setCode]={...old,...(temporary?{retryAt:Date.now()+3600000,attemptDay:C.day(at),attempts:(old.attemptDay===C.day(at)?old.attempts||0:0)+1}:{...(old.hold?{holdHistory:[...(old.holdHistory||[]),old.hold]}:{}),hold:failure})};
+  }
+  await writeReceipt({version:1,kind:'gemrate-source-hold-v1',jobId:job.id,setCode:job.set.setCode,url:job.set.url,at,stage,reason,temporary,
+    ...(setOptions&&C.nameMismatch(failure)&&C.sameOptionsPage(setOptions.url,job.set)?{setOptions}:{})}).catch(()=>{});
   state.active=null;state.nextAllowedAt=Date.now()+60000;await save(state);await chrome.tabs.remove(job.tabId).catch(()=>{});
 }
 async function inspect(state,job){
   const result=await chrome.scripting.executeScript({target:{tabId:job.tabId},func:C.readPage,args:[
-    job.set.provisional||job.set.printedSetCode?job.set.set:null,job.set.nameStatus==='needs-confirmation'?job.set.year:null
+    job.set.provisional||job.set.printedSetCode?job.set.set:null,job.set.year
   ]});const page=result[0]?.result;
   if(page?.error==='page-not-ready'&&Date.now()-job.openedAt<60000)return;
-  if(!page||page.error)throw Error(page?.error||'ページ確認失敗');
-  const decision=C.decide(job.set,state.sets[job.set.setCode],page,{testExport:job.testExport,bindingVerified:state.exportBindingVersion===chrome.runtime.getManifest().version});job.page=page;job.decision=decision;
+  // A rendered dropdown can establish a missing option even when no grid loads.
+  const missingOption=page?.setOptions&&C.sameOptionsPage(page.setOptions.url,job.set)
+    &&!page.setOptions.names.includes(job.set.set);
+  if(!page||page.error&&!missingOption)throw Error(page?.error||'ページ確認失敗');
+  let decision;
+  try{decision=C.decide(job.set,state.sets[job.set.setCode],page,{testExport:job.testExport,bindingVerified:state.exportBindingVersion===chrome.runtime.getManifest().version});}
+  catch(error){error.setOptions=page.setOptions;throw error;}
+  job.page=page;job.decision=decision;
   if(!decision.exportCsv){await finish(state,job);return;}
   // Persist intent before clicking once. A timeout/restart never re-clicks an uncertain export.
   job.exportRequestedAt=new Date().toISOString();job.bindingRequired=true;state.active=job;await save(state);
@@ -78,9 +99,9 @@ async function tick(){
     if(Date.now()<(state.nextAllowedAt||0))return;
     if(C.configDue(state,new Date().toISOString()))await synchronize(state);
     const at=new Date().toISOString(),set=C.choose(state.config,state,at);if(!set)return;
-    state.attempts=[...(state.attempts||state.checks||[]),{set:set.setCode,at}].slice(-100);await save(state);
-    const tab=await chrome.tabs.create({url:set.url,active:false});state.active={id:crypto.randomUUID(),set,tabId:tab.id,openedAt:Date.now(),testExport:false};await save(state);
-  }catch(e){const state=await get();if(state.active)await hold(state,state.active,e.message);else{if(e.temporary)state.nextAllowedAt=Date.now()+3600000;else state.enabled=false;state.error={at:new Date().toISOString(),reason:e.message};await save(state);}}
+    C.startAttempt(state,set,at);await save(state);
+    const tab=await chrome.tabs.create({url:set.url,active:false});state.active={id:crypto.randomUUID(),set,tabId:tab.id,openedAt:Date.now(),startedAt:at,testExport:false};await save(state);
+  }catch(e){const state=await get();if(state.active)await hold(state,state.active,e.message,e.setOptions);else{if(e.temporary)state.nextAllowedAt=Date.now()+3600000;else state.enabled=false;state.error={at:new Date().toISOString(),reason:e.message};await save(state);}}
   finally{running=false;}
 }
 chrome.downloads.onDeterminingFilename.addListener((item,suggest)=>{

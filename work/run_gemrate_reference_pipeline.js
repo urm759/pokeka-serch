@@ -3,9 +3,11 @@ const fs=require('node:fs'),path=require('node:path');
 function run({push=false}={}){
  const root=path.resolve(__dirname,'..'),store=process.env.GEMRATE_PRIVATE_STORE||path.resolve(root,'../private-research/gemrate'),at=new Date().toISOString();
  const browserReceipts=require('./gemrate_browser_receipts').receive(root,store);
+ const collectionExpansion=require('./gemrate_collection_expansion');
+ collectionExpansion.buildProgress(root,store);
  const imported=require('./gemrate_private_inbox').run(store);
  let expansion;
- try{expansion=require('./gemrate_collection_expansion').monitor(root,store,{onceDaily:true});}
+ try{expansion=collectionExpansion.monitor(root,store,{onceDaily:true});}
  catch(error){expansion={status:'measurement-hold',reason:error.code||error.message};require('./acquisition_retry').atomicWrite(path.join(store,'gemrate-expansion-capacity.json'),{at,...expansion});}
  const projection=require('./build_gemrate_public_reference').build(root,store);
  const checkpoint=require('./gemrate_reference_checkpoint');
