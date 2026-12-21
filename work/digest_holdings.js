@@ -17,17 +17,21 @@ function reasonKind(reason) {
   return 'i';
 }
 
+// The same price and net proceeds as psa9LossReference, independent of the price paid.
+function psa9Net(api, card) {
+  const { fee, saleFeeRate, saleExtraCost } = api.state;
+  const audit = card.psa9Audit;
+  const price = audit?.estimated === false ? capPsa9SalePrice(audit.value, card.psa10) : audit?.value;
+  return meanSale(price, 1, fee, saleFeeRate, saleExtraCost).net;
+}
+
 function cardEconomics(api, card, reasons) {
-  const { fee, saleFeeRate, saleExtraCost, exitPolicy, efficiencyScenario } = api.state;
+  const { fee, exitPolicy, efficiencyScenario } = api.state;
   const view = api.currentMarketView(card, true);
   if (efficiencyScenario !== 'current') throw Error('Holdings require the current-market efficiency scenario');
   // cardEfficiency's manual-buy scenario uses this exact expected sale before subtracting buy and fee.
   const sale = view.eligible && Number.isFinite(view.rawCap) ? view.rawCap + fee : null;
   const exit = sale == null ? 0 : view.marketplaceFallback || exitPolicy === 'marketplace' ? 1 : exitPolicy === 'buyback' ? 2 : 3;
-  // The same price and net proceeds as psa9LossReference, independent of the price paid.
-  const audit = card.psa9Audit;
-  const price = audit?.estimated === false ? capPsa9SalePrice(audit.value, card.psa10) : audit?.value;
-  const psa9Net = meanSale(price, 1, fee, saleFeeRate, saleExtraCost).net;
   const currentBuy = api.cardEfficiency(card).purchasePrice;
   // A missing purchase quote can also trigger the price-dependent profit and PSA9 filters.
   // Keep their original text, but classify those derived failures as purchase-side if the exit works.
@@ -36,7 +40,7 @@ function cardEconomics(api, card, reasons) {
   for (const reason of view.reasons || []) {
     if (!failures.some(([text]) => text === reason)) failures.push([reason, reasonKind(reason)]);
   }
-  return [sale, psa9Net, exit, failures];
+  return [sale, psa9Net(api, card), exit, failures];
 }
 
 function write(root, personal, auditAt) {
@@ -69,4 +73,4 @@ function write(root, personal, auditAt) {
     fees: plans.map(plan => plan.fee), reasons, sets, cards}));
 }
 
-module.exports = { profiles, cardEconomics, reasonKind, write };
+module.exports = { profiles, cardEconomics, psa9Net, reasonKind, write };

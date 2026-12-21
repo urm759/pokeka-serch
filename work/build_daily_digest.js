@@ -4,6 +4,7 @@ const fs = require('node:fs'), path = require('node:path');
 const decisionModel = require('../decision-model');
 const challengeConfig = require('../data/challenge-tier-config.json');
 const { buildChallengeHistory } = require('./digest_challenge_history');
+const { readHistory } = require('./history_partitions');
 const marketTrend = require('./build_market_trend');
 const userRefresh = require('./user_refresh_targets');
 const {blend} = require('./psa10_cross_source_blend');
@@ -69,16 +70,13 @@ function departureMoves(row, detail) {
 }
 const jstDate = (t = Date.now()) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
-function psa10CrossSourceCautions(root, digest) {
+function psa10CrossSourceCautions(root, date, ids) {
   const snapshot = readJson(path.join(root, 'data/psa10-cross-source.json'), null);
-  if (snapshot?.input !== 'live' || snapshot.fetch?.status !== 'success' || snapshot.date !== digest.date
+  if (snapshot?.input !== 'live' || snapshot.fetch?.status !== 'success' || snapshot.date !== date
       || !Array.isArray(snapshot.cards)) return;
-  const candidateIds = new Set(digest.profiles.flatMap(profile =>
-    [...profile.candidates, ...profile.gained, ...(profile.challenge?.candidates || [])].map(row => row.id)));
-  const cautions = Object.fromEntries(snapshot.cards
-    .filter(row => row && candidateIds.has(row.id) && blend(row.mintorePrice, row.psaIndexPrice).mismatch)
+  return Object.fromEntries(snapshot.cards
+    .filter(row => row && ids.has(row.id) && blend(row.mintorePrice, row.psaIndexPrice).mismatch)
     .map(row => [row.id, [row.mintorePrice, row.psaIndexPrice]]));
-  if (Object.keys(cautions).length) digest.psa10CrossSourceCautions = cautions;
 }
 function digestPurchase(row) {
   const p = row.metrics?.purchase || {};
@@ -220,12 +218,14 @@ function card(row) {
 // シンソクの PSA9 売値で割ると国内PSA9比率の上限（今はどの条件も 120%）を超える候補に、確認の印を付ける（12-17）。
 // 表示だけ。計算・条件・判定は変えない。シンソクの値は3日より古ければ使わない。
 const SHINSOKU_RATIO_MAX = 120, SHINSOKU_MAX_AGE = 3 * DAY;
-function markShinsokuPsa9(root, digest, now) {
+function shopPsa9Prices(root, now) {
   const ref = readJson(path.join(root, 'data/shinsoku-psa9-reference.json'), null);
   const at = Date.parse(ref?.observedAt);
-  if (!ref?.cards || !Number.isFinite(at) || now - at > SHINSOKU_MAX_AGE) return;
+  return ref?.cards && Number.isFinite(at) && now - at <= SHINSOKU_MAX_AGE ? ref.cards : {};
+}
+function markShinsokuPsa9(root, digest, now, prices = shopPsa9Prices(root, now)) {
   const mark = row => {
-    const price = ref.cards[row?.id]?.price, buy = row?.buy;
+    const price = prices[row?.id]?.price, buy = row?.buy;
     if (!(price > 0) || !(buy > 0)) return;
     const pct = Math.round(buy / price * 1000) / 10;
     if (pct > SHINSOKU_RATIO_MAX) row.shinsokuPsa9 = {price, pct};
@@ -233,6 +233,13 @@ function markShinsokuPsa9(root, digest, now) {
   for (const profile of digest.profiles || []) {
     (profile.candidates || []).forEach(mark);
     (profile.challenge?.candidates || []).forEach(mark);
+  }
+  // Keep the prior row fields for saved consumers. The page uses the registry quote at each displayed buy.
+  for (const row of digest.storeSheet?.rows || []) {
+    if (!row.singleSource) continue;
+    const probe = {id: row.id, buy: Math.max(0, ...row.plans.filter(p => p.singleSource).map(p => p.limits?.stress || 0))};
+    mark(probe);
+    if (probe.shinsokuPsa9) row.shinsokuPsa9 = probe.shinsokuPsa9;
   }
 }
 // Display only, after selection. Each shop contributes its seven-day PSA10 mean once.
@@ -247,23 +254,35 @@ function buybackStrength(card, shops, now) {
   return {shops: ratios.length, bestRatio: ratios.length ? Math.max(...ratios) : null,
     strongShops: ratios.filter(ratio => ratio >= 0.90).length};
 }
-function sellCautions(root, digest, now) {
-  const ids = new Set((digest.storeSheet?.rows || []).map(c => c.id));
-  for (const p of digest.profiles || []) {
-    if (!/^user-/.test(p.id)) continue;
-    for (const c of [...(p.candidates || []), ...(p.challenge?.candidates || [])]) ids.add(c.id);
+function displayedCardIds(digest) {
+  const ids = new Set();
+  // Saved comparison states are metadata. Card rows carry an id and occur in arrays.
+  const {profiles = [], challengeBaseline, ...sections} = digest;
+  function walk(value) {
+    if (Array.isArray(value)) {
+      for (const row of value) {
+        if (row && typeof row.id === 'string') ids.add(row.id);
+        walk(row);
+      }
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(walk);
+    }
   }
-  for (const c of [...(digest.aiPicks?.picks || []), ...(digest.aiPicks?.waits || [])]) ids.add(c.id);
+  profiles.forEach(walk);
+  walk(sections);
+  return ids;
+}
+function sellCautions(root, digest, now, ids = displayedCardIds(digest), catalog) {
   if (!ids.size) return;
   const listings = readJson(path.join(root, 'data/mintore-listing-summary.json'), null);
   if (!listings?.cards) return;
   const buyback = readJson(path.join(root, 'data/buyback-observation-summary.json'), null);
   if (!buyback?.cards) return;
-  const catalog = fs.readFileSync(path.join(root, 'data/pokemon-cards.json'));
-  const catalogHash = require('node:crypto').createHash('sha256').update(catalog).digest('hex');
+  const raw = fs.readFileSync(path.join(root, 'data/pokemon-cards.json'));
+  const catalogHash = require('node:crypto').createHash('sha256').update(raw).digest('hex');
   const {providerViews} = require('../psa10-listing-counts');
   const result = {};
-  for (const card of JSON.parse(catalog)) {
+  for (const card of catalog || JSON.parse(raw)) {
     const {id, p10tv7, p10tv30, snkPsa10Price} = card;
     if (!ids.has(id) || !Number.isFinite(snkPsa10Price) || snkPsa10Price <= 0) continue;
     const current = providerViews(listings, card, {catalogHash, now}).psa10.current;
@@ -281,6 +300,89 @@ function sellCautions(root, digest, now) {
     result[id] = {stockDays: days === null ? null : Math.round(days), strongShops, warning};
   }
   return result;
+}
+
+const LARGE_PSA9_LOSS_PCT = 50;
+function lossAtBuy(net, fee, buy) {
+  if (!Number.isFinite(net) || !Number.isFinite(fee) || !(buy > 0)) return;
+  const pct = Math.round(-(net - buy - fee) / buy * 1000) / 10;
+  if (pct >= LARGE_PSA9_LOSS_PCT) return pct;
+}
+
+function addRowLossWarnings(digest, personal) {
+  const planOf = profile => profile?.url || profile?.originalUrl
+    ? new URL(profile.url || profile.originalUrl, 'https://example.invalid').searchParams.get('psaPlan') : null;
+  const byPlan = new Map(personal.map(p => [planOf(p), p]));
+  const byId = new Map(personal.map(p => [p.id, p]));
+  const set = (row, owner, id = row.id, buy = row.buy) => {
+    const pct = lossAtBuy(owner?.warningPsa9Net?.[id], owner?.plan?.fee, buy);
+    if (pct != null) row.psa9LossWarning = pct;
+  };
+  for (const p of digest.profiles || []) {
+    const owner = byId.get(p.id) || byPlan.get(planOf(p));
+    for (const row of [...(p.candidates || []), ...(p.gained || []), ...(p.challenge?.candidates || [])]) set(row, owner);
+  }
+  for (const row of [...(digest.aiPicks?.picks || []), ...(digest.aiPicks?.waits || [])]) set(row, byPlan.get(row.plan));
+  const watchOwners = new Map([['プライオリティ', 'priority'], ['バリュー', 'value'], ['XP', 'express']]);
+  for (const row of digest.bottomWatch?.cards || []) set(row, byPlan.get(watchOwners.get(row.plan)), row.id, row.buy ?? row.referenceBuy);
+  for (const row of digest.storeSheet?.rows || []) {
+    for (const plan of row.plans || []) set(plan, byPlan.get(plan.plan), row.id, plan.limits?.stress ?? plan.buy);
+  }
+}
+
+function addWarningRegistry(root, digest, now, {personal = [], previousSheet, rateReference, updateLegacy = false} = {}) {
+  const ids = displayedCardIds(digest);
+  const crossSource = psa10CrossSourceCautions(root, digest.date, ids);
+  const catalog = readJson(path.join(root, 'data/pokemon-cards.json'), []);
+  const cards = Array.isArray(catalog) ? catalog : catalog?.cards || [];
+  let sell;
+  try {
+    sell = sellCautions(root, digest, now, ids, cards);
+  } catch (error) {
+    console.warn('::warning::sell cautions not built: ' + error.message);
+  }
+  const shopPrices = shopPsa9Prices(root, now);
+  const {lookup, FILE} = require('./psa10_rate_reference');
+  const ref = rateReference ?? readJson(path.join(root, FILE), null);
+  const gemrate = readJson(path.join(root, 'data/gemrate-reference-summary.json'), null);
+  const {popSurgeSignal, POP_SURGE_MIN_PCT, psa9MarketWarnings} = require('./build_store_sheet');
+  const referenceDay = require('../gemrate-pop-model').day(digest.date);
+  const threshold = digest.storeSheet?.popSurgeRule?.thresholdPct ?? POP_SURGE_MIN_PCT;
+  const sheet = new Map((digest.storeSheet?.rows || []).map(row => [row.id, row]));
+  const previous = new Map((previousSheet?.rows || []).map(row => [row.id, row]));
+  let history;
+  try {
+    if ([...ids].some(id => !sheet.has(id))) history = readHistory(root, 'work/market_stability_history.json')?.cards;
+  } catch (error) {
+    console.warn('::warning::PSA9 market cautions not built: ' + error.message);
+  }
+  const catalogById = new Map(cards.filter(card => ids.has(card.id)).map(card => [card.id, card]));
+  const lowGroups = {};
+  const registry = {};
+  for (const id of [...ids].sort()) {
+    const card = catalogById.get(id), row = sheet.get(id), group = lookup(ref, id);
+    const warning = {};
+    if (crossSource?.[id]) warning.crossSource = crossSource[id];
+    if (sell?.[id]?.warning) warning.sell = sell[id];
+    if (shopPrices[id]?.price > 0) warning.shopPsa9 = shopPrices[id].price;
+    if (group?.low) lowGroups[id] = [group.label, group.median, group.cards];
+    if (row?.low) warning.lowRate = [row.rateSource, row.rate];
+    else if (lowGroups[id]) warning.lowRate = lowGroups[id];
+    const surge = row ? row.popSurge : popSurgeSignal(id, gemrate, referenceDay);
+    if (surge?.pct30 >= threshold) warning.popSurge = surge;
+    const market = row || psa9MarketWarnings(card?.snkPsa9Price, history?.[id]?.at(-1)?.[2], previous.get(id));
+    if (market.psa9ToPsa10Pct != null) warning.psa9NearPsa10 = market.psa9ToPsa10Pct;
+    if (market.previousPsa9 != null) warning.psa9Jump = [market.previousPsa9, row ? row.psa9 : card.snkPsa9Price];
+    if (Object.keys(warning).length) registry[id] = warning;
+  }
+  digest.cardWarnings = registry;
+  addRowLossWarnings(digest, personal);
+  if (updateLegacy) {
+    if (Object.keys(crossSource || {}).length) digest.psa10CrossSourceCautions = crossSource;
+    if (sell) digest.sellCautions = sell;
+    if (ref) digest.psa10RateRef = {asOf: ref.asOf, lowMedian: ref.lowMedian, fields: ['label', 'median', 'cards'], cards: lowGroups};
+    markShinsokuPsa9(root, digest, now, shopPrices);
+  }
 }
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
@@ -455,18 +557,10 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   } catch (error) {
     console.warn('::warning::bottom watch not built: ' + error.message);
   }
-  // PSA10 rate by era and card kind (4-J AH): reference only. Cards in a group whose median is low get a caution mark.
+  // The existing AI and sheet calculations read this saved rate reference.
+  let rateReference;
   try {
-    const rateRef = require('./psa10_rate_reference');
-    const ref = rateRef.write(root);
-    if (ref) {
-      const ids = new Set();
-      const walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (typeof x.id === 'string' && typeof x.name === 'string') ids.add(x.id); Object.values(x).forEach(walk); } };
-      walk(digest.profiles); walk(digest.current); walk(digest.bottomWatch);
-      const cards = {};
-      for (const id of [...ids].sort()) { const r = rateRef.lookup(ref, id); if (r?.low) cards[id] = [r.label, r.median, r.cards]; }
-      digest.psa10RateRef = { asOf: ref.asOf, lowMedian: ref.lowMedian, fields: ['label', 'median', 'cards'], cards };
-    }
+    rateReference = require('./psa10_rate_reference').write(root);
   } catch (error) {
     console.warn('::warning::PSA10 rate reference not built: ' + error.message);
   }
@@ -479,9 +573,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     console.warn('::warning::AI picks not built: ' + error.message);
   }
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
-  markShinsokuPsa9(root, digest, now);
   try {
-    const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet);
+    const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet, previous?.date);
     if (storeSheet) digest.storeSheet = storeSheet;
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
@@ -495,13 +588,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
   }
-  try {
-    const cautions = sellCautions(root, digest, now);
-    if (cautions) digest.sellCautions = cautions;
-  } catch (error) {
-    console.warn('::warning::sell cautions not built: ' + error.message);
-  }
-  psa10CrossSourceCautions(root, digest);
+  addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
   require('./digest_holdings').write(root, personal, digest.auditAt);
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
@@ -524,4 +611,4 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };

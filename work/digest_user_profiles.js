@@ -17,6 +17,23 @@ const holdingsModel = require('./digest_holdings');
 function publicSingleShop(x) {
   return {source: x.source, price: x.price, mintore: x.mintore, mintoreDiffPct: x.gapPct};
 }
+const excludedSheetReasons = new Set(['プリセット条件', '見送り非表示', '価格帯・相場比']);
+function storeSheetSingleSource(api, card, reasons, listingReasons, atPrice, now) {
+  if (listingReasons.length || reasons.some(reason => excludedSheetReasons.has(reason) || holdingsModel.reasonKind(reason) !== 'b')) return null;
+  const evidence = api.candidateMedianEvidence(card, now);
+  const shops = new Map();
+  for (const row of [...evidence.rows, ...(evidence.soldOutRows || [])]) {
+    if (!row.origin || !row.fresh || row.kind !== '販売価格' || !Number.isFinite(row.price) || row.price <= 0) continue;
+    if (!shops.has(row.origin) || Date.parse(row.observedAt) > Date.parse(shops.get(row.origin).observedAt)) shops.set(row.origin, row);
+  }
+  if (shops.size !== 1) return null;
+  const {source, price, observedAt, soldOut} = shops.values().next().value;
+  const limits = checkedSheetLimits(api, card, atPrice, false);
+  if (!(limits.stress > 0) || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
+  return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
+    // The same PSA9 reference line as candidates, at the store line (display only: shows the red PSA9 chip).
+    singleSource: {source, price, observedAt, soldOut: soldOut === true, psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
+}
 function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
@@ -39,7 +56,8 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const remaining = new Set(before);
   const priceRefresh = !shadow && profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
-  const prices = {}, storeSheetLimits = {};
+  const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
+  const warningPsa9Net = {};
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, cards: {}, search: []} : null;
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
@@ -48,20 +66,20 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       if (stores.some(row => row.source === 'magi状態A')) magiShops[c.id] = stores.length;
     }
     const previouslySelected = remaining.delete(c.id);
-    const reasons = Array.from(api.cardSearchExclusions(c));
-    const existingRefresh = priceRefresh && refreshTarget(reasons);
+    const searchReasons = Array.from(api.cardSearchExclusions(c));
+    const existingRefresh = priceRefresh && refreshTarget(searchReasons);
     if (existingRefresh) refreshIds.push(c.id);
     const views = listings.providerViews(payload, c, options);
     const listingReasons = listings.reasons(views.psa10, {listingCurrentMax: max, label: 'みんトレ掲載PSA10出品数'});
     if (priceRefresh && !existingRefresh) {
-      const target = nearMiss(c, api, reasons, listingReasons);
+      const target = nearMiss(c, api, searchReasons, listingReasons);
       if (target) nearMisses.push(target);
     }
     const atPrice = minimumAtPrice(api, c);
-    const trial = !shadow && api.challengeTierCandidate(c, {config: challengeConfig, reasons, listingReasons,
+    const trial = !shadow && api.challengeTierCandidate(c, {config: challengeConfig, reasons: searchReasons, listingReasons,
       listingCount: views.psa10.current?.stale === false ? views.psa10.current.lower : 0});
     if (trial && !atPrice(trial.basis.buy).reasons.length) challenge.set(c, trial);
-    reasons.push(...listingReasons);
+    const reasons = searchReasons.concat(listingReasons);
     let checkedReportPrice = false;
     for (const buy of reportPrices[c.id] || []) {
       const failures = reasons.length ? reasons : atPrice(buy).regularReasons;
@@ -84,6 +102,10 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
     }
     if (!reasons.length || challenge.has(c) || checkedReportPrice)
       storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+    if (reasons.length && /^user-/.test(profile.id)) {
+      const entry = storeSheetSingleSource(api, c, searchReasons, listingReasons, atPrice, options.now);
+      if (entry) storeSheetSingleSources.push(entry);
+    }
     // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
     // or more, with why they are out of the candidates and today's cap. Candidates are not changed.
     if (Number(c.psa10) >= 10000 && !reasons.some(r => PRICE_WINDOW.test(r))) {
@@ -91,6 +113,11 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       watch.push({id: c.id, name: c.name, candidate: why.length === 0, reasons: why.slice(0, 2).map(String),
         cap: Number.isFinite(c.purchaseDecision?.operationalMaxPrice) ? c.purchaseDecision.operationalMaxPrice : null,
         buy: offer && offer.available !== false && Number.isFinite(offer.value) ? offer.value : null});
+    }
+    // The digest chooses the display prices after the profile evaluation, including the watch's reference buy.
+    if (!reasons.length || checkedReportPrice || challenge.has(c) || watch.at(-1)?.id === c.id || storeSheetSingleSources.at(-1)?.id === c.id) {
+      const net = holdings?.cards[c.id] ? holdings.cards[c.id][1] : holdingsModel.psa9Net(api, c);
+      if (Number.isFinite(net)) warningPsa9Net[c.id] = net;
     }
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
@@ -121,7 +148,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, prices,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
@@ -146,4 +173,4 @@ if (require.main === module) {
   const {profile, at, before, reportPrices, includeHoldings} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings)));
 }
-module.exports = {build, evaluate, refreshTarget, publicSingleShop};
+module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource};

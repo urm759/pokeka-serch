@@ -1,0 +1,236 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const {addWarningRegistry} = require('./build_daily_digest');
+
+// Each warning, its visible wording and colour, and the lists where it applies.
+const cardFacts = ['crossSource', 'sell', 'lowRate', 'popSurge', 'psa9NearPsa10', 'psa9Jump'];
+const atBuy = ['shopPsa9', 'psa9Loss'];
+const purchase = ['stock', 'stale', 'boundary', 'aboveCap'];
+const sheetChecks = ['singleSource', 'sheetSkip', 'sheetBoundary', 'sheetEye', 'declared'];
+const parity = {
+  warnings: {
+    crossSource: ['check', /^PSA10 の値段が元どうしで食い違い（みんトレ ¥10,000／psa-index ¥12,000）$/],
+    sell: ['check', /^売れ行き遅い（在庫70日分）$/],
+    shopPsa9: ['check', /^店のPSA9が安い（シンソク [\d,]+円・比率 \d+%）$/],
+    lowRate: ['check', /^(?:PSA10取得率が低い|⚠ PSA10取得率が低い種類)$/],
+    popSurge: ['check', /^PSA10が急に増加$/],
+    psa9NearPsa10: ['check', /^⚠ PSA9≒PSA10$/],
+    psa9Jump: ['check', /^⚠ PSA9 が急に上がった$/],
+    psa9Loss: ['warn', /^⚠ PSA9の損が大きい$/],
+    stock: ['check', /^在庫なし$/],
+    stale: ['check', /^価格が古い/],
+    boundary: ['check', /^境目$/],
+    aboveCap: ['check', /^上限超 \+¥/],
+    aiDecline: ['check', /（下がりやすい組）$/],
+    singleSource: ['check', /^値段の手がかりは1店だけ/],
+    cheap: ['check', /^安すぎ・理由を確認$/],
+    sheetSkip: ['check', /^サイト判定は見送り$/],
+    sheetBoundary: ['check', /^条件から外れかけ（境目）$/],
+    sheetEye: ['check', /^目利きしだい$/],
+    sheetNoLimit: ['check', /^ギリギリラインを算出できません$/],
+    declared: ['check', /^申告\d+万円超$/],
+    sheetStock: ['check', /^通販在庫なし$/],
+    watchNoCap: ['check', /^上限が出ない（今の計算では利益なし）$/],
+    watchGap: ['check', /^上限まで あと [\d,]+円$/],
+    departureNarrow: ['check', /^ぎりぎり$/],
+    holdingLoss: ['warn', /^赤字の見込み$/],
+    holdingReview: ['check', /^見直し$/],
+  },
+  lists: {
+    // Each source can supply a row to the same per-plan list, in this precedence order.
+    candidates: [...cardFacts, ...atBuy, ...purchase],
+    gained: [...cardFacts, ...atBuy, ...purchase],
+    challenge: [...cardFacts, ...atBuy, ...purchase],
+    'ai-picks': [...cardFacts, ...atBuy, 'aiDecline'],
+    'store-near': [...cardFacts, ...atBuy, ...sheetChecks, 'cheap', 'sheetNoLimit', 'sheetStock'],
+    // Slow sales, very cheap cards and online stockouts are promoted out of the fold.
+    'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit'],
+    'bottom-watch': [...cardFacts, ...atBuy, 'watchNoCap', 'watchGap'],
+    // Departures have no current row buy or plan economics to support buy-dependent warnings.
+    lost: [...cardFacts, 'departureNarrow'],
+    recent: [...cardFacts, 'departureNarrow'],
+    // Short inline headline indexes point to the full rows and carry only the existing change summary.
+    'headline-gained': [],
+    'headline-returned': [],
+    'headline-lost': [],
+    // Local holdings can be any catalog card and already show loss and PSA9 at the owner's actual buy.
+    holdings: ['holdingLoss', 'holdingReview'],
+    // Challenge change history renders plain names as a count/date reference.
+    // The other contextual warnings are exclusive to their source (plan lines, cap gaps, departure moves, etc.).
+  },
+};
+
+const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
+const script = Array.from(page.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)[1];
+const renderScript = script.slice(0, script.indexOf('  prepareOffline().then'));
+const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
+const registryFields = [...builder.matchAll(/\bwarning\.(\w+)\s*=/g)].map(match => match[1]);
+assert.deepEqual([...new Set(registryFields)].sort(), Object.keys(parity.warnings)
+  .filter(key => cardFacts.includes(key) || key === 'shopPsa9').sort(), 'cover every published warning type');
+
+// Follow card arrays in the published digest independently of the renderer markers.
+const dataLists = {
+  profiles:null, // Plan sections, each of which contains its own card arrays.
+  'profiles[].candidates':'candidates',
+  'profiles[].gained':'gained',
+  'profiles[].challenge.candidates':'challenge',
+  'profiles[].lost':'lost',
+  'profiles[].entry.recentDepartures':'recent',
+  'storeSheet.rows':['store-near','store-far'],
+  'aiPicks.picks':'ai-picks',
+  'aiPicks.waits':'ai-picks', // Waits are only shown if the sheet cap puts them in recommendations.
+  'bottomWatch.cards':'bottom-watch',
+  challengeBaseline:null, // Plan sections used to compare challenge counts.
+  'challengeBaseline[].challenge.candidates':null, // Saved IDs for tomorrow's comparison.
+};
+function checkCardArrays(value, location = '') {
+  if (Array.isArray(value)) {
+    if (value.some(row => row && typeof row.id === 'string')) {
+      assert.ok(Object.hasOwn(dataLists,location), 'classify the new digest card array: ' + location);
+      for (const list of [dataLists[location]].flat().filter(Boolean)) assert.ok(Object.hasOwn(parity.lists,list), list);
+    }
+    value.forEach(row => checkCardArrays(row,location + '[]'));
+  } else if (value && typeof value === 'object') {
+    for (const [key,child] of Object.entries(value)) checkCardArrays(child,location ? location + '.' + key : key);
+  }
+}
+checkCardArrays(require('../data/daily-digest.json'));
+
+// A new row template must use cardRowAttrs or deliberately identify its non-card output here.
+// The fixture independently checks which actual rows use each marker.
+const nonCardRows = [
+  'esc(group.names.join', // return timing by plan
+  '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
+  'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
+  '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体',
+  'mon(r[0])', '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">倍率',
+  "esc(r[0].replace", 'shortCell+term', '<th scope="col">短期', 'esc(m.groups[key])',
+  '<th scope="col">区分', 'vc==null', '<th scope="col">出し方',
+];
+// Scan all literal li/tr openings, including those embedded in longer templates.
+const rowTemplates = renderScript.split(/\r?\n/).flatMap(line => [...line.matchAll(/<(?:li|tr)(?=[\s'"+>$\x60])/g)]
+  .map(match => ({line, tail:line.slice(match.index)})));
+for (const {line, tail} of rowTemplates) {
+  const row = tail.split(/<\/(?:li|tr)>/)[0];
+  assert.ok(row.includes('cardRowAttrs(') || nonCardRows.some(pattern =>
+    row.includes(pattern) || pattern === 'items.map(function(t)' && line.includes(pattern)),
+  'Classify the new digest row in the warning matrix: ' + line.trim());
+}
+assert.equal(rowTemplates.filter(({tail}) => !tail.split(/<\/(?:li|tr)>/)[0].includes('cardRowAttrs(')).length,
+  nonCardRows.length, 'the source and non-card row exemptions must agree');
+// Only the store fold's aggregate count uses an inline warning chip outside warningChip().
+assert.deepEqual(renderScript.match(/class="chip (?:warn|check)[^"]*">[^<']*/g),
+  ['class="chip check">うち注意つき '], 'register new warning chips in the matrix and use warningChip');
+for (const [,id] of renderScript.matchAll(/warningChip\('(\w+)'/g)) {
+  assert.ok(Object.hasOwn(parity.warnings,id), 'register the warning ' + id);
+}
+
+const id = 'warning-parity', name = '警告テストカード', at = '2026-12-21T02:06:03.460Z';
+const profileUrl = plan => 'https://example.invalid/?psaPlan=' + plan;
+const row = {id, name, buy:12000, cap:11000, store:'店', priceAt:at, boundary:true, psa9LossWarning:60};
+const departure = {id, name, reasons:['利益条件'], narrow:true, causes:[{kind:'buy', before:11900, after:12000, pct:0.8}]};
+const evidence = {source:'店', price:12000, observedAt:at};
+const flags = {crossSource:[10000,12000], sell:{stockDays:70, warning:'在庫の根拠'}, shopPsa9:7000,
+  lowRate:['SM・ポケモン',0.6,15], popSurge:{pct30:9,recentDaily:8,earlierDaily:1},
+  psa9NearPsa10:93, psa9Jump:[9000,14000]};
+
+function render(digest, sale) {
+  const elements = Object.fromEntries(['meta','list','holdings-list','holdings-market','holdings-retry'].map(key => [key, {}]));
+  const context = {URL, document:{getElementById:key => elements[key]}, fetch:() => assert.fail('network in warning test')};
+  const page = vm.runInNewContext(renderScript + '\nreturn {tones:CARD_WARNING_TONES, show:function(d,h,m){holdings=h;holdingsData=m;renderDigest(d);}};})()', context);
+  assert.deepEqual(Object.keys(page.tones).sort(), Object.keys(parity.warnings).sort());
+  page.show(digest, [{id,name,buy:12000,count:1}], {auditAt:at, fees:[2000,2000], reasons:[], sets:[[]],
+    cards:{[id]:[[sale,8000,1,0],null]}});
+  return elements.list.innerHTML + elements['holdings-list'].innerHTML;
+}
+
+function fixture(variant) {
+  const stock = variant === 'stock', far = variant.startsWith('far'), noLimit = variant.endsWith('no-limit');
+  const oneShop = variant === 'one-shop';
+  const purchaseRow = {...row, stockWatch:stock};
+  const plan = {plan:'value', label:'バリュー', cap:20000, buy:12000,
+    limits:{stress:noLimit?null:10000}, psa9LossWarning:55, singleSource:evidence};
+  const warnings = {...flags};
+  if (far) delete warnings.sell;
+  return {date:at.slice(0,10), auditAt:at, generatedAt:at, cardWarnings:{[id]:warnings},
+    profiles:[
+      {id:'user-priority', name:'プライオリティ', url:profileUrl('priority'), count:1, candidates:[purchaseRow], lost:[departure]},
+      {id:'user-value', name:'バリュー', url:profileUrl('value'), count:1, gained:[{...purchaseRow}], entry:{pendingCount:0,recentDepartures:[{...departure}]}},
+      {id:'user-xp', name:'XP', url:profileUrl('express'), count:0, challenge:{count:1, candidates:[{...purchaseRow,eye:true}]}},
+      {id:'formal-value', name:'正式条件・バリュー', url:profileUrl('value'), count:1, candidates:[{...purchaseRow}]},
+    ],
+    marketCandidateHistory:stock ? [{date:'2026-12-18',ids:{'user-value':[id]}}] : [],
+    storeSheet:{rows:[{...row, buy:stock||oneShop?null:12000, cap:noLimit||oneShop?null:20000, psa10:100000, reach:!far,
+      caution:far?0:14000, limits:plan.limits, plans:[plan], singleSource:evidence,
+      risks:['サイト判定は見送り','条件から外れかけ（境目）']}]},
+    aiPicks:{picks:[{...row, plan:'value', group:'up', groupLabel:'値上がり後', rate:0.6}]},
+    bottomWatch:{cards:[{...row, cap:stock?null:11000, buy:null, referenceBuy:12000, count:4, plan:'バリュー'}]},
+  };
+}
+
+const observed = Object.fromEntries(Object.keys(parity.lists).map(list => [list,new Set()]));
+for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-shop']) {
+  const digest = fixture(variant);
+  checkCardArrays(digest);
+  const html = render(digest, variant === 'stock' ? null : 10000);
+  const seen = [];
+  for (const [,tag,list,card,body] of html.matchAll(/<(li|span)\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+    assert.equal(card, id);
+    assert.ok(Object.hasOwn(parity.lists,list), 'unlisted card renderer: ' + list);
+    assert.equal(tag, list.startsWith('headline-') ? 'span' : 'li');
+    seen.push(list);
+    const chips = new Set();
+    for (const [,tone,key,label] of body.matchAll(/<span class="chip (check|warn)(?: [^"]*)?"([^>]*)>([^<]*)<\/span>/g)) {
+      const warning = key.match(/data-card-warning="([^"]+)"/)?.[1];
+      assert.ok(Object.hasOwn(parity.warnings,warning), list + ': unregistered warning ' + label);
+      assert.ok(parity.lists[list].includes(warning), list + ': warning outside its scope ' + warning);
+      assert.equal(tone, parity.warnings[warning][0], list + '/' + warning + ' colour');
+      assert.match(label, parity.warnings[warning][1], list + '/' + warning + ' text');
+      assert.ok(!chips.has(warning), list + ': duplicate ' + warning);
+      chips.add(warning);
+      observed[list].add(warning);
+    }
+    const shared = list === 'store-far' ? cardFacts.filter(key => key !== 'sell')
+      : variant.startsWith('far') ? cardFacts.filter(key => key !== 'sell') : cardFacts;
+    for (const key of [...shared, ...atBuy].filter(key => parity.lists[list].includes(key))) {
+      assert.ok(chips.has(key), variant + ' ' + list + '/' + key + ' missing');
+    }
+  }
+  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','candidates','candidates','challenge','gained','headline-lost',
+    variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
+    variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
+}
+for (const [list, warnings] of Object.entries(parity.lists)) {
+  assert.deepEqual([...observed[list]].sort(), [...warnings].sort(), list + ' warning coverage');
+}
+
+// Distinct IDs catch a registry accidentally seeded from candidates, even when render parity passes.
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-warning-parity-'));
+try {
+  fs.mkdirSync(path.join(root,'data'));
+  const distinct = fixture('near');
+  const arrays = [distinct.profiles[0].candidates, distinct.profiles[0].lost,
+    distinct.profiles[1].gained, distinct.profiles[1].entry.recentDepartures,
+    distinct.profiles[2].challenge.candidates, distinct.storeSheet.rows, distinct.aiPicks.picks, distinct.bottomWatch.cards,
+    distinct.profiles[3].candidates];
+  const ids = arrays.map(([card], i) => { card.id = 'card-' + i; return card.id; });
+  distinct.storeSheet.rows[0].plans[0].psa9LossWarning = undefined;
+  const shop = distinct.storeSheet.rows[0], watch = distinct.bottomWatch.cards[0];
+  fs.writeFileSync(path.join(root,'data/psa10-cross-source.json'), JSON.stringify({input:'live',
+    date:distinct.date, fetch:{status:'success'}, cards:[...ids,'unlisted'].map(id => ({id,mintorePrice:10000,psaIndexPrice:12000}))}));
+  // The same sale net produces a different loss at the stress line and the watch reference buy.
+  delete watch.psa9LossWarning;
+  addWarningRegistry(root, distinct, Date.parse(at), {personal:[{id:'user-value',url:profileUrl('value'),
+    plan:{fee:2000}, warningPsa9Net:{[shop.id]:7000,[watch.id]:7000}}]});
+  assert.deepEqual(Object.keys(distinct.cardWarnings), ids);
+  for (const warning of Object.values(distinct.cardWarnings)) assert.deepEqual(warning.crossSource, [10000,12000]);
+  assert.equal(shop.plans[0].psa9LossWarning, 50);
+  assert.equal(watch.psa9LossWarning, 58.3);
+} finally {
+  fs.rmSync(root,{recursive:true,force:true});
+}
+console.log('digest warning parity passed');

@@ -116,7 +116,7 @@ async function open(storage = new Map(), market = example) {
   assert.deepEqual([...storage],[[key,JSON.stringify([{id:'loss',name:heldIndex.cards[0][1],buy:1200,count:2}])]]);
   assert.equal(page.requests.length,2, 'saving schedules the market request off the render path');
   await page.flush();
-  assert.match(holdings('list').innerHTML, /chip warn">赤字の見込み.*期待利益 <b>−¥200<\/b>／枚・2枚で −¥400.*PSA9 なら <b>−¥800/);
+  assert.match(holdings('list').innerHTML, /chip warn" data-card-warning="holdingLoss">赤字の見込み.*期待利益 <b>−¥200<\/b>／枚・2枚で −¥400.*PSA9 なら <b>−¥800/);
   assert.match(headline.outerHTML, /⚠ 赤字の注意<\/b> 手持ち ピカチュウ .*2枚/);
   assert.doesNotMatch(headline.outerHTML, /id="no-warning-line"/);
   holdings('export').handlers.click();
@@ -131,7 +131,7 @@ async function open(storage = new Map(), market = example) {
   holdings('json').value=JSON.stringify(rows);
   holdings('import').handlers.click();
   assert.deepEqual(JSON.parse(storage.get(key)),rows);
-  assert.match(holdings('list').innerHTML,/chip check">見直し/);
+  assert.match(holdings('list').innerHTML,/chip check" data-card-warning="holdingReview">見直し/);
   assert.match(holdings('list').innerHTML,/chip info">買う側の都合で外れただけ/);
   assert.match(holdings('list').innerHTML,/chip info">条件内/);
   assert.match(headline.outerHTML,/<b>確認<\/b> 手持ち 3枚 見直し/);
