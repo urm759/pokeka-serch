@@ -122,7 +122,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
 .change-line:has(> .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:6px}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
-.check-outside{color:#626262}
+.check-outside{color:#626262}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-toggle,.store-sheet .check-toggle,.check-outside{color:#b4b4b4}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
@@ -147,7 +147,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
 <p id="check-status" class="reason" role="status">つながっていません</p>
 </details>
 </section>
-<section id="checked-cards" hidden><h2>✓ をつけたカード</h2><ul id="checked-list"></ul></section>
+<section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><ul id="checked-list"></ul></details></section>
 <div id="list"></div>
 <section id="holdings">
 <details class="formal"><summary>手持ちの見直し</summary>
@@ -178,7 +178,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
   const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
   const CHECKS_STORAGE = 'pokeka-checks-v1', CHECKS_KEY = 'pokeka-checks-key-v1';
   const CHECK_ID = /^[a-z]+-\d+$/;
-  let checkState = readCheckState(), checkCandidates, checkTimer, checkRun, checkGeneration = 0;
+  let checkLines = new Map(), checkState = readCheckState(), checkCandidates, checkTimer, checkRun, checkGeneration = 0;
   let checkKey = readCheckStorage(CHECKS_KEY), checkRetry = 5000;
   if(typeof location!=='undefined'&&location.hash.startsWith('#checks-key=')){
     try{
@@ -220,6 +220,26 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
   }
   function validCheckKey(key){return /^[\x20-\x7e]{12,}$/.test(key);}
   function checkLabel(on){return on?'✓ 済み':'✓ 買う予定';}
+  // Owner 12-21: each ticked card links back to where it appears in today's report.
+  function checkTarget(id){
+    const root=document.getElementById('list');if(!root||typeof root.querySelector!=='function')return null;
+    const sheet=document.getElementById('sheet-'+id);if(sheet&&root.contains(sheet))return sheet;
+    const button=root.querySelector('button[data-check-id="'+id+'"]');const row=button&&(button.closest('li')||button.parentElement);
+    if(!row)return null;if(!row.id)row.id='check-at-'+id;return row;
+  }
+  function jumpToCheck(id){
+    const target=checkTarget(id);if(!target)return;
+    for(let e=target.parentElement;e;e=e.parentElement){if(e.tagName==='DETAILS')e.open=true;}
+    target.scrollIntoView({block:'center'});
+  }
+  // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
+  function checkName(full){
+    const s=String(full||'');const m=s.match(/\[([^\]\s]+)\s+([^\]]+)\]/);
+    let name=(m?s.slice(0,m.index):s).replace(/[:：].*$/,'').trim();
+    name=name.replace(/\s+(?:C|U|R|RR|RRR|SR|SSR|SAR|AR|UR|HR|CSR|CHR|MUR|ACE|K|PR|P|TR|S|A|H)$/,'').trim();
+    if(!m)return name;
+    return name+' '+(/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim());
+  }
   function checkButton(card,plan){
     if(!CHECK_ID.test(card.id))return '';
     const on=checkState.cards[card.id]?.on===true;
@@ -240,7 +260,14 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
     list.replaceChildren(...checked.map(function([id,card]){
       const row=document.createElement('li'),date=document.createElement('span');
       const name=card.name||id;
-      row.append(name+' ');
+      const target=checkTarget(id);
+      const label=document.createElement(target?'a':'span');label.textContent=checkName(name);label.title=name;
+      if(target){label.href='#'+target.id;label.addEventListener('click',function(event){event.preventDefault();jumpToCheck(id);});}
+      row.append(label,' ');
+      const lines=checkLines.get(id)||[];
+      if(lines.length){const line=document.createElement('span');line.className='check-line';
+        line.textContent='ギリギリライン '+lines.map(function(l){return (lines.length>1&&l.label?l.label+' ':'')+'¥'+Math.round(l.stress).toLocaleString('ja-JP');}).join(' ／ ')+' ';
+        row.append(line);}
       date.className='check-outside';
       date.textContent=new Date(Date.parse(card.at)+9*3600000).toISOString().slice(0,10)+
         (checkCandidates&&!checkCandidates.has(id)?' ・ 今日は候補外':'');
@@ -252,6 +279,7 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       return row;
     }));
     document.getElementById('checked-cards').hidden=!checked.length;
+    const count=document.getElementById('checked-count');if(count)count.textContent='（'+checked.length+'枚）';
     if(focused)list.querySelector('[data-check-id="'+focused+'"]')?.focus();
   }
   function checkStatus(message){
@@ -1623,6 +1651,10 @@ li:has(> .name > .check-toggle[aria-pressed="true"]),li:has(> .sheet-body > .nam
       background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
     if(document.getElementById('checked-list')){
       checkCandidates=new Set(Array.from(list.querySelectorAll('button[data-check-id]'),function(button){return button.dataset.checkId;}));
+      checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
+        var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress};}):[{label:'',stress:x.limits?.stress}];
+        return [x.id,ps.filter(function(l){return l.stress>0;})];
+      }));
       paintChecks();
     }
     if(planning&&previous?.planningOpen)document.querySelector('#planning > details').open=true;

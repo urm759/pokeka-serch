@@ -14,39 +14,80 @@ const stateStorage = 'pokeka-checks-v1';
 const now = Date.parse('2026-12-21T17:00:00Z');
 const valuePlan = digest.profiles.find(p => p.id === 'user-value');
 const candidate = valuePlan.candidates[0].id;
+const multiPlan = 'x-585230';
+const challengeOnly = 'pk-999999998';
 const absent = 'pk-999999999';
-valuePlan.challenge.candidates.push({ id: 'pk-999999998', name: '挑戦枠のテストカード' });
+valuePlan.challenge.candidates.push({ id: challengeOnly, name: '挑戦枠のテストカード' });
 
-function element() {
+function element(tag = 'div') {
   return {
-    dataset: {}, children: [], attributes: {}, hidden: false, value: '',
+    tagName: tag.toUpperCase(), dataset: {}, children: [], attributes: {}, hidden: false, value: '', open: false,
     setAttribute(name, value) { this.attributes[name] = value; },
-    append(...children) { this.children.push(...children); },
-    replaceChildren(...children) { this.children = children; },
-    contains(node) { return Boolean(node && this.children.includes(node)); },
+    append(...children) {
+      for (const child of children) {
+        if (typeof child === 'string') continue;
+        child.parentElement = this;
+        this.children.push(child);
+      }
+    },
+    replaceChildren(...children) { this.children = []; this.append(...children); },
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); },
+    closest(selector) {
+      for (let node = this; node; node = node.parentElement) {
+        if (node.tagName === selector.toUpperCase()) return node;
+      }
+      return null;
+    },
+    addEventListener(type, listener) { this['on' + type] = listener; },
+    scrollIntoView(options) { this.scrollOptions = options; },
   };
 }
 
 function page({ storage = new Map(), online = true, enabled = true, hash = '', cached = false } = {}) {
   const events = new Map(), timers = new Map(), requests = [], timeline = [];
   const elements = Object.fromEntries(['meta', 'list', 'offline-banner', 'checks-key', 'checks-claim',
-    'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list'].map(id => [id, element()]));
+    'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list', 'checked-count'].map(id => [id, element()]));
   elements['checks-claim'].disabled = elements['checks-connect'].disabled = true;
   let buttons = [], time = now, timerId = 0, remote = {}, workerStatus, putResponse;
   let shownDigest = digest;
+  const reportRows = new Map();
   Object.defineProperty(elements.list, 'innerHTML', {
     get() { return this.markup; },
     set(markup) {
       this.markup = markup;
-      buttons = Array.from(markup.matchAll(/<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>/g),
-        ([, id, name, plan, pressed, label]) => Object.assign(element(), {
-          dataset: { checkId: id, checkName: name, checkPlan: plan }, attributes: { 'aria-pressed': pressed }, textContent: label,
-        }));
+      buttons = [];
+      reportRows.clear();
+      this.replaceChildren();
+      const stack = [this];
+      // Track the report ancestors that can hold a check button or a jump target.
+      const tags = /<(\/?)(details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>/g;
+      for (const [, closing, tag, attrs, id, name, plan, pressed, label] of markup.matchAll(tags)) {
+        if (closing) {
+          stack.pop();
+        } else if (tag) {
+          const node = element(tag);
+          node.id = attrs.match(/\sid="([^"]+)"/)?.[1] || '';
+          node.open = /\sopen(?:\s|$)/.test(attrs);
+          stack.at(-1).append(node);
+          stack.push(node);
+          if (node.id.startsWith('sheet-')) reportRows.set(node.id, node);
+        } else {
+          const button = Object.assign(element('button'), {
+            dataset: { checkId: id, checkName: name, checkPlan: plan }, attributes: { 'aria-pressed': pressed }, textContent: label,
+          });
+          stack.at(-1).append(button);
+          buttons.push(button);
+        }
+      }
     },
   });
   elements.list.querySelectorAll = () => buttons;
+  elements.list.querySelector = selector => {
+    const id = selector.match(/^button\[data-check-id="([^"]+)"\]$/)?.[1];
+    return buttons.find(button => button.dataset.checkId === id) || null;
+  };
   const addEventListener = (event, callback) => events.set(event, [...events.get(event) || [], callback]);
-  const document = { addEventListener, getElementById: id => elements[id], createElement: element, visibilityState: 'visible' };
+  const document = { addEventListener, getElementById: id => elements[id] || reportRows.get(id), createElement: element, visibilityState: 'visible' };
   const location = { hash, pathname: '/digest.html', search: '?test=1' };
   const navigator = { onLine: online };
   const fetch = async (target, options) => {
@@ -100,6 +141,8 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function run() {
+  assert.match(html, /<section id="checked-cards" hidden>\s*<details>\s*<summary><h2>✓ をつけたカード<span id="checked-count"><\/span><\/h2><\/summary>\s*<ul id="checked-list"><\/ul>\s*<\/details>/,
+    'the list starts folded and the count is in the summary');
   const first = page({ hash: '#checks-key=' + encodeURIComponent(key) });
   await settle();
   assert.equal(first.storage.get(keyStorage), key);
@@ -122,6 +165,12 @@ async function run() {
   assert.ok(copies.every(button => button.textContent === '✓ 済み' && button.attributes['aria-pressed'] === 'true'));
   assert.equal(first.state().cards[candidate].on, true);
   assert.deepEqual(first.state().pending, [candidate]);
+  assert.equal(first.elements['checked-count'].textContent, '（1枚）');
+  const singleRow = first.elements['checked-list'].children[0];
+  assert.equal(singleRow.children[0].tagName, 'A');
+  assert.equal(singleRow.children[0].textContent, 'マリィ（マリィの練習） S-P 140');
+  assert.equal(singleRow.children[0].href, '#sheet-' + candidate);
+  assert.equal(singleRow.children.find(child => child.className === 'check-line').textContent.trim(), 'ギリギリライン ¥7,000');
   await first.advance(999);
   assert.equal(first.requests.length, 1);
   await first.advance(1);
@@ -157,7 +206,10 @@ async function run() {
   await settle();
   assert.equal(reloaded.state().cards[candidate].on, false, 'a remote older mark cannot replace a local tombstone');
   const checkedRow = reloaded.elements['checked-list'].children[0];
-  assert.equal(checkedRow.children[0], '別端末のカード ');
+  assert.equal(checkedRow.children[0].textContent, '別端末のカード');
+  assert.equal(checkedRow.children[0].tagName, 'SPAN');
+  assert.equal(checkedRow.children[0].href, undefined);
+  assert.ok(!checkedRow.children.some(child => child.className === 'check-line'));
   assert.equal(checkedRow.children[1].textContent, '2026-12-22 ・ 今日は候補外');
   assert.equal(reloaded.elements['checked-cards'].hidden, false);
   reloaded.setRemote({ [candidate]: newer, [absent]: newer });
@@ -165,7 +217,8 @@ async function run() {
   await settle();
   assert.equal(reloaded.state().cards[candidate].on, true, 'the newer remote mark wins');
   assert.equal(reloaded.buttons(candidate)[0].textContent, '✓ 済み');
-  assert.equal(reloaded.elements['checked-list'].children[0].children[1].textContent, '2026-12-22');
+  assert.equal(reloaded.elements['checked-list'].children[0].children.find(child => child.className === 'check-outside').textContent, '2026-12-22');
+  assert.equal(reloaded.elements['checked-count'].textContent, '（2枚）');
 
   let finishPut;
   reloaded.holdPut(new Promise(resolve => { finishPut = resolve; }));
@@ -206,12 +259,55 @@ async function run() {
   await disabled.emit('online');
   assert.equal(disabled.requests.length, 0);
   assert.equal(disabled.state().cards[candidate].on, true, 'local checks work with no published Worker URL');
+  await disabled.toggle(disabled.buttons(multiPlan)[0]);
+  const multiRow = disabled.elements['checked-list'].children.find(row => row.children[0].href === '#sheet-' + multiPlan);
+  assert.ok(multiRow);
+  assert.equal(multiRow.children[0].textContent, 'ビクティニ SV-P 288');
+  assert.equal(multiRow.children.find(child => child.className === 'check-line').textContent.trim(),
+    'ギリギリライン プライオリティ ¥99,999 ／ XP ¥110,400');
+  await disabled.toggle(disabled.buttons(multiPlan)[0]);
+
+  const challengeButton = disabled.buttons(challengeOnly)[0];
+  const fallbackRow = challengeButton.closest('li') || challengeButton.parentElement;
+  const fallbackId = 'check-at-' + challengeOnly;
+  await disabled.toggle(challengeButton);
+  const fallbackLink = disabled.elements['checked-list'].children.find(row => row.children.at(-1).dataset.checkId === challengeOnly).children[0];
+  assert.equal(fallbackLink.tagName, 'A');
+  assert.equal(fallbackLink.href, '#' + fallbackId);
+  assert.equal(fallbackRow.id, fallbackId);
+  const enclosingDetails = fallbackRow.closest('details');
+  assert.equal(enclosingDetails?.open, false, 'the destination starts folded');
+  let prevented = false;
+  fallbackLink.onclick({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(enclosingDetails.open, true);
+  assert.equal(fallbackRow.scrollOptions?.block, 'center');
+  await disabled.toggle(challengeButton);
+
   disabled.setDigest({ profiles: [], generatedAt: '2026-12-22T10:00:00Z' });
   await disabled.emit('online');
-  assert.match(disabled.elements['checked-list'].children[0].children[1].textContent, /今日は候補外/);
+  const departedRow = disabled.elements['checked-list'].children[0];
+  assert.equal(departedRow.children[0].tagName, 'SPAN');
+  assert.equal(departedRow.children[0].href, undefined);
+  assert.ok(!departedRow.children.some(child => child.className === 'check-line'));
+  assert.match(departedRow.children[1].textContent, /今日は候補外/);
   await disabled.toggle(disabled.elements['checked-list'].children[0].children[2]);
   assert.equal(disabled.elements['checked-cards'].hidden, true, 'a departed card can be unmarked from the retained list');
+  assert.equal(disabled.elements['checked-count'].textContent, '（0枚）');
   console.log('PASS digest checks local-first, debounce, offline reload, merge, settings, fragment and checked list');
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
+
+// Owner 12-21: the ticked list shows only the card name and its number.
+{
+  const assertName = require('node:assert/strict');
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'digest.html'), 'utf8');
+  const checkName = new Function(html.match(/function checkName\(full\)\{[\s\S]*?\n  \}/)[0] + ';return checkName;')();
+  assertName.equal(checkName('ニンフィアVMAX CSR[S8b 232/184]'), 'ニンフィアVMAX 232/184');
+  assertName.equal(checkName('マリィ（マリィの練習）: プロモ[S-P 140]'), 'マリィ（マリィの練習） S-P 140');
+  assertName.equal(checkName('ビクティニ P [SV-P 288](プロモーションカード「とても長い説明」)'), 'ビクティニ SV-P 288');
+  assertName.equal(checkName('ミュウV SR: SA[S8 106/100]'), 'ミュウV 106/100');
+  assertName.equal(checkName('別端末のカード'), '別端末のカード');
+  console.log('PASS ticked list short names');
+}
