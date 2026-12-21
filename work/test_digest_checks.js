@@ -20,7 +20,12 @@ const absent = 'pk-999999999';
 valuePlan.challenge.candidates.push({ id: challengeOnly, name: '挑戦枠のテストカード' });
 
 function element(tag = 'div') {
+  const classes = new Set();
   return {
+    classList: {
+      contains: name => classes.has(name),
+      toggle(name, on) { if (on) classes.add(name); else classes.delete(name); },
+    },
     tagName: tag.toUpperCase(), dataset: {}, children: [], attributes: {}, hidden: false, value: '', open: false,
     setAttribute(name, value) { this.attributes[name] = value; },
     append(...children) {
@@ -43,35 +48,45 @@ function element(tag = 'div') {
   };
 }
 
-function page({ storage = new Map(), online = true, enabled = true, hash = '', cached = false } = {}) {
+function page({ storage = new Map(), online = true, enabled = true, hash = '', cached = false, initialDigest = digest } = {}) {
   const events = new Map(), timers = new Map(), requests = [], timeline = [];
   const elements = Object.fromEntries(['meta', 'list', 'offline-banner', 'checks-key', 'checks-claim',
     'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list', 'checked-count'].map(id => [id, element()]));
   elements['checks-claim'].disabled = elements['checks-connect'].disabled = true;
   let buttons = [], time = now, timerId = 0, remote = {}, workerStatus, putResponse;
-  let shownDigest = digest;
+  let shownDigest = initialDigest;
+  const headlineCards = [];
   const reportRows = new Map();
   Object.defineProperty(elements.list, 'innerHTML', {
     get() { return this.markup; },
     set(markup) {
       this.markup = markup;
       buttons = [];
+      headlineCards.length = 0;
       reportRows.clear();
       this.replaceChildren();
       const stack = [this];
       // Track the report ancestors that can hold a check button or a jump target.
-      const tags = /<(\/?)(details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>/g;
-      for (const [, closing, tag, attrs, id, name, plan, pressed, label] of markup.matchAll(tags)) {
+      const tags = /<(\/?)(details|li|div)\b([^>]*)>|<button type="button" class="check-toggle" data-check-id="([^"]+)" data-check-name="([^"]*)"(?: data-check-plan="([^"]*)")? aria-pressed="(true|false)">([^<]+)<\/button>|<span\b[^>]* data-card-id="([^"]+)"[^>]*>/g;
+      for (const [, closing, tag, attrs, id, name, plan, pressed, label, cardId] of markup.matchAll(tags)) {
         if (closing) {
           stack.pop();
         } else if (tag) {
           const node = element(tag);
           node.id = attrs.match(/\sid="([^"]+)"/)?.[1] || '';
+          for (const name of attrs.match(/\sclass="([^"]+)"/)?.[1].split(/\s+/) || []) {
+            node.classList.toggle(name, true);
+          }
           node.open = /\sopen(?:\s|$)/.test(attrs);
           stack.at(-1).append(node);
           stack.push(node);
           if (node.id.startsWith('sheet-')) reportRows.set(node.id, node);
-        } else {
+        } else if (cardId && stack.at(-1).classList.contains('change-line')) {
+          const card = element('span');
+          card.dataset.cardId = cardId;
+          stack.at(-1).append(card);
+          headlineCards.push(card);
+        } else if (id) {
           const button = Object.assign(element('button'), {
             dataset: { checkId: id, checkName: name, checkPlan: plan }, attributes: { 'aria-pressed': pressed }, textContent: label,
           });
@@ -81,7 +96,11 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
       }
     },
   });
-  elements.list.querySelectorAll = () => buttons;
+  elements.list.querySelectorAll = selector => {
+    if (selector === 'button[data-check-id]') return buttons;
+    if (selector === '.change-line > span[data-card-id]') return headlineCards;
+    throw new Error('Unexpected selector: ' + selector);
+  };
   elements.list.querySelector = selector => {
     const id = selector.match(/^button\[data-check-id="([^"]+)"\]$/)?.[1];
     return buttons.find(button => button.dataset.checkId === id) || null;
@@ -143,6 +162,35 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 async function run() {
   assert.match(html, /<section id="checked-cards" hidden>\s*<details>\s*<summary><h2>✓ をつけたカード<span id="checked-count"><\/span><\/h2><\/summary>\s*<ul id="checked-list"><\/ul>\s*<\/details>/,
     'the list starts folded and the count is in the summary');
+  assert.doesNotMatch(html, /\.change-line:has\(/, 'checking a card never frames the headline line');
+  const headlineDigest = structuredClone(digest);
+  for (const profile of headlineDigest.profiles) {
+    profile.gained = (profile.gained || []).filter(card =>
+      profile.id === 'user-value' && ['pk-78744', 'pk-2242'].includes(card.id));
+  }
+  const headline = page({ initialDigest: headlineDigest });
+  await settle();
+  function headlinePair(page) {
+    const spans = page.elements.list.querySelectorAll('.change-line > span[data-card-id]');
+    const checkedSpan = spans.find(card => card.dataset.cardId === 'pk-78744');
+    assert.ok(checkedSpan);
+    const pair = spans.filter(card => card.parentElement === checkedSpan.parentElement);
+    assert.deepEqual(pair.map(card => card.dataset.cardId), ['pk-78744', 'pk-2242']);
+    return pair;
+  }
+  const [checkedSpan, uncheckedSpan] = headlinePair(headline);
+  const line = checkedSpan.parentElement;
+  const headlineButton = headline.buttons(checkedSpan.dataset.cardId).find(button => button.parentElement === line);
+  await headline.toggle(headlineButton);
+  assert.ok(checkedSpan.classList.contains('is-checked'));
+  assert.ok(!uncheckedSpan.classList.contains('is-checked'));
+  assert.ok(!line.classList.contains('is-checked'));
+  const savedHeadline = page({ initialDigest: headlineDigest, storage: headline.storage });
+  await settle();
+  assert.deepEqual(headlinePair(savedHeadline).map(card => card.classList.contains('is-checked')), [true, false]);
+  await headline.toggle(headlineButton);
+  assert.ok(!checkedSpan.classList.contains('is-checked'));
+
   const first = page({ hash: '#checks-key=' + encodeURIComponent(key) });
   await settle();
   assert.equal(first.storage.get(keyStorage), key);
