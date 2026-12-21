@@ -13,7 +13,13 @@ const buyAdditions=['calculationBuyModeInput','medianBuyPctInput'];
 // 2026-12-02: authorized Collectors Club settings and PSA plan choices.
 const psaAdditions=['ccMemberInput','ccCardsInput'];
 assert.deepEqual(controls(html).filter(row=>psaAdditions.includes(row[0])),[['ccCardsInput','180',false],['ccMemberInput','',false]]);
-const reviewedControls=controls(html.replace(/\s*<option value="(?:bulk|value)">(?:バルク|バリュー)<\/option>/g,''));
+const newSortOptions = /<option value="(?:expectedProfit|expectedRoi|cardEfficiency)-asc">[^<]*<\/option>/g;
+const reviewedControls=controls(html.replace(/\s*<option value="(?:bulk|value)">(?:バルク|バリュー)<\/option>/g,'')).map(row=>{
+  if(row[0]!=='sortInput')return row;
+  assert.deepEqual([...row[1].matchAll(newSortOptions)].map(match=>match[0].match(/value="([^"]+)"/)[1]).sort(),
+    ['cardEfficiency-asc','expectedProfit-asc','expectedRoi-asc']);
+  return [row[0],row[1].replace(newSortOptions,'').replace(/\s+/g,' ').trim(),row[2]];
+});
 // Opt-in substitute exit (2026-11-24 plan A, user-approved); covered by test_marketplace_fallback.js. Starts off.
 // 2026-12-01 owner approval: one-shop purchase price (oneShopBuy=1), opt-in and off by default.
 const fallbackAdditions=['marketplaceFallbackInput','singleShopBuyInput'];
