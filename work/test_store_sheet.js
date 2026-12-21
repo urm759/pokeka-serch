@@ -195,7 +195,6 @@ for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/12821
   assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
 }
 assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
-assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10取得率が低い'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
 // Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
@@ -208,8 +207,8 @@ assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+
 assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
 assert.doesNotMatch(page, /<summary>その他 /);
 // Plan labels are coloured per plan (owner 2026-12-11: too dark to read), with a muted fallback.
-assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\|express\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
-for (const plan of ['value', 'priority', 'express']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
+assert.match(page, /function planClass\(p\)\{return \/\^\(value\|priority\)\$\/\.test\(p&&p\.plan\)\?'plan-'\+p\.plan:'muted';\}/);
+for (const plan of ['value', 'priority']) assert.match(page, new RegExp(`\\.chip\\.plan-${plan}\\{background:`), plan);
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('<details class="sheet-facts">'), 'PSA10 now is shown unfolded');
@@ -234,9 +233,14 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.doesNotMatch(two, /（下げの見通しなら ±0）/);
   assert.match(two, /<details class="report-explanation"><summary>説明<\/summary>.*?店頭では対象買値.*?並び：ギリギリライン.*?<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します<\/p>/);
   assert.doesNotMatch(two, /±0/);
-  assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
+  const [visible] = li.split('<details');
+  assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);
+  assert.match(visible,/通販在庫なし/);
+  assert.doesNotMatch(visible,/で買っても/);
+  const fold = li.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
+  assert.match(fold,/プライオリティ：ギリギリライン ¥39,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー：ギリギリライン ¥46,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
-  assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
+  assert.match(visible,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
@@ -247,7 +251,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
       {id:'under', cap:10000, psa9Loss:'PSA9 なら 約−4,999円（買値の49.99%・国内集計値）'}]};
   const farRow = (id, extra = {}) => ({id, name:id, cap:10000, buy:15000, reach:false, ...extra});
   const marked = {pct30:5, recentDaily:10, earlierDaily:1};
-  const rendered = storeSheetHtml({rows:[farRow('loss'), farRow('under'), farRow('stock', {buy:null}),
+  const rendered = storeSheetHtml({rows:[farRow('loss', {psa9LossWarning:50}), farRow('under', {psa9LossWarning:49.99}), farRow('stock', {buy:null}),
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
@@ -257,7 +261,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
   }
   const stock = visible.match(/<li id="sheet-stock"[\s\S]*?<\/li>/)[0];
-  assert.match(stock.split('<details')[0], /<span class="chip check">通販在庫なし<\/span>/);
+  assert.match(stock.split('<details')[0], /<span class="chip check" data-card-warning="sheetStock">通販在庫なし<\/span>/);
   assert.equal(folded.includes('id="sheet-stock"'), false);
   assert.match(folded, /id="sheet-under"/);
   assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip check">うち注意つき 3枚<\/span>（/);
@@ -275,9 +279,10 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const result = sheet.assemble(root,{profiles},limits);
   const shared = result.rows.find(r => r.id === 'shared');
   assert.deepEqual(shared.plans.map(p => [p.plan,p.label,p.limits.online,p.limits.stress]), [
-    ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000], ['express','XP',26000,30000],
+    ['priority','プライオリティ',16000,19000], ['value','バリュー',10000,12000],
   ]);
-  for (const [,plan] of plans) {
+  assert.equal(result.rows.some(r => r.id === 'express'), false);
+  for (const [,plan] of plans.slice(0, 2)) {
     assert.deepEqual(result.rows.find(r => r.id === plan).plans.map(p => p.plan), [plan]);
   }
 }
@@ -309,6 +314,11 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     assert.equal(url.searchParams.get('card'), row.id);
     assert.equal(url.searchParams.get('psaPlan'), row.plans[0].plan);
     url.searchParams.delete('card');
+    if (row.plans[0].singleSource) {
+      assert.ok(profiles.some(p => /^user-/.test(p.id) && p.url && new URL(p.url).href === url.href &&
+        !p.candidates.some(c => c.id === row.id)), row.id+' single-source analysis profile');
+      continue;
+    }
     assert.ok(profiles.some(p => {
       const source = url.searchParams.get('challenge') === '1' ? p.challenge : p;
       return source?.url && new URL(source.url).href === url.href && source.candidates.some(c => c.id === row.id);

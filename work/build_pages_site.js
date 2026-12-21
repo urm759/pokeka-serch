@@ -54,6 +54,8 @@ function collectFiles(sourceRoot) {
   // These URLs are already used by installed clients. Keep the extension's
   // settings and the PC bridge's exact (including receipt SHA) price rows.
   add('data/gemrate-collector-config.json', 'work/gemrate-collector-extension/service-worker.js');
+  const gemrateProgress = 'data/gemrate-expansion-progress.json';
+  if (Object.hasOwn(manifest.hashes, gemrateProgress)) add(gemrateProgress, manifestFile);
   add('data/yuyutei-stock-summary.json', 'work/run_pc_freshness_bridge.js');
   add(manifestFile, 'app.js');
   for (const [original, alias] of Object.entries(manifest.aliases)) {
@@ -67,7 +69,7 @@ function collectFiles(sourceRoot) {
   // in inline scripts and HTML templates. Bare JS paths are accepted only at
   // URL-loading call sites (e.g. the service worker's registration scope).
   for (const file of files) {
-    if (!/\.(html|js|css|webmanifest)$/i.test(file)) continue;
+    if (!/\.(html|m?js|css|webmanifest)$/i.test(file)) continue;
     const source = read(file);
     for (const [, value] of source.matchAll(/(?:\b(?:src|href|poster)\s*=|\burl\(\s*)["']([a-z0-9_./-][a-z0-9_./:%?&=#-]*)["']/gi)) {
       addUrl(value, file);

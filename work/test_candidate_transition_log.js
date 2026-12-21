@@ -57,6 +57,14 @@ const withSettings = log.merge({ at: at1, transitionLog: [] }, { at: at2, transi
 assert.deepEqual([...log.implied(withSettings, 'V')], [['c', 'in']], 'fix follows a same-time settings event');
 // The published independent check replays the stored order and agrees for every case above.
 const { transitionLog: check } = require('./post_publication_invariants');
+const retired = { at: at1, profile: 'user-xp', id: 'old', e: 'in', origin: 'natural' };
+const withRetired = log.append([retired], sameTime, at2);
+assert.deepEqual(withRetired.filter(e => e.profile === retired.profile), [retired]);
+const checkActive = transitionLog => {
+  const { compared, mismatches } = check(() => ({ transitionLog, profiles: [{ id: 'V', urlsMatched: ['a', 'b'] }] }));
+  return { compared, mismatches };
+};
+assert.deepEqual(checkActive(withRetired), checkActive(sameTime));
 for (const [stored, kept] of [[sameTime, ['a', 'b']], [remerged, ['b']], [withSettings, ['c']]]) {
   const result = check(file => file === 'work/search-profile-targets.json' ? { transitionLog: stored, profiles: [{ id: 'V', urlsMatched: kept }] } : null);
   assert.equal(result.mismatches, 0, 'independent check agrees');

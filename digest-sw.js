@@ -1,10 +1,11 @@
 'use strict';
 
 const cachePrefix = 'pokeka-digest-';
-const cacheVersion = 2;
+const cacheVersion = 3;
 const cacheName = cachePrefix + 'v' + cacheVersion;
 const pageUrl = new URL('digest.html', self.registration.scope).href;
 const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
+const syncUrl = new URL('personal-sync.js?v=1', self.registration.scope).href;
 let pendingSave = Promise.resolve();
 const digestCacheVersion = name => {
   const version = name.startsWith(cachePrefix) && name.slice(cachePrefix.length).match(/^v(\d+)$/);
@@ -15,6 +16,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     if (!await cache.match(pageUrl)) await cache.add(new Request(pageUrl, { cache: 'reload' }));
+    if (!await cache.match(syncUrl)) await cache.add(new Request(syncUrl, { cache: 'reload' })).catch(() => {});
     await self.skipWaiting();
   })());
 });
@@ -29,11 +31,12 @@ self.addEventListener('message', event => {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
+  if (request.method !== 'GET' || request.headers?.has('Authorization')) return;
   const url = new URL(request.url);
   url.search = '';
   url.hash = '';
-  const key = url.href;
-  if (request.method !== 'GET' || (key !== pageUrl && key !== dataUrl)) return;
+  const key = request.url === syncUrl ? syncUrl : url.href;
+  if (key !== pageUrl && key !== dataUrl && key !== syncUrl) return;
   if (key === pageUrl && request.mode !== 'navigate') return;
   event.respondWith(networkFirst(request, key));
 });

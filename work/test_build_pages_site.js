@@ -30,11 +30,13 @@ try {
   assert.deepEqual(walk(result.output), [...result.files].sort());
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(result.output, releaseFile))), {commit: sha, files});
   const expectedFiles = [
-    'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'app.js', 'styles.css',
+    'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'personal-sync.js', 'app.js', 'styles.css',
     'assets/site-mark.svg', 'assets/digest-icon-32.png', 'assets/digest-touch-icon.png',
+    'market.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
+    'data/holdings-economics.json', 'data/holdings-card-index.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',
-    'data/gemrate-collector-config.json', 'data/yuyutei-stock-summary.json',
+    'data/gemrate-collector-config.json', 'data/gemrate-expansion-progress.json', 'data/yuyutei-stock-summary.json',
     ...Object.values(manifest.aliases), ...[...catalog.files, ...pokedata.sets].map(entry => entry.file),
     ...Object.values(receipt.support?.detailFiles || {}),
     ...Object.keys(manifest.hashes).filter(file => /^data\/(?:fixed-price-reference|overseas-glance|price-dynamics|psa-history|psa-pop-glance|psa-pop-recovered|psa10-periods|raw-condition-reference)\//.test(file)),
@@ -47,7 +49,7 @@ try {
   assert.deepEqual(files.filter(file => file.startsWith('work/')), ['work/digest-user-profiles.json']);
   for (const file of irrelevant) assert(!fs.existsSync(path.join(result.output, file)), file);
 
-  for (const file of ['digest-sw.js', 'data/daily-digest.json', 'data/ui/update-status.json',
+  for (const file of ['digest-sw.js', 'data/daily-digest.json', 'data/market-source-freshness.json', 'data/ui/update-status.json',
     'assets/overseas-search/12.json', 'data/psa10-periods/12.json', catalog.files[0].file]) {
     const input = path.join(root, file);
     fs.renameSync(input, input + '.missing');

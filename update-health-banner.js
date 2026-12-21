@@ -27,12 +27,13 @@
   if (!health || !reasons.length) return;
   banner.hidden = false;
   const recoveredOnly=reasons.every(reason=>reason.includes('元実行の失敗は履歴に保持'));
-  banner.dataset.status = recoveredOnly ? "ok" : "alert";
+  const categorized = [...dailyReasons.map(reason => ({reason})), ...backfillIssues];
+  const cautionOnly = categorized.every(issue => model.isMarketSourceCaution(issue) || issue.reason.includes('元実行の失敗は履歴に保持'));
+  banner.dataset.status = recoveredOnly ? "ok" : cautionOnly ? "unknown" : "alert";
   const title = document.createElement("strong");
   title.textContent = recoveredOnly ? "Dailyデータ回収済み" : "データ更新に注意";
   const message = document.createElement("span");
   message.textContent = '';
-  const categorized = [...dailyReasons.map(reason => ({reason})), ...backfillIssues];
   const summaries = [...new Map(categorized.map(issue => {
     const summary = model.summarizeIssue(issue);
     return [JSON.stringify(summary), summary];

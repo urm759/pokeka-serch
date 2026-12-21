@@ -10,9 +10,10 @@
 .page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
 .page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
 .page-switch a:hover{text-decoration:underline}
+#market-source-note{margin:0 0 6px;color:var(--muted);font-size:12px}
   </style>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261217-site-colors" integrity="sha384-RxoxExQn7v4ylWApsbiZ3TC160Uko32Gi8Zq2RXcr7GDc0ynkPzknIjiiHXvnpCU" />
+  <link rel="stylesheet" href="./styles.css?v=20261217-site-colors" integrity="sha384-l2fh/BhWcEtf2ECUhIP220FDNhBN/4WXRPOBy45Xi12KuwQeve3cFEwwIszdiPgO" />
 </head>
 <body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
@@ -40,10 +41,13 @@
       <div class="look-freshness-note"><dt>集計対象外</dt><dd>遊々亭・カードラッシュ・海外価格など取得停止中</dd></div>
     </dl>
     <section class="hero card search-settings" aria-label="検索・かんたん絞り込み・設定">
+      <p id="market-source-note" role="status" hidden></p>
+      <script type="module" async src="./market-source-freshness.mjs"></script>
       <div class="control-search-row" id="searchConditions">
         <div class="control control-wide search-control">
           <label for="qInput"><span>カード名・型番で検索</span></label>
-          <input id="qInput" type="search" placeholder="カード名・型番・セット名" autocomplete="off" />
+          <input id="qInput" type="search" placeholder="例：ピカチュウ、025/165、ポケモンカード151" aria-describedby="searchSetHint" autocomplete="off" />
+          <span id="searchSetHint" hidden>セット名でも検索できます。</span>
         </div>
       </div>
       <button id="showAllCardsBtn" type="button">全部のカードを出す</button>
@@ -749,6 +753,7 @@
               <option value="profit-desc">PSA10時利益額が高い順（選択した買値・出口）</option>
               <option value="profit-asc">PSA10時利益額が低い順（選択した買値・出口）</option>
               <option value="expectedRoi-desc">期待利益率が高い順（選択した買値・出口）</option>
+              <option value="expectedRoi-asc">期待利益率が低い順（選択した買値・出口）</option>
               <option value="psaRecommend-desc">今回の仕入れGOを優先</option>
               <option value="exit-desc">売りやすい順</option>
               <option value="futureScore-desc">将来価格評価が高い順</option>
@@ -759,9 +764,11 @@
               <option value="forecastPrice-desc">予測PSA10価格が高い順</option>
               <option value="forecastPrice-asc">予測PSA10価格が低い順</option>
               <option value="expectedProfit-desc">期待利益が高い順（選択した検索計算基準）</option>
+              <option value="expectedProfit-asc">期待利益が低い順（選択した検索計算基準）</option>
               <option value="stressExpectedProfit-desc">安全側利益が高い順（仕入れ上限×供給ストレス）</option>
               <option value="stressExpectedRoi-desc">安全側利益率が高い順（仕入れ上限×供給ストレス）</option>
               <option value="cardEfficiency-desc">単体・期待資金効率が高い順（表示と同じ買値・出口）</option>
+              <option value="cardEfficiency-asc">単体・期待資金効率が低い順（表示と同じ買値・出口）</option>
               <option value="annualEfficiency-desc">判定用の年換算効率が高い順（従来）</option>
               <option value="capitalShare-asc">資金占有率が低い順</option>
               <option value="combined30-desc">総合30日の動きが多い順</option>
@@ -1077,8 +1084,8 @@
   <script src="./price-reference-model.js?v=20261004-reference-v1"></script>
   <script src="./purchase-memo-model.js?v=20261214-psa9-cap"></script>
   <script src="./release-year-filter.js?v=20261203-drop-guard-recovery" integrity="sha384-PDlsKY6U/K4k54KvFb1Xw2E2dVpbL4cDmiKRjOqSXoG8GHeBFJ1dEzkjHYwu/6vH"></script>
-  <script src="./update-health-model.js?v=20261121-daily-stages"></script>
-  <script src="./update-health-banner.js?v=20261121-daily-stages"></script>
+  <script src="./update-health-model.js?v=20261221-source-freeze"></script>
+  <script src="./update-health-banner.js?v=20261221-source-freeze"></script>
   <script src="./current-market-model.js?v=20261214-psa9-cap" integrity="sha384-4n568To+yehhew+URgpdhkV4NsnmXGIf/BrGUYqZ6hBCiZh8GHlg0iq6eHKhsRhg"></script>
   <script src="./ui-data-codec.js?v=20261123-date-runs-v1"></script>
   <script src="./psa-plan-model.js?v=20261202-psa-bulk" integrity="sha384-rvN7A5237hIaSMwBgXRgs36Gq93H64k2ZxRPWn9MbbSmPzXfBof5mf38SY15dE//"></script>
@@ -1091,6 +1098,7 @@
   <script src="./gemrate-pop-model.js?v=20261217-gemrate-supply" integrity="sha384-BM4UpWitLhws2j0rcsVIrFZB/1It2YcTo2qWqm7Y4AETjqTGVdLTRy7sBawxF2wL"></script>
   <script src="./challenge-tier-model.js?v=20261214-psa9-cap" integrity="sha384-1VMEs/cgCiJxl5bAROsLMB9jjV6oeu5IPcyX08c47gpuxU2FZ7oNxr5A0QaF1KpP"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./app.js?v=20261220-daily-shops" integrity="sha384-24QGmAYg0myhn655ze08qZHDbw2ERhzcUaSwa2pdqzZzOuZPfcdAIInxPDBWDjUB"></script>
+  <script src="./personal-sync.js?v=1"></script>
+  <script src="./app.js?v=20261221-sync-more" integrity="sha384-KaL846dlB0hsKfZcFkdpHoi1Nyzq4fukveHSei02fn6kBRFhcs65gTZe21FVfIBO"></script>
 </body>
 </html>

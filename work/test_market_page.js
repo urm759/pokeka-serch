@@ -245,7 +245,12 @@ function latest(elements, id) {
   ] };
   const split = await render([], undefined, plans);
   assert.match(section(split, 'bottom-watch'), /2日分/);
-  assert.match(latest(split, 'bottom-watch'), /合計 3枚.*プライオリティ 2枚.*バリュー 1枚.*XP 0枚/);
+  assert.match(latest(split, 'bottom-watch'), /合計 3枚.*プライオリティ 2枚.*バリュー 1枚$/);
+  const withRetired = structuredClone(plans);
+  withRetired.days.at(-1).cards.retired = ['user-xp', 20];
+  const active = await render([], undefined, withRetired);
+  assert.match(latest(active, 'bottom-watch'), /合計 3枚.*プライオリティ 2枚.*バリュー 1枚$/);
+  assert.doesNotMatch(section(active, 'bottom-watch'), /\bXP\b/);
   const totalOnly = await render([], undefined, { days: plans.days });
   assert.match(latest(totalOnly, 'bottom-watch'), /合計 3枚$/);
   const empty = await render([], undefined, { ...plans, days: plans.days.slice(0, 1) });

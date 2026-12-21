@@ -164,7 +164,6 @@ function compareProfile(profile, at, source) {
   const lockDays = Number(state.lockDays);
   const info = { id: profile.id, name: profile.reportName, urlSha256: sha256(profile.url),
     targetDays, lockDays, savedUrlLockDays: Number(params.get('lock')) || null };
-  if (profile.id === 'user-xp' && lockDays === FORECAST_DAYS) return { ...info, status: 'xp-out-of-scope' };
 
   if (profile.formal) state.formalCandidateStockWatch = true;
   if (!profile.formal && state.dropGuard === 'b') {
@@ -264,7 +263,7 @@ function render(report) {
   }
   lines.push('', '条件 | lock/比較 | 候補 現行→承認フラグのみ | GO 現行→承認フラグのみ | 運用上限中央値差 | 下/上 | 返却参考の状態');
   const states = { 'saved-lock-differs': '保存lockが比較期間と異なる', 'no-return-trial-data': '期間の履歴なし',
-    'reference-trial-only': '参考試算あり', 'xp-out-of-scope': '対象外' };
+    'reference-trial-only': '参考試算あり' };
   for (const row of report.simulation) {
     lines.push([row.id, row.lockDays + '/' + cell(row.targetDays),
       cell(row.before?.candidates) + '→' + cell(row.approvalOnly?.candidates),

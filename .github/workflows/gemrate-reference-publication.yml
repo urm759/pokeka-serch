@@ -30,7 +30,7 @@ jobs:
         id: source
         run: |
           if git ls-remote --exit-code --heads origin codex/gemrate-reference-data >/dev/null; then
-            # Only the two validated files at this tip are read; no source-branch history is used.
+            # Only the validated checkpoint files at this tip are read; no source-branch history is used.
             git fetch --no-tags --depth=1 origin codex/gemrate-reference-data:refs/remotes/origin/codex/gemrate-reference-data
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
@@ -69,6 +69,7 @@ jobs:
           name: gemrate-reference-recovery-${{ github.run_id }}
           path: |
             data/gemrate-reference-summary.json
+            data/gemrate-expansion-progress.json
             work/gemrate-confirmed-reference-registry.json
             work/publish-recovery.bundle
             work/publish-recovery.json

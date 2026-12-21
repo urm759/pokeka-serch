@@ -40,14 +40,6 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
   const url=new URL(profile.url);for(const [k,v]of Object.entries(overlay))if(!url.searchParams.has(k))url.searchParams.set(k,v);
   const api=load(fs.readFileSync(path.join(ROOT,'app.js'),'utf8'),at,{url:url.href,fixedModelClock:true,dataRef:options.dataRef,dataDirectory:options.dataDirectory});
   api.state.formalCandidateStockWatch=options.candidatePolicy===true;
-  if(profile.entryOnly) {
-    const payload=JSON.parse(fs.readFileSync(path.join(ROOT,'data/mintore-listing-summary.json'),'utf8'));
-    const catalog=fs.readFileSync(path.join(ROOT,'data/pokemon-cards.json'),'utf8');
-    api.state.verifiedListingCatalogHash=crypto.createHash('sha256').update(catalog.replace(/\r\n/g,'\n')).digest('hex');
-    if(payload.catalogHash!==api.state.verifiedListingCatalogHash)throw Error('XP: みんトレ出品数とカード原票の版不一致');
-    api.state.verifiedListingReferences=payload;
-    api.state.verifiedListingStatus='ready';
-  }
   const calculationKey=at+':'+api.computationKey();
   if(options.requireHistoricalInputs&&api.missingHistoricalInputs.length)throw Error('Missing historical inputs: '+api.missingHistoricalInputs.join(', '));
   let cards=calculationCache?.get(calculationKey);
@@ -122,7 +114,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
     if(selected||prospect)rows.push({id:c.id,name:c.name,qualified:selected,unverifiedProspect:prospect,missing:[...new Set(fields)],reasons:excluded,
       buy:e.purchasePrice,profit:e.profit,roi:e.roi,annual:e.annual,go:c.purchaseDecision?.verdict||c.purchaseDecision?.status||null,priority:discoveryPriority.score,priorityReasons:discoveryPriority.reasons,priceGates,
       metrics:require('./profile_candidate_evidence').cardFacts(api,c),
-      ...(selected&&{onlineEconomics:(options.storeSheet || profile.entryOnly) ? onlineEconomics(api,c,e) : null,conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,e)}),
+      ...(selected&&{onlineEconomics:options.storeSheet ? onlineEconomics(api,c,e) : null,conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,e)}),
       completionPlan});
     if(prospect)for(const route of routeNeededFields(completion.cards?.[c.id],fields)) {
       const requirement=completionPlan.requirements.find(r=>r.field===route.key);
@@ -168,30 +160,9 @@ function build(root=ROOT,at=new Date().toISOString()) {
   const codeHash=departures.codeHash(root);
   const profiles=definitions.map(p=>isolatedPair({profile:p,at,inspectIds:inspectFor(p),overlay:config.knownSavedOverlay,storeSheet:true,
     options:{candidatePolicy:true}}));
-  // XP already has a daily URL with priceRefresh:false. Its evaluation reads the same saved listing data.
-  const xp=require('./digest-user-profiles.json').find(p=>p.id==='user-xp'&&new URL(p.url).searchParams.get('lock')==='91');
-  if(xp) {
-    try {
-      const urlOnly=isolatedEvaluation({...xp,entryOnly:true},at,inspectFor(xp),{candidatePolicy:true,collectAvailability:false,storeSheet:true});
-      urlOnly.reportName=xp.reportName;
-      urlOnly.routes={};
-      profiles.push({urlOnly,knownSavedConditions:urlOnly,entryOnly:true});
-    } catch(error) { console.warn('::warning::XP candidate evaluation skipped: '+error.message); }
-  }
-  const oldProfile = current => {
-    const saved=previous.profiles.find(p=>p.id===current.id);
-    if(saved || current.id!==xp?.id)return saved;
-    try {
-      const digest=JSON.parse(fs.readFileSync(path.join(root,'data/daily-digest.json'),'utf8'));
-      if (digest.profiles.some(p=>p.id===current.id&&p.url===current.originalUrl)) {
-        return {urlHash:current.urlHash,urlsMatched:digest.current.ids[current.id] || []};
-      }
-    } catch { /* First run without a saved XP evaluation. */ }
-    return undefined;
-  };
   const entries=new Map();
   for(const {urlOnly} of profiles) {
-    const old=oldProfile(urlOnly);
+    const old=previous.profiles.find(p=>p.id===urlOnly.id);
     const state=entry.confirm(old,urlOnly,at,codeHash);
     entries.set(urlOnly.id,state);
     const ids=new Set(state.ids), retained=new Set(state.retained);
@@ -240,9 +211,8 @@ function build(root=ROOT,at=new Date().toISOString()) {
     evidenceMeta:departures.metadata(p.urlOnly,codeHash,at),qualifiedFacts:Object.fromEntries(p.urlOnly.rows.filter(r=>r.qualified).map(r=>[r.id,r.metrics])),
     entryPending:entries.get(p.urlOnly.id).entryPending,
     entryCancelledCount:(previous.profiles.find(row=>row.id===p.urlOnly.id)?.entryCancelledCount || 0)+entries.get(p.urlOnly.id).cancelled,
-    ...(p.entryOnly&&{entryOnly:true}),prospects:p.entryOnly?[]:p.urlOnly.rows.filter(r=>r.unverifiedProspect)})),routes:{},readyRoutes:{},freshnessRecovery:[],pendingDepartures:[],repairRequests:[],departureHistoryImported:true};
+    prospects:p.urlOnly.rows.filter(r=>r.unverifiedProspect)})),routes:{},readyRoutes:{},freshnessRecovery:[],pendingDepartures:[],repairRequests:[],departureHistoryImported:true};
   for(const p of profiles){
-    if(p.entryOnly)continue;
     const old=previous.profiles.find(r=>r.id===p.urlOnly.id);if(old?.urlHash!==p.urlOnly.urlHash)continue;
     for(const id of new Set([...(old.urlsMatched||[]),...priorDepartures.filter(r=>r.profile===p.urlOnly.id).map(r=>r.id),...(previous.freshnessRecovery||[]).filter(r=>r.profile===p.urlOnly.id).map(r=>r.id)])) {
       if(p.urlOnly.ids.includes(id))continue;
@@ -288,12 +258,12 @@ function build(root=ROOT,at=new Date().toISOString()) {
   });
   const siteProfileIds=new Set(require('./search_profile_variants').allProfiles(config).map(p=>p.id));
   const siteCandidateIds=new Set(profiles.filter(p=>siteProfileIds.has(p.urlOnly.id)).flatMap(p=>p.urlOnly.ids));
-  const modeOnlyCandidates=[...new Set(profiles.filter(p=>!p.entryOnly).flatMap(p=>p.urlOnly.ids))].filter(id=>!siteCandidateIds.has(id));
+  const modeOnlyCandidates=[...new Set(profiles.flatMap(p=>p.urlOnly.ids))].filter(id=>!siteCandidateIds.has(id));
   const report={version:4,at,profiles,transitions,basisComparisons,modeOnlyCandidates,overlayStatus:config.overlayStatus,llmCalls:0,codexCalls:0,newSourceAcquisition:0,
     departureSummary:departures.summarize(targets.pendingDepartures),
     pendingDepartures:targets.pendingDepartures,repairRequests:targets.repairRequests,
     independentCandidates:departures.independentCandidates((previous.profiles||[]).filter(p=>siteProfileIds.has(p.id)).map(p=>p.urlsMatched||[]),profiles.filter(p=>siteProfileIds.has(p.urlOnly.id)).map(p=>p.urlOnly.ids)),
-    allModeIndependentCount:new Set(profiles.filter(p=>!p.entryOnly).flatMap(p=>p.urlOnly.ids)).size,
+    allModeIndependentCount:new Set(profiles.flatMap(p=>p.urlOnly.ids)).size,
     note:'指定条件モードの派生URLはpresetだけ変更し既存の補完/価格更新キューへ接続。modeOnlyCandidatesはモード差分であり実補完・独立初適合ではない。元A/Bと中央値版の数値は保持。要約生成は実取得ではない。URLだけと確認済み保存追加条件を分離。他の端末は未観測'};
   targets.comparisonRevision=config.comparisonRevision||'legacy';
   // Durable enter/leave record (U16): pendingDepartures forgets a card once it returns and cycles keep 90 runs.
@@ -324,7 +294,7 @@ function applyReferenceComparison(root,report,targets,previous,config) {
   }
   const migration=previous.referencePolicyRevision!==config.comparisonRevision;
   const baseline=migration?JSON.parse(fs.readFileSync(path.join(root,'work/reference-buy-legacy-targets.json'))):previous;
-  const before=(baseline.profiles||[]).filter(p=>!p.entryOnly),after=report.profiles.filter(p=>!p.entryOnly);
+  const before=(baseline.profiles||[]).filter(p=>!p.entryOnly),after=report.profiles;
   report.independentCandidates=departures.independentCandidates(before.filter(p=>!p.id.endsWith('-specified')).map(p=>p.urlsMatched||[]),after.filter(p=>!p.urlOnly.id.endsWith('-specified')).map(p=>p.urlOnly.ids));
   report.allModeIndependentComparison=departures.independentCandidates(before.map(p=>p.urlsMatched||[]),after.map(p=>p.urlOnly.ids));
   const codeChanged=!migration&&before.some(p=>{

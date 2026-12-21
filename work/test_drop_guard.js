@@ -275,7 +275,7 @@ async function verifyRoundTrips() {
 
 const profiles = require("./digest-user-profiles.json");
 assert.deepEqual(Object.fromEntries(profiles.map(profile => [profile.id, new URL(profile.url).searchParams.get("dropGuard")])),
-  { "user-priority": "a", "user-value": "b", "user-xp": "a" });
+  { "user-priority": "a", "user-value": "b" });
 assert.match(html, /id="dropGuardInput">\s*<option value="off" selected>しない<\/option>/);
 const select = { id: "dropGuardInput", value: "b", tagName: "SELECT", options: [{ value: "off" }] };
 assert(searchControls.active(select));

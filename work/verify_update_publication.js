@@ -3,6 +3,7 @@ const evidence=require('./scheduled_cycle_evidence');
 const {kindOfRun,listPublishedRuns,missing}=require('./pages_release_runs');
 const REPO='urm759/pokeka-serch',API='https://api.github.com/repos/'+REPO,PUBLIC='https://urm759.github.io/pokeka-serch/';
 const receiptFile='data/scheduled-cycle-receipts.json',manifestFile='data/ui/manifest.json';
+const marketSourceFile='data/market-source-freshness.json';
 const rawBase=sha=>'https://raw.githubusercontent.com/'+REPO+'/'+sha+'/';
 const publicUrl=(file,at)=>PUBLIC+file+'?verify='+at;
 async function readSlimRelease(page, readText, at = Date.now()){
@@ -10,6 +11,7 @@ async function readSlimRelease(page, readText, at = Date.now()){
   if(release.commit!==page.head_sha||!Array.isArray(release.files)||!release.files.includes(manifestFile)
     ||!release.files.includes('data/pokemon-cards.json'))throw Error('Pages artifact is not yet serving the successful commit');
   const files=new Set(release.files),gitUrl=file=>rawBase(page.head_sha)+file;
+  if(files.has('market-source-freshness.mjs')&&!files.has(marketSourceFile))throw Error('Pages artifact is missing '+marketSourceFile);
   const [servedManifest,savedManifest]=await Promise.all([readText(publicUrl(manifestFile,at)),readText(gitUrl(manifestFile))]);
   if(evidence.hash(servedManifest)!==evidence.hash(savedManifest))throw Error('Pages UI manifest differs from the deployed Git commit');
   return { files, gitUrl, url: file=>files.has(file)?publicUrl(file,at):gitUrl(file) };
