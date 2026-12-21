@@ -403,6 +403,9 @@ const FAVORITES_STORAGE_KEY = "pokeka-buy-favorites-v1";
 const FAVORITE_QUANTITIES_STORAGE_KEY = "pokeka-buy-favorite-quantities-v1";
 const FAVORITE_COSTS_STORAGE_KEY = "pokeka-buy-favorite-costs-v1";
 const FAVORITE_PLANS_STORAGE_KEY = "pokeka-buy-favorite-plans-v1";
+const FAVORITE_ANCHORS_STORAGE_KEY = 'pokeka-fixed-purchase-anchor-v1';
+const favoriteStorageKeys = [FAVORITES_STORAGE_KEY, FAVORITE_QUANTITIES_STORAGE_KEY, FAVORITE_COSTS_STORAGE_KEY,
+  FAVORITE_PLANS_STORAGE_KEY, FAVORITE_ANCHORS_STORAGE_KEY];
 const ACTUAL_RESULTS_STORAGE_KEY = "pokeka-backtest-actual-results-v1";
 const GRADE_OBSERVATIONS_STORAGE_KEY = "pokeka-grade-observations-v1";
 const QUICK_FILTER_STORAGE_KEY = "pokeka-quick-filter-preferences-v1";
@@ -1434,7 +1437,7 @@ function loadFavorites() {
   }
   try { state.favoritePlans = JSON.parse(localStorage.getItem(FAVORITE_PLANS_STORAGE_KEY) || "{}") || {}; }
   catch { state.favoritePlans = Object.create(null); }
-  try { state.favoriteBreakEvenAnchors = JSON.parse(localStorage.getItem('pokeka-fixed-purchase-anchor-v1') || '{}') || {}; }
+  try { state.favoriteBreakEvenAnchors = JSON.parse(localStorage.getItem(FAVORITE_ANCHORS_STORAGE_KEY) || '{}') || {}; }
   catch { state.favoriteBreakEvenAnchors = Object.create(null); }
   state.favorites.forEach((id) => {
     state.favoriteQuantities[id] = Math.max(1, Math.floor(Number(state.favoriteQuantities[id] || 1)));
@@ -1448,7 +1451,8 @@ function saveFavorites() {
   localStorage.setItem(FAVORITE_QUANTITIES_STORAGE_KEY, JSON.stringify(state.favoriteQuantities));
   localStorage.setItem(FAVORITE_COSTS_STORAGE_KEY, JSON.stringify(state.favoriteCosts));
   localStorage.setItem(FAVORITE_PLANS_STORAGE_KEY, JSON.stringify(state.favoritePlans));
-  localStorage.setItem('pokeka-fixed-purchase-anchor-v1', JSON.stringify(state.favoriteBreakEvenAnchors));
+  localStorage.setItem(FAVORITE_ANCHORS_STORAGE_KEY, JSON.stringify(state.favoriteBreakEvenAnchors));
+  globalThis.PokekaSync?.changed(...favoriteStorageKeys);
 }
 
 function loadActualResults() {
@@ -1462,6 +1466,7 @@ function loadActualResults() {
 
 function saveActualResults() {
   localStorage.setItem(ACTUAL_RESULTS_STORAGE_KEY, JSON.stringify(state.actualResults));
+  globalThis.PokekaSync?.changed(ACTUAL_RESULTS_STORAGE_KEY);
 }
 
 function loadGradeObservations() {
@@ -1475,6 +1480,7 @@ function loadGradeObservations() {
 
 function saveGradeObservations() {
   localStorage.setItem(GRADE_OBSERVATIONS_STORAGE_KEY, JSON.stringify(state.gradeObservations));
+  globalThis.PokekaSync?.changed(GRADE_OBSERVATIONS_STORAGE_KEY);
 }
 
 function migrateLegacyGradeResults() {
@@ -1587,9 +1593,13 @@ function favoriteTrial(card) {
   inputs.exitPolicy=exit;
   const signature = JSON.stringify([inputs.purchasePrice,fee,lockDays,state.saleExtraCost,state.saleFeeRate,exit,state.buybackDeductionRate]);
   if (Object.hasOwn(state.favoriteCosts, card.id) && Number.isFinite(inputs.hitRate) && Number.isFinite(inputs.lowerGradePrice) && Number.isFinite(inputs.psa10Multiplier) && inputs.psa10Multiplier>0) {
-    if (state.favoriteBreakEvenAnchors[card.id]?.signature !== signature) {
+    const savedAnchor = state.favoriteBreakEvenAnchors[card.id];
+    if (savedAnchor?.signature !== signature && (!savedAnchor || !globalThis.PokekaSync?.received(FAVORITE_ANCHORS_STORAGE_KEY, card.id))) {
       state.favoriteBreakEvenAnchors[card.id] = {signature,inputs,price:priceReferenceModel?.fixedBreakEven(inputs),recordedAt:new Date().toISOString(),basis:'入力買値と費用・保存時点の率/PSA9想定を固定。出口相場は別に再評価'};
-      try { localStorage.setItem('pokeka-fixed-purchase-anchor-v1', JSON.stringify(state.favoriteBreakEvenAnchors)); } catch { /* Storage is optional. */ }
+      try {
+        localStorage.setItem(FAVORITE_ANCHORS_STORAGE_KEY, JSON.stringify(state.favoriteBreakEvenAnchors));
+        globalThis.PokekaSync?.changed(FAVORITE_ANCHORS_STORAGE_KEY);
+      } catch { /* Storage is optional. */ }
     }
   }
   return { ...trial, period, fixedBreakEvenAnchor:state.favoriteBreakEvenAnchors[card.id] || null,
@@ -3942,25 +3952,25 @@ function migrateObservationControls(input, url = false) {
   }
   return result;
 }
-function restoreQuickFilters() {
+function restoreQuickFilters(sourceUrl = new URL(window.location.href), migrate = !globalThis.PokekaSync?.received(QUICK_FILTER_STORAGE_KEY)) {
   if (urlOnlySearch()) return;
   try {
     const migration=migrateObservationControls(JSON.parse(localStorage.getItem(QUICK_FILTER_STORAGE_KEY) || "{}"));
     const saved = migration.value;
+    const url = new URL(sourceUrl);
     const savedGuide=normalizeGuideMode(saved.guideMode);
-    if(!new URL(window.location.href).searchParams.has('guide')&&savedGuide)state.guideMode=savedGuide;
-    if(saved.guideMode==='70'){
+    if(!url.searchParams.has('guide')&&savedGuide)state.guideMode=savedGuide;
+    if(migrate&&saved.guideMode==='70'){
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY+':guide70-before80',JSON.stringify({at:new Date().toISOString(),guideMode:'70'}));
       saved.guideMode='80';localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(saved));
     }
-    for(const [param,field,id] of [['filterStressProfit','minStressExpectedProfitFilter','stressExpectedProfitFilterInput'],['filterStressRoi','minStressExpectedRoiFilter','stressExpectedRoiFilterInput'],['tx','minSaleTx','saleTxMinInput'],['psaMax','maxPsa10','psaMaxInput']]) if(!new URL(window.location.href).searchParams.has(param) && Object.hasOwn(saved,field)) document.getElementById(id).value=saved[field] ?? '';
-    if (!new URL(window.location.href).searchParams.has('preset')) state.purchaseMode = quickSearchMode(saved.purchaseMode);
-    if(migration.changed) localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(saved));
-    const url = new URL(window.location.href);
+    for(const [param,field,id] of [['filterStressProfit','minStressExpectedProfitFilter','stressExpectedProfitFilterInput'],['filterStressRoi','minStressExpectedRoiFilter','stressExpectedRoiFilterInput'],['tx','minSaleTx','saleTxMinInput'],['psaMax','maxPsa10','psaMaxInput']]) if(!url.searchParams.has(param) && Object.hasOwn(saved,field)) document.getElementById(id).value=saved[field] ?? '';
+    if (!url.searchParams.has('preset') && !url.searchParams.has('riskMode')) state.purchaseMode = quickSearchMode(saved.purchaseMode);
+    if(migrate&&migration.changed) localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(saved));
     const dropGuardInput = document.getElementById("dropGuardInput");
     if (dropGuardInput && !url.searchParams.has("dropGuard")) dropGuardInput.value = dropGuardMode(saved.dropGuard);
     // Buy basis only: preserve every other saved filter and the pre-migration copy.
-    if(Object.keys(saved).length && !localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':median-main-v1')) {
+    if(migrate && Object.keys(saved).length && !localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':median-main-v1')) {
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY+':before-median-main-v1',JSON.stringify(saved));
       saved.calculationBuyMode='median';
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(saved));
@@ -3968,13 +3978,13 @@ function restoreQuickFilters() {
     }
     // Repair preferences polluted by browsing an old URL before comparison isolation existed.
     // Archive the exact prior record and migrate only the main buy basis, once.
-    if(Object.keys(saved).length&&!localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':url-buy-isolation-v1')) {
+    if(migrate&&Object.keys(saved).length&&!localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':url-buy-isolation-v1')) {
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY+':before-url-buy-isolation-v1',JSON.stringify(saved));
       saved.calculationBuyMode='median';
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(saved));
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY+':url-buy-isolation-v1','1');
     }
-    if(Object.keys(saved).length&&!localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':main-median-all-urls-v2')) {
+    if(migrate&&Object.keys(saved).length&&!localStorage.getItem(QUICK_FILTER_STORAGE_KEY+':main-median-all-urls-v2')) {
       localStorage.setItem(QUICK_FILTER_STORAGE_KEY+':before-main-median-all-urls-v2',JSON.stringify(saved));
       saved.calculationBuyMode='median';
       saved.legacyBuyComparisonMode ||= 'median';
@@ -3985,7 +3995,7 @@ function restoreQuickFilters() {
       const control=document.getElementById('calculationBuyModeInput');if(control)control.value=saved.legacyBuyComparisonMode||'median';
     }
     url.search=new URLSearchParams(migrateObservationControls(Object.fromEntries(url.searchParams),true).value).toString();
-    if(!url.searchParams.has('effBuy')&&!localStorage.getItem(EFFICIENCY_BASIS_MIGRATION_KEY)) {
+    if(migrate&&!url.searchParams.has('effBuy')&&!localStorage.getItem(EFFICIENCY_BASIS_MIGRATION_KEY)) {
       const migrate=!url.searchParams.has('effBuy')&&saved.efficiencyBuy==='auto';
       localStorage.setItem(EFFICIENCY_BASIS_MIGRATION_KEY,JSON.stringify({version:1,at:new Date().toISOString(),
         status:migrate?'migrated-explicit-median':'explicit-choice-retained',previous:migrate?saved:null}));
@@ -4078,7 +4088,7 @@ function persistExplicitSearchSettings() {
   } catch { /* Storage restrictions do not alter the visible search conditions. */ }
 }
 
-function saveQuickFilters() {
+function saveQuickFilters(share = true) {
   if (urlOnlySearch()) return;
   try {
     let previous={};
@@ -4109,6 +4119,7 @@ function saveQuickFilters() {
       psa9RatioAggregate:state.psa9RatioAggregate,psa9RatioEstimate:state.psa9RatioEstimate,psa9RatioMarket:state.psa9RatioMarket,
     };
     localStorage.setItem(QUICK_FILTER_STORAGE_KEY,JSON.stringify(preserveNormalBuyPreferences(preferences,previous)));
+    if (share) globalThis.PokekaSync?.changed(QUICK_FILTER_STORAGE_KEY);
   } catch {
     // The current in-memory filter remains usable even if browser storage fails.
   }
@@ -7757,6 +7768,7 @@ function readChallengeRecords() {
 
 function writeChallengeRecords(records) {
   localStorage.setItem(challengeRecordsKey, JSON.stringify({version: 1, records}));
+  globalThis.PokekaSync?.changed(challengeRecordsKey);
 }
 
 function renderChallengeRecords(cards) {
@@ -7880,6 +7892,7 @@ function lookPreference(key, value) {
   try {
     if (value === undefined) return localStorage.getItem("pokeka-look-" + key);
     localStorage.setItem("pokeka-look-" + key, value);
+    if (key === "view") globalThis.PokekaSync?.changed("pokeka-look-view");
   } catch { /* View preferences are optional. */ }
 }
 
@@ -7905,7 +7918,8 @@ function initializeLook() {
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.lookView === view));
   };
   const individual = new URL(window.location.href).searchParams.has("card");
-  applyView(!siteLookupMode && !individual && lookPreference("view") === "gallery" ? "gallery" : "list");
+  const applySavedView = () => applyView(!siteLookupMode && !individual && lookPreference("view") === "gallery" ? "gallery" : "list");
+  applySavedView();
   for (const button of buttons) button.addEventListener("click", () => {
     applyView(button.dataset.lookView);
     lookPreference("view", button.dataset.lookView);
@@ -7921,6 +7935,7 @@ function initializeLook() {
     row.scrollIntoView({block: "start"});
     (details?.querySelector("summary") || row.querySelector(".thumb"))?.focus({preventScroll: true});
   });
+  return applySavedView;
 }
 
 function lookMoney(value, missing = "—") {
@@ -9616,7 +9631,7 @@ function renderContent() {
 }
 
 let pendingUIUpdate = null;
-function syncFromUI(event) {
+function syncFromUI(event, { savePreferences = true, share = true } = {}) {
   if (event?.target?.id === "sortInput") {
     const sort = els.sortInput.value;
     explicitResultSort = siteLookupMode || buyingComparisonSorts.test(sort) ? sort : null;
@@ -9629,6 +9644,7 @@ function syncFromUI(event) {
   recordBuyBasisPreferenceChange(event);
   if(event?.target?.id && state.specifiedImplicitInputs) state.specifiedImplicitInputs=state.specifiedImplicitInputs.filter(id=>id!==event.target.id);
   clearTimeout(pendingUIUpdate);
+  pendingUIUpdate = null;
   if (event?.type === "input") {
     pendingUIUpdate = setTimeout(()=>syncFromUI(),200);
     return;
@@ -9799,7 +9815,7 @@ function syncFromUI(event) {
   }
   render();
   if (!siteLookupMode) updateUrl();
-  saveQuickFilters();
+  if (savePreferences) saveQuickFilters(share);
 }
 
 function assertCalculationDependencies() {
@@ -9826,13 +9842,14 @@ function assertCalculationDependencies() {
 }
 async function init() {
   if (document.body) document.body.dataset.siteSearch = siteLookupMode ? "lookup" : "candidates";
-  initializeLook();
+  const applySavedView = initializeLook();
   searchResultStatus('loading');
   assertCalculationDependencies();
   const conditionElements = searchConditionElements();
   const conditionDefaults=new Map(conditionElements.map(el=>[el.id,conditionValue(el)]));
   for (const el of conditionElements) el.dataset.searchInitialValue = el.value;
-  restoreQuickFilters();
+  const sourceUrl = new URL(window.location.href);
+  restoreQuickFilters(sourceUrl);
   const restoredConditions=new Map(conditionElements.map(el=>[el.id,conditionValue(el)]));
   readUrl();
   captureConditionOrigins(conditionDefaults,restoredConditions);
@@ -9841,6 +9858,26 @@ async function init() {
   loadFavorites();
   loadActualResults();
   loadGradeObservations();
+  globalThis.PokekaSync?.start(keys => {
+    const favoritesChanged = favoriteStorageKeys.some(key => keys.has(key));
+    const gradesChanged = keys.has(GRADE_OBSERVATIONS_STORAGE_KEY);
+    const resultsChanged = keys.has(ACTUAL_RESULTS_STORAGE_KEY);
+    const filtersChanged = keys.has(QUICK_FILTER_STORAGE_KEY) && !urlOnlySearch() && pendingUIUpdate === null;
+    if (favoritesChanged) loadFavorites();
+    if (gradesChanged) loadGradeObservations();
+    if (resultsChanged) loadActualResults();
+    if (keys.has('pokeka-look-view')) applySavedView?.();
+    if (keys.has(challengeRecordsKey)) refreshChallengeRecords();
+    if (filtersChanged) {
+      restoreQuickFilters(sourceUrl, false);
+      state.purchaseMode = migrateQuickSearchMode(sourceUrl);
+      syncGuideButtons();
+    }
+    if (!searchRuntime.booted) return;
+    if (filtersChanged) syncFromUI(undefined, { savePreferences: false });
+    else if (favoritesChanged || gradesChanged || resultsChanged) render();
+    if (favoritesChanged && siteLookupMode && !state.q) renderFavorites();
+  });
   const candidateEntryTask = loadCandidateEntry(window.location.href);
   try {
     const manifestRes = await fetch("./data/ui/manifest.json", { cache: "no-store" });
@@ -10005,7 +10042,7 @@ async function init() {
     await loadDropGuardData(dropGuardMode(document.getElementById("dropGuardInput")?.value));
     await candidateEntryTask;
     searchRuntime.booted = true;
-    syncFromUI();
+    syncFromUI(undefined, { savePreferences: !globalThis.PokekaSync?.connected(), share: false });
     const metrics = document.createElement("details");
     metrics.className = "ui-load-metrics";
     const bytes = uiLoadMetrics.reduce((n, r) => n + r.bytes, 0);
@@ -10551,7 +10588,9 @@ function updateFavoriteCost(event, immediate = false) {
   if (!input) return;
   const id = String(input.dataset.favoriteCost || "");
   if (!state.favorites.has(id)) return;
-  state.favoriteCosts[id] = Math.max(0, Number(input.value || 0));
+  const cost = Math.max(0, Number(input.value || 0));
+  if (cost !== state.favoriteCosts[id] && globalThis.PokekaSync?.received(FAVORITE_ANCHORS_STORAGE_KEY, id)) delete state.favoriteBreakEvenAnchors[id];
+  state.favoriteCosts[id] = cost;
   saveFavorites();
   clearTimeout(favoriteQuantityRenderTimer);
   favoriteQuantityRenderTimer = setTimeout(renderFavorites, immediate ? 0 : 250);
@@ -10564,7 +10603,9 @@ els.favoritesList.addEventListener("input", (event) => {
 els.favoritesList.addEventListener("change", (event) => {
   const plan = event.target.closest("[data-favorite-plan]");
   if (plan && state.favorites.has(plan.dataset.favoritePlan)) {
-    state.favoritePlans[plan.dataset.favoritePlan] = plan.value;
+    const id = plan.dataset.favoritePlan;
+    if (plan.value !== state.favoritePlans[id] && globalThis.PokekaSync?.received(FAVORITE_ANCHORS_STORAGE_KEY, id)) delete state.favoriteBreakEvenAnchors[id];
+    state.favoritePlans[id] = plan.value;
     saveFavorites();
     renderFavorites();
   }
