@@ -24,7 +24,7 @@ const GROUPS = {
   ...Object.fromEntries(PRICE_BANDS.map(([, key, label]) => [key, label])),
 };
 const PROFILE_LABELS = {
-  'user-priority': 'プライオリティ', 'user-value': 'バリュー', 'user-xp': 'XP',
+  'user-priority': 'プライオリティ', 'user-value': 'バリュー',
 };
 const PHASES = {
   decline: ['下げ続き', '値動きのあったカードでは下落が優勢です。', '新しいカードは引き続き慎重に。'],
@@ -424,7 +424,11 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   if (!history) return null;
   const { dates, byDate } = marketDays(history, date), start = dates[0];
   if (!start) return null;
-  const archived = read(root, FILE), past = new Map((archived?.days || []).map(row => [row.date, row]));
+  const archived = read(root, FILE), past = new Map((archived?.days || []).map(row => {
+    if (!row.candidates?.profiles) return [row.date, row];
+    const profiles = Object.fromEntries(Object.entries(row.candidates.profiles).filter(([id]) => Object.hasOwn(PROFILE_LABELS, id)));
+    return [row.date, {...row, candidates: {...row.candidates, profiles}}];
+  }));
   const completion = read(root, 'data/card-catalog-completion.json')?.cards || {};
   const release = read(root, 'work/release-evidence.json', {});
   const releaseDates = new Map(Object.keys(history.cards).map(id => [id, release.cardOverrides?.[id]?.date || completion[id]?.rd]));

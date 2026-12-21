@@ -74,13 +74,13 @@ try {
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
   assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
 
-  const xp = {id: 'user-xp', url: 'https://example.invalid/?psaPlan=express', candidates: []};
-  owners.set('express', {id: xp.id, storeSheetSingleSources: [{...one, id: regular.id}]});
-  const mixed = sheet.build(root, {...digest, profiles: [profile, xp]}, owners).rows.find(row => row.id === regular.id);
+  const priority = {id: 'user-priority', url: 'https://example.invalid/?psaPlan=priority', candidates: []};
+  owners.set('priority', {id: priority.id, storeSheetSingleSources: [{...one, id: regular.id}]});
+  const mixed = sheet.build(root, {...digest, profiles: [profile, priority]}, owners).rows.find(row => row.id === regular.id);
   assert.equal(mixed.plans.length, 2);
   assert.deepEqual(mixed.plans[0], baseline.rows[0].plans[0]);
   assert.deepEqual(mixed.limits, baseline.rows[0].limits);
-  assert.equal(mixed.plans[1].plan, 'express');
+  assert.equal(mixed.plans[1].plan, 'priority');
   assert.deepEqual(mixed.plans[1].singleSource, one.singleSource);
 } finally {
   fs.rmdirSync(root);

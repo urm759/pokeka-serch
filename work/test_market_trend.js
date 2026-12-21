@@ -111,7 +111,7 @@ async function test() {
   write('data/priority-search-profile-audit.json', {profiles: [{urlOnly: {id: 'formal'}}]});
   const run = (date, ids) => build(root, Date.parse(time(date)), () => [
     {id: 'user-priority', rows: ids.map(id => ({id, qualified: true}))},
-    {id: 'user-value', rows: []}, {id: 'user-xp', rows: []},
+    {id: 'user-value', rows: []},
   ]);
   run(start, ['a', 'b']);
   let digest = run(end, ['b', 'c', 'd']);

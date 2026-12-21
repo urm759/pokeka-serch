@@ -4939,7 +4939,7 @@ function renderUsualConditions(count, url) {
   summary.title = match ? match.different.map(key => usualConditionLabels.get(key) || key).join('／') : '';
 }
 
-const USUAL_PROFILE_NAMES = { 'user-priority': 'プライオリティ', 'user-value': 'バリュー', 'user-xp': 'XP' };
+const USUAL_PROFILE_NAMES = { 'user-priority': 'プライオリティ', 'user-value': 'バリュー' };
 const SEARCH_SETTINGS_DISCLOSURE_KEY = 'pokeka-search-settings-open';
 let usualProfiles = [];
 const usualConditionLabels = new Map();
@@ -7818,7 +7818,7 @@ async function loadCandidateEntry(url) {
   };
   const [snapshot,digest] = await Promise.all([read('candidate-entry.json'),read('daily-digest.json')]);
   const key = candidateEntryUrlKey(url);
-  const profiles = (digest?.profiles || []).filter(profile => profile.entry || /^(?:[VB]-median-main-|user-xp$)/.test(profile.id));
+  const profiles = (digest?.profiles || []).filter(profile => profile.entry || /^[VB]-median-main-/.test(profile.id));
   const profile = profiles.find(p => [p.url, p.entry?.effectiveUrl].some(value => candidateEntryUrlKey(value) === key));
   candidateEntryPublished = {snapshot,digest,profile};
 }

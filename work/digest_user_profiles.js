@@ -54,7 +54,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   if (payload.catalogHash !== catalogHash) throw Error('みんトレ出品数とカード原票の版不一致');
   const options = { catalogHash, now: Date.parse(at) };
   const remaining = new Set(before);
-  const priceRefresh = !shadow && profile.priceRefresh !== false;
+  const priceRefresh = !shadow;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
   const warningPsa9Net = {};

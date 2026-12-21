@@ -163,7 +163,7 @@ h3{font-size:14px;margin:12px 0 2px}
 
   var data,gradingDays,bottomHistory,salesDays,group='all',comparison='price',salesGroup='all';
   var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
-  var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)'],['user-xp','XP','var(--down)']];
+  var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)']];
   var CHART_ROLES={
     phase:'仕入れどきの目安',
     'price-trend':'高騰・下落の向き',
@@ -252,6 +252,10 @@ h3{font-size:14px;margin:12px 0 2px}
     var days=Array.isArray(history?.days)?history.days:[];
     var rows=days.filter(function(d){return typeof d?.date==='string'&&d.cards&&typeof d.cards==='object';}).map(function(d){
       var cards=Object.values(d.cards),plans=Object.create(null);
+      if(planIndex>=0)cards=cards.filter(function(card){
+        var plan=card?.[planIndex];
+        return typeof plan!=='string'||PLAN_SERIES.some(function(p){return p[0]===plan;});
+      });
       var complete=planIndex>=0&&cards.every(function(card){return typeof card?.[planIndex]==='string';});
       if(complete)cards.forEach(function(card){var plan=card[planIndex];plans[plan]=(plans[plan]||0)+1;});
       return {date:d.date,total:cards.length,plans:complete?plans:null};

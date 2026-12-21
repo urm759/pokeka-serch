@@ -22,7 +22,7 @@ const DAY = 86400000;
 // the rate itself is already in the profit and limits). Owner 12-13: the rate shown follows the calculation.
 const OFFICIAL_SOURCE = 'このカードのPSA公式実績', OFFICIAL_LOW_RATE = 0.5;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
-const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ'], ['express', 'XP']]);
+const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ']]);
 
 function submissionPlan(profile) {
   for (const url of [profile.url, profile.effectiveUrl, profile.entry?.effectiveUrl]) {
@@ -142,6 +142,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     const own = /^user-/.test(profile.id || '');
     const from = own ? 'マイ条件' : '正式条件';
     const plan = submissionPlan(profile);
+    if (own && profile.url && !plan) continue;
     for (const list of lists) for (const c of list || []) {
       const challenge = list === profile.challenge?.candidates;
       const limits = profileLimits.get(profile.id)?.[c?.id];

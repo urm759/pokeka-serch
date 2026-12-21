@@ -33,4 +33,4 @@ for (const plan of profiles) {
   urlParams.set('purchaseMin','999999');
   assert.equal(match(urlParams,profiles).different.join(','),'purchaseMin');
 }
-console.log('PASS 条件の折りたたみ、スクロール位置、保存した3条件との照合');
+console.log('PASS 条件の折りたたみ、スクロール位置、保存した条件との照合');

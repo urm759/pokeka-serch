@@ -14,7 +14,7 @@ const stateStorage = 'pokeka-checks-v1';
 const now = Date.parse('2026-12-21T17:00:00Z');
 const valuePlan = digest.profiles.find(p => p.id === 'user-value');
 const candidate = valuePlan.candidates[0].id;
-const multiPlan = 'x-585230';
+const multiPlan = 'pk-4376';
 const challengeOnly = 'pk-999999998';
 const absent = 'pk-999999999';
 valuePlan.challenge.candidates.push({ id: challengeOnly, name: '挑戦枠のテストカード' });
@@ -262,9 +262,9 @@ async function run() {
   await disabled.toggle(disabled.buttons(multiPlan)[0]);
   const multiRow = disabled.elements['checked-list'].children.find(row => row.children[0].href === '#sheet-' + multiPlan);
   assert.ok(multiRow);
-  assert.equal(multiRow.children[0].textContent, 'ビクティニ SV-P 288');
+  assert.equal(multiRow.children[0].textContent, 'ムサシとコジロウ 062/054');
   assert.equal(multiRow.children.find(child => child.className === 'check-line').textContent.trim(),
-    'ギリギリライン プライオリティ ¥99,999 ／ XP ¥110,400');
+    'ギリギリライン プライオリティ ¥32,400 ／ バリュー ¥30,000');
   await disabled.toggle(disabled.buttons(multiPlan)[0]);
 
   const challengeButton = disabled.buttons(challengeOnly)[0];

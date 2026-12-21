@@ -323,7 +323,7 @@ function addRowLossWarnings(digest, personal) {
     for (const row of [...(p.candidates || []), ...(p.gained || []), ...(p.challenge?.candidates || [])]) set(row, owner);
   }
   for (const row of [...(digest.aiPicks?.picks || []), ...(digest.aiPicks?.waits || [])]) set(row, byPlan.get(row.plan));
-  const watchOwners = new Map([['プライオリティ', 'priority'], ['バリュー', 'value'], ['XP', 'express']]);
+  const watchOwners = new Map([['プライオリティ', 'priority'], ['バリュー', 'value']]);
   for (const row of digest.bottomWatch?.cards || []) set(row, byPlan.get(watchOwners.get(row.plan)), row.id, row.buy ?? row.referenceBuy);
   for (const row of digest.storeSheet?.rows || []) {
     for (const plan of row.plans || []) set(plan, byPlan.get(plan.plan), row.id, plan.limits?.stress ?? plan.buy);
@@ -446,11 +446,6 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const entryTargets = readJson(path.join(root, 'work/search-profile-targets.json'), {});
   const trackedFor = u => entryTargets.at === audit.at
     && entryTargets.profiles?.find(p => p.id === u.id && p.urlHash === u.urlHash && p.entryPending);
-  for (const p of personal) {
-    const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly?.id === p.id && row.urlOnly.originalUrl === p.originalUrl);
-    const pending = tracked && trackedFor(tracked.urlOnly)?.entryPending;
-    if (pending && p.challengeRows) p.challengeRows = p.challengeRows.filter(row => !Object.hasOwn(pending, row.id));
-  }
   const challenge = buildChallengeHistory(root, personal, previous, today);
   for (const profile of personal) {
     for (const candidate of challenge.get(profile.id)?.candidates || []) {
@@ -470,15 +465,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   const audited = audit.profiles.filter(p => !p.entryOnly).map(p => p.urlOnly).filter(Boolean)
     .map(u => ({...u, rows: (u.rows || []).map(row => checkedRow(u, row))}));
-  const personalWithEntries = personal.map(p => {
-    const tracked = audit.profiles.find(row => row.entryOnly && row.urlOnly.id === p.id && row.urlOnly.originalUrl === p.originalUrl)?.urlOnly;
-    if (!tracked) return p;
-    const rows = new Map(p.rows.map(row => [row.id, row]));
-    const trackedIds = new Set(tracked.ids);
-    for (const row of tracked.rows.filter(r => r.qualified)) rows.set(row.id, checkedRow(tracked, {...rows.get(row.id), ...row}));
-    return {...p, ...tracked, reportName:p.reportName, rows:[...rows.values()].map(row => ({...row,qualified:row.qualified && trackedIds.has(row.id)}))};
-  });
-  const profiles = [...audited, ...personalWithEntries].map(u => {
+  const profiles = [...audited, ...personal].map(u => {
     const rows = Array.isArray(u.rows) ? u.rows : [], byId = new Map(rows.map(r => [r.id, r]));
     const qualified = rows.filter(r => r.qualified).sort((a, b) => (b.priority || 0) - (a.priority || 0));
     // The specified-condition URLs share the report name; say which one it is.
@@ -553,7 +540,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     console.warn('Tracked file size notice unavailable: ' + error.message);
   }
   // Keep only the previous day's last state (ids per profile) for later runs today; no growing history.
-  digest.baselineState = baseline ? { date: baseline.date, at: baseline.at, ids: baseline.ids } : null;
+  digest.baselineState = baseline ? { date: baseline.date, at: baseline.at,
+    ids: Object.fromEntries(Object.entries(baseline.ids).filter(([id]) => Object.hasOwn(current.ids, id))) } : null;
   const marketCandidateHistory = marketTrend.candidateStates(previous, current);
   if (marketCandidateHistory.length) digest.marketCandidateHistory = marketCandidateHistory;
   // A reference-data failure should not stop the existing candidate digest.
@@ -610,7 +598,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   };
   if (challenge.size) {
     const challengeBaseline = previous?.date === jstDate(now - DAY) ? previous.profiles : previous?.date === today ? previous.challengeBaseline : null;
-    digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge).map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
+    digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge && challenge.has(p.id))
+      .map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
   }
   addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
   addCeilingWatch(root, digest, now);
