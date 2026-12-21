@@ -738,9 +738,10 @@ summary{cursor:pointer}
         planOwners.get(x.id+'|'+primary?.plan)?.profile||owners.get(x.id)?.profile||challenge;
       var formalOnly=(x.from||[]).length>0&&(x.from||[]).indexOf('マイ条件')<0;
       var risks=(x.risks||[]).concat(x.low?['PSA10取得率が低い']:[]);
-      if(psa9Losses.has(x.id))risks.push('PSA9の損が大きい');
+      // One-shop rows carry the PSA9 reference at their store line, the same 50% rule as candidates.
+      if(psa9Losses.has(x.id)||plans.some(function(p){return largeLoss({psa9Loss:p.singleSource?.psa9Loss});}))risks.push('PSA9の損が大きい');
       // 店（シンソク）の PSA9 売値で割ると比率の上限を超える。表示だけ・計算は変えない（12-17）。
-      var sk=shinsokuLow.get(x.id);
+      var sk=shinsokuLow.get(x.id)||x.shinsokuPsa9;
       if(sk)risks.push('店のPSA9が安い（シンソク '+Number(sk.price).toLocaleString('ja-JP')+'円・比率 '+Math.round(sk.pct)+'%）');
       if(challenge?.eye)risks.push('目利きしだい');
       if(x.cap===null&&!plans.some(function(p){return p.limits.stress>0;}))risks.push('ギリギリラインを算出できません');

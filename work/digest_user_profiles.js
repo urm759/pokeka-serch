@@ -31,7 +31,8 @@ function storeSheetSingleSource(api, card, reasons, listingReasons, atPrice, now
   const limits = checkedSheetLimits(api, card, atPrice, false);
   if (!(limits.stress > 0) || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
   return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
-    singleSource: {source, price, observedAt, soldOut: soldOut === true}};
+    // The same PSA9 reference line as candidates, at the store line (display only: shows the red PSA9 chip).
+    singleSource: {source, price, observedAt, soldOut: soldOut === true, psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
 }
 function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false) {
   const url = new URL(profile.url);

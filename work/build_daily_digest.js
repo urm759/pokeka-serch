@@ -483,6 +483,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   try {
     const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet, previous?.date);
     if (storeSheet) digest.storeSheet = storeSheet;
+    // One-shop rows have no candidate buy: check the shop PSA9 ratio at the highest store line (display only).
+    for (const row of storeSheet?.rows || []) {
+      if (!row.singleSource) continue;
+      const probe = {id: row.id, buy: Math.max(0, ...row.plans.filter(p => p.singleSource).map(p => p.limits?.stress || 0))};
+      markShinsokuPsa9(root, {profiles: [{candidates: [probe]}]}, now);
+      if (probe.shinsokuPsa9) row.shinsokuPsa9 = probe.shinsokuPsa9;
+    }
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
   }
