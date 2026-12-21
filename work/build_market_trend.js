@@ -474,8 +474,9 @@ function build(root = ROOT, now = Date.now(), profileStates) {
         days: 1, targetDate: shift(asOf, -1), compareDate: previousObservation,
         ...marketWindow(daily, currentListings, asOf),
       } : null;
-      // The first snapshot establishes the base. Later groups (e.g. stage 2)
-      // start at 100 on their first qualifying day.
+      // The first snapshot establishes the base. After a gap, the first new
+      // consecutive pair continues from the previous level. The comparison
+      // above still describes the gap without compounding it into the index.
       if (!dayChange || dayChange.compareDate === dayChange.targetDate) index = priceIndex(levels, daily.groups);
       markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups), ...(dayChange && { day: dayChange }) });
     }
@@ -525,4 +526,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, PRICE_BANDS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };
+module.exports = { build, candidateStates, listingDays, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };

@@ -271,11 +271,12 @@ async function main() {
     reasons: issues.map((issue) => issue.reason), issues,
     activeAlertKeys: issues.map((issue) => issue.key),
     backfills: { ...backfills.backfills, rateAudit } };
+  const { publicJson } = require('./publication_privacy');
   const changed = JSON.stringify({ ...current, sourceAgeHours: null, runAgeHours: null })
-    !== JSON.stringify({ ...result, sourceAgeHours: null, runAgeHours: null });
-  if (changed) fs.writeFileSync(file, JSON.stringify(result), "utf8");
+    !== publicJson({ ...result, sourceAgeHours: null, runAgeHours: null });
+  if (changed) fs.writeFileSync(file, publicJson(result), "utf8");
   status.unifiedMonitor = monitor;
-  fs.writeFileSync(path.join(ROOT, "data", "update-status.json"), JSON.stringify(status), "utf8");
+  fs.writeFileSync(path.join(ROOT, "data", "update-status.json"), publicJson(status), "utf8");
   console.log(JSON.stringify({ status: result.status, issues: result.issues,
     newIssueCount: newlyDetected.length, backfills: result.backfills }));
   let trendAudit=null;

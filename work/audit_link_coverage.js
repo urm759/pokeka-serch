@@ -54,5 +54,5 @@ const current = {
 for (const site of Object.values(current.sites)) site.unmatched = total - site.matched;
 
 const previous = read("data/link-coverage.json", null)?.current || null;
-fs.writeFileSync(OUTPUT, JSON.stringify({ updatedAt: new Date().toISOString(), previous, current }), "utf8");
+fs.writeFileSync(OUTPUT, require('./publication_privacy').publicJson({ updatedAt: new Date().toISOString(), previous, current }), "utf8");
 console.log(JSON.stringify(current));

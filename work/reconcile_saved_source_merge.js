@@ -174,7 +174,9 @@ function run(){
       for(const shop of shops){const x=shopSummary[1].shops[shop],y=shopSummary[2].shops[shop];
         const selected=!x?b:!y?a:Date.parse(x.lastSuccess||x.fullListingConfirmedAt||'')>=Date.parse(y.lastSuccess||y.fullListingConfirmedAt||'')?a:b;
         if(file!=='data/shop-buyback-summary.json')merged.shops[shop]=selected.shops[shop]||[];
-        else{merged.shops[shop]=selected.shops[shop];for(const id of Object.keys(merged.cards)){
+        else{merged.shops[shop]=shop==='torecabank'
+          ?require('./torecabank_slots').mergeMetadata(selected.shops[shop],(selected===a?b:a).shops[shop])
+          :selected.shops[shop];for(const id of Object.keys(merged.cards)){
           const row=selected.cards[id]?.shops?.[shop];merged.cards[id].shops ||= {};
           if(row)merged.cards[id].shops[shop]=row;else delete merged.cards[id].shops[shop];
         }}

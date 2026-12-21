@@ -19,8 +19,11 @@ function slotAt(at) {
 
 function due(meta, now) {
   const slot = slotAt(now);
-  const last = Date.parse(meta?.lastAttempt || meta?.lastSuccess);
-  return Boolean(slot) && !(last > now || jstDayStart(last) === jstDayStart(now) && slotAt(last) === slot);
+  const attempts = [meta?.slotAttempts?.[slot]?.at, meta?.lastAttempt || meta?.lastSuccess];
+  return Boolean(slot) && !attempts.some(at => {
+    const last = Date.parse(at);
+    return last > now || jstDayStart(last) === jstDayStart(now) && slotAt(last) === slot;
+  });
 }
 
 function nextAfter(meta) {
@@ -56,4 +59,30 @@ function reviewLow(meta, slot, at, count, evidence) {
   return {low:accepted ? [] : low.slice(-2), accepted};
 }
 
-module.exports = {slotsJst, slotAt, due, nextAfter, goodCounts, goodCount, reviewLow, acceptedReason};
+function mergeMetadata(selected, other) {
+  if (!selected || !other) return selected || other;
+  const attemptAt = (meta, slot) => meta.slotAttempts?.[slot]?.at
+    || [meta.lastAttempt, meta.slotLowCounts?.[slot]?.at(-1)?.at, meta.slotGoodCounts?.[slot]?.at]
+      .filter(at => at && slotAt(Date.parse(at)) === slot).sort().at(-1) || '';
+  const next = {...selected};
+  if ((other.lastAttempt || '') > (selected.lastAttempt || '')) {
+    for (const key of ['lastAttempt', 'reviewStatus', 'holdStartedAt', 'countDropReview', 'error', 'errorSource', 'refreshed']) {
+      if (Object.hasOwn(other, key)) next[key] = other[key];
+      else delete next[key];
+    }
+  }
+  for (const slot of Object.keys(slotsJst)) {
+    const newest = attemptAt(other, slot) > attemptAt(selected, slot) ? other : selected;
+    for (const key of ['slotAttempts', 'slotLowCounts']) {
+      if (!selected[key] && !other[key]) continue;
+      next[key] = {...next[key]};
+      if (Object.hasOwn(newest[key] || {}, slot)) next[key][slot] = newest[key][slot];
+      else delete next[key][slot];
+    }
+    const a = selected.slotGoodCounts?.[slot], b = other.slotGoodCounts?.[slot];
+    if (a || b) (next.slotGoodCounts = {...next.slotGoodCounts})[slot] = (b?.at || '') > (a?.at || '') ? b : a;
+  }
+  return next;
+}
+
+module.exports = {slotsJst, slotAt, due, nextAfter, goodCounts, goodCount, reviewLow, acceptedReason, mergeMetadata};

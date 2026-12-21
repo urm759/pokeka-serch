@@ -1,0 +1,164 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { atomicWrite } = require('./acquisition_retry');
+const { INDEX_MIN_PAIRS } = require('./build_market_trend');
+const { slotAt, slotsJst } = require('./torecabank_slots');
+const { SHOPS } = require('./update_shop_buybacks');
+const { unpack } = require('./audit_completion_outcomes');
+const { withExpansion } = require('./gemrate-collector-extension/core');
+
+const FILE = 'data/progress-watch.json';
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+const jstDay = at => new Date(at + 9 * HOUR).toISOString().slice(0, 10);
+const valid = (at, now) => Date.parse(at) <= now ? at : null;
+const age = (at, now) => now - Date.parse(at);
+
+function gemrate(config, previous, now, initialAt) {
+  if (!Array.isArray(config?.targets)) return { status: 'unknown' };
+  const staged = config.advancedExpansion?.targets || config.weeklyExpansion?.targets || [];
+  const targets = withExpansion(config.targets, staged);
+  const published = targets.filter(row => row.cards > 0).map(row => row.setCode);
+  const known = new Set(previous?.publishedSets || []);
+  const added = previous?.publishedSets && published.some(code => !known.has(code));
+  const lastNewSetAt = added ? new Date(now).toISOString() : valid(previous?.lastNewSetAt || initialAt, now);
+  // The first Watch run starts an evidence window if no dated expansion receipt is available.
+  const since = lastNewSetAt || valid(previous?.since, now) || new Date(now).toISOString();
+  const remaining = targets.length - published.length;
+  const elapsed = age(since, now);
+  const status = !remaining ? 'ok' : elapsed >= 7 * DAY ? 'stopped' : elapsed >= 3 * DAY ? 'warn' : lastNewSetAt ? 'ok' : 'unknown';
+  return { status, remaining, lastNewSetAt, since, publishedSets: [...new Set([...known, ...published])].sort() };
+}
+
+function buyback(shops, permissions, now, since) {
+  const results = {};
+  const day = jstDay(now);
+  const observation = (acceptedAt, attemptAt, start = since) => {
+    const accepted = valid(acceptedAt, now), attempted = valid(attemptAt, now);
+    const status = age(accepted || start, now) >= 48 * HOUR ? 'stopped' : accepted ? 'ok' : 'unknown';
+    return { status, lastAcceptedAt: accepted, lastAttemptAt: attempted };
+  };
+  for (const id of [...new Set([...SHOPS.map(shop => shop.id), ...Object.keys(shops)])].sort()) {
+    const shop = shops[id] || {}, policy = permissions[id] || {};
+    const pausedFrom = policy.acquisitionPausedFrom || shop.acquisitionPausedFrom;
+    if (pausedFrom && day >= pausedFrom || ['pending', 'retired'].includes(policy.status || shop.acquisitionPermission)) {
+      results[id] = { status: 'inactive' };
+      continue;
+    }
+    const accepted = shop.lastSuccess;
+    results[id] = observation(accepted, shop.lastAttempt);
+    if (id !== 'torecabank') continue;
+    results[id].slots = Object.fromEntries(Object.keys(slotsJst).map(slot => {
+      const good = shop.slotGoodCounts?.[slot]?.at;
+      // Date-only seed counts are baselines, not normal observation receipts.
+      const acceptedAt = good?.includes('T') ? good : slotAt(Date.parse(accepted)) === slot ? accepted : null;
+      const low = shop.slotLowCounts?.[slot] || [];
+      const attemptAt = shop.slotAttempts?.[slot]?.at || low.at(-1)?.at
+        || (slotAt(Date.parse(shop.lastAttempt)) === slot ? shop.lastAttempt : null);
+      const start = [since, low[0]?.at, attemptAt].filter(at => valid(at, now)).sort()[0];
+      return [slot, { ...observation(acceptedAt, attemptAt, start), lowCountDays: low.length }];
+    }));
+  }
+  return results;
+}
+
+function sourcePayload(source, now) {
+  const first = valid(source?.firstSeenAt, now), last = valid(source?.lastCheckedAt, now);
+  if (!source?.payloadHash || !first || !last || last < first) return { status: 'unknown' };
+  const unchanged = age(first, Date.parse(last)), unchecked = age(last, now);
+  const hours = Math.max(unchanged, unchecked) / HOUR;
+  const status = hours >= 48 ? 'stopped' : hours >= 24 ? 'warn' : 'ok';
+  const reason = status === 'ok' ? null : unchanged >= (status === 'stopped' ? 48 : 24) * HOUR
+    ? 'unchanged-payload' : 'no-recent-check';
+  return { status, reason, lastChangeAt: first, lastCheckedAt: last };
+}
+
+function dailyIndex(trend) {
+  const latest = trend?.days?.at(-1);
+  const observed = trend?.days?.findLast(row => row.date === row.asOf);
+  if (!latest || !observed) return { status: 'unknown' };
+  const compared = Object.entries(observed.day?.groups || {}).filter(([, row]) => row.compared >= INDEX_MIN_PAIRS);
+  const missing = compared.filter(([group]) => !Number.isFinite(observed.index?.[group])).map(([group]) => group);
+  const consecutive = observed.day?.compareDate === observed.day?.targetDate;
+  const waiting = latest.date !== latest.asOf || missing.length > 0 && !consecutive;
+  const broken = missing.length > 0 && consecutive;
+  return { status: broken ? 'stopped' : waiting ? 'warn' : compared.length ? 'ok' : 'unknown',
+    reason: broken ? 'eligible-index-null' : waiting ? 'waiting-for-consecutive-observations' : null,
+    reportDate: latest.date, observationDate: observed.asOf, comparisonDate: observed.day?.compareDate || null, missing };
+}
+
+function newCardLinks(samples, coverage, now) {
+  const sources = ['cardrush', 'hareruya2', 'yuyutei', 'torecacamp', 'psaOfficial'];
+  const rows = samples.filter(row => valid(row?.at, now) && row.rows).sort((a, b) => a.at.localeCompare(b.at));
+  const cutoff = now - 7 * DAY;
+  const baseline = rows.findLastIndex(row => Date.parse(row.at) <= cutoff);
+  const last = rows.at(-1);
+  const sites = coverage?.current?.sites;
+  const remaining = sites ? sources.reduce((sum, source) => sum + (sites[source]?.unmatched || 0), 0) : null;
+  const fresh = last && age(last.at, now) < DAY;
+  const comparable = baseline >= 0 && fresh && Date.parse(last.at) - Date.parse(rows[baseline].at) >= 7 * DAY;
+  let added = 0;
+  let lastLinkedAt = null;
+  let previous = null;
+  for (const row of rows.slice(Math.max(0, baseline))) {
+    const current = unpack(row).rows;
+    if (previous) {
+      for (const [id, card] of Object.entries(current)) for (const source of sources) {
+        if (card.sources?.[source]?.linked && !previous[id]?.sources?.[source]?.linked) {
+          added++;
+          lastLinkedAt = row.at;
+        }
+      }
+    }
+    previous = current;
+  }
+  const status = remaining === 0 || added > 0 && fresh ? 'ok' : !comparable || remaining === null ? 'unknown' : 'warn';
+  return { status, remaining, newLinks: added || (comparable ? 0 : null), lastLinkedAt, lastCheckedAt: last?.at || null };
+}
+
+function publication(receipts, proof, now) {
+  const results = {};
+  for (const key of ['daily', 'priority', 'catchup', 'safe']) {
+    const saved = receipts?.pipelines?.[key];
+    const recordedAt = valid(saved?.recordedAt, now);
+    if (!saved?.runId || !recordedAt) continue;
+    const verified = proof?.runs?.find(row => row.key === key && String(row.runId) === String(saved.runId)
+      && row.recordedAt === recordedAt && valid(row.verifiedAt, now) && row.verifiedAt >= recordedAt);
+    results[key] = { status: verified ? 'ok' : age(recordedAt, now) >= HOUR ? 'warn' : 'pending',
+      runId: String(saved.runId), savedAt: recordedAt, verifiedAt: verified?.verifiedAt || null };
+  }
+  return results;
+}
+
+function evaluate(input, now, initialGemrateAt) {
+  const checkedAt = new Date(now).toISOString();
+  const firstCheckedAt = valid(input.previous?.firstCheckedAt, now) || checkedAt;
+  return { version: 1, checkedAt, firstCheckedAt, items: {
+    gemrateExpansion: gemrate(input.gemrate, input.previous?.items?.gemrateExpansion, now, initialGemrateAt),
+    buyback: buyback(input.shops || {}, input.permissions || {}, now, firstCheckedAt),
+    sourcePayload: sourcePayload(input.source, now),
+    dailyIndex: dailyIndex(input.trend),
+    newCardLinks: newCardLinks(input.links || [], input.coverage, now),
+    pagesPublication: publication(input.receipts, input.proof, now),
+  } };
+}
+
+function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
+  const read = file => {
+    try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  };
+  const links = [read('work/completion-outcomes-last.json')];
+  for (let days = 9; days >= 0; days--) links.push(read(`work/completion-outcome-history/${jstDay(now - days * DAY)}.json`));
+  const report = evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
+    shops: read('data/shop-buyback-summary.json')?.shops, permissions: read('work/buyback-source-permissions.json')?.sources,
+    source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
+    links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
+    proof: read('data/effective-price-cadence.json'),
+  }, now, initialGemrateAt);
+  atomicWrite(path.join(root, FILE), report, 0);
+  return report;
+}
+
+if (require.main === module) console.log(JSON.stringify(build()));
+module.exports = { evaluate, build, FILE };

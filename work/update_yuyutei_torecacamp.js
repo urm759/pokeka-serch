@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { publicJson } = require('./publication_privacy');
 const { hasProductDetail, parseYuyuteiProduct, replayYuyuteiProduct } = require('./yuyutei_product_detail');
 
 const ROOT = path.join(__dirname, "..");
@@ -12,9 +13,9 @@ const FETCH_METRICS_PATH = path.join(__dirname, "source-fetch-metrics.json");
 function read(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }
 }
-function write(file, value) {
+function write(file, value, serialize = JSON.stringify) {
   const temporary = `${file}.tmp`;
-  fs.writeFileSync(temporary, JSON.stringify(value), "utf8");
+  fs.writeFileSync(temporary, serialize(value), "utf8");
   fs.renameSync(temporary, file);
 }
 function jstDate(value = new Date()) { return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value)); }
@@ -477,7 +478,7 @@ async function updateYuyutei(cards, paths) {
   write(paths.summary, {
     updatedAt: new Date().toISOString(), stockType: "point", cards: summary,
     crawl: { ...progress.lastRun, recentFailures: (progress.failures || []).slice(-10) },
-  });
+  }, publicJson);
   return {
     linked, matched, updated, attempted: targets.length, fetchedPages, cachedPages, parsedProducts, failed,
     linkageMissCount: linkageMisses.length, coverage: catalog.length,
@@ -1211,7 +1212,7 @@ async function updateTorecaCamp(cards, paths) {
   write(paths.summary, {
     updatedAt: new Date().toISOString(), stockType: "availability", cards: summary,
     crawl: { ...progress.lastRun, recentFailures: (progress.failures || []).slice(-10) },
-  });
+  }, publicJson);
   return {
     sitemapsSucceeded, listedProducts, detailFetched, parsed, stateA, referenceUpdated, linked, updated, failed, cacheHits, excluded,
     collectionBatch:bulkRun,acquiredCount:acquiredIds.size,
