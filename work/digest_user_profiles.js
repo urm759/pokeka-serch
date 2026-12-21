@@ -57,6 +57,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const priceRefresh = !shadow && profile.priceRefresh !== false;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
+  const warningPsa9Net = {};
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, cards: {}, search: []} : null;
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
@@ -113,6 +114,11 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
         cap: Number.isFinite(c.purchaseDecision?.operationalMaxPrice) ? c.purchaseDecision.operationalMaxPrice : null,
         buy: offer && offer.available !== false && Number.isFinite(offer.value) ? offer.value : null});
     }
+    // The digest chooses the display prices after the profile evaluation, including the watch's reference buy.
+    if (!reasons.length || checkedReportPrice || challenge.has(c) || watch.at(-1)?.id === c.id || storeSheetSingleSources.at(-1)?.id === c.id) {
+      const net = holdings?.cards[c.id] ? holdings.cards[c.id][1] : holdingsModel.psa9Net(api, c);
+      if (Number.isFinite(net)) warningPsa9Net[c.id] = net;
+    }
     if (!reasons.length) selected.push(c);
     else if (previouslySelected) rows.push({id: c.id, name: c.name, qualified: false, reasons});
   }
@@ -142,7 +148,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const param = key => url.searchParams.has(key) && Number.isFinite(Number(url.searchParams.get(key))) ? Number(url.searchParams.get(key)) : null;
   const plan = {lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 

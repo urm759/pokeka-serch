@@ -53,21 +53,22 @@ function popSurgeComparison(pop, summary, referenceDay) {
   return referenceDay !== null && age >= 0 && age <= 30 ? recent : null;
 }
 
+function popSurgeSignal(id, gemrate, referenceDay) {
+  const pop = gemrate?.cards?.[id], summary = gemrate?.population?.cards?.[id];
+  const recent = popSurgeComparison(pop, summary, referenceDay);
+  if (!recent || recent.rate < POP_SURGE_MIN_PCT) return null;
+  const w30 = summary[3][1], w75 = summary[3][2];
+  const earlierSpan = w75 ? (popModel.day(w30[0]) - popModel.day(w75[0])) / DAY : 0;
+  return {pct30: recent.rate, recentDaily: recent.daily,
+    earlierDaily: earlierSpan >= 7 ? (w30[1] - w75[1]) / earlierSpan : null, asOf: pop[3]};
+}
+
 function addPopSurges(rows, gemrate, date) {
   const candidates = [];
   const referenceDay = popModel.day(date);
   for (const row of rows) {
-    const pop = gemrate?.cards?.[row.id];
-    const summary = gemrate?.population?.cards?.[row.id];
-    const recent = popSurgeComparison(pop, summary, referenceDay);
-    if (!recent || recent.rate < POP_SURGE_MIN_PCT) continue;
-    const w30 = summary[3][1], w75 = summary[3][2];
-    const earlierSpan = w75 ? (popModel.day(w30[0]) - popModel.day(w75[0])) / DAY : 0;
-    candidates.push({ row, signal: {
-      pct30: recent.rate, recentDaily: recent.daily,
-      earlierDaily: earlierSpan >= 7 ? (w30[1] - w75[1]) / earlierSpan : null,
-      asOf: pop[3],
-    } });
+    const signal = popSurgeSignal(row.id, gemrate, referenceDay);
+    if (signal) candidates.push({row, signal});
   }
 
   // Keep the ordinary sheet's warning threshold when single-shop rows are added.
@@ -84,6 +85,16 @@ function addPopSurges(rows, gemrate, date) {
     if (signal.pct30 >= thresholdPct) row.popSurge = signal;
   }
   return { thresholdPct, measuredOn: POP_SURGE_MEASURED_ON };
+}
+
+function psa9MarketWarnings(psa9, psa10, previous) {
+  const oldPsa9 = previous?.psa9, oldPsa10 = previous?.psa10;
+  if (![psa9, psa10].every(n => Number.isFinite(n) && n > 0)) return {};
+  return {
+    ...(psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT && {psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100)}),
+    ...([oldPsa9, oldPsa10].every(n => Number.isFinite(n) && n > 0) && psa9 * 100 > oldPsa9 * (100 + PSA9_JUMP_PCT) &&
+      psa10 * 100 < oldPsa10 * (100 + PSA10_JUMP_LIMIT_PCT) && {previousPsa9: oldPsa9}),
+  };
 }
 
 function build(root, digest, owners, previousSheet, previousDate) {
@@ -234,16 +245,12 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     const singleSourceAdded = singleSourcePlans.length > 0 && (
       singleSourcePlans.some(p => !previous?.plans?.some(old => old.plan === p.plan)) ||
       previousDate === digest.date && previous?.singleSourceAdded);
-    const oldPsa9 = amount(previous?.psa9), oldPsa10 = amount(previous?.psa10);
-    const nearPsa10 = psa9 != null && psa10 != null && psa9 * 100 >= psa10 * PSA9_NEAR_PSA10_PCT;
-    const psa9Jump = psa9 != null && psa10 != null && oldPsa9 != null && oldPsa10 != null &&
-      psa9 * 100 > oldPsa9 * (100 + PSA9_JUMP_PCT) && psa10 * 100 < oldPsa10 * (100 + PSA10_JUMP_LIMIT_PCT);
+    const warnings = psa9MarketWarnings(psa9, psa10, previous);
     return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
       ...(singleSourcePlans.length && {singleSource: singleSourcePlans[0].singleSource}),
       ...(singleSourceAdded && {singleSourceAdded: true}),
-      ...(nearPsa10 && { psa9ToPsa10Pct: Math.round(psa9 / psa10 * 100) }),
-      ...(psa9Jump && { previousPsa9: oldPsa9 }),
-      ...((nearPsa10 || psa9Jump) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
+      ...warnings,
+      ...((warnings.psa9ToPsa10Pct != null || warnings.previousPsa9 != null) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
       rateSource: used != null ? usedSource : own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
@@ -263,4 +270,4 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison };
+module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, psa9MarketWarnings };

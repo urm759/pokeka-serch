@@ -69,10 +69,10 @@ try {
   const rendered = renderSheet(updated, [profile]);
   const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
-  assert.match(near, /<span class="chip check">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
+  assert.match(near, /<span class="chip check" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
-  assert.match(near, /<span class="chip warn">PSA9の損が大きい<\/span>/);
+  assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
 
   const xp = {id: 'user-xp', url: 'https://example.invalid/?psaPlan=express', candidates: []};
   owners.set('express', {id: xp.id, storeSheetSingleSources: [{...one, id: regular.id}]});

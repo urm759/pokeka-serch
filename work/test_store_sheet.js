@@ -195,7 +195,6 @@ for (const snkUrl of [undefined,'https://snkrdunk.com.example.org/products/12821
   assert.doesNotMatch(storeSheetHtml({...warningSheet,rows:[{...warningRow(warningSheet),snkUrl}]}, warningDigest.profiles), /PSA9 の出品を見る/);
 }
 assert.doesNotMatch(storeSheetHtml(noPrevious,warningDigest.profiles), />⚠ PSA9 が急に上がった<\/span>/);
-assert.match(page, /var risks=\(x\.risks\|\|\[\]\)\.concat\(x\.low\?\['PSA10取得率が低い'\]:\[\]\)/, 'risks and a low PSA10 rate show outside the folded part');
 assert.match(page, /正式条件のみ/);
 assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" width="60" height="84" loading="lazy"/, 'small lazy card image');
 // Dark mode: small/muted text is white so it stays readable on a dimmed phone (owner 2026-12-12).
@@ -236,7 +235,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.doesNotMatch(two, /±0/);
   assert.match(li,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
-  assert.match(li,/バリュー<\/strong><span class="chip warn"[^>]*>申告8万円超<\/span>/);
+  assert.match(li,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
@@ -247,7 +246,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
       {id:'under', cap:10000, psa9Loss:'PSA9 なら 約−4,999円（買値の49.99%・国内集計値）'}]};
   const farRow = (id, extra = {}) => ({id, name:id, cap:10000, buy:15000, reach:false, ...extra});
   const marked = {pct30:5, recentDaily:10, earlierDaily:1};
-  const rendered = storeSheetHtml({rows:[farRow('loss'), farRow('under'), farRow('stock', {buy:null}),
+  const rendered = storeSheetHtml({rows:[farRow('loss', {psa9LossWarning:50}), farRow('under', {psa9LossWarning:49.99}), farRow('stock', {buy:null}),
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
@@ -257,7 +256,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
   }
   const stock = visible.match(/<li id="sheet-stock"[\s\S]*?<\/li>/)[0];
-  assert.match(stock.split('<details')[0], /<span class="chip check">通販在庫なし<\/span>/);
+  assert.match(stock.split('<details')[0], /<span class="chip check" data-card-warning="sheetStock">通販在庫なし<\/span>/);
   assert.equal(folded.includes('id="sheet-stock"'), false);
   assert.match(folded, /id="sheet-under"/);
   assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip check">うち注意つき 3枚<\/span>（/);

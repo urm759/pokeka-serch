@@ -189,13 +189,14 @@ test('digest publishes only current mismatches for visible candidates and render
   assert.deepEqual(after.current, before.current);
   assert.deepEqual(after.profiles, before.profiles);
   assert.deepEqual(after.psa10CrossSourceCautions, {warn: [10000, 12000]});
+  assert.deepEqual(after.cardWarnings, {warn: {crossSource: [10000, 12000]}});
   write(root, FILE, {...source, date: '2026-12-20'});
   assert.equal(build(root, Date.parse(at), evaluateOwner).psa10CrossSourceCautions, undefined);
 
   const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
-  const block = page.slice(page.indexOf('function psa10CrossSourceHtml'), page.indexOf('function sellCautionHtml'));
-  const render = new Function('PSA10_CROSS_SOURCE_CAUTIONS', 'yen', block + 'return psa10CrossSourceHtml;')(
-    after.psa10CrossSourceCautions, n => '¥' + n.toLocaleString('ja-JP'));
-  assert.match(render('warn'), /class="chip check">PSA10 の値段が元どうしで食い違い（みんトレ ¥10,000／psa-index ¥12,000）/);
-  assert.equal(render('agree'), '');
+  const script = Array.from(page.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)[1];
+  const render = require('node:vm').runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
+    'CARD_WARNINGS=d.cardWarnings; return cardWarningsHtml;})()', {d:after});
+  assert.match(render({id:'warn'}), /class="chip check" data-card-warning="crossSource">PSA10 の値段が元どうしで食い違い（みんトレ ¥10,000／psa-index ¥12,000）/);
+  assert.equal(render({id:'agree'}), '');
 });
