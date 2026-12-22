@@ -46,6 +46,7 @@ on:
       - 'work/test_yuyutei_out_of_stock.js'
       - 'work/test_mintrade_source_capture.js'
       - 'work/test_gemrate_promo_campaign.js'
+      - 'work/test_gemrate_text_field_reader.js'
       - 'work/current_publication_check.js'
       - 'work/scheduled_cycle_evidence.js'
       - '.github/workflows/watch-data-health.yml'
@@ -95,6 +96,7 @@ jobs:
           node work/test_yuyutei_out_of_stock.js
           node work/test_mintrade_source_capture.js
           node work/test_gemrate_promo_campaign.js
+          node work/test_gemrate_text_field_reader.js
           node work/test_stock_scope.js
           node work/test_recovery_checkout_proof.js
           node work/test_generated_merge_finalization.js

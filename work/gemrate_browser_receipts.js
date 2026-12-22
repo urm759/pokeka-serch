@@ -37,7 +37,7 @@ function inside(root,file){const rel=path.relative(fs.realpathSync(root),fs.real
 function read(file){return JSON.parse(fs.readFileSync(file));}
 function scopes(root){
   const extra=path.join(root,'work/gemrate-collection-sets.json');
-  const registered=[...read(path.join(root,'work/gemrate-reviewed-sets.json')).sets,...(fs.existsSync(extra)?read(extra).sets:[])];
+  const registered=[...read(path.join(root,'work/gemrate-reviewed-sets.json')).sets,...(fs.existsSync(extra)?read(extra).sets:[])].filter(s=>s.collect!==false);
   collector.checkRoutes(registered);
   const expansion=require('./gemrate_collection_expansion');
   const byCode=new Map(registered.map(s=>[s.setCode,s]));

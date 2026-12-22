@@ -59,7 +59,12 @@ function matchesReviewedPrint(card, english, row, scope) {
   if (rarity === 'HR') label = label.replace(/\s+\(N\)$/i, '');
   return equivalentName(card, label, source.replace(/^Full Art\//i, '').replace(/-Hyper$/i, ''));
 }
-function promoScope(s){return s?.denominator===null&&/-P$/i.test(s.setCode||'')&&s.promoCampaign?.domesticMarker&&s.promoCampaign?.parallel&&Array.isArray(s.promoCampaign.numbers)&&s.promoCampaign.numbers.length>0&&new Set(s.promoCampaign.numbers).size===s.promoCampaign.numbers.length&&s.promoCampaign.numbers.every(Number.isSafeInteger);}
+// Domestic labels of one reviewed promo number that GemRate leaves out. Kept with the page registration:
+// psa-name-aliases.json also drives the saved PSA rematch.
+const promoName=(c,number,english,source)=>Boolean(c?.names?.some(n=>n.evidence?.length>=2&&n.number===number
+  &&normalized(n.english)===normalized(english)&&normalized(n.source)===normalized(source)));
+const promoParallels=c=>c?.parallels??(c?.parallel?[c.parallel]:[]);
+function promoScope(s){return s?.denominator===null&&/-P$/i.test(s.setCode||'')&&s.promoCampaign?.domesticMarker&&promoParallels(s.promoCampaign).length>0&&Array.isArray(s.promoCampaign.numbers)&&s.promoCampaign.numbers.length>0&&new Set(s.promoCampaign.numbers).size===s.promoCampaign.numbers.length&&s.promoCampaign.numbers.every(Number.isSafeInteger);}
 function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?variant==='promo'&&p?.set===normalizedSetCode(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)&&String(card.name).includes(scope.promoCampaign.domesticMarker):!variant;}
 function resolve(rows,context,cards,english,{setCode,denominator,contextProof,heldKeys=[],parallels=['Base','Ultra Rare'],promoCampaign=null}={}) {
   const scope={setCode,denominator,promoCampaign},promo=promoScope(scope);
@@ -80,10 +85,10 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
   for(const row of rows) {
     const identity=key(row,context),number=/^\d+$/.test(row['Card #'])?Number(row['Card #']):null;
     const sourceName=String(row.Name||'').replace(/^Full Art\//i,'').replace(/-Hyper$/i,'').replace(/-Holo$/i,'');
-    const candidates=(byNumber.get(number)||[]).filter(x=>equivalentName(x.card,x.name,sourceName)).map(x=>x.card);
+    const candidates=(byNumber.get(number)||[]).filter(x=>equivalentName(x.card,x.name,sourceName)||promo&&promoName(promoCampaign,number,x.name,sourceName)).map(x=>x.card);
     let reason=candidates.length!==1?(candidates.length?'ambiguous-catalog':'catalog-or-name-unresolved'):null;
     if(!parallels.includes(row.Parallel))reason='special-parallel-unresolved';
-    if(promo&&row.Parallel!==promoCampaign.parallel)reason='promo-campaign-unresolved';
+    if(promo&&!promoParallels(promoCampaign).includes(row.Parallel))reason='promo-campaign-unresolved';
     const card=candidates[0],rarity=String(card?.name||'').match(/\b(UR|HR|SR|RRR|RR|R|C|U|P)\b/i)?.[1]?.toUpperCase();
     const exactRarity=card&&require('./card_identity').canonicalIdentity(card).rarity;
     const parallelRarity={'Art Rare':'AR','Special Art Rare':'SAR','Super Rare':'SR'};
