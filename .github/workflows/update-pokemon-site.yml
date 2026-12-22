@@ -77,4 +77,4 @@ jobs:
           node work/publication_file_size.js --staged
           git commit -m "Refresh Pokemon card data"
           node work/enforce_overseas_publication.js --verify --staged
-          git push
+          git -c pack.usePathWalk=true push

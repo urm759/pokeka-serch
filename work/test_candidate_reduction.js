@@ -1,11 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const model=require('../candidate-reduction-model');
-const {extraUrl,withClock,pack,unpack,jstDay}=require('./audit_candidate_reduction');
+const {extraUrl,withClock,pack,unpack,jstDay,needsLastSnapshot}=require('./audit_candidate_reduction');
 const row=(selected,exclusions=[])=>({name:'test',selected,preset:true,now:false,purchaseState:'expired',periodHeld:true,exclusions});
 const before={rows:{a:row(true),b:row(false,['既存不足']),c:row(true)}};
 const after={rows:{a:row(false,['期限切れ','出口不足','期限切れ']),b:row(false,['既存不足','利益']),c:row(true),d:row(true)}};
 assert.deepEqual(unpack(pack(after)),after,'compressed backend history preserves all rows, including null/negative/zero values');
 assert.equal(jstDay('2026-10-12T14:59:59Z'),'2026-10-12');assert.equal(jstDay('2026-10-12T15:00:00Z'),'2026-10-13');
+assert.equal(needsLastSnapshot([]),true,'the first day keeps the same-day baseline');assert.equal(needsLastSnapshot(['2026-12-22.json']),false,'a prior-day record already is the baseline; do not store another full snapshot every update');
 const diff=model.compare(before,after);
 assert.equal(diff.lostCount,1);assert.equal(diff.addedCards,1);assert.equal(diff.newSelected,1);
 assert.deepEqual(diff.overlap,{'期限切れ':1,'出口不足':1});

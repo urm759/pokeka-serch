@@ -48,6 +48,7 @@ function snapshot({ref=null,source,at,url=specifiedUrl}){return withClock(at,()=
     modelVersion:require('../decision-model').MODEL_VERSION,settingsHash:digest(url),
     calculationHash:digest(cards.map(c=>[c.id,c.buyLimits,c.purchaseDecision]))};
 })}
+const needsLastSnapshot=priorDays=>priorDays.length===0;
 function build(){
   const at=new Date().toISOString(),source=fs.readFileSync(path.join(ROOT,'app.js'),'utf8');
   const current=snapshot({source,at});
@@ -89,7 +90,8 @@ function build(){
   atomicWrite(path.join(ROOT,'data/candidate-reduction-audit.json'),report);
   atomicWrite(path.join(ROOT,'work/candidate-recovery-targets.json'),{at,rows:model.recoveryTargets(current.rows),
     rule:'共有URL参考探索の購入価格補完のみ。固定・重点枠と通常枠を維持。認証・仕様保留は解除しない。復帰・GOの保証ではない'});
-  atomicWrite(path.join(ROOT,'work/candidate-search-last.json'),pack(current));
+  // 直前の控えは、前日以前の控えがないときの比較にだけ使う。圧縮済みで差分がきかないので、毎回は書かない。
+  if(needsLastSnapshot(priorDays))atomicWrite(path.join(ROOT,'work/candidate-search-last.json'),pack(current));
   const dir=path.join(ROOT,'work/candidate-search-history');fs.mkdirSync(dir,{recursive:true});
   const day=jstDay(at),file=path.join(dir,day+'.json');
   if(!fs.existsSync(file))atomicWrite(file,pack(current));
@@ -97,4 +99,4 @@ function build(){
   console.log(JSON.stringify({at,current:current.counts,saved:overlay.counts,comparisons:Object.fromEntries(Object.entries(comparisons).map(([k,v])=>[k,{before:v.before,after:v.after,lost:v.lostCount,gained:v.gainedCount,overlap:v.overlap}]))}));return report;
 }
 if(require.main===module)build();
-module.exports={build,snapshot,withClock,extraUrl,bindings,pack,unpack,jstDay};
+module.exports={build,snapshot,withClock,extraUrl,bindings,pack,unpack,jstDay,needsLastSnapshot};
