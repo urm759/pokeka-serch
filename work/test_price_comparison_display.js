@@ -14,7 +14,7 @@ const context = vm.createContext({
   explorationMetrics: require("../exploration-metrics"), decisionModel: require("../decision-model"),
   fmt: new Intl.NumberFormat("ja-JP"), escapeHtml: String,
   signedExpectedMoney: value => ({text: Number.isFinite(value) ? `¥${value}` : "—"}),
-  guidePurchaseReference: () => ({}), currentProfitGuide: () => guide,
+  sheetStressLine: () => 41000, guidePurchaseReference: () => ({}), currentProfitGuide: () => guide,
   purchaseExploration: card => ({headroom: card.comparisonBlocked ? null : 20, reason: "PSA9価格の確認日時不足"}),
 });
 vm.runInContext(app.slice(app.indexOf("function formatJstTimestamp("), app.indexOf("function formatDuration("))
@@ -67,6 +67,7 @@ for (const [state, cap, expected] of [["loss-at-zero",null,"0円仕入れでも�
   const folded = context.cardLimitGuide(card,guide,{...target,currentCapState:state,currentCap:cap},limits,context.cardOfferDisplay(card,now),{purchasePrice:39999},now);
   assert(folded.includes(`現相場の期待損益分岐上限</th><td>${expected}</td>`));
   assert.match(folded,/損益分岐上限は推奨仕入れ値ではありません/);
+  assert.match(folded,/ギリギリラインと最安の差<\/th><td>¥9000／/,'the gap uses the shown line (41,000), not the zero-profit line (45,000)');
   assert.match(folded,/ギリギリラインの想定PSA10 ¥95,000。通販は非10率を2割増し/);
 }
 assert.match(app,/card-details-body">\s*\$\{detailsOpen \? `[\s\S]*?cardSection\("上限の内訳"[\s\S]*?cardLimitGuide\(/);

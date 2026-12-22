@@ -1717,6 +1717,29 @@ function threeLineLimits(card) {
   return limits;
 }
 
+// Owner 12-22: the ギリギリライン shown here is the digest's one (it still meets the plan conditions, 期待利益率 included),
+// not the zero-profit line. null = no price meets the conditions. Display only: limits, verdicts and filters are unchanged.
+const sheetStressLines = new WeakMap();
+function sheetStressLine(card) {
+  const model = window.SheetLimitsModel, pass = efficiencyRenderPass;
+  if (!model) return null;
+  const saved = pass && sheetStressLines.get(pass)?.get(card);
+  if (saved) return saved.value;
+  let value;
+  // The render pass remembers one manual-price result per card, so the search over prices must run outside it.
+  efficiencyRenderPass = null;
+  try {
+    const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits };
+    const challengeOnly = challengeMode() && cardSearchExclusions(card, {diagnostic: false}).length > 0;
+    value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly).stress;
+  } finally { efficiencyRenderPass = pass; }
+  if (pass) {
+    if (!sheetStressLines.has(pass)) sheetStressLines.set(pass, new WeakMap());
+    sheetStressLines.get(pass).set(card, { value });
+  }
+  return value;
+}
+
 function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
   const online = Number.isFinite(limits.onlineDisplayPrice) && limits.onlineDisplayPrice >= 0;
   const stable = Number.isFinite(limitDisplay.stableCap) && limitDisplay.stableCap >= 0 ? limitDisplay.stableCap : null;
@@ -1786,7 +1809,7 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, threeLineLimits(card).stress, tolerance);
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance);
 }
 
 function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
@@ -1799,7 +1822,7 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
     ["期待利益率", percent(roi), roi < 0],
     ["期待資金効率（年換算）", percent(annual), annual < 0],
     ["PSA10率（計算に使う率）", percent(rate)],
-    ["ギリギリライン", Number.isFinite(stress) && stress > 0 ? `¥${fmt.format(stress)}` : null],
+    ["ギリギリライン", Number.isFinite(stress) && stress > 0 ? `¥${fmt.format(stress)}` : "条件内の買値なし"],
     ["耐えられる下落", tolerance === "—" ? null : tolerance],
     ["PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
@@ -7369,6 +7392,7 @@ function cardStoreEvidence(card, offer, now) {
 }
 
 function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
+  const stressLine = sheetStressLine(card);
   const exploration = purchaseExploration(card, now);
   const fromOnline = amount => amount > 0 && limits.online > 0 ? signedExpectedMoney(limits.online - amount).text : "—";
   const breakEven = limitDisplay.currentCapState === "loss-at-zero" ? "0円仕入れでも赤字"
@@ -7382,12 +7406,12 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
     ["現相場の期待損益分岐上限", breakEven],
     ...(limits.store > 0 && limits.store !== limitDisplay.stableCap ? [["店頭の仕入れ上限", cardYen(limits.store)]] : []),
     ["通販上限と計算買値の差", fromOnline(view.purchasePrice)],
-    ["ギリギリラインと最安の差", offer.price != null && limits.stress > 0 ? `${signedExpectedMoney(limits.stress - offer.price).text}／${cardPercent((limits.stress - offer.price) / offer.price * 100)}` : "—"],
+    ["ギリギリラインと最安の差", offer.price != null && stressLine > 0 ? `${signedExpectedMoney(stressLine - offer.price).text}／${cardPercent((stressLine - offer.price) / offer.price * 100)}` : "—"],
     ["仕入れ余裕率", cardPercent(exploration.headroom)],
   ];
   const notes = [...new Set([exploration.reason, ...(exploration.warnings || []), ...(guide.reasons || []), ...(guide.warnings || [])].filter(Boolean))];
   return `<table class="card-key-table"><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join("")}</tbody></table>
-    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。</small>
+    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率などの条件を守れる上限（日報と同じ）。</small>
     ${limitDisplay.currentCapNote ? `<small>${escapeHtml(limitDisplay.currentCapNote)}</small>` : ""}
     ${notes.length ? `<small>${notes.map(escapeHtml).join("／")}</small>` : ""}`;
 }
@@ -7975,7 +7999,8 @@ function lookLowRate(card, published) {
 
 function lookCardWarnings(card, {onBoundary, historyBoundary, margin, challengeOnly, published, diagnostic}) {
   const offer = card.currentStoreOffer?.value;
-  const {online, stress} = threeLineLimits(card);
+  const {online, stress: breakEven} = threeLineLimits(card);
+  const stress = sheetStressLine(card) ?? breakEven;
   const risks = published?.risks || [];
   return Object.entries({
     skip: card.purchaseDecision?.verdict === "見送り" || risks.includes("サイト判定は見送り"),
@@ -8095,7 +8120,7 @@ function renderBuyingOverview(cards, context) {
         <span class="look-pick-status" data-tone="${go ? "go" : checking ? "pending" : "neutral"}">${go ? "GO" : checking ? "確認中" : "候補"}</span>
         <h3><a href="${escapeHtml(url.href)}">${title}</a></h3>
         <dl><div><dt>今の最安</dt><dd>${lookMoney(card.currentStoreOffer?.value, "未確認")}</dd></div>
-        <div><dt>ギリギリ</dt><dd>${lookMoney(threeLineLimits(card).stress)}</dd></div>
+        <div><dt>ギリギリ</dt><dd>${lookMoney(sheetStressLine(card), "買値なし")}</dd></div>
         <div><dt>期待利益</dt><dd class="${numericTone(profit)}">${signedExpectedMoney(profit).text}</dd></div></dl>
       </div>${lookWarningMarkup(warnings, card.id)}
     </article>`;
@@ -8680,7 +8705,8 @@ function renderContent() {
   let reusedMarkup = 0;
   const cardRows = visibleCards.map((card) => {
     const showDiagnostic = siteLookupMode || state.diagnosticSearch || Boolean(individualCard);
-    if (showDiagnostic) card.searchDiagnosticReasons = cardSearchExclusions(card,{diagnostic:false});
+    // card.searchDiagnosticReasons is read-only and never empty, so it cannot tell a candidate from an excluded card.
+    const excludedBy = showDiagnostic ? cardSearchExclusions(card,{diagnostic:false}) : [];
     state.cardById[card.id] = card;
     const onBoundary = boundary.has(card);
     const entryHeld = Boolean(entryView?.retained?.has(card.id) || entryView?.confirmed && !entryView.confirmed.has(card.id));
@@ -8961,8 +8987,8 @@ function renderContent() {
       dataQuality.dataAnomaly ? `<div class="data-quality-notice manual"><strong>カード紐付け要確認</strong><span>${escapeHtml(dataQuality.dataAnomalyReasons.join(" / "))} / 誤紐付け疑いの店舗データだけを計算から隔離しています</span></div>` : "",
     ].filter(Boolean).join("");
     const dataQualityPanel = dataQualityPanels ? `<div class="data-quality-notices">${dataQualityPanels}</div>` : "";
-    const searchDiagnosticPanel = (state.diagnosticSearch && state.q) || (individualCard && card.searchDiagnosticReasons?.length)
-      ? `<div class="search-diagnostic-card"><strong>通常検索での非表示理由</strong><span>${escapeHtml((card.searchDiagnosticReasons || ["表示範囲外"]).join(" / "))}</span></div>`
+    const searchDiagnosticPanel = (state.diagnosticSearch && state.q) || (individualCard && excludedBy.length)
+      ? `<div class="search-diagnostic-card"><strong>通常検索での非表示理由</strong><span>${escapeHtml((excludedBy.length ? excludedBy : card.searchDiagnosticReasons || ["表示範囲外"]).join(" / "))}</span></div>`
       : "";
     const buyLimits = card.buyLimits;
     const supply = card.supplyPipeline || {};
@@ -9228,7 +9254,7 @@ function renderContent() {
         </div>
         <div class="supply-limit-breakdown">
           <div><span>利益を狙う仕入れ上限</span><strong>¥${fmt.format(card.buyLimits?.clean?.normalMaxPrice || 0)}</strong><small>中央予測で目標利益・利益率・資金ロック条件を確保</small></div>
-          <div><span>安全側損益分岐上限</span><strong>${keyLimits.stress > 0 ? "上のギリギリライン" : cardYen(card.buyLimits?.clean?.stressBreakEvenMaxPrice)}</strong><small>供給ストレス時の期待損益0円</small></div>
+          <div><span>安全側損益分岐上限</span><strong>${cardYen(card.buyLimits?.clean?.stressBreakEvenMaxPrice)}</strong><small>供給ストレス時の期待損益0円</small></div>
           <div><span>超低リスク上限</span><strong>¥${fmt.format(card.buyLimits?.clean?.ultraLowRiskMaxPrice || 0)}</strong><small>供給ストレス価格でも目標利益を確保</small></div>
           <div><span>PSA9でも赤字にならない上限</span><strong>${escapeHtml(psa9NonLossDisplay(resilience))}</strong><small>${escapeHtml(psa9Audit.source || "未取得")}・${psa9Audit.measurementType === "actual" ? "実成約" : "参考値"}・費用控除後</small></div>
           <div><span>資金上限</span><strong>¥${fmt.format(card.buyLimits?.clean?.capitalMaxPrice || 0)}</strong></div>
@@ -9352,7 +9378,7 @@ function renderContent() {
     const guideWarnings = priceGuide ? [cardMarketPriceNotice(card, marketConfirmedAt, now), priceGuide.noProfitMargin ? "利益余裕なし" : "",
       ...(priceGuide.reasons || []), ...(priceGuide.warnings || []),
       priceGuide.belowPractical ? "採算上、実務価格帯で仕入れ困難" : ""] : [];
-    const diagnostic = Boolean(showDiagnostic && card.searchDiagnosticReasons?.some(reason => !siteLookupMode || reason !== "名称検索"));
+    const diagnostic = excludedBy.some(reason => !siteLookupMode || reason !== "名称検索");
     const viewVerdict = lookVerdict(card, {go: readyToBuy && !rawMode && !currentExploration && !activeChallenge,
       held: entryHeld, diagnostic, outside: onBoundary, challengeOnly});
     const metric = lookSortMetric(card, chosenProfit, explicitResultSort ?? state.sort);
