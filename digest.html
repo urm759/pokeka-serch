@@ -34,7 +34,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .market th,.market td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;text-align:left;vertical-align:top}
 .market td{white-space:nowrap}.market th[scope=row]{min-width:95px}.market caption{text-align:left;margin:5px 0;color:var(--muted)}
-/* Daily report: buy-decision numbers in blue, good news in green, loss warnings in red, cautions in yellow, information in grey. Every color also has a word or mark. */
+/* Daily report: buy-decision numbers in blue, good news in green, loss warnings in red, cautions in yellow (marks on a card: one colour per meaning), information in grey. Every color also has a word or mark. */
 :root{--good-bg:#e7f4ec;--warn-bg:#fdecea;--key-bg:#e8effa}
 @media (prefers-color-scheme: dark){:root{--good-bg:#173524;--warn-bg:#3d1d1a;--key-bg:#1c2a40}}
 .masthead{border-bottom:3px double var(--line);margin-bottom:4px}.masthead h1{font-size:22px;letter-spacing:.08em;margin:8px 0 0}
@@ -49,6 +49,29 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .chip.warn{background:var(--warn-bg);color:var(--loss)}.chip.good{background:var(--good-bg);color:var(--up)}
 .chip.check{background:var(--caution-bg);color:var(--down)}.chip.info{background:var(--line);color:var(--text)}
 .chip.check.supply-strong{background:#ffe39a;color:#694700;box-shadow:inset 0 0 0 1px #bd8b24}
+/* Owner 12-22: marks with different meanings must not share a colour on a card. Yellow is only the PSA10 count, red only a loss. */
+:root{--rate:#5b34a8;--rate-bg:#e9e0fb;--slow:#5f3d1c;--slow-bg:#e6d8c8;--nine:#9c1f6b;--nine-bg:#fad7ec;--nine-key:#c2257f;--nine-ink:#fff;--low:#8a3a00;--low-bg:#ffcfa6;
+--clash:#0d5f66;--edge:#5a6400;--top:#3730a3;--shelf:#37474f;--shelf-bg:#cbd6db}
+@media (prefers-color-scheme: dark){:root{--rate:#d3bdfb;--rate-bg:#3f2d66;--slow:#e6c9a8;--slow-bg:#4a3826;--nine:#ffa8d8;--nine-bg:#571f42;--nine-key:#f472b6;--nine-ink:#3b0a24;--low:#ffb27d;--low-bg:#5a2f10;
+--clash:#6fd3dc;--edge:#c9d36a;--top:#a5b4fc;--shelf:#cfd8dc;--shelf-bg:#3b4a52}}
+.chip[data-card-warning=lowRate]{background:var(--rate-bg);color:var(--rate)}
+.chip[data-card-warning=sell]{background:var(--slow-bg);color:var(--slow)}
+.chip:is([data-card-warning=aboveCap],[data-card-warning=watchGap]){background:none;color:var(--slow);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=psa9NearPsa10]{background:var(--nine-key);color:var(--nine-ink)}
+.chip[data-card-warning=psa9Jump]{background:var(--nine-bg);color:var(--nine);box-shadow:inset 0 0 0 1.5px currentColor}
+.chip[data-card-warning=shopPsa9]{background:none;color:var(--nine);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=cheap]{background:var(--low-bg);color:var(--low)}
+.chip[data-card-warning=declared]{background:none;color:var(--low);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=crossSource]{background:none;color:var(--clash);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=singleSource]{background:none;color:var(--text);outline:1px dashed var(--muted);outline-offset:-1px}
+.chip:is([data-card-warning=boundary],[data-card-warning=sheetBoundary],[data-card-warning=departureNarrow]){background:none;color:var(--edge);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=ceiling]{background:var(--top);color:var(--card)}
+.chip[data-card-warning=aiDecline]{background:none;color:var(--top);box-shadow:inset 0 0 0 1px currentColor}
+.chip:is([data-card-warning=stock],[data-card-warning=sheetStock]){background:var(--shelf-bg);color:var(--shelf)}
+.chip[data-card-warning=stale]{background:none;color:var(--shelf);box-shadow:inset 0 0 0 1px currentColor}
+.chip[data-card-warning=sheetEye]{background:#7c3aed;color:#fff}
+.chip[data-card-warning=sheetSkip]{background:var(--text);color:var(--bg)}
+.chip:is([data-card-warning=sheetNoLimit],[data-card-warning=watchNoCap]){background:none;color:var(--text);box-shadow:inset 0 0 0 1.5px currentColor}
 h3.good{color:var(--up)}h3.warn{color:var(--loss)}.reason.warn{color:var(--loss)}
 details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.formal section{margin:8px 0}
 #holdings form{display:grid;gap:6px;margin:10px 0}#holdings :is(input,select,textarea,button){font:inherit;max-width:100%}
@@ -79,6 +102,8 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 section:has(>.back-toc){position:relative}
 section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right:52px}
 .back-toc{position:absolute;right:10px;top:9px;font-size:12px;padding:2px 0}
+.sheet-conditions table{width:100%;border-collapse:collapse;margin:4px 0;font-variant-numeric:tabular-nums}
+.sheet-conditions :is(th,td){border-bottom:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;font-weight:400}.sheet-conditions td{color:var(--text)}
 .report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
 summary{cursor:pointer}
 .market .market-quick{margin:8px 0 2px}
@@ -95,7 +120,7 @@ summary{cursor:pointer}
 .ai-reason{font-size:13px}.ai-reason summary small{color:var(--muted)}
 .sheet-facts{color:var(--muted)}
 .sheet-facts summary{color:var(--text)}
-.chip.plan-value{background:#d9f5e8;color:#0f6b45}.chip.plan-priority{background:#dbeefe;color:#0b5c8f}
+.chip.plan-value{background:#0f6b45;color:#fff}.chip.plan-priority{background:#0b5c8f;color:#fff}
 @media (prefers-color-scheme: dark){.chip.plan-value{background:#34d399;color:#05261a}.chip.plan-priority{background:#38bdf8;color:#062a3f}}
 .store-sheet li:not([hidden]){display:flow-root}.sheet-img{float:left;width:60px;height:84px;object-fit:cover;margin:2px 10px 4px 0;border-radius:4px;background:var(--line);cursor:zoom-in}
 .sheet-body{overflow:hidden}
@@ -1041,6 +1066,49 @@ summary{cursor:pointer}
   // Store sheet (店頭用の上限早見表, display only): the cap per card, searchable by name, for shop sales.
   var SHEET_RISK_IDS={'サイト判定は見送り':'sheetSkip','条件から外れかけ（境目）':'sheetBoundary',
     '目利きしだい':'sheetEye','ギリギリラインを算出できません':'sheetNoLimit'};
+  // The conditions that select the sheet, read from the profile URLs the build itself uses, so the words follow every change.
+  var SHEET_CONDITIONS=[
+    ['期待利益',function(q){return atLeast(q('filterExpProfit','expProfit'),'円');}],
+    ['期待利益率',function(q){return atLeast(q('filterExpRoi','expRoi'),'%');}],
+    ['期待資金効率（年換算）',function(q){return atLeast(q('effMin'),'%');}],
+    ['購入判定での資金効率（年換算）',function(q){return atLeast(q('annual'),'%');}],
+    ['仕入れ値',function(q){return between(q('purchaseMin'),q('purchaseMax'),'円');}],
+    ['PSA10の相場',function(q){return between(q('psaMin'),q('psaMax')<999999?q('psaMax'):null,'円');}],
+    ['PSA10の出品数',function(q){return between(0,q('listingCurrentMax'),'件');}],
+    ['75日平均の買取倍率',function(q){return atLeast(q('bbRatio75Min'),'倍');}],
+    ['店の需要',function(q,raw){return {'normal-up':'ふつう以上',strong:'強いだけ'}[raw('storeDemand')]||'';}],
+    ['仕入れ値÷PSA9の値段',function(q){return between(q('psa9RatioMin'),q('psa9RatioMax'),'%');}],
+    ['仕入れ余裕率（上限÷仕入れ値−1）',function(q){return q('headroomMin')==null?'':String(q('headroomMin')).replace('-','−')+'%以上';}],
+    ['下落に弱いカードを外す',function(q,raw){return {a:'ふつう',b:'厳しめ'}[raw('dropGuard')]||'';}]
+  ];
+  function atLeast(n,unit){return n>0?n.toLocaleString('ja-JP')+unit+'以上':'';}
+  function between(low,high,unit){
+    if(!(high>0))return atLeast(low,unit);
+    return (low>0?low.toLocaleString('ja-JP')+'〜'+high.toLocaleString('ja-JP')+unit:high.toLocaleString('ja-JP')+unit+'まで');
+  }
+  function sheetConditionsHtml(profiles){
+    var owners=profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.url;});
+    if(!owners.length)return '';
+    var readers=owners.map(function(p){
+      var params=new URL(p.url,'https://example.invalid').searchParams;
+      function raw(key){return params.get(key);}
+      // With two settings for the same number the stricter one decides.
+      function number(){
+        var values=Array.from(arguments).map(raw).filter(function(v){return v!=null&&v.trim()!==''&&Number.isFinite(Number(v));}).map(Number);
+        return values.length?Math.max.apply(null,values):null;
+      }
+      return {number:number,raw:raw};
+    });
+    var rows=SHEET_CONDITIONS.map(function(row){return [row[0],readers.map(function(r){return row[1](r.number,r.raw);})];})
+      .filter(function(row){return row[1].some(Boolean);});
+    if(!rows.length)return '';
+    return '<div class="sheet-conditions"><b>選ぶ条件（全部を満たすカードだけ）</b><table><thead><tr><th scope="col">条件</th>'+owners.map(function(p){
+      return '<th scope="col">'+esc(planName(p))+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){
+      return '<tr><th scope="row">'+esc(row[0])+'</th>'+row[1].map(function(v){return '<td>'+esc(v||'なし')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>'+
+      '<p>ほかに、サイトの判定（見送り・要確認）と、カードや値段の確認が済んでいるかも見る。店の買取がないカードは、フリマの手取りで買取倍率と需要を見る。</p>'+
+      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。</p>'+
+      '<p>例外は印で分かる：挑戦枠（上限だけ届かない）・正式条件のみ・値段の手がかりは1店だけ・境目・見送り</p></div>';
+  }
   function storeSheetHtml(s,profiles,rules,gained){
     var planNames={value:'バリュー',priority:'プライオリティ'};
     var ruleLine=rules?'<p class="reason">挑戦枠：資金の'+esc(rules.share)+'%まで・1枚'+esc(rules.cardShare)+'%まで（'+esc(rules.plans.map(function(p){return planNames[p]||p;}).join('／'))+'）</p>':'';
@@ -1187,7 +1255,7 @@ summary{cursor:pointer}
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+
-      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(ruleLine+
+      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
       '<p>通販は通販基準の上限です。PSA10率には、このカードのPSA公式実績などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
