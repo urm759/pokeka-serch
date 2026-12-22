@@ -43,7 +43,7 @@ function cardEconomics(api, card, reasons) {
   return [sale, psa9Net(api, card), exit, failures];
 }
 
-function write(root, personal, auditAt) {
+function write(root, personal, auditAt, sell) {
   const plans = profiles.map(id => personal.find(profile => profile.id === id)?.holdings);
   if (plans.some(plan => !plan)) return;
   const reasons = [], sets = [], reasonIds = new Map(), setIds = new Map();
@@ -70,7 +70,7 @@ function write(root, personal, auditAt) {
     .map(card => [card.id, card.name.replace(/\s*\(.*$/, ''), card.model || card.cardNumber || '']);
   fs.writeFileSync(path.join(root, 'data/holdings-card-index.json'), JSON.stringify({version: 1, cards: search}));
   fs.writeFileSync(path.join(root, 'data/holdings-economics.json'), JSON.stringify({version: 1, auditAt,
-    fees: plans.map(plan => plan.fee), reasons, sets, cards}));
+    fees: plans.map(plan => plan.fee), reasons, sets, cards, ...(sell && {sell})}));
 }
 
 module.exports = { profiles, cardEconomics, psa9Net, reasonKind, write };

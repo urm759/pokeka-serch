@@ -60,7 +60,8 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
   const warningPsa9Net = {}, supplyByCard = {};
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
-    ? {fee: api.state.fee, cards: {}, search: []} : null;
+    ? {fee: api.state.fee, costs: {saleFeeRate: api.state.saleFeeRate, saleExtraCost: api.state.saleExtraCost,
+        buybackDeduction: api.state.buybackDeductionRate}, cards: {}, search: []} : null;
   for (const c of api.prepareCalculatedCards(api.state.cards)) {
     if (!shadow && c.magiStock) {
       const stores = c.priceAggregation.comparison.included.filter(row => row.kind === '販売価格');

@@ -280,4 +280,4 @@ function build(root, now) {
   return { asOf: input.asOf, marks, cards };
 }
 
-module.exports = { build, load, marketFreshness, rowNear, signalsFor, shift, RULE, SIGNALS, HISTORY_FILE, GEMRATE_FILE };
+module.exports = { build, load, listingSignal, marketFreshness, rowNear, signalsFor, shift, RULE, SIGNALS, HISTORY_FILE, GEMRATE_FILE };
