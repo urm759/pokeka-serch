@@ -923,6 +923,11 @@ summary{cursor:pointer}
       notes:notes.length?'<div class="mark-notes">'+notes.map(function(m){return plainMark(m.all);}).join('・')+'</div>':''};
   }
   function plainMark(html){return html.replace(/^<span class="chip([^"]*)"/,'<span class="chip$1 plain"');}
+  // Plain text, not a mark: the profit is calculated from a market price that someone already undercuts.
+  function lowAskHtml(id){
+    var asks=LEGACY_WARNINGS.lowAsks,low=asks&&Object.hasOwn(asks,id)?asks[id]:null;
+    return low?'<div class="mark-notes">PSA10 の一番安い出品は '+yen(low[0])+'（相場より'+low[1]+'%安い）。相場と利益が高めに出ているかも</div>':'';
+  }
   function isReference(c){return c.stockWatch||c.referenceBuy||(!c.store&&!c.url);}
   function isStale(c){return !isReference(c)&&!c.fresh;}
   function cardHtml(c,p,mark,list){
@@ -934,7 +939,7 @@ summary{cursor:pointer}
     var sold=c.soldOutBasis,soldRows=sold?.rows||[];
     var soldHtml=soldRows.length?'<details class="digest-sold"><summary>売り切れの値段を含む相場'+(sold.onlineUnavailable?'・通販在庫なし・店頭で'+(Number.isFinite(sold.storeCap)?'上限'+yen(sold.storeCap)+'まで':'上限算出不可'):'')+'</summary>'+soldRows.map(function(r){return '<div>'+esc(r.source)+' '+yen(r.price)+'（'+esc(jst(r.observedAt))+'）</div>';}).join('')+'</details>':'';
     var few=fewMarks(badgeHtml(mark)+warn+singleShopHtml(c.singleShop)+condition+cardWarningsHtml(c,null,/^user-/.test(p.id||'')),2);
-    return '<li'+cardRowAttrs(list,c.id)+' class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+few.marks+'</div>'+few.notes+'<div class="row">'+
+    return '<li'+cardRowAttrs(list,c.id)+' class="digest-card" data-digest-card="'+esc(c.id)+'"><div class="name">'+nameHtml(c,p)+few.marks+'</div>'+few.notes+lowAskHtml(c.id)+'<div class="row">'+
       '<span class="key-num">'+(reference?'参考買値':'購入')+' <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span>'+
       '<span class="key-num">上限 <b>'+yen(c.cap)+'</b></span>'+(gap!=null?(gap>0?warningChip('aboveCap','上限超 +'+yen(gap)):'<span class="chip good">✓ 上限以下</span>'):'')+
       '<span class="key-num" title="'+NET_PROFIT_NOTE+'">期待利益 <b>'+yen(c.profit)+'</b></span><span>年 <b>'+(Number.isFinite(c.annual)?c.annual+'%':'—')+'</b></span>'+
@@ -1074,7 +1079,7 @@ summary{cursor:pointer}
     var name=(sheetRow?sheetLink(x.id,shortName(x.name))+analysisLink(x,profile):nameHtml(x,profile))+
       otherPlanLinks(x,profile,plansByCard.get(x.id));
     var few=fewMarks(cardWarningsHtml(x),2);
-    return '<li'+cardRowAttrs('ai-picks',x.id)+formalTitle+'><div class="name">'+name+few.marks+'</div>'+few.notes+'<details class="ai-reason"><summary>'+
+    return '<li'+cardRowAttrs('ai-picks',x.id)+formalTitle+'><div class="name">'+name+few.marks+'</div>'+few.notes+lowAskHtml(x.id)+'<details class="ai-reason"><summary>'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span> ／ '+
       (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+' <small>選定理由</small></summary>'+
       '<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
@@ -1279,7 +1284,7 @@ summary{cursor:pointer}
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
       var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
-        '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+few.notes+lines+
+        '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+few.notes+lowAskHtml(x.id)+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+(details?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings.includes('data-card-warning=')||outOfStock||x.singleSource||
@@ -1507,8 +1512,10 @@ summary{cursor:pointer}
           (r.todayAvg!=null?' placeholder="'+Math.round(r.todayAvg)+'"':'')+'> 円</label>';
       }).join('')+'<label>自分の PSA10 率（%） <input id="own-rate" type="number" inputmode="decimal" min="0" max="100" step="any" value="'+(ownRate==null?'':ownRate)+'"></label></div>'+
       '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p></details>';
+    // From the 2026-12-23 answer check (analysis/comove-20261223, four months of prices, PSA10 luck included).
+    var spread='<p class="legend">分け方の目安：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで。赤字の割合は 1枚 約28%・5枚 2%・8枚 1%以下（過去4か月での試し）</p>';
     // The page is public, so it holds no amount of its own (owner 12-22): without the funds typed here there is no result.
-    if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+
+    if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+spread+
       '<p class="legend">資金を入れると、1週間に出せる枚数と月の利益を計算します。資金はこの端末に保存し、接続中はほかの端末と共有します。公開ページには載りません。</p></section>';
     var profitBasis=a?'<p class="reason">1枚あたりの利益は今日の候補の見込み利益の平均：'+
       (a.profitP?'プライオリティ '+yen(a.profitP.today??a.profitP.value)+'（'+a.profitP.count+'枚）':'プライオリティ 候補なし')+'／'+
@@ -1525,7 +1532,7 @@ summary{cursor:pointer}
         '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
     }).join('');
     return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+
-      inputs+allocationTable(a,funds,target,mixWanted)+conditions+
+      inputs+allocationTable(a,funds,target,mixWanted)+spread+conditions+
       explanation((a?'<p><b>提出の配分</b> 1週間に '+allocationText(a)+'</p>':'')+profitBasis+combos+'<h3>プランごと（資金を全部そのプランに使う場合）</h3><ul>'+body+'</ul>'+
         '<p>毎週この枚数を出し続けても、資金が足りなくならない枚数です。1週間に出せる枚数 ＝ 資金の9割 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します。寝かせる期間は、PSA の日数に、売れるまでの7日と入金までの3日を足しています。組み合わせは、プライオリティに使う分（1枚あたりの費用×寝かせる週数×枚数）を引いた残りでバリューを数えます。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値です。売るときの送料は売上から出ます。</p>'+
         '<p>平均仕入れは、空なら今日の候補の平均です。高いカードも混ぜて出すなら、そのプランの平均を入れると、枚数と必要な資金を計算し直します。自分の PSA10 率が空欄なら、カードごとの公式の率で見込みを出します。</p>'+
