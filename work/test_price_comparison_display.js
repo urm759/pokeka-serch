@@ -54,6 +54,8 @@ assert.match(render(card,{online:null},{stableCap:null}), /仕入れ上限<\/dt>
   assert.doesNotMatch(folded, /119,000|125,000/);
   lines = {store: null, online: null, stress: null, cap: null};
   assert.match(render(card), /仕入れ上限<\/dt><dd>—<\/dd><dd[^>]*>通販基準では条件に合う買値なし[\s\S]*?差額<\/dt><dd>—/);
+  assert.doesNotMatch(render(card), /上限超え/, '32,000 yen is under the 40,000 yen line');
+  assert.match(render(card, {onlineDisplayPrice: 30000}), /差額<\/dt><dd>—[\s\S]*?上限超え/, 'the warning stays without a usable cap');
   lines = null;
   assert.match(render(card), /仕入れ上限<\/dt><dd>—/, 'a missing model shows no number instead of the higher one');
   lines = saved;

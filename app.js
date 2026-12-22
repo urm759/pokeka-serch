@@ -1752,12 +1752,14 @@ function shownCaps(card, limits, limitDisplay) {
   const online = usable(limits.onlineDisplayPrice);
   const stable = within(limitDisplay.stableCap, lines?.cap);
   const cap = online ? within(limits.onlineDisplayPrice, lines?.online) : stable;
+  const before = online ? limits.onlineDisplayPrice : limitDisplay.stableCap;
+  // The warning for a price above the line stays even when no price meets the conditions.
   return { online, cap, stable, store: within(limits.store, lines?.store),
-    unmet: cap == null && usable(online ? limits.onlineDisplayPrice : limitDisplay.stableCap) };
+    unmet: cap == null && usable(before), over: price => price != null && usable(cap ?? before) && price > (cap ?? before) };
 }
 
 function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
-  const { online, cap, unmet } = shownCaps(card, limits, limitDisplay);
+  const { online, cap, unmet, over } = shownCaps(card, limits, limitDisplay);
   const gap = offer.price != null && cap != null ? cap - offer.price : null;
   const cell = (label, value, kind, note = "") => `<div data-price-kind="${kind}"><dt>${label}</dt><dd>${value}</dd>${note ? `<dd class="card-price-note">${note}</dd>` : ""}</div>`;
   const price = cardYen(offer.price);
@@ -1767,7 +1769,7 @@ function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
   return `<dl class="card-price-row" aria-label="買値と仕入れ上限">
     ${cell("今の最安", store, "store", offer.price != null && !offer.url ? "直リンク未取得" : "")}
     ${cell("仕入れ上限", cardYen(cap), "limit", unmet ? `${online ? "通販基準では" : ""}条件に合う買値なし` : cap == null ? "" : `${online ? "通販基準" : "安定重視"}${cap === 0 ? "・仕入れ不可" : ""}`)}
-    ${cell("差額", gap == null ? "—" : `<span${gap < 0 ? ' class="reference-warning"' : ""}>${gap > 0 ? "+" : gap < 0 ? "−" : ""}${cardYen(Math.abs(gap))}</span>`, "gap", gap < 0 ? '<span class="reference-warning">上限超え</span>' : "上限 − 最安")}
+    ${cell("差額", gap == null ? "—" : `<span${gap < 0 ? ' class="reference-warning"' : ""}>${gap > 0 ? "+" : gap < 0 ? "−" : ""}${cardYen(Math.abs(gap))}</span>`, "gap", over(offer.price) ? '<span class="reference-warning">上限超え</span>' : "上限 − 最安")}
     ${cell("PSA10相場", psa10 > 0 && Number.isFinite(psa10) ? cardYen(psa10) : "未取得", "psa10")}
     ${cell(psa9.measurementType === "estimate" ? "PSA9推定価格" : "PSA9価格", cardYen(psa9.price > 0 ? psa9.price : null), "psa9")}
   </dl>`;
