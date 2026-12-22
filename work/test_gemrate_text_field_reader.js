@@ -72,4 +72,9 @@ const resolve=rows=>matcher.resolve(rows,{grader:'PSA',language:'Japanese',set:m
 assert.deepEqual(resolve([row(224,'Pikachu','A'),row(243,'Eevee-Holo','B')]),['a','b']);
 assert.deepEqual(resolve([row(224,'Raichu','A'),row(243,'Eevee','Other'),row(225,'Pikachu','A')]),[]);
 assert.deepEqual(resolve([row(224,'Pikachu','A'),row(224,'Pikachu','B')]),[],'two prints for one number stay in review');
+const named=evidence=>matcher.resolve([row(224,'Raichu','A')],{grader:'PSA',language:'Japanese',set:manual.set,year:2018},promo,
+  Object.fromEntries(promo.map(c=>[c.id,{englishName:c.en}])),{setCode:'SM-P',denominator:null,contextProof:'x',parallels:['A'],
+    promoCampaign:{domesticMarker:'プロモーションカード「SM-P」',parallels:['A'],numbers:[224,243],names:[{number:224,source:'Raichu',english:'Pikachu',evidence}]}}).mappings.length;
+assert.equal(named(['x','y']),1,'a reviewed name of exactly this number');
+assert.equal(named(['x']),0,'two pieces of evidence are required');
 console.log('PASS GemRate text field, false mismatch repair, manual-only promo pages');
