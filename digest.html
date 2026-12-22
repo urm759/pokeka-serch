@@ -116,6 +116,7 @@ summary{cursor:pointer}
 .digest-recent h3{font-size:13px;margin:8px 0 0}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
+.chip .analysis-link{color:inherit;font-size:inherit}
 .check-remove,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
 .check-remove,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
 .store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
@@ -444,6 +445,38 @@ summary{cursor:pointer}
   function analysisLink(c,p){
     var url=analysisUrl(c,p);
     return url?' <a class="analysis-link" href="'+esc(url)+'" target="_blank" rel="noopener">分析を見る</a>':'';
+  }
+  function profilePlan(p){
+    var url=p&&safeUrl(p.url);
+    return url?new URL(url).searchParams.get('psaPlan'):null;
+  }
+  function candidatePlans(profiles){
+    var byCard=new Map();
+    profiles.forEach(function(p){
+      if(!/^user-/.test(p.id||''))return;
+      var plan=profilePlan(p);
+      if(!plan)return;
+      (p.candidates||[]).forEach(function(c){
+        if(!byCard.has(c.id))byCard.set(c.id,new Map());
+        byCard.get(c.id).set(plan,p);
+      });
+    });
+    return byCard;
+  }
+  function planAnalysisLink(c,p,label,text){
+    var url=analysisUrl(c,p);
+    return url?'<a class="analysis-link" href="'+esc(url)+'" target="_blank" rel="noopener" aria-label="'+
+      esc(shortName(c.name||c.id)+'の'+label+'の分析を見る')+'">'+esc(text)+'</a>':'';
+  }
+  function otherPlanLinks(c,p,plans,shown=[]){
+    if(!(plans?.size>1)||!analysisUrl(c,p))return '';
+    var primary=profilePlan(p),links='';
+    plans.forEach(function(owner,plan){
+      if(plan===primary||shown.includes(plan))return;
+      var label=planName(owner);
+      links+=' ／ '+planAnalysisLink(c,owner,label,label+'で見る');
+    });
+    return links;
   }
   var DAY=86400000;
   function jstDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
@@ -850,10 +883,11 @@ summary{cursor:pointer}
   }
   function lastListed(date){return '（'+date.slice(5).split('-').map(Number).join('/')+'まで載っていた）';}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
-  function headlineHtml(d,own,gained,sheetRows,sourceNote,held){
+  function headlineHtml(d,own,gained,sheetRows,sourceNote,held,plansByCard){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     var headName=function(c,p,list){
-      return inlineCeilingCard(c,list,sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):nameHtml(c,p));
+      return inlineCeilingCard(c,list,sheetRows.has(c.id)?sheetLink(c.id,shortName(c.name||c.id)):
+        nameHtml(c,p)+otherPlanLinks(c,p,plansByCard?.get(c.id)));
     };
     var previousDay=d.date&&addDays(d.date,-1);
     var before=d.baselineState||(d.marketCandidateHistory||[]).find(function(s){return s.date===previousDay;});
@@ -954,14 +988,15 @@ summary{cursor:pointer}
     });
     return groups;
   }
-  function aiPickHtml(entry,profiles){
+  function aiPickHtml(entry,profiles,plansByCard){
     var x=entry.card,sheetRow=entry.sheetRow;
     var url=safeUrl(x.url);
     var buy=yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):'');
     var trend=x.group==='down'?'<span class="chip good">✓ '+esc(x.groupLabel)+'（戻りやすい組）</span>':x.group==='up'?warningChip('aiDecline',x.groupLabel+'（下がりやすい組）'):'<span class="chip muted">'+esc(x.groupLabel)+'</span>';
     var formalTitle=sheetRow&&Number.isFinite(x.cap)?' title="正式条件の上限 '+yen(x.cap)+'"':'';
     var profile=profiles.find(function(p){return p.name===x.profile;});
-    var name=sheetRow?sheetLink(x.id,shortName(x.name))+analysisLink(x,profile):nameHtml(x,profile);
+    var name=(sheetRow?sheetLink(x.id,shortName(x.name))+analysisLink(x,profile):nameHtml(x,profile))+
+      otherPlanLinks(x,profile,plansByCard.get(x.id));
     return '<li'+cardRowAttrs('ai-picks',x.id)+formalTitle+'><div class="name">'+name+cardWarningsHtml(x)+'</div><details class="ai-reason"><summary>'+
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span> ／ '+
       (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+' <small>選定理由</small></summary>'+
@@ -973,7 +1008,8 @@ summary{cursor:pointer}
     if(!a||!(a.picks?.length||a.waits?.length))return '';
     var m=a.model||{},model=['down','flat','up'].filter(function(k){return m[k];}).map(function(k){
       return {down:'大きく下げた後',flat:'動きが小さい',up:'大きく上げた後'}[k]+' '+m[k].horizon+'日後 中央値 '+pctText(m[k].median)+'（'+m[k].n+'件）';}).join('／');
-    var picks=groups.picks.map(function(x){return aiPickHtml(x,profiles);}).join('');
+    var plansByCard=candidatePlans(profiles);
+    var picks=groups.picks.map(function(x){return aiPickHtml(x,profiles,plansByCard);}).join('');
     return '<section id="ai-picks" class="ai-picks"><h2>AIおすすめ（自動選定・参考） '+groups.picks.length+'枚</h2>'+backToToc()+
       explanation('<p>正式条件と同じプランのマイ条件を満たす候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みには過去に同じ動きをしたカードの実績を使います。</p><p>'+esc(model)+'</p>'+
         (a.note?'<p class="legend">'+esc(a.note)+'</p>':''))+
@@ -994,6 +1030,7 @@ summary{cursor:pointer}
     var note=(s.note||'').replace(/上限の[\d.]+割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。/,'');
     var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
     var owners=new Map(),planOwners=new Map(),challengeOwners=new Map(),ownerProfiles=new Map();
+    var plansByCard=candidatePlans(profiles);
     profiles.forEach(function(p){
       var own=/^user-/.test(p.id||'');
       if(own&&p.url)ownerProfiles.set(new URL(p.url,'https://example.invalid').searchParams.get('psaPlan'),p);
@@ -1012,11 +1049,11 @@ summary{cursor:pointer}
         if(own&&planId&&(!planOwners.has(key)||c.cap<planOwners.get(key).cap))planOwners.set(key,{profile:p,cap:c.cap});
       });
     });
-    function stressEconomics(p,showPlan){
+    function stressEconomics(p,label){
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
       var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
       var roi=p.stressRoi.toFixed(1)+'%';
-      return '<div class="sheet-lines">'+(showPlan&&p.label?esc(p.label)+'：':'')+'ギリギリライン '+yen(p.limits.stress)+
+      return '<div class="sheet-lines">'+(label?label+'：':'')+'ギリギリライン '+yen(p.limits.stress)+
         ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>（期待利益率 <b'+
         (p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>）</span></div>';
     }
@@ -1026,7 +1063,7 @@ summary{cursor:pointer}
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
         (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
     }
-    function planLines(p,limits,label,store){
+    function planLines(p,limits,label,planLabel,store){
       var range=p.minimumBuy>1?'対象買値 '+yen(p.minimumBuy)+'以上':'';
       var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
       store=p.store||store;
@@ -1037,7 +1074,7 @@ summary{cursor:pointer}
       return {
         visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span></div>'+now+
           (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':''),
-        folded:overLine&&economics?(label&&p.label?'<div class="sheet-lines">'+esc(p.label)+'</div>':'')+economics:'',
+        folded:overLine&&economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
       };
     }
     function singleSourceChip(e){
@@ -1072,6 +1109,15 @@ summary{cursor:pointer}
       var overDeclared=function(p){return p&&p.plan==='value'&&Number.isFinite(x.psa10)&&x.psa10>VALUE_DECLARED_LIMIT?
         warningChip('declared','申告'+Math.round(VALUE_DECLARED_LIMIT/10000)+'万円超','PSA10 '+yen(x.psa10)+' はバリューの申告上限 '+yen(VALUE_DECLARED_LIMIT)+' を超えます。PSA の追加料金がかかることがあります（計算には入れていません）'):'';};
       var multi=plans.length>1;
+      var candidates=plansByCard.get(x.id);
+      var linkedPlans=[];
+      var labels=new Map(plans.map(function(p){
+        if(!multi||!p.label)return [p.plan,''];
+        var owner=candidates?.size>1&&candidates.has(p.plan)?planOwners.get(x.id+'|'+p.plan)?.profile||candidates.get(p.plan):null;
+        var link=planAnalysisLink(x,owner,p.label,p.label);
+        if(link)linkedPlans.push(p.plan);
+        return [p.plan,link||esc(p.label)];
+      }));
       // Cards with several plans label each plan line, so the plan chips are not repeated at the top.
       var chips=(multi?'':plans.map(function(p){return '<span class="chip '+planClass(p)+'">'+esc(p.label)+'</span>'+overDeclared(p);}).join(''))+
         (additions?Array.from(additions.values()).map(function(entry){
@@ -1087,8 +1133,9 @@ summary{cursor:pointer}
           return /^挑戦枠のみ/.test(r)?'<span class="chip info">'+esc(r)+'</span>':warningChip(SHEET_RISK_IDS[r],r);
         }).join('');
       var planDisplay=(plans.length?plans:[x]).map(function(p){
-        var label=multi?'<strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong>'+overDeclared(p)+singleSourceChip(p.singleSource)+' ':'';
-        return planLines(p,p.limits||limits,label,x.store);
+        var planLabel=labels.get(p.plan)||'';
+        var label=multi?'<strong class="chip '+planClass(p)+'">'+planLabel+'</strong>'+overDeclared(p)+singleSourceChip(p.singleSource)+' ':'';
+        return planLines(p,p.limits||limits,label,planLabel,x.store);
       });
       var lines=planDisplay.map(function(p){return p.visible;}).join('');
       var foldedEconomics=planDisplay.map(function(p){return p.folded;}).join('');
@@ -1097,13 +1144,13 @@ summary{cursor:pointer}
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
-      var details=foldedEconomics+plans.map(function(p){return stressEconomics(p,multi);}).join('');
+      var details=foldedEconomics+plans.map(function(p){return stressEconomics(p,labels.get(p.plan));}).join('');
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
       var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
-        '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
+        '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+(foldedEconomics?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings.includes('data-card-warning=')||outOfStock||x.singleSource||
@@ -1154,7 +1201,7 @@ summary{cursor:pointer}
     }
   }
   var BOTTOM_SIGNALS=['下げ止まり','出品減','取引が続く','PSA10の増え鈍化','素体も下げ止まり'];
-  function bottomWatchHtml(b,profiles){
+  function bottomWatchHtml(b,profiles,plansByCard){
     if(!b?.cards?.length)return '';
     var n=b.counts||{},cards=b.cards||[];
     var items=cards.map(function(x){
@@ -1165,7 +1212,8 @@ summary{cursor:pointer}
       var capChip=x.cap==null?warningChip('watchNoCap','上限が出ない（今の計算では利益なし）'):gap==null?'':gap>0?
         warningChip('watchGap','上限まで あと '+gap.toLocaleString('ja-JP')+'円'):'<span class="chip good">✓ 上限以下</span>';
       var status=x.candidate?'<div class="reason">今の候補に入っています</div>':'<div class="reason">候補から外れている理由：'+esc((x.reasons||[]).join(' / ')||'サイトで確認')+'</div>';
-      return '<li'+cardRowAttrs('bottom-watch',x.id)+'><div class="name"><span class="badge">印 '+x.count+'/5</span>'+esc(shortName(x.name))+analysisLink(x,profiles.find(function(p){return /^user-/.test(p.id)&&planName(p)===x.plan;}))+
+      var profile=profiles.find(function(p){return /^user-/.test(p.id)&&planName(p)===x.plan;});
+      return '<li'+cardRowAttrs('bottom-watch',x.id)+'><div class="name"><span class="badge">印 '+x.count+'/5</span>'+esc(shortName(x.name))+analysisLink(x,profile)+otherPlanLinks(x,profile,plansByCard.get(x.id))+
         cardWarningsHtml(x,[{...x,buy:price}])+'</div><div class="row"><span>'+esc(x.plan)+'</span><span>PSA10 <b>'+yen(x.psa10)+'</b></span>'+
         (x.dropPct!=null?'<span>91日の高値から <b>-'+x.dropPct+'%</b></span>':'')+
         '<span class="key-num">'+(x.buy!=null?'購入':'参考買値')+' <b>'+yen(price)+'</b></span><span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>'+capChip+'</div>'+explanation('<div>'+chips+'</div>'+status,'印の内訳')+'</li>';
@@ -1174,12 +1222,12 @@ summary{cursor:pointer}
       '<ul>'+items+'</ul>'+explanation('<p>マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚のうち、値段が下げ止まり、ほかの印と合わせて3つ以上出ているカードです。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'</p>'+
       '<p>何円まで上がるかは出しません。印の期間と幅は、30・60・91日後の答え合わせで調整します（'+esc(b.asOf)+' の相場）。</p>')+'</section>';
   }
-  function ceilingWatchHtml(watch,profile){
+  function ceilingWatchHtml(watch,profile,plansByCard){
     if(!watch?.cards?.length&&!watch?.frozenNote)return '';
     var title='天井圏ウォッチ（参考）',cards=watch.cards||[];
     var items=cards.map(function(x){
       var signals=cardWarningFacts(x).ceiling;
-      return '<li'+cardRowAttrs('ceiling-watch',x.id)+'><div class="name">'+nameHtml(x,profile)+ceilingChip(signals)+'</div><div class="row"><span>PSA10 <b>'+yen(x.psa10)+'</b></span><span>'+esc(signals||'')+'</span></div></li>';
+      return '<li'+cardRowAttrs('ceiling-watch',x.id)+'><div class="name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,plansByCard.get(x.id))+ceilingChip(signals)+'</div><div class="row"><span>PSA10 <b>'+yen(x.psa10)+'</b></span><span>'+esc(signals||'')+'</span></div></li>';
     }).join('');
     return '<section id="ceiling-watch">'+(items?'<details class="formal"><summary>'+title+' '+cards.length+'枚</summary><ul>'+items+'</ul></details>':
       '<h2>'+title+'</h2><p class="reason">'+esc(watch.frozenNote)+'</p>')+backToToc()+'</section>';
@@ -1672,9 +1720,10 @@ summary{cursor:pointer}
     var returns=returnRows(d,profiles);
     var gained=gainedCards(d,own),notices=noticesHtml(d);
     var sheetRows=new Map((d.storeSheet?.rows||[]).map(function(row){return [row.id,row];}));
+    var plansByCard=candidatePlans(own);
     holdingsContext={auditAt:d.auditAt,candidates:['user-priority','user-value'].map(function(id){
       return new Set((profiles.find(function(p){return p.id===id;})?.candidates||[]).map(function(c){return c.id;}));
-    }),headline:function(held){return headlineHtml(d,own,gained,sheetRows,marketSourceNote,held);}};
+    }),headline:function(held){return headlineHtml(d,own,gained,sheetRows,marketSourceNote,held,plansByCard);}};
     var aiGroups=groupAiPicks(d.aiPicks,sheetRows);
     var planning=returnHtml(returns);
     var front=[
@@ -1691,8 +1740,8 @@ summary{cursor:pointer}
     ];
     var background=[
       ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p,challengeBefore.get(p.id))];}),
-      ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles)],
-      ['ceiling-watch','天井圏',ceilingWatchHtml(d.ceilingWatch,own[0]||profiles[0])],
+      ['bottom-watch','底値圏',bottomWatchHtml(d.bottomWatch,profiles,plansByCard)],
+      ['ceiling-watch','天井圏',ceilingWatchHtml(d.ceilingWatch,own[0]||profiles[0],plansByCard)],
       ['formal','正式4条件',formalHtml]
     ];
     var toc='<nav id="digest-toc" aria-label="目次">'+front.concat(background,[['holdings','手持ちの見直し',true],['notices','お知らせ',notices]]).filter(function(s){return s[2];}).map(function(s){
