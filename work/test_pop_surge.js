@@ -95,6 +95,7 @@ try {
     add('cheap', 5000, 9999);
     add('idle', 5000, 20000, 4);
     const day = popModel.day(date), growth = supplyGrowthComparison(world, day, catalog);
+    assert.deepEqual(growth.baseline, {cards: 40, low: 2.9, median: 5.6, high: 8.2});
     assert.deepEqual(growth('c40'), {top: 1, cards: 40, median: 5.6});
     assert.equal(growth('c36').top, 10);
     assert.equal(growth('c1').top, 98);
@@ -107,9 +108,10 @@ try {
     file('pokemon-cards.json', catalog);
     const evidence = {level: '高い', source: 'GemRate', days: 30, span: 21, increase: 720, trades30: 50,
       monthlyIncrease: 720 / 21 * 30, monthlyGrowthRate: 9.6};
-    const digest = {date, profiles: [], storeSheet: {rows: ['c36', 'c35', 'c15'].map(id => ({id, plans: []}))}};
+    const digest = {date, market: {}, profiles: [], storeSheet: {rows: ['c36', 'c35', 'c15'].map(id => ({id, plans: []}))}};
     addWarningRegistry(root, digest, Date.parse(date + 'T00:00:00Z'), {personal: [{id: 'user-value', plan: {}, warningPsa9Net: {},
       supplyByCard: {c36: evidence, c35: {...evidence, days: 7}, c15: evidence}}]});
+    assert.deepEqual(digest.market.growthBaseline, growth.baseline);
     assert.deepEqual(digest.cardWarnings.c36.supplyPressure, {...evidence, compare: {top: 10, cards: 40, median: 5.6}});
     assert.equal(digest.cardWarnings.c35.supplyPressure.compare, undefined, 'a 7-day window is not ranked');
     assert.equal(evidence.compare, undefined, 'the evaluation evidence is not changed');

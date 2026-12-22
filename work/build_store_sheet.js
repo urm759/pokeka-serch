@@ -45,13 +45,7 @@ function compareRows(a, b) {
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
-function popSurgeComparison(pop, summary, referenceDay) {
-  const recent = popModel.compare(pop, summary, 30);
-  if (!recent.available || recent.span < 21 || recent.rate === null) return null;
-
-  const age = (referenceDay - popModel.day(pop[3])) / DAY;
-  return referenceDay !== null && age >= 0 && age <= 30 ? recent : null;
-}
+const popSurgeComparison = popModel.recentGrowth;
 
 function popSurgeSignal(id, gemrate, referenceDay, trades30 = 0) {
   const pop = gemrate?.cards?.[id], summary = gemrate?.population?.cards?.[id];
@@ -65,33 +59,7 @@ function popSurgeSignal(id, gemrate, referenceDay, trades30 = 0) {
     monthlyIncrease: recent.daily * 30, monthlyGrowthRate: recent.daily * 30 / pop[1] * 100};
 }
 
-// Display only: where one card's monthly PSA10 growth stands among cards that really trade
-// (PSA10 of 10,000 yen or more, 5 or more trades in 30 days). Low-priced cards would distort the middle.
-const GROWTH_COMPARE = {minPsa10: 10000, minTrades30: 5, minCards: 30};
-const monthlyGrowth = (recent, pop) => Math.max(0, recent.daily * 30 / pop[1] * 100);
-function supplyGrowthComparison(gemrate, referenceDay, cards) {
-  const rateOf = id => {
-    const pop = gemrate?.cards?.[id];
-    const recent = popSurgeComparison(pop, gemrate?.population?.cards?.[id], referenceDay);
-    return recent ? monthlyGrowth(recent, pop) : null;
-  };
-  const rates = [];
-  for (const card of cards) {
-    if (!(card.snkPsa10Price >= GROWTH_COMPARE.minPsa10 && card.p10tv30 >= GROWTH_COMPARE.minTrades30)) continue;
-    const rate = rateOf(card.id);
-    if (rate !== null) rates.push(rate);
-  }
-  if (rates.length < GROWTH_COMPARE.minCards) return () => null;
-  rates.sort((a, b) => a - b);
-  const middle = (rates.length - 1) / 2;
-  const median = Math.round((rates[Math.floor(middle)] + rates[Math.ceil(middle)]) / 2 * 10) / 10;
-  return id => {
-    const rate = rateOf(id);
-    if (rate === null) return null;
-    const above = rates.filter(value => value > rate).length;
-    return {top: Math.min(100, Math.max(1, Math.round(above / rates.length * 100))), cards: rates.length, median};
-  };
-}
+const supplyGrowthComparison = popModel.growthComparison;
 
 function addPopSurges(rows, gemrate, date, cards) {
   const candidates = [];

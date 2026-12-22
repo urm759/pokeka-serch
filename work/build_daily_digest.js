@@ -349,6 +349,10 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
   const {popSurgeSignal, supplyGrowthComparison, POP_SURGE_MIN_PCT, psa9MarketWarnings} = require('./build_store_sheet');
   const referenceDay = require('../gemrate-pop-model').day(digest.date);
   const growthOf = supplyGrowthComparison(gemrate, referenceDay, cards);
+  if (digest.market) {
+    if (growthOf.baseline) digest.market.growthBaseline = growthOf.baseline;
+    else delete digest.market.growthBaseline;
+  }
   const threshold = digest.storeSheet?.popSurgeRule?.thresholdPct ?? POP_SURGE_MIN_PCT;
   const sheet = new Map((digest.storeSheet?.rows || []).map(row => [row.id, row]));
   const supply = new Map(personal.flatMap(profile => Object.entries(profile.supplyByCard || {})));
