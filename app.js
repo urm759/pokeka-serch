@@ -1786,8 +1786,7 @@ function popGrowthRank(card, now = Date.now()) {
   }
   const of = popGrowthRanking.of, rank = of(card.id);
   if (!rank) return null;
-  const rate = of.rateOf(card.id), base = of.baseline;
-  return { ...rank, rate, word: rate >= base.high ? '多め' : rate <= base.low ? '少なめ' : '普通' };
+  return { ...rank, rate: of.rateOf(card.id) };
 }
 
 function compactPsaGrowth(card, now = Date.now()) {
@@ -1806,7 +1805,7 @@ function compactPsaGrowth(card, now = Date.now()) {
     const rank = popGrowthRank(card, now);
     if (rank) {
       const one = value => (value > 0 ? '+' : '') + value.toFixed(1) + '%';
-      return `GemRate 1か月 ${one(rank.rate)}・${rank.word}（真ん中 ${one(rank.median)}・上位${rank.top}%）・${row[3].slice(5)}時点`;
+      return `GemRate 1か月 ${one(rank.rate)}・${rank.word}（真ん中 ${one(rank.median)}）・${row[3].slice(5)}時点`;
     }
     for (const days of model?.DAYS || []) {
       const change = model.compare(row, summary, days, now);

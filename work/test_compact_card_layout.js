@@ -185,9 +185,9 @@ for (let i = 1; i <= 40; i++) {
 }
 const few = context.gemRateReferencePayload;
 Object.assign(context,{gemRateReferencePayload:world,state:{cards:traded}});
-assert.equal(display(traded[39],asOf),'GemRate 1か月 +3.8%・多め（真ん中 +2.0%・上位1%）・12-05時点');
-assert.equal(display(traded[19],asOf),'GemRate 1か月 +2.0%・普通（真ん中 +2.0%・上位50%）・12-05時点');
-assert.equal(display(traded[0],asOf),'GemRate 1か月 +0.1%・少なめ（真ん中 +2.0%・上位98%）・12-05時点');
+assert.equal(display(traded[39],asOf),'GemRate 1か月 +3.8%・多め（真ん中 +2.0%）・12-05時点');
+assert.equal(display(traded[19],asOf),'GemRate 1か月 +2.0%・普通（真ん中 +2.0%）・12-05時点');
+assert.equal(display(traded[0],asOf),'GemRate 1か月 +0.1%・少なめ（真ん中 +2.0%）・12-05時点');
 context.state = {cards:traded.slice(0,29)};
 assert.equal(display(traded[39],asOf),'GemRate 30日 +40枚（+4%）・12-05時点','比べるカードが少ない日は枚数のまま');
 Object.assign(context,{gemRateReferencePayload:few,state:{cards:[]}});
