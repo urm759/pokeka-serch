@@ -6,18 +6,48 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(require.resolve('../digest.html'), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const digest = structuredClone(require('../data/daily-digest.json'));
 const url = 'https://checks.invalid';
 const key = 'fixture checks + passphrase';
 const keyStorage = 'pokeka-checks-key-v1';
 const stateStorage = 'pokeka-checks-v1';
 const now = Date.parse('2026-12-21T17:00:00Z');
-const valuePlan = digest.profiles.find(p => p.id === 'user-value');
-const candidate = valuePlan.candidates[0].id;
-const multiPlan = 'pk-4376';
+const candidate = 'pk-999999996';
+const multiPlan = 'pk-999999997';
 const challengeOnly = 'pk-999999998';
 const absent = 'pk-999999999';
-valuePlan.challenge.candidates.push({ id: challengeOnly, name: '挑戦枠のテストカード' });
+
+const candidateCard = { id: candidate, name: 'マリィ（マリィの練習）: プロモ[S-P 140]', buy: 6500, cap: 7000, profit: 1500 };
+const multiPlanCard = { id: multiPlan, name: 'ムサシとコジロウ SR[SM10b 062/054]', buy: 28000, cap: 30000, profit: 6500 };
+const digest = {
+  generatedAt: new Date(now).toISOString(),
+  profiles: [
+    { id: 'user-value', name: 'マイ条件・バリュー', count: 2, candidates: [candidateCard, multiPlanCard] },
+    {
+      id: 'user-priority', name: 'マイ条件・プライオリティ', count: 1, candidates: [multiPlanCard],
+      // A candidate in the same profile would take precedence over the challenge row.
+      challenge: { count: 2, candidates: [candidateCard, { id: challengeOnly, name: '挑戦枠のテストカード' }] },
+    },
+  ],
+  storeSheet: {
+    rows: [
+      { ...candidateCard, reach: true, limits: { stress: 7000 } },
+      {
+        ...multiPlanCard, reach: true,
+        plans: [
+          { plan: 'priority', label: 'プライオリティ', limits: { stress: 32400 } },
+          { plan: 'value', label: 'バリュー', limits: { stress: 30000 } },
+        ],
+      },
+    ],
+  },
+  aiPicks: {
+    picks: [{
+      ...candidateCard, profile: 'マイ条件・バリュー', group: 'flat', groupLabel: '動きが小さい',
+      psa10: 12000, horizon: 30, psa10Outlook: 12000, change30: 0, change7: 0, trades30: 10,
+      outlookProfit: 1500, downsideProfit: 1000, rate: 0.9, rateSource: 'このカード',
+    }],
+  },
+};
 
 function element(tag = 'div') {
   const classes = new Set();
@@ -172,9 +202,8 @@ async function run() {
 
   const copies = first.buttons(candidate);
   const markup = first.elements.list.innerHTML;
-  // Lists that depend on the day's data (e.g. headline-gained) are not required here.
   for (const list of ['candidates', 'challenge', 'ai-picks', 'store-near']) {
-    assert.ok(markup.includes('data-card-list="' + list + '"'), list + ' is rendered');
+    assert.ok(markup.includes(`data-card-list="${list}" data-card-id="${candidate}"`), `the card is rendered in ${list}`);
   }
   assert.equal(copies.length, 1, 'one check toggle even when the card appears in several lists');
   const buttons = first.elements.list.querySelectorAll('button[data-check-id]');
