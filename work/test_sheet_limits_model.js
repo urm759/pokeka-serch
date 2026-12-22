@@ -32,6 +32,7 @@ const line = vm.runInContext(code + 'sheetStressLine', context);
 const card = {id: 'a', decisionScenarios: {adopted: 'market', market: {economics: {expectedSale: 60000}}}};
 
 const pass = context.efficiencyRenderPass;
+assert.equal(vm.runInContext('sheetLines', context)(card).online, 36000, '仕入れ上限 comes from the same search');
 assert.equal(line(card), 40000, 'the line keeps 期待利益率20%, not the zero-profit 50,000 yen');
 assert.strictEqual(context.efficiencyRenderPass, pass, 'the render pass is restored');
 assert.equal(state.efficiencyManualPrice, null, 'the entered price is restored');

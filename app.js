@@ -1720,7 +1720,7 @@ function threeLineLimits(card) {
 // Owner 12-22: the ギリギリライン shown here is the digest's one (it still meets the plan conditions, 期待利益率 included),
 // not the zero-profit line. null = no price meets the conditions. Display only: limits, verdicts and filters are unchanged.
 const sheetStressLines = new WeakMap();
-function sheetStressLine(card) {
+function sheetLines(card) {
   const model = window.SheetLimitsModel, pass = efficiencyRenderPass;
   if (!model) return null;
   const saved = pass && sheetStressLines.get(pass)?.get(card);
@@ -1731,7 +1731,7 @@ function sheetStressLine(card) {
   try {
     const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits };
     const challengeOnly = challengeMode() && cardSearchExclusions(card, {diagnostic: false}).length > 0;
-    value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly).stress;
+    value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly);
   } finally { efficiencyRenderPass = pass; }
   if (pass) {
     if (!sheetStressLines.has(pass)) sheetStressLines.set(pass, new WeakMap());
@@ -1740,10 +1740,24 @@ function sheetStressLine(card) {
   return value;
 }
 
+function sheetStressLine(card) {
+  return sheetLines(card)?.stress ?? null;
+}
+
+// Owner 12-22: 仕入れ上限 is also the digest's one, so it never exceeds the conditions (e.g. 仕入れ値 99,999円まで).
+function shownCaps(card, limits, limitDisplay) {
+  const usable = value => Number.isFinite(value) && value >= 0;
+  const lines = sheetLines(card);
+  const within = (value, line) => !usable(value) ? null : value === 0 ? 0 : usable(line) ? Math.min(value, line) : null;
+  const online = usable(limits.onlineDisplayPrice);
+  const stable = within(limitDisplay.stableCap, lines?.cap);
+  const cap = online ? within(limits.onlineDisplayPrice, lines?.online) : stable;
+  return { online, cap, stable, store: within(limits.store, lines?.store),
+    unmet: cap == null && usable(online ? limits.onlineDisplayPrice : limitDisplay.stableCap) };
+}
+
 function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
-  const online = Number.isFinite(limits.onlineDisplayPrice) && limits.onlineDisplayPrice >= 0;
-  const stable = Number.isFinite(limitDisplay.stableCap) && limitDisplay.stableCap >= 0 ? limitDisplay.stableCap : null;
-  const cap = online ? limits.onlineDisplayPrice : stable;
+  const { online, cap, unmet } = shownCaps(card, limits, limitDisplay);
   const gap = offer.price != null && cap != null ? cap - offer.price : null;
   const cell = (label, value, kind, note = "") => `<div data-price-kind="${kind}"><dt>${label}</dt><dd>${value}</dd>${note ? `<dd class="card-price-note">${note}</dd>` : ""}</div>`;
   const price = cardYen(offer.price);
@@ -1752,7 +1766,7 @@ function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
   const psa10 = card.psa10Audit?.adoptedPrice ?? card.psa10;
   return `<dl class="card-price-row" aria-label="買値と仕入れ上限">
     ${cell("今の最安", store, "store", offer.price != null && !offer.url ? "直リンク未取得" : "")}
-    ${cell("仕入れ上限", cardYen(cap), "limit", cap == null ? "" : `${online ? "通販基準" : "安定重視"}${cap === 0 ? "・仕入れ不可" : ""}`)}
+    ${cell("仕入れ上限", cardYen(cap), "limit", unmet ? `${online ? "通販基準では" : ""}条件に合う買値なし` : cap == null ? "" : `${online ? "通販基準" : "安定重視"}${cap === 0 ? "・仕入れ不可" : ""}`)}
     ${cell("差額", gap == null ? "—" : `<span${gap < 0 ? ' class="reference-warning"' : ""}>${gap > 0 ? "+" : gap < 0 ? "−" : ""}${cardYen(Math.abs(gap))}</span>`, "gap", gap < 0 ? '<span class="reference-warning">上限超え</span>' : "上限 − 最安")}
     ${cell("PSA10相場", psa10 > 0 && Number.isFinite(psa10) ? cardYen(psa10) : "未取得", "psa10")}
     ${cell(psa9.measurementType === "estimate" ? "PSA9推定価格" : "PSA9価格", cardYen(psa9.price > 0 ? psa9.price : null), "psa9")}
@@ -7392,9 +7406,9 @@ function cardStoreEvidence(card, offer, now) {
 }
 
 function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
-  const stressLine = sheetStressLine(card);
+  const stressLine = sheetStressLine(card), caps = shownCaps(card, limits, limitDisplay);
   const exploration = purchaseExploration(card, now);
-  const fromOnline = amount => amount > 0 && limits.online > 0 ? signedExpectedMoney(limits.online - amount).text : "—";
+  const fromOnline = amount => amount > 0 && caps.online && caps.cap > 0 ? signedExpectedMoney(caps.cap - amount).text : "—";
   const breakEven = limitDisplay.currentCapState === "loss-at-zero" ? "0円仕入れでも赤字"
     : limitDisplay.currentCap > 0 ? cardYen(limitDisplay.currentCap) : "算出不可";
   const rows = [
@@ -7402,9 +7416,9 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
     ["目安の目標", `${cardYen(guide.minProfit)}／${cardPercent(guide.minRoi)}／${escapeHtml(guide.exitLabel || "出口未取得")}`],
     ["目安購入の参考", referenceEconomicsText(guidePurchaseReference(card))],
     ["参考相場の70%", cardYen(guide.practicalPrice)],
-    ["安定重視の仕入れ上限", escapeHtml(limitDisplay.stableLabel || (limits.onlineDisplayPrice == null && limitDisplay.stableCap > 0 && state.purchaseMode !== "snkr-raw" ? "価格欄の仕入れ上限" : cardYen(limitDisplay.stableCap)))],
+    ["安定重視の仕入れ上限", escapeHtml(limitDisplay.stableLabel || (limits.onlineDisplayPrice == null && limitDisplay.stableCap > 0 && state.purchaseMode !== "snkr-raw" ? "価格欄の仕入れ上限" : cardYen(caps.stable)))],
     ["現相場の期待損益分岐上限", breakEven],
-    ...(limits.store > 0 && limits.store !== limitDisplay.stableCap ? [["店頭の仕入れ上限", cardYen(limits.store)]] : []),
+    ...(caps.store > 0 && caps.store !== caps.stable ? [["店頭の仕入れ上限", cardYen(caps.store)]] : []),
     ["通販上限と計算買値の差", fromOnline(view.purchasePrice)],
     ["ギリギリラインと最安の差", offer.price != null && stressLine > 0 ? `${signedExpectedMoney(stressLine - offer.price).text}／${cardPercent((stressLine - offer.price) / offer.price * 100)}` : "—"],
     ["仕入れ余裕率", cardPercent(exploration.headroom)],
@@ -7734,15 +7748,22 @@ function challengeTierCandidate(card, {config = challengeConfig, listingReasons,
     trades30: card.psaTx30d, listings: availableListings, raw: card.torecaPrice, basis});
 }
 
+// The funds typed in the digest stay on the device (and its private sync). Without them only the shares are shown.
+function challengeBudget() {
+  let funds = 0;
+  try { funds = Number(localStorage.getItem('pokeka-digest-funds')); } catch {}
+  return funds > 0 ? window.ChallengeTier.budget(challengeConfig, funds) : null;
+}
+
 function challengeCardPanel(row) {
-  const model = window.ChallengeTier, budget = model.budget(challengeConfig, state.psaCapital);
+  const model = window.ChallengeTier, budget = challengeBudget();
   const line = (label, pct, value) => `<span>${label} ${pct}% <b>${signedExpectedMoney(value.profit).text}／${value.roi.toFixed(1)}%</b></span>`;
   return `<section class="challenge-card" aria-label="挑戦枠の試算">
     <strong>仕入れ値 ¥${fmt.format(row.basis.buy)} · ${model.bandLabel(row.band)}</strong>
     ${line('下値', row.band.lowPct, row.low)}${line('中央', row.band.medianPct, row.median)}
     <span>PSA10率 今 ${(row.basis.hitRate * 100).toFixed(0)}% · 必要 ${row.required == null ? '100%でも不足' : (row.required * 100).toFixed(0) + '%'}</span>
     ${row.eye ? `<small>目利きしだい：目で見て状態のよいものを選べば届く範囲（+${challengeConfig.eyeUpliftPts}ポイントまで）。上の利益は今の率での計算です。</small>` : ''}
-    <small>1枚の資金目安 ¥${fmt.format(budget.perCard)}</small>
+    <small>1枚の資金目安 ${budget ? `¥${fmt.format(budget.perCard)}` : `資金の${challengeConfig.challengeCardPct}%まで`}</small>
   </section>`;
 }
 
@@ -7760,9 +7781,9 @@ function renderChallengeHeader(active, count, eyeCount = 0) {
   if (!active) return;
   const normalUrl = buildShareUrl();
   normalUrl.searchParams.delete('challenge');
-  const budget = challengeConfig && window.ChallengeTier?.budget(challengeConfig, state.psaCapital);
-  header.innerHTML = `<h2>挑戦枠 <small>${budget ? count + '枚' + (eyeCount ? `（うち目利きしだい ${eyeCount}枚）` : '') : ''}</small></h2>
-    <p>${budget ? `資金の目安 合計 ¥${fmt.format(budget.total)}／1枚 ¥${fmt.format(budget.perCard)}` : '挑戦枠の設定を読み込めませんでした。'} </p>
+  const ready = challengeConfig && window.ChallengeTier, budget = ready && challengeBudget();
+  header.innerHTML = `<h2>挑戦枠 <small>${ready ? count + '枚' + (eyeCount ? `（うち目利きしだい ${eyeCount}枚）` : '') : ''}</small></h2>
+    <p>${!ready ? '挑戦枠の設定を読み込めませんでした。' : budget ? `資金の目安 合計 ¥${fmt.format(budget.total)}／1枚 ¥${fmt.format(budget.perCard)}` : `資金の${challengeConfig.challengeShare}%まで・1枚${challengeConfig.challengeCardPct}%まで`} </p>
     <a href="${escapeHtml(normalUrl.href)}">通常の候補を開く</a>`;
 }
 

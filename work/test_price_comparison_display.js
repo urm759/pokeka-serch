@@ -10,15 +10,17 @@ const fn = name => {
   assert(start >= 0, name);
   return app.slice(start, app.indexOf("\nfunction ", start + 1));
 };
+// The digest's lines: the same as, or below, the lines before the plan conditions.
+let lines = {store: 99999, online: 99999, stress: 41000, cap: 99999};
 const context = vm.createContext({
   explorationMetrics: require("../exploration-metrics"), decisionModel: require("../decision-model"),
   fmt: new Intl.NumberFormat("ja-JP"), escapeHtml: String,
   signedExpectedMoney: value => ({text: Number.isFinite(value) ? `¥${value}` : "—"}),
-  sheetStressLine: () => 41000, guidePurchaseReference: () => ({}), currentProfitGuide: () => guide,
+  sheetLines: () => lines, guidePurchaseReference: () => ({}), currentProfitGuide: () => guide,
   purchaseExploration: card => ({headroom: card.comparisonBlocked ? null : 20, reason: "PSA9価格の確認日時不足"}),
 });
 vm.runInContext(app.slice(app.indexOf("function formatJstTimestamp("), app.indexOf("function formatDuration("))
-  + ["cardPriceRow", "cardOfferDisplay", "cardMarketPriceNotice", "cardLimitGuide", "referenceEconomicsText"].map(fn).join("\n")
+  + ["sheetStressLine", "shownCaps", "cardPriceRow", "cardOfferDisplay", "cardMarketPriceNotice", "cardLimitGuide", "referenceEconomicsText"].map(fn).join("\n")
   + "\nObject.assign(globalThis, {cardPriceRow, cardOfferDisplay, cardMarketPriceNotice, cardLimitGuide});", context);
 const now = Date.parse("2026-10-06T12:00:00Z");
 const at = "2026-10-06T10:00:00.123Z";
@@ -41,6 +43,21 @@ assert.match(render(card,{online:0,onlineDisplayPrice:null},{stableCap:500}), /�
 assert.match(render(card,{onlineDisplayPrice:0}), /仕入れ上限<\/dt><dd>¥0<\/dd><dd[^>]*>通販基準・仕入れ不可/);
 assert.match(render(card,{online:null},{stableCap:0}), /仕入れ上限<\/dt><dd>¥0<\/dd><dd[^>]*>安定重視・仕入れ不可/);
 assert.match(render(card,{online:null},{stableCap:null}), /仕入れ上限<\/dt><dd>—<\/dd><\/div>[\s\S]*?差額<\/dt><dd>—/);
+// Owner 12-22: the cap stays inside the conditions, as in the digest (119,000 yen was shown for a 99,999 yen limit).
+{
+  const saved = lines, high = {online: 119000, onlineDisplayPrice: 119000, store: 125000, stressPrice: 95000};
+  assert.match(render(card, high), /仕入れ上限<\/dt><dd>¥99,999<\/dd><dd[^>]*>通販基準[\s\S]*?\+¥67,999/);
+  assert.match(render(card, {online: null}, {stableCap: 119000}), /仕入れ上限<\/dt><dd>¥99,999<\/dd><dd[^>]*>安定重視/);
+  const folded = context.cardLimitGuide(card, guide, {...target, stableCap: 119000}, high, context.cardOfferDisplay(card, now), {purchasePrice: 39999}, now);
+  assert.match(folded, /安定重視の仕入れ上限<\/th><td>¥99,999/);
+  assert.match(folded, /通販上限と計算買値の差<\/th><td>¥60000/);
+  assert.doesNotMatch(folded, /119,000|125,000/);
+  lines = {store: null, online: null, stress: null, cap: null};
+  assert.match(render(card), /仕入れ上限<\/dt><dd>—<\/dd><dd[^>]*>通販基準では条件に合う買値なし[\s\S]*?差額<\/dt><dd>—/);
+  lines = null;
+  assert.match(render(card), /仕入れ上限<\/dt><dd>—/, 'a missing model shows no number instead of the higher one');
+  lines = saved;
+}
 assert.doesNotMatch(html, /999,999|9,999/);
 const blockedLink = render({...card,currentStoreOffer:{...card.currentStoreOffer,url:"https://hareruya2.com/search"}});
 assert.match(blockedLink, /直リンク未取得/);

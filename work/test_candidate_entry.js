@@ -54,7 +54,7 @@ const selected=[{id:'old'},{id:'new'},{id:'untested'},{id:'failed',reasons:['利
 const active={pending:{new:time(0)},confirmed:new Set(['old','new','failed','retained']),retained:new Set(['retained'])};
 assert.deepEqual(confirmedRows(selected,active).map(card=>card.id),['old','retained']);
 const soldOutHtml=vm.runInNewContext(app.slice(app.indexOf('function candidateSoldOutHtml'),app.indexOf('let openedIndividualCard'))+'\ncandidateSoldOutHtml;',
-  {fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:x=>x.replaceAll('<','&lt;'),formatJstTimestamp:x=>x});
+  {fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:x=>x.replaceAll('<','&lt;'),formatJstTimestamp:x=>x,cardDate:x=>x,isHeadlineOffer:()=>false});
 assert.match(soldOutHtml({onlineUnavailable:true,storeCap:20000,rows:[{source:'<晴れる屋2>',price:21000,observedAt:time(2)}]}),
   /通販在庫なし・店頭で上限20,000円まで.*売り切れの値段を含む相場.*&lt;晴れる屋2> 21,000円/);
 

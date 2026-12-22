@@ -28,6 +28,14 @@ function allProfiles(config,{includeHistorical=false}={}) {
   const result=[...originals,...variants].map(p=>({...p,reportName:reportName(p.id)}));assert.equal(new Set(result.map(p=>p.id)).size,result.length,'Profile IDs must be unique');
   return result;
 }
+// A link whose published text changed without changing any result keeps its saved candidate history.
+function renameSavedHashes(previous,renamed) {
+  for(const profile of previous.profiles||[]) {
+    const next=renamed[profile.urlHash];
+    if(next)profile.urlHash=next;
+  }
+  return previous;
+}
 function saveMedianProfiles(root,config) {
   const value={version:1,preferredBasis:config.preferredEfficiencyBasis||(config.referenceFocus?'reference-min':'median'),profiles:allProfiles({...config,referenceFocus:false}).filter(p=>p.basis==='median'),
     referenceProfiles:config.referenceFocus?allProfiles(config):[],
@@ -45,4 +53,4 @@ function searchModeProfiles(config,options={}) {
     return {...p,id:p.id+'-specified',baseId:p.baseId?p.baseId+'-specified':undefined,siteProfileId:p.id,searchMode:'specified',url:url.href};
   })];
 }
-module.exports={medianProfile,allProfiles,saveMedianProfiles,searchModeProfiles,reportName};
+module.exports={renameSavedHashes,medianProfile,allProfiles,saveMedianProfiles,searchModeProfiles,reportName};
