@@ -89,6 +89,19 @@ assert.deepEqual(invariants.issues({ checks: { a: { name: 'x', compared: 3, mism
 const watch = fs.readFileSync(path.join(__dirname, 'watch_update_health.js'), 'utf8');
 assert.match(watch, /silent_stop_checks'\)\.weeklyIssues/);
 assert.match(watch, /buybackObservationIssues/);
+assert.match(watch, /checks\.workflowIssues\(workflows,runsById\)/);
+{
+  // Any workflow, listed nowhere, is covered by its newest automatic result.
+  const flow = (id, name, state = 'active') => ({ id, name, state, path: '.github/workflows/' + id + '.yml' });
+  const run = (id, conclusion, event = 'schedule', status = 'completed') => ({ id, conclusion, event, status, created_at: '2026-12-22T11:09:31Z', html_url: 'u' + id });
+  const found = checks.workflowIssues([flow(1, 'Added later'), flow(2, 'Healthy again'), flow(3, 'Only a pull request failed'), flow(4, 'Priority Purchase Price Refresh'),
+    flow(5, 'Switched off by GitHub', 'disabled_inactivity'), flow(6, 'Switched off by the owner', 'disabled_manually'), flow(7, 'Running after a failure'), flow(8, 'Never ran')], {
+    1: [run(13, 'failure', 'push'), run(12, 'cancelled'), run(11, 'timed_out'), run(10, 'success')],
+    2: [run(21, 'success'), run(20, 'failure')], 3: [run(31, 'failure', 'pull_request'), run(30, 'success')], 4: [run(41, 'failure')],
+    7: [run(72, null, 'schedule', 'in_progress'), run(71, 'failure'), run(70, 'success')] });
+  assert.deepEqual(found.map(row => row.key), ['workflow:.github/workflows/1.yml:failing:11', 'workflow:.github/workflows/5.yml:disabled', 'workflow:.github/workflows/7.yml:failing:71']);
+  assert.match(found[0].reason, /続けて2回/);
+}
 assert.match(watch, /post_publication_invariants'\)\.record/);
 for (const file of ['post_publication_invariants.js', 'silent_stop_checks.js', 'run_weekly_suite.js'])
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, file), 'utf8'), /fetch\(|https?:\/\/|require\('node:https?'\)/, file);

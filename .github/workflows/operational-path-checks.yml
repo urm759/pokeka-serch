@@ -39,5 +39,8 @@ jobs:
         run: |
           node work/test_workflow_structure.js
           node work/test_operational_ci_coverage.js
+          node work/test_silent_stop_detection.js
+          node work/test_acquisition_gap.js
+          node work/test_progress_watch.js
       - name: Run the actual operational regression inventory before publication
         run: node work/run_operational_regressions.js
