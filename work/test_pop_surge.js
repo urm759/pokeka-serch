@@ -60,11 +60,11 @@ try {
   }
 
   const html = render(sheet, []);
-  const chip = '<span class="chip check" data-card-warning="supplyPressure" title="GemRate 30日（21日間の実測）でPSA10 +490枚（月+6.67%）・30日取引 500件">PSA10 増加</span>';
+  const chip = '<span class="chip check" data-card-warning="supplyPressure" title="GemRate 30日（21日間の実測）でPSA10 +490枚（月+6.67%）・30日取引 500件">PSA10の枚数 増加</span>';
   const exactHtml = html.match(/<li id="sheet-exact"[\s\S]*?<\/li>/)[0];
   assert.ok(exactHtml.includes(chip));
   assert.ok(exactHtml.indexOf(chip) < exactHtml.indexOf('<details'), 'the chip is outside the folded details');
-  assert.equal((html.match(/>PSA10 増加<\/span>/g) || []).length, 1);
+  assert.equal((html.match(/>PSA10の枚数 増加<\/span>/g) || []).length, 1);
 
   const noEarlier = makeSheet(['no-earlier', ...ids.slice(1)]).sheet;
   assert.equal(noEarlier.rows.find(row => row.id === 'no-earlier').popSurge.earlierDaily, null);
@@ -75,7 +75,7 @@ try {
   assert.equal(ties.popSurgeRule.thresholdPct, 8.1);
   assert.deepEqual(ties.rows.filter(row => row.popSurge).map(row => row.id), ['high']);
   const highHtml = render(ties, []).match(/<li id="sheet-high"[\s\S]*?<\/li>/)[0];
-  assert.match(highHtml, /class="chip check supply-strong"[^>]*>PSA10 増えすぎ<\/span>/);
+  assert.match(highHtml, /class="chip check supply-strong"[^>]*>PSA10の枚数 増えすぎ<\/span>/);
   const capped = makeSheet(['high', 'tied-a', 'next', 'exact', ...remaining]).sheet;
   assert.equal(capped.popSurgeRule.thresholdPct, 7.1);
   assert.equal(capped.rows.filter(row => row.popSurge).length, capped.rows.length / 5);
@@ -120,16 +120,16 @@ try {
     const chipOf = vm.runInNewContext(
       script.slice(0, script.indexOf('  prepareOffline().then')) + 'return supplyPressureChip;})()', { URL });
     const c36 = chipOf(digest.cardWarnings.c36);
-    assert.match(c36, />PSA10 増えすぎ 取引の20\.6倍<\/span>/);
+    assert.match(c36, />PSA10の枚数 増えすぎ 取引の20\.6倍<\/span>/);
     assert.match(c36, /取引の20\.6倍/);
     assert.match(c36, /取引のあるカード40枚の中で上から10%（真ん中は月\+5\.6%）/);
-    assert.match(chipOf(digest.cardWarnings.c35), />PSA10 増えすぎ<\/span>/);
-    assert.match(chipOf({supplyPressure: {...evidence, monthlyGrowthRate: 18, compare: {top: 1, cards: 40, median: 5.6, word: '多め'}}}), />PSA10 増えすぎ 月\+18%<\/span>/);
+    assert.match(chipOf(digest.cardWarnings.c35), />PSA10の枚数 増えすぎ<\/span>/);
+    assert.match(chipOf({supplyPressure: {...evidence, monthlyGrowthRate: 18, compare: {top: 1, cards: 40, median: 5.6, word: '多め'}}}), />PSA10の枚数 増えすぎ 月\+18%<\/span>/);
     // Not strong: the chip says how high the pace is, never a bare rank.
     const mild = word => chipOf({supplyPressure: {...evidence, increase: 40, monthlyIncrease: 57, monthlyGrowthRate: 3.13,
       compare: {top: 11, cards: 40, median: 1.7, word}}});
-    for (const word of ['多め', '普通', '少なめ']) assert.ok(mild(word).includes('>PSA10 増え方 ' + word + ' 月+3.1%</span>'), word);
-    assert.match(mild(undefined), />PSA10 増加<\/span>/, 'digests saved before the word was added');
+    for (const word of ['多め', '普通', '少なめ']) assert.ok(mild(word).includes('>PSA10の枚数 増え方 ' + word + ' 月+3.1%</span>'), word);
+    assert.match(mild(undefined), />PSA10の枚数 増加<\/span>/, 'digests saved before the word was added');
     assert.doesNotMatch(mild('多め').replace(/title="[^"]*"/, ''), /上位/);
   }
 

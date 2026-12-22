@@ -17,7 +17,7 @@ const parity = {
     sell: ['check', /^売れ行き遅い（在庫70日分）$/],
     shopPsa9: ['check', /^店のPSA9が安い（シンソク [\d,]+円・比率 \d+%）$/],
     lowRate: ['check', /^(?:PSA10取得率が低い|⚠ PSA10取得率が低い種類)$/],
-    supplyPressure: ['check', /^PSA10 (?:増加|増えすぎ)$/],
+    supplyPressure: ['check', /^PSA10の枚数 (?:増加|増えすぎ)$/],
     psa9NearPsa10: ['check', /^⚠ PSA9≒PSA10$/],
     psa9Jump: ['check', /^⚠ PSA9 が急に上がった$/],
     ceiling: ['check', /^天井の印$/],
@@ -130,6 +130,10 @@ assert.equal(rowTemplates.filter(({tail}) => !tail.split(/<\/(?:li|tr)>/)[0].inc
 // Only the store fold's aggregate count uses an inline warning chip outside warningChip().
 assert.deepEqual(renderScript.match(/class="chip (?:warn|check)[^"]*">[^<']*/g),
   ['class="chip check">うち注意つき '], 'register new warning chips in the matrix and use warningChip');
+// A warning missing from MARK_ORDER would always be plain text. These are shown outside fewMarks and stay marks.
+const markOrder = [...renderScript.match(/var MARK_ORDER=\[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map(match => match[1]).filter(id => id !== 'status');
+assert.deepEqual([...markOrder, 'aboveCap', 'aiDecline', 'watchNoCap', 'watchGap', 'departureNarrow', 'holdingLoss', 'holdingReview'].sort(),
+  Object.keys(parity.warnings).sort(), 'rank every warning in MARK_ORDER');
 for (const [,id] of renderScript.matchAll(/warningChip\('(\w+)'/g)) {
   assert.ok(Object.hasOwn(parity.warnings,id), 'register the warning ' + id);
 }
@@ -197,6 +201,11 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
     assert.equal(tag, list.startsWith('headline-') || ['challenge-gained','challenge-lost'].includes(list) ? 'span' : 'li');
     assert.equal((body.match(/class="check-toggle"/g)||[]).length, list.startsWith('store-') ? 1 : 0, list);
     seen.push(list);
+    // Owner 12-23: at most three coloured marks per card, however many warnings apply; the rest are plain text or folded.
+    if (tag === 'li') {
+      const marks = [...body.replace(/<details[\s\S]*?<\/details>/g, '').matchAll(/class="chip([^"]*)"/g)].filter(([,classes]) => !/ plain\b/.test(classes));
+      assert.ok(marks.length <= 3, variant + ' ' + list + ': ' + marks.length + ' coloured marks');
+    }
     const chips = new Set();
     for (const [,tone,key,label] of body.matchAll(/<span class="chip (check|warn)(?: [^"]*)?"([^>]*)>([^<]*)<\/span>/g)) {
       const warning = key.match(/data-card-warning="([^"]+)"/)?.[1];
@@ -254,13 +263,13 @@ for (const variant of ['near', 'far']) {
       const good = ['ゆるやか','横ばい'].includes(label);
       const own = ['challenge','gained','store-' + variant].includes(list) || card === regular.id;
       const expected = (caution && parity.lists[list].includes('supplyPressure')) || (good && own);
-      const chips = [...body.matchAll(/<span class="chip ([^"]+)"[^>]* title="([^"]*)">(✓ )?PSA10 (増えすぎ|増加|ゆるやか|横ばい)<\/span>/g)];
+      const chips = [...body.matchAll(/<span class="chip ([^"]+)"[^>]* title="([^"]*)">(✓ )?PSA10の枚数 (?:増え方(?=ゆるやか))?(増えすぎ|増加|ゆるやか|横ばい)<\/span>/g)];
       assert.equal(chips.length, Number(expected), [list, level, rate, increase, trades30, surge, label].join('/'));
       if (expected) {
         const [, tone, title, tick, text] = chips[0];
         assert.equal(text, label);
         assert.equal(title, tip);
-        assert.equal(tone, label === '増えすぎ' ? 'check supply-strong' : caution ? 'check' : 'good');
+        assert.equal(tone.replace(/ plain$/, ''), label === '増えすぎ' ? 'check supply-strong' : caution ? 'check' : 'good');
         assert.equal(Boolean(tick), good);
       }
       if (own) covered.add(list);
