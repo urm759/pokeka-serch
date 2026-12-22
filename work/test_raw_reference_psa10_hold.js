@@ -18,7 +18,8 @@ assert.equal(same({ price: 0, snkPsa10Min: 0 }), false);
 assert.match(app, /function calc\(card\) \{\n  if \(rawReferenceSameAsPsa10Min\(card\)\) card = \{ \.\.\.card, price: null, rawReferenceHeldPrice: Number\(card\.price\), rawReferenceHoldReason: RAW_REFERENCE_PSA10_HOLD \};\n  const torecaPrice = Number\(card\.price\);/);
 assert.match(app, /source: "みんトレ状態A", value: card\.rawReferenceHeldPrice \?\? torecaPrice,[^\n]*valid: !card\.rawReferenceHoldReason && referenceEvidence !== "unbacked", invalidReason: card\.rawReferenceHoldReason \|\| "実売の裏付けなし・計算対象外",/);
 assert.match(app, /const RAW_REFERENCE_PSA10_HOLD = "PSA10最安値と同額・素体価格として不使用";/);
-assert.match(app, /card\.rawReferenceHoldReason \? `みんトレ参考価格 ¥\$\{fmt\.format\(card\.rawReferenceHeldPrice\)\}（/, 'the panel shows the held value with its reason, not ¥0');
+// The price source table (12-22 clean-up) lists every excluded row with its own value and its reason.
+assert.match(app, /priceAggregation\?\.excluded \|\| \[\]\)\.map\(\(entry\) => \(\{ \.\.\.entry, [^\n]*auditReason: entry\.excludedReasons\?\.join\(" \/ "\)/, 'the table shows the held value with its reason, not ¥0');
 
 // The aggregation then uses only the shop price, and lists the held row with its reason.
 const asOf = '2026-11-23';

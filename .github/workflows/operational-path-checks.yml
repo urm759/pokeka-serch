@@ -44,3 +44,13 @@ jobs:
           node work/test_progress_watch.js
       - name: Run the actual operational regression inventory before publication
         run: node work/run_operational_regressions.js
+  remaining-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Run every test that no other pull request check runs
+        run: node work/run_weekly_suite.js --remaining
