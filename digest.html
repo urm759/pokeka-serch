@@ -865,13 +865,17 @@ summary{cursor:pointer}
       ? evidence.source+' '+evidence.days+'日（'+evidence.span+'日間の実測）でPSA10 +'+number(evidence.increase)+
         '枚'+(Number.isFinite(rate)?'（月+'+number(rate)+'%）':'')+'・30日取引 '+number(trades)+'件'
       : 'GemRate 30日でPSA10 +'+number(pop.pct30)+'%（1日あたり +'+number(pop.recentDaily)+'枚）';
-    var compare=evidence.compare,rank='';
+    var compare=evidence.compare,label=strong?'PSA10 増えすぎ':'PSA10 増加';
     if(compare){
       if(trades>0&&evidence.monthlyIncrease>0)tip+='（1か月の増加は取引の'+(evidence.monthlyIncrease/trades).toFixed(1)+'倍）';
       tip+='・増える率は取引のあるカード'+compare.cards+'枚の中で上から'+compare.top+'%（真ん中は月+'+number(compare.median)+'%）';
-      rank=compare.top<=50?' 上位'+compare.top+'%':' 率は低め';
+      // A word first, then the pace: "top 43%" did not say whether the card is in danger.
+      // 増えすぎ is mostly decided against trades, so it shows that number; the others show the monthly pace.
+      var pace=Number.isFinite(rate)?' 月+'+rate.toLocaleString('ja-JP',{maximumFractionDigits:1})+'%':'';
+      if(strong)label+=rate>=16?pace:trades>0?' 取引の'+(evidence.monthlyIncrease/trades).toFixed(1)+'倍':'';
+      else if(compare.word)label='PSA10 増え方 '+compare.word+pace;
     }
-    if(caution)return warningChip('supplyPressure',(strong?'PSA10 増えすぎ':'PSA10 増加')+rank,tip,strong?'supply-strong':'');
+    if(caution)return warningChip('supplyPressure',label,tip,strong?'supply-strong':'');
     return '<span class="chip good" title="'+esc(tip)+'">'+(flat?'✓ PSA10 横ばい':'✓ PSA10 ゆるやか')+'</span>';
   }
   function inlineCeilingCard(row,list,content){
@@ -1007,7 +1011,7 @@ summary{cursor:pointer}
       '<span id="market-source-check" data-prefix="'+prefix+'">'+(marketCheck?esc(prefix+marketCheck):'')+'</span></li>');
     if(!lossWarns.length&&!checks.length)lines.push('<li id="no-warning-line"'+(marketCheck?' hidden':'')+'><b>注意</b> なし</li>');
     return '<section id="headline" class="headline"><h2>今日の見出し</h2>'+backToToc()+'<ul class="lead">'+lines.join('')+'</ul>'+
-      explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝赤字の注意　黄＝確認（PSA10 増加・増えすぎ）　灰＝情報</p><p>PSA10 ゆるやか・横ばいは緑で表示します。</p><p>P＝プライオリティ、V＝バリュー。追加には戻ったカードも含みます。</p>')+'</section>';
+      explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝赤字の注意　黄＝確認（PSA10 の増え方・増えすぎ）　灰＝情報</p><p>PSA10 の増え方＝PSA10の枚数が1か月で何%増えたか。<strong>高いほど売り物が増え、値下がりしやすい傾向</strong>です。低いほうが安心。</p><p>多め・普通・少なめは、取引のあるカードの中で上の4分の1・その間・下の4分の1。増えすぎは、1か月に100枚以上かつ取引の6倍以上、または月+16%以上。ゆるやか・横ばいは緑で表示します。</p><p>P＝プライオリティ、V＝バリュー。追加には戻ったカードも含みます。</p>')+'</section>';
   }
   // Bottom watch (4-J AE): reference only. Cards whose price stopped falling with other measured signals,
   // mostly outside today's candidates, with the reason and how far today's price is from the cap. No price forecast.

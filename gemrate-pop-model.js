@@ -52,13 +52,14 @@
   if(rates.length<GROWTH_COMPARE.minCards)return ()=>null;
   rates.sort((a,b)=>a-b);
   const at=share=>{const place=(rates.length-1)*share;return Math.round((rates[Math.floor(place)]+rates[Math.ceil(place)])/2*10)/10;};
-  const median=at(0.5);
+  const low=at(0.25),median=at(0.5),high=at(0.75);
   // The yardstick: a quarter of the cards grow slower than low, a quarter faster than high.
   return Object.assign(id=>{
    const rate=rateOf(id);if(rate===null)return null;
    const above=rates.filter(value=>value>rate).length;
-   return {top:Math.min(100,Math.max(1,Math.round(above/rates.length*100))),cards:rates.length,median};
-  },{rateOf,baseline:{cards:rates.length,low:at(0.25),median,high:at(0.75)}});
+   return {top:Math.min(100,Math.max(1,Math.round(above/rates.length*100))),cards:rates.length,median,
+    word:rate>=high?'多め':rate<=low?'少なめ':'普通'};
+  },{rateOf,baseline:{cards:rates.length,low,median,high}});
  }
  return {DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison};
 });

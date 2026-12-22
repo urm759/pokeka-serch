@@ -96,7 +96,9 @@ try {
     add('idle', 5000, 20000, 4);
     const day = popModel.day(date), growth = supplyGrowthComparison(world, day, catalog);
     assert.deepEqual(growth.baseline, {cards: 40, low: 2.9, median: 5.6, high: 8.2});
-    assert.deepEqual(growth('c40'), {top: 1, cards: 40, median: 5.6});
+    assert.deepEqual(growth('c40'), {top: 1, cards: 40, median: 5.6, word: '多め'});
+    assert.equal(growth('c20').word, '普通');
+    assert.equal(growth('c1').word, '少なめ');
     assert.equal(growth('c36').top, 10);
     assert.equal(growth('c1').top, 98);
     assert.equal(growth('cheap').top, 1, 'ranked against, but not part of, the trading cards');
@@ -112,17 +114,23 @@ try {
     addWarningRegistry(root, digest, Date.parse(date + 'T00:00:00Z'), {personal: [{id: 'user-value', plan: {}, warningPsa9Net: {},
       supplyByCard: {c36: evidence, c35: {...evidence, days: 7}, c15: evidence}}]});
     assert.deepEqual(digest.market.growthBaseline, growth.baseline);
-    assert.deepEqual(digest.cardWarnings.c36.supplyPressure, {...evidence, compare: {top: 10, cards: 40, median: 5.6}});
+    assert.deepEqual(digest.cardWarnings.c36.supplyPressure, {...evidence, compare: {top: 10, cards: 40, median: 5.6, word: '多め'}});
     assert.equal(digest.cardWarnings.c35.supplyPressure.compare, undefined, 'a 7-day window is not ranked');
     assert.equal(evidence.compare, undefined, 'the evaluation evidence is not changed');
     const chipOf = vm.runInNewContext(
       script.slice(0, script.indexOf('  prepareOffline().then')) + 'return supplyPressureChip;})()', { URL });
     const c36 = chipOf(digest.cardWarnings.c36);
-    assert.match(c36, />PSA10 増えすぎ 上位10%<\/span>/);
+    assert.match(c36, />PSA10 増えすぎ 取引の20\.6倍<\/span>/);
     assert.match(c36, /取引の20\.6倍/);
     assert.match(c36, /取引のあるカード40枚の中で上から10%（真ん中は月\+5\.6%）/);
     assert.match(chipOf(digest.cardWarnings.c35), />PSA10 増えすぎ<\/span>/);
-    assert.match(chipOf(digest.cardWarnings.c15), />PSA10 増えすぎ 率は低め<\/span>/);
+    assert.match(chipOf({supplyPressure: {...evidence, monthlyGrowthRate: 18, compare: {top: 1, cards: 40, median: 5.6, word: '多め'}}}), />PSA10 増えすぎ 月\+18%<\/span>/);
+    // Not strong: the chip says how high the pace is, never a bare rank.
+    const mild = word => chipOf({supplyPressure: {...evidence, increase: 40, monthlyIncrease: 57, monthlyGrowthRate: 3.13,
+      compare: {top: 11, cards: 40, median: 1.7, word}}});
+    for (const word of ['多め', '普通', '少なめ']) assert.ok(mild(word).includes('>PSA10 増え方 ' + word + ' 月+3.1%</span>'), word);
+    assert.match(mild(undefined), />PSA10 増加<\/span>/, 'digests saved before the word was added');
+    assert.doesNotMatch(mild('多め').replace(/title="[^"]*"/, ''), /上位/);
   }
 
   fs.unlinkSync(gemrateFile);
