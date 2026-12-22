@@ -52,6 +52,14 @@ const hidden=registry.sets.filter(s=>s.collect===false);
 assert(hidden.length>0&&hidden.every(s=>matcher.promoScope(s)));
 assert(config.targets.every(t=>!hidden.some(s=>s.set===t.set&&s.year===t.year)));
 
+// The collector's own yearly page never falls into the manual registration.
+const links=require('./gemrate_confirmed_links'),root=require('node:path').resolve(__dirname,'..');
+for(const s of hidden){
+  const context={set:s.set,year:s.year,language:'Japanese',grader:'PSA'};
+  assert.equal(links.scope(root,context)?.setCode,s.setCode);
+  assert.equal(links.scope(root,{...context,receiptPagePath:'/item-details-advanced'}),null);
+}
+
 // One yearly promo page, several reviewed campaigns: number, name and campaign must all match.
 const promo=[['a','ピカチュウ','Pikachu',224],['b','イーブイ','Eevee',243]].map(([id,ja,en,no])=>{
   const c={id,name:ja+': プロモ [SM-P '+no+'](プロモーションカード「SM-P」)',language:'ja'};

@@ -16,7 +16,7 @@ const page={url:core.url(set),grader:'psa',category:'tcg-cards',year:2021,set:se
 assert.equal(core.day('2026-11-03T15:00:00Z'),'2026-11-04');
 const rootScope=require('./gemrate-reviewed-sets.json'),collectionScope=require('./gemrate-collection-sets.json'),realReferences=require('../data/gemrate-reference-summary.json');
 const allSets=core.groups(rootScope,realReferences,collectionScope);
-assert.equal(allSets.length,rootScope.sets.length+collectionScope.sets.length);assert(allSets.find(s=>s.setCode==='S6A').cards>0,'legacy S6A has its own daily collection slot without approving new prints');
+assert.equal(allSets.length,rootScope.sets.filter(s=>s.collect!==false).length+collectionScope.sets.length);assert(allSets.find(s=>s.setCode==='S6A').cards>0,'legacy S6A has its own daily collection slot without approving new prints');
 // A reviewed set with no published references only enters the new-set slot. Use a fixture set so the
 // check does not depend on which real set is still new (SV3 stops being new once it is published).
 const fresh={setCode:'ZZNEW',set:'Pokemon Japanese Fixture New Set',year:2099,language:'Japanese',grader:'PSA',denominator:100,officialSetUrl:'https://www.pokemon-card.com/ex/zznew/',reviewedAt:'2026-11-24'};

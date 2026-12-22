@@ -34,7 +34,7 @@ function validate(sidecar,bytes,store,root=ROOT) {
   const collectionFile=path.join(root,'work/gemrate-collection-sets.json');
   const collection=fs.existsSync(collectionFile)?JSON.parse(fs.readFileSync(collectionFile)):null;
   if(collection&&!Array.isArray(collection.sets))throw Error('Invalid collection set registry');
-  const same=s=>s.set===context.set&&s.year===context.year;
+  const same=s=>s.set===context.set&&s.year===context.year&&require('./gemrate_confirmed_links').covers(s,context);
   let matches=(scope?.sets||[]).filter(same);
   if(!matches.length){
     // The original S6a receipts keep their own proof path below; only sets it does not cover use
