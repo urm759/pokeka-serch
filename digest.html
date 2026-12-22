@@ -932,6 +932,8 @@ summary{cursor:pointer}
     });});
     return gained;
   }
+  // A candidate whose price evidence shrank to one shop leaves マイ条件 but stays on the sheet as a reference row.
+  function staysSingleSource(row,p){return !!row?.plans?.some(function(plan){return plan.singleSource&&'user-'+plan.plan===p.id;});}
   function lastListed(date){return '（'+date.slice(5).split('-').map(Number).join('/')+'まで載っていた）';}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
   function headlineHtml(d,own,gained,sheetRows,sourceNote,held,plansByCard){
@@ -986,10 +988,13 @@ summary{cursor:pointer}
     });
     if(gained.size||lost.size){
       var departed=Array.from(lost.values()).map(function(entry){
-        // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
-        var short=[headlineReasons(entry.reasons),entry.causes[0]&&causeShort(entry.causes[0]),entry.narrow&&'ぎりぎり',formalMark(entry.card.id,entry.profile)].filter(Boolean).join('・');
-        var title=entry.reasons.concat(entry.causes.map(causeText)).join('／');
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
+        // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
+        // Such a row meets every condition at its line, so the missing second shop is the only real reason.
+        var stays=plans.some(function(p){return staysSingleSource(sheetRows.get(entry.card.id),p);});
+        var short=(stays?['値段の手がかりが1店だけになった','早見表には参考で残る']:
+          [headlineReasons(entry.reasons),entry.causes[0]&&causeShort(entry.causes[0]),entry.narrow&&'ぎりぎり']).concat(formalMark(entry.card.id,entry.profile)).filter(Boolean).join('・');
+        var title=entry.reasons.concat(entry.causes.map(causeText)).join('／');
         return headName(entry.card,entry.profile,'headline-lost')+planLabel(entry.card.id,plans)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'');
       });
       // Owner 12-18: the headline is checked every day, so the day's changes are shown, not folded.
@@ -1207,6 +1212,7 @@ summary{cursor:pointer}
       var overDeclared=function(p){return p&&p.plan==='value'&&Number.isFinite(x.psa10)&&x.psa10>VALUE_DECLARED_LIMIT?
         warningChip('declared','申告'+Math.round(VALUE_DECLARED_LIMIT/10000)+'万円超','PSA10 '+yen(x.psa10)+' はバリューの申告上限 '+yen(VALUE_DECLARED_LIMIT)+' を超えます。PSA の追加料金がかかることがあります（計算には入れていません）'):'';};
       var multi=plans.length>1;
+      var leftOwn=profiles.some(function(p){return /^user-/.test(p.id||'')&&p.lost?.some(function(c){return c.id===x.id;})&&staysSingleSource(x,p);});
       var candidates=plansByCard.get(x.id);
       var linkedPlans=[];
       var labels=new Map(plans.map(function(p){
@@ -1221,7 +1227,7 @@ summary{cursor:pointer}
         (additions?Array.from(additions.values()).map(function(entry){
           return '<span class="chip '+(entry.last?'info':'good')+'"'+(entry.last?' title="'+esc(planName(entry.profile))+'に'+lastListed(entry.last).slice(1,-1)+'"':'')+'>'+(entry.last?'↩ 戻った':'✓ 新しく入った')+(multi||additions.size>1?' '+esc(planName(entry.profile)):'')+'</span>';
         }).join(''):'')+
-        (x.singleSourceAdded?'<span class="chip good">✓ 早見表に追加</span>':'')+
+        (leftOwn?'<span class="chip info">マイ条件から外れた・参考で残る</span>':x.singleSourceAdded?'<span class="chip good">✓ 早見表に追加</span>':'')+
         (multi?'':singleSourceChip(x.singleSource))+
         (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip info">挑戦枠</span>':'')+
         (formalOnly?'<span class="chip info" title="プライオリティ・バリューのマイ条件には入っていません">正式条件のみ</span>':'')+
@@ -1248,7 +1254,7 @@ summary{cursor:pointer}
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
-      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
+      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
         '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+(details?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
