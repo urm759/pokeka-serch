@@ -69,4 +69,14 @@ render(fixture);
 assert.deepEqual(analysisLinks(row('store-near', shared)).map(link => link.label), ['リーリエのピッピ', 'バリューで見る']);
 assert.deepEqual(analysisLinks(row('store-near', single)).map(link => link.href), [urlFor('priority', single)],
   'A second displayed plan alone does not make the card a candidate in that plan');
+// Owner 12-22 (リーリエのピッピex): both plans on the sheet come from マイ条件, e.g. a card priced at one shop only,
+// so each plan label opens the card search with that plan even though the card is in neither candidate list.
+const lone = {...shared, id:'lone-1', name:'1店だけのカード', cap:null, buy:null};
+const mine = plan => ({...plan, from:['マイ条件'], singleSource:{source:'店', price:20000, observedAt:'2026-12-01T00:00:00Z'}});
+fixture.storeSheet.rows = [{...lone, from:['マイ条件'], plans:[mine(priority),mine(value)]}];
+render(fixture);
+assert.deepEqual(analysisLinks(row('store-near', lone)).map(link => [link.href, link.label]), [
+  [urlFor('priority', lone), '1店だけのカード'],
+  [urlFor('priority', lone), 'プライオリティ'], [urlFor('value', lone), 'バリュー'],
+]);
 console.log('PASS digest plan links');
