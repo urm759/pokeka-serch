@@ -34,6 +34,29 @@ async function render(digest) {
   return elements.list.innerHTML;
 }
 
+// Owner 12-22: idle cards must not hold the headline at 0%. 120 trading cards rise 3%; 300 idle or cheap cards stay put.
+function testTradedMove() {
+  const trend = require('./build_market_trend');
+  const days = ['2026-12-01', '2026-12-07', '2026-12-08'], cards = {};
+  const add = (id, price, trades, rise) => {
+    cards[id] = days.map((date, i) => {
+      const row = [date, 500, i === 2 ? price * rise : price];
+      row[7] = trades;
+      row[10] = [time(date), 'proof-' + id];
+      return row;
+    });
+  };
+  for (let i = 0; i < 120; i++) add('trade' + i, 20000, 5, 1.03);
+  for (let i = 0; i < 150; i++) add('idle' + i, 20000, 4, 1);
+  for (let i = 0; i < 150; i++) add('cheap' + i, 9999, 50, 1);
+  write('traded/work/market_stability_history.json', { dates: days, cards });
+  write('traded/data/card-catalog-completion.json', { cards: {} });
+  const digest = trend.build(path.join(root, 'traded'), Date.parse(time(days[2])));
+  const week = digest.periods[0];
+  assert.deepEqual(week.traded, { compared: 120, medianPct: 3, upPct: 100, downPct: 0 });
+  assert.equal(week.groups.all.medianPct, 0);
+}
+
 function testPriceIndex() {
   const trend = require('./build_market_trend');
   const dates = [1, 2, 3, 4, 5, 7, 8, 9].map(n => '2026-12-0' + n);
@@ -77,6 +100,7 @@ function testPriceIndex() {
 }
 
 async function test() {
+  testTradedMove();
   testPriceIndex();
   const cards = {};
   for (let i = 0; i < 20; i++) {
@@ -254,6 +278,21 @@ async function test() {
   assert.equal(await verdictFor(rise, still), '総合 上昇傾向（7日 上昇・30日 横ばい）');
   assert.equal(await verdictFor(narrow, still), '総合 横ばい傾向（7日 横ばい・30日 横ばい）');
   assert.doesNotMatch(html, /7日の中央値/);
+  // Owner 12-22: with enough trading cards, every market line uses them; the change compares traded with traded.
+  const trading = JSON.parse(JSON.stringify(digest));
+  Object.assign(trading.market.periods[0], { traded: { compared: 100, medianPct: 0.9, upPct: 45, downPct: 15.5 } });
+  Object.assign(trading.market.periods[1], { traded: { compared: 100, medianPct: -6.3, upPct: 23.9, downPct: 62.8 } });
+  trading.market.previous.periods[0].traded = { compared: 100, medianPct: 1.2 };
+  const tradingHtml = await render(trading);
+  assert.match(tradingHtml, /<b>相場<\/b> <span class="flat">横ばい傾向<\/span>・7日の値動き（取引のあるカード） <span class="up">\+0\.9%<\/span>/);
+  assert.match(tradingHtml, /<strong>7日 値動き <span class="up">\+0\.9%<\/span><\/strong>/);
+  assert.match(tradingHtml, /下がった 16%<\/span><span>横ばい 39%<\/span><span class="up">上がった 45%/);
+  assert.match(tradingHtml, /（11\/25から <span class="down">-0\.3pt<\/span>）/);
+  assert.match(tradingHtml, /対象＝PSA10 1万円以上で30日に5件以上売れたカード（100枚）。/);
+  delete trading.market.previous.periods[0].traded;
+  assert.doesNotMatch(await render(trading), /<p>7日（[^）]*）（11\/25から/, 'no change is shown against a different set of cards');
+  trading.market.periods[0].traded.compared = 99;
+  assert.match(await render(trading), /・7日の値動き <span/, 'too few trading cards: fall back');
   // Owner 12-12: links to the main site open in a new tab.
   for (const a of html.match(/<a [^>]*href="https?:[^>]*>/g) || []) assert.match(a, /target="_blank" rel="noopener"/, a);
   // More matched listings veto the provisional signal, even with the same prices.
@@ -289,7 +328,7 @@ async function test() {
     longReadyFrom: '2027-02-27', midRead: '中期・長期で PSA10 の伸びが鈍化（底の印の材料）' },
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
   // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
-  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>世界・GemRate 922枚（対象増）・12\/14まで<\/small>/);
+  assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>世界・GemRate 922枚（対象増）・GemRateの更新 12\/14<\/small>/);
   assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td class="flat" title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
