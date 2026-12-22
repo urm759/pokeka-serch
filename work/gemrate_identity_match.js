@@ -1,6 +1,6 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v5';
+const VERSION='exact-set-number-name-rarity-parallel-v6';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
   return {amp:'&',apos:"'",quot:'"',lt:'<',gt:'>',nbsp:' '}[key.toLowerCase()];
@@ -31,7 +31,7 @@ function equivalentName(card,english,source){
 function printed(name) {
   const label=String(name||'');
   const m=label.match(/\[\s*([a-z0-9]+\+?)\s+(\d+)\s*\/\s*(\d+)\s*\]/i);
-  const promo=label.match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*\]/i);
+  const promo=label.match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*(?:\/\s*\d+\s*)?\]/i);
   return m?{set:normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}:null;
 }
 // These provider labels describe specific prints. Apply them only to the
@@ -69,14 +69,35 @@ const promoName=(c,number,english,source)=>Boolean(c?.names?.some(n=>n.evidence?
   &&normalized(n.english)===normalized(english)&&normalized(n.source)===normalized(source)));
 const promoParallels=c=>c?.parallels??(c?.parallel?[c.parallel]:[]);
 function promoScope(s){return s?.denominator===null&&/-P$/i.test(s.setCode||'')&&s.promoCampaign?.domesticMarker&&promoParallels(s.promoCampaign).length>0&&Array.isArray(s.promoCampaign.numbers)&&s.promoCampaign.numbers.length>0&&new Set(s.promoCampaign.numbers).size===s.promoCampaign.numbers.length&&s.promoCampaign.numbers.every(Number.isSafeInteger);}
-function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?variant==='promo'&&p?.set===normalizedSetCode(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)&&String(card.name).includes(scope.promoCampaign.domesticMarker):!variant;}
-function resolve(rows,context,cards,english,{setCode,denominator,contextProof,heldKeys=[],parallels=['Base','Ultra Rare'],promoCampaign=null}={}) {
-  const scope={setCode,denominator,promoCampaign},promo=promoScope(scope);
+function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?variant==='promo'&&p?.set===normalizedSetCode(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)&&String(card.name).includes(scope.promoCampaign.domesticMarker):!variant||variant===MASTER&&scope.printRules?.masterBall===true||variant==='sar-style'&&scope.printRules?.secretBase==='any';}
+// Print rules are switched on per reviewed set, never by default. Set, number, denominator and name must still agree.
+// masterBall: the provider's own "Master Ball Reverse Holo" row is the domestic master ball mirror.
+// secretBase: older sets have no parallel label for prints numbered above the set size. Accepted only when the
+//   catalog has one card and the CSV one Base row at that number ('full-art' also needs the Full Art label).
+// trainerSuffix: a domestic label such as "(Lillie)" may be missing at the provider if that number has one card.
+const MASTER='master-ball-mirror',MASTER_ROW='Master Ball Reverse Holo';
+function catalogNames(card,label,variant,rules,sole){
+  let name=label;
+  if(variant===MASTER)name=name.replace(/\bMaster Ball Mirror\b/i,'');
+  if(rules.secretBase==='any')name=name.replace(/\s+Style\s*$/i,'');
+  if(require('./card_identity').canonicalIdentity(card).rarity==='S')name=name.replace(/\s+S\s*$/,'');
+  const short=rules.trainerSuffix&&sole?decodeName(name).replace(/\s*\([^()]*\)/g,''):name;
+  return short===name?[name]:[name,short];
+}
+function resolve(rows,context,cards,english,{setCode,denominator,contextProof,heldKeys=[],parallels=['Base','Ultra Rare'],promoCampaign=null,printRules=null}={}) {
+  const rules=printRules||{},identityOf=require('./card_identity').canonicalIdentity;
+  const scope={setCode,denominator,promoCampaign,printRules},promo=promoScope(scope);
   if(context.grader!=='PSA'||context.language!=='Japanese'||!setCode||(!denominator&&!promo)||!contextProof)throw Error('Explicit Japanese PSA set evidence required');
   const mappings=[],review=[],holds=new Set(heldKeys);
   // Set/number/English-print indexing is shared by all rows of this CSV. Do not
   // canonicalize the entire domestic catalog again for every exported row.
-  const byNumber=new Map(),set=normalizedSetCode(setCode);
+  const byNumber=new Map(),set=normalizedSetCode(setCode),printCount=new Map(),baseRows=new Map();
+  const slot=(number,variant)=>number+(variant===MASTER||/ball-mirror$|^mirror$/.test(variant)?'|'+variant:'');
+  if(!promo&&printRules){
+    for(const c of cards){const p=printed(c.name);if(c.language!=='ja'||p?.set!==set||p.denominator!==denominator)continue;
+      const k=slot(p.number,identityOf(c).variant);printCount.set(k,(printCount.get(k)||0)+1);}
+    for(const r of rows)if(r.Parallel==='Base'&&/^\d+$/.test(r['Card #']))baseRows.set(Number(r['Card #']),(baseRows.get(Number(r['Card #']))||0)+1);
+  }
   for(const c of cards){
     const p=printed(c.name),e=english[c.id],ep=printed(e?.englishName);
     if(c.language!=='ja'||!c.identityKey||c.identityReviewRequired||!p||!ep
@@ -84,24 +105,27 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
       ||p.denominator!==denominator||ep.denominator!==denominator
       ||!eligibleCard(c,scope))continue;
     const name=String(e.englishName).split('[')[0].replace(/\b(?:MUR|BWR|SSR|CSR|CHR|SAR|UR|HR|SR|RRR|RR|AR|SA|PROMO|R|C|U|P)\b/gi,'').replace(/[:：]/g,'');
-    const bucket=byNumber.get(p.number)||[];bucket.push({card:c,name});byNumber.set(p.number,bucket);
+    const bucket=byNumber.get(p.number)||[];const variant=identityOf(c).variant,sole=printCount.get(slot(p.number,variant))===1;
+    bucket.push({card:c,name,names:catalogNames(c,name,variant,rules,sole),variant,sole});byNumber.set(p.number,bucket);
   }
   for(const row of rows) {
     const identity=key(row,context),number=/^\d+$/.test(row['Card #'])?Number(row['Card #']):null;
     const sourceName=String(row.Name||'').replace(/^Full Art\//i,'').replace(/-Hyper$/i,'').replace(/-Holo$/i,'');
-    const candidates=(byNumber.get(number)||[]).filter(x=>equivalentName(x.card,x.name,sourceName)||promo&&promoName(promoCampaign,number,x.name,sourceName)).map(x=>x.card);
+    const candidates=(byNumber.get(number)||[]).filter(x=>(x.variant===MASTER)===(row.Parallel===MASTER_ROW)&&x.names.some(n=>equivalentName(x.card,n,sourceName))||promo&&promoName(promoCampaign,number,x.name,sourceName));
+    const secret=Boolean(rules.secretBase)&&row.Parallel==='Base'&&number>denominator&&candidates.length===1&&candidates[0].sole
+      &&baseRows.get(number)===1&&(rules.secretBase==='any'||/^Full Art\//i.test(row.Name));
     let reason=candidates.length!==1?(candidates.length?'ambiguous-catalog':'catalog-or-name-unresolved'):null;
     if(!parallels.includes(row.Parallel))reason='special-parallel-unresolved';
     if(promo&&!promoParallels(promoCampaign).includes(row.Parallel))reason='promo-campaign-unresolved';
-    const card=candidates[0],rarity=String(card?.name||'').match(/\b(UR|HR|SR|RRR|RR|R|C|U|P)\b/i)?.[1]?.toUpperCase();
+    const card=candidates[0]?.card,rarity=String(card?.name||'').match(/\b(UR|HR|SR|RRR|RR|R|C|U|P)\b/i)?.[1]?.toUpperCase();
     const exactRarity=card&&require('./card_identity').canonicalIdentity(card).rarity;
-    const parallelRarity={'Art Rare':'AR','Special Art Rare':'SAR','Super Rare':'SR'};
-    if(!reason&&(parallelRarity[row.Parallel]&&parallelRarity[row.Parallel]!==exactRarity
-      ||row.Parallel==='Base'&&['AR','SAR','SSR'].includes(exactRarity)))reason='rarity-or-finish-mismatch';
-    if(!reason && (/Hyper$/i.test(row.Name)!==(rarity==='HR') || (row.Parallel==='Ultra Rare')!==(rarity==='UR')))reason='rarity-or-finish-mismatch';
-    if(reason){review.push({key:identity,number:row['Card #'],name:row.Name,parallel:row.Parallel,candidateIds:candidates.map(c=>c.id),reason});continue;}
+    const parallelRarity={'Art Rare':'AR','Special Art Rare':'SAR','Super Rare':'SR','Ssr':'SSR','S':'S','BW Rare':'BWR','Mega Ultra Rare':'MUR'};
+    if(!reason&&!secret&&(parallelRarity[row.Parallel]&&parallelRarity[row.Parallel]!==exactRarity
+      ||row.Parallel==='Base'&&['AR','SAR','SSR','S','BWR','MUR'].includes(exactRarity)))reason='rarity-or-finish-mismatch';
+    if(!reason && (/Hyper$/i.test(row.Name)!==(rarity==='HR') || !secret&&(row.Parallel==='Ultra Rare')!==(rarity==='UR')))reason='rarity-or-finish-mismatch';
+    if(reason){review.push({key:identity,number:row['Card #'],name:row.Name,parallel:row.Parallel,candidateIds:candidates.map(x=>x.card.id),reason});continue;}
     mappings.push({key:identity,cardId:card.id,identityKey:card.identityKey,hold:holds.has(identity),
-      specEvidence:JSON.stringify({contextProof,setCode,number,denominator,...(promo?{promoCampaign}:{}),parallel:row.Parallel,
+      specEvidence:JSON.stringify({contextProof,setCode,number,denominator,...(promo?{promoCampaign}:{}),parallel:row.Parallel,...(printRules?{printRules}:{}),
         catalogName:card.name,englishName:english[card.id].englishName,englishSource:english[card.id].url,
         englishCapturedAt:english[card.id].fetchedAt,
         nameEvidence:/^基本悪エネルギー(?:\s|$)/.test(card.name)?ENERGY_EVIDENCE:undefined,

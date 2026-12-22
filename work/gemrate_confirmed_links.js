@@ -41,6 +41,8 @@ function authorized(row,card,s,registry,english){
  const key=row.identity,link=registry.links[key];if(!link||link.cardId!==card.id||link.identityKey!==card.identityKey||link.fingerprint!==fingerprint(card,english[card.id]))return false;
  const id=JSON.parse(key);return id[0]==='Japanese'&&id[1]===s.set&&id[2]===s.year&&s.automaticReference.parallels.includes(id[5]);
 }
+// One promo code can have several yearly pages; their reviewed numbers do not overlap.
+function setOf(sets,code,card){const same=sets.filter(s=>s.setCode===code);return same.length>1?same.find(s=>card&&matcher.eligibleCard(card,s)):same[0];}
 function publicEntry(row,card,s,english){const id=JSON.parse(row.identity);return [card.identityKey,s.setCode,id[3],id[5],fingerprint(card,english[card.id])];}
 function validatePublic(root,summary,registered){
  const legacyFile=path.join(root,'work/gemrate-legacy-reference-ids.json');
@@ -56,7 +58,7 @@ function validatePublic(root,summary,registered){
  // (same identityKey, new id). Its old reference is simply not shown; any other mismatch still stops publication.
  const identities=new Set([...cards.values()].map(c=>c.identityKey).filter(Boolean));
  const superseded=(id,identityKey)=>!cards.has(id)&&typeof identityKey==='string'&&identities.has(identityKey);
- for(const [id,r]of Object.entries(registered.automatic||{})){if(Array.isArray(r)&&superseded(id,r[0]))continue;const card=cards.get(id),s=sets.find(s=>s.setCode===r[1]);const printed=card&&matcher.printed(card.name);
+ for(const [id,r]of Object.entries(registered.automatic||{})){if(Array.isArray(r)&&superseded(id,r[0]))continue;const card=cards.get(id),s=setOf(sets,r[1],card);const printed=card&&matcher.printed(card.name);
    if(!Array.isArray(r)||r.length!==5||!card||!enabled(s)||card.language!=='ja'||card.identityReviewRequired||!matcher.eligibleCard(card,s)||r[0]!==card.identityKey||r[4]!==fingerprint(card,english[id])||!s.automaticReference.parallels.includes(r[3])||printed?.number!==Number(r[2])||printed?.denominator!==s.denominator||printed?.set!==matcher.normalizedSetCode(s.setCode))throw Error('Unproven automatic public identity '+id);
    allow.add(id);
  }
@@ -64,7 +66,7 @@ function validatePublic(root,summary,registered){
    if(Array.isArray(row)&&superseded(id,row[0]))continue;
    const card=cards.get(id);if(!allow.has(id)||!card||row[0]!==card.identityKey||row.length!==5||!Number.isSafeInteger(row[1])||!Number.isSafeInteger(row[2])||row[2]<=0||row[1]<0||row[1]>row[2]||!validDay(row[3])||row[3]>new Date().toISOString().slice(0,10))throw Error('Invalid public reference '+id);
    const url=new URL(row[4]);if(url.protocol!=='https:'||!['gemrate.com','www.gemrate.com'].includes(url.hostname)||url.pathname!=='/item-details'||url.searchParams.get('grader')!=='psa')throw Error('Invalid public source');
-   if(registered.automatic[id]){const s=sets.find(s=>s.setCode===registered.automatic[id][1]);if(url.searchParams.get('set_name')!==s.set||url.searchParams.get('year')!==String(s.year)||url.searchParams.get('category')!=='tcg-cards')throw Error('Wrong public set scope');}
+   if(registered.automatic[id]){const s=setOf(sets,registered.automatic[id][1],card);if(url.searchParams.get('set_name')!==s.set||url.searchParams.get('year')!==String(s.year)||url.searchParams.get('category')!=='tcg-cards')throw Error('Wrong public set scope');}
  }
  return true;
 }
