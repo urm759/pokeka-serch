@@ -23,7 +23,7 @@ assert.equal(metrics.inRange(null,null,null),true);
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 assert(html.includes('40％は安全性の点数ではなく'));
 const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
-const start=app.indexOf('function renderEfficiencySummary('), end=app.indexOf('function cardEfficiencyPanel(',start);
+const start=app.indexOf('function renderEfficiencySummary('), end=app.indexOf('function cardEfficiencyDetails(',start);
 const source=app.slice(start,end);
 const vm=require('node:vm');
 let calls=0, listeners=0, writes=0, handler;

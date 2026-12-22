@@ -26,7 +26,8 @@ for(let day=1;day<=31;day++){
   if(x[7].decrease!=null&&x[30].decrease!=null){assert(x[30].decrease>=x[7].decrease);assert(x[30].increase>=x[7].increase);assert(x[30].pairs>=x[7].pairs);}
 }
 const app=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8'),start=app.indexOf('function inventoryMovementMarkup('),end=app.indexOf('// Presentation only:',start);
-const ctx=vm.createContext({explorationMetrics:view,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')});vm.runInContext(app.slice(start,end)+';this.render=inventoryMovementMarkup',ctx);
+const dateFormat=app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('function formatDuration('));
+const ctx=vm.createContext({explorationMetrics:view,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')});vm.runInContext(dateFormat+app.slice(start,end)+';this.render=inventoryMovementMarkup',ctx);
 const html=ctx.render([['店舗',input]],Date.parse(asOf));
 for(const text of ['7日間の在庫純増減 +1枚','30日間の在庫純増減','減少累計 4枚','補充累計 5枚','5観測日','4区間','集計基準日 2026-11-04','対象 2026-10-28','履歴商品'])assert(html.includes(text),text);
 assert(!html.includes('売れた枚数'));assert(ctx.render([['店舗',{}]],Date.parse(asOf)).includes('減少累計 未取得'));

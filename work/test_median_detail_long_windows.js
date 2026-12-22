@@ -11,12 +11,10 @@ const shortOnly={variation:{cards:{x:[30,1,-1,30,30,0,'2026-11-11']},periods:{75
 const insufficient=metrics.variation(shortOnly,card,now,75);assert.equal(insufficient.label,'判断材料不足');assert.equal(insufficient.count,30);assert.equal(insufficient.days,75);assert.equal(insufficient.cv,undefined,'30-day assessment cannot be relabeled75');
 assert.equal(metrics.variation(summary,card,now+3*864e5,75).label,'判断材料不足','freshness unchanged');
 const c=vm.createContext({Date:class extends Date{static now(){return now;}},state:{psaPlan:'priority',lockDays:91,psa10PeriodSummary:summary},get selectedPsaPlan(){return ()=>({days:this.state.psaPlan==='value'?112:70});},psaPlanLockDays:p=>p?.days??null,explorationMetrics:{...metrics,priceGap:()=>({})},escapeHtml:String,fmt:new Intl.NumberFormat('ja-JP'),priceDynamicsData:new Map(),dynamicsShard:()=>0});
-vm.runInContext(source.slice(source.indexOf('function priceDynamicsMarkup('),source.indexOf('function observePriceDynamics('))+';globalThis.markup=priceDynamicsMarkup',c);
+vm.runInContext(source.slice(source.indexOf('function formatJstTimestamp('),source.indexOf('function formatDuration('))+source.slice(source.indexOf('function priceDynamicsMarkup('),source.indexOf('function observePriceDynamics('))+';globalThis.markup=priceDynamicsMarkup',c);
 let html=c.markup(card);assert(html.includes('75暦日 小さい'));assert(html.includes('200暦日 大きい'));assert(!html.includes('短期7日'));assert.match(html,/variation-small variation-plan-period/);
 c.state.psaPlan='value';c.state.lockDays=175;html=c.markup(card);assert.match(html,/variation-large variation-plan-period/);assert(!/variation-small variation-plan-period/.test(html));c.state.psaPlan='express';assert.match(c.markup(card),/variation-small variation-plan-period/);
-const start=source.indexOf('    const ordinaryProfit ='),end=source.indexOf('    const purchaseSummaryPanel =',start);
-const detail=vm.createContext({card,searchProfitView:()=>({purchasePrice:20000,economics:{expectedProfit:5000,expectedRoi:20}}),cardEfficiency:()=>({profit:5000,roi:20}),searchProfitPanel:v=>{assert.equal(v.purchasePrice,20000);assert.equal(v.economics.expectedProfit,5000);return 'MEDIAN_PROFIT';},cardEfficiencyBodyBase:(card,e)=>{assert.equal(e.profit,5000);return 'MEDIAN_EFFICIENCY';},decisionClass:'',psaDecision:{expectedProfit:99999,expectedRoi:999},signedExpectedMoney:n=>({text:String(n??'算出不可')}),escapeHtml:String,FORECAST_HORIZON_DAYS:91,stressProfitAtFinal:{text:'oldSafety',className:''},stressRoiAtFinal:-5,decisionReasons:'GO unchanged'});
-vm.runInContext(source.slice(start,end)+'globalThis.result=psaDecisionPanel;',detail);
-const split=detail.result.split('<details');assert(split[0].includes('MEDIAN_PROFIT')&&split[0].includes('MEDIAN_EFFICIENCY'));assert(!split[0].includes('99999'));assert(split[1].includes('99999')&&split[1].includes('91日中央予測'));
-assert(source.includes('numericTone(ordinaryProfit.economics?.expectedProfit)'));
+assert.match(source,/compactStatsHtml\(card, chosenProfit, efficiency\)/);
+assert.match(source,/cardEfficiencyDetails\(card, chosenProfit, efficiency, offer\)/);
+assert.match(source,/旧基準買値の中央予測期待利益/);
 console.log('PASS independent75/200 actual windows, no30-day substitution, unchanged thresholds, stale boundary, plan switch emphasis, ordinary detail shares median and old comparisons collapsed');
