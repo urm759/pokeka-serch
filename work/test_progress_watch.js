@@ -104,5 +104,7 @@ test('everything judged stopped is reported, also items without a label', () => 
   assert.deepEqual(found.map(row => row.key), ['progress-watch:gemrateDelivery:stopped:2026-12-19', 'progress-watch:buyback:good:slots:A:stopped',
     'progress-watch:buyback:bad:stopped:' + ago(60), 'progress-watch:addedLater:deep:stopped']);
   assert(found.every(row => /[ぁ-んァ-ン一-龥]/.test(row.reason)));
-  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'watch_update_health.js'), 'utf8'), /progress\.issues\(progress\.inspect\(ROOT,clockAt\)\)/);
+  assert.deepEqual(issues(report, [{ key: 'buyback-hold:bad:2026-12-17' }]).map(row => row.key),
+    found.filter(row => !row.key.includes(':bad:')).map(row => row.key), 'one alert per held shop; the others stay');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'watch_update_health.js'), 'utf8'), /progress\.issues\(progress\.inspect\(ROOT,clockAt\),watchIssues\)/);
 });

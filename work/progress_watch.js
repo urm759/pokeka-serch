@@ -184,11 +184,13 @@ const LABELS = {
   dailyIndex: '日報の相場指数：比べられるのに出ていない',
 };
 // Every item judged "stopped" becomes an alert, including items added later without a label.
-function issues(report) {
+// A shop that already has its own detailed hold alert is not listed twice.
+function issues(report, reported = []) {
   const found = [];
   const visit = (node, trail) => {
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
     if (node.status === 'stopped') {
+      if (trail[0] === 'buyback' && trail.length === 2 && reported.some(row => row.key?.startsWith(`buyback-hold:${trail[1]}:`))) return;
       const since = node.lastAcceptedAt || node.lastNewSetAt || node.lastReceiptDay || node.lastChangeAt || node.observationDate || null;
       const detail = [trail.slice(1).join(' '), node.failedInARow ? `${node.failedInARow}セット連続` : '', node.reason ? `理由 ${node.reason}` : '',
         since ? `最後の正常 ${since.slice(0, 10)}` : ''].filter(Boolean).join('・');

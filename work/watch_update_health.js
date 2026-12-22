@@ -235,7 +235,7 @@ async function main() {
       runsById[row.id]=(await api(`${API}/actions/workflows/${row.id}/runs?per_page=20`)).workflow_runs||[];}));
     watchIssues.push(...checks.workflowIssues(workflows,runsById));}
   catch(error){watchIssues.push({key:'workflow-results:check-error',reason:'自動処理の成否の一覧を読めず：'+error.message,url:null});}
-  try{const progress=require('./progress_watch');watchIssues.push(...progress.issues(progress.inspect(ROOT,clockAt)));}
+  try{const progress=require('./progress_watch');watchIssues.push(...progress.issues(progress.inspect(ROOT,clockAt),watchIssues));}
   catch(error){watchIssues.push({key:'progress-watch:check-error',reason:'進み具合の見張りを実行できず：'+error.message,url:null});}
   let postPublication=null;
   try{postPublication=require('./post_publication_invariants').record(ROOT);watchIssues.push(...require('./post_publication_invariants').issues(postPublication));}
