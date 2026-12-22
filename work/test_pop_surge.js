@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { assemble: build } = require('./build_store_sheet');
+const { assemble: build, supplyGrowthComparison } = require('./build_store_sheet');
+const { addWarningRegistry } = require('./build_daily_digest');
 const popModel = require('../gemrate-pop-model');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pop-surge-'));
@@ -80,6 +81,47 @@ try {
   assert.equal(capped.rows.filter(row => row.popSurge).length, capped.rows.length / 5);
   const small = makeSheet(['high', 'exact', 'below', 'missing']).sheet;
   assert.ok(small.rows.every(row => !Object.hasOwn(row, 'popSurge')), 'one mark would exceed 20%');
+
+  // Growth rank among cards that really trade: display only, on a fixed set of 40 cards.
+  {
+    const world = {cards: {}, population: {cards: {}}}, catalog = [];
+    const add = (id, increase, price = 20000, trades = 50) => {
+      const pop = ['key-' + id, 10000 + increase, 20000, asOf, ''];
+      world.cards[id] = pop;
+      world.population.cards[id] = popModel.summarize(pop, [['2026-11-20', 10000, 19000], [asOf, pop[1], pop[2]]]);
+      catalog.push({id, snkPsa10Price: price, p10tv30: trades});
+    };
+    for (let i = 1; i <= 40; i++) add('c' + i, i * 20);
+    add('cheap', 5000, 9999);
+    add('idle', 5000, 20000, 4);
+    const day = popModel.day(date), growth = supplyGrowthComparison(world, day, catalog);
+    assert.deepEqual(growth('c40'), {top: 1, cards: 40, median: 5.6});
+    assert.equal(growth('c36').top, 10);
+    assert.equal(growth('c1').top, 98);
+    assert.equal(growth('cheap').top, 1, 'ranked against, but not part of, the trading cards');
+    assert.equal(growth('unknown'), null);
+    assert.equal(supplyGrowthComparison(world, day, catalog.slice(0, 29))('c1'), null, 'too few cards to compare');
+
+    const file = (name, value) => fs.writeFileSync(path.join(root, 'data', name), JSON.stringify(value));
+    file('gemrate-reference-summary.json', world);
+    file('pokemon-cards.json', catalog);
+    const evidence = {level: '高い', source: 'GemRate', days: 30, span: 21, increase: 720, trades30: 50,
+      monthlyIncrease: 720 / 21 * 30, monthlyGrowthRate: 9.6};
+    const digest = {date, profiles: [], storeSheet: {rows: ['c36', 'c35', 'c15'].map(id => ({id, plans: []}))}};
+    addWarningRegistry(root, digest, Date.parse(date + 'T00:00:00Z'), {personal: [{id: 'user-value', plan: {}, warningPsa9Net: {},
+      supplyByCard: {c36: evidence, c35: {...evidence, days: 7}, c15: evidence}}]});
+    assert.deepEqual(digest.cardWarnings.c36.supplyPressure, {...evidence, compare: {top: 10, cards: 40, median: 5.6}});
+    assert.equal(digest.cardWarnings.c35.supplyPressure.compare, undefined, 'a 7-day window is not ranked');
+    assert.equal(evidence.compare, undefined, 'the evaluation evidence is not changed');
+    const chipOf = vm.runInNewContext(
+      script.slice(0, script.indexOf('  prepareOffline().then')) + 'return supplyPressureChip;})()', { URL });
+    const c36 = chipOf(digest.cardWarnings.c36);
+    assert.match(c36, />PSA10 増えすぎ 上位10%<\/span>/);
+    assert.match(c36, /取引の20\.6倍/);
+    assert.match(c36, /取引のあるカード40枚の中で上から10%（真ん中は月\+5\.6%）/);
+    assert.match(chipOf(digest.cardWarnings.c35), />PSA10 増えすぎ<\/span>/);
+    assert.match(chipOf(digest.cardWarnings.c15), />PSA10 増えすぎ 率は低め<\/span>/);
+  }
 
   fs.unlinkSync(gemrateFile);
   const missing = makeSheet(ids).sheet;

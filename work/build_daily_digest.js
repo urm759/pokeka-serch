@@ -346,8 +346,9 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
   const {lookup, FILE} = require('./psa10_rate_reference');
   const ref = rateReference ?? readJson(path.join(root, FILE), null);
   const gemrate = readJson(path.join(root, 'data/gemrate-reference-summary.json'), null);
-  const {popSurgeSignal, POP_SURGE_MIN_PCT, psa9MarketWarnings} = require('./build_store_sheet');
+  const {popSurgeSignal, supplyGrowthComparison, POP_SURGE_MIN_PCT, psa9MarketWarnings} = require('./build_store_sheet');
   const referenceDay = require('../gemrate-pop-model').day(digest.date);
+  const growthOf = supplyGrowthComparison(gemrate, referenceDay, cards);
   const threshold = digest.storeSheet?.popSurgeRule?.thresholdPct ?? POP_SURGE_MIN_PCT;
   const sheet = new Map((digest.storeSheet?.rows || []).map(row => [row.id, row]));
   const supply = new Map(personal.flatMap(profile => Object.entries(profile.supplyByCard || {})));
@@ -373,6 +374,11 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
     const surge = row ? row.popSurge : popSurgeSignal(id, gemrate, referenceDay, Number(card?.p10tv30 || 0));
     if (surge?.pct30 >= threshold) warning.popSurge = surge;
     if (supply.has(id)) warning.supplyPressure = supply.get(id);
+    // Both use the same 30-day GemRate window as the comparison; other windows are not ranked.
+    const compare = (warning.popSurge || warning.supplyPressure) && growthOf(id);
+    if (compare && warning.popSurge) warning.popSurge = {...warning.popSurge, compare};
+    if (compare && warning.supplyPressure?.source === 'GemRate' && warning.supplyPressure.days === 30)
+      warning.supplyPressure = {...warning.supplyPressure, compare};
     const market = row || psa9MarketWarnings(card?.snkPsa9Price, history?.[id]?.at(-1)?.[2], previous.get(id));
     if (market.psa9ToPsa10Pct != null) warning.psa9NearPsa10 = market.psa9ToPsa10Pct;
     if (market.previousPsa9 != null) warning.psa9Jump = [market.previousPsa9, row ? row.psa9 : card.snkPsa9Price];

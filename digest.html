@@ -824,7 +824,13 @@ summary{cursor:pointer}
       ? evidence.source+' '+evidence.days+'日（'+evidence.span+'日間の実測）でPSA10 +'+number(evidence.increase)+
         '枚'+(Number.isFinite(rate)?'（月+'+number(rate)+'%）':'')+'・30日取引 '+number(trades)+'件'
       : 'GemRate 30日でPSA10 +'+number(pop.pct30)+'%（1日あたり +'+number(pop.recentDaily)+'枚）';
-    if(caution)return warningChip('supplyPressure',strong?'PSA10 増えすぎ':'PSA10 増加',tip,strong?'supply-strong':'');
+    var compare=evidence.compare,rank='';
+    if(compare){
+      if(trades>0&&evidence.monthlyIncrease>0)tip+='（1か月の増加は取引の'+(evidence.monthlyIncrease/trades).toFixed(1)+'倍）';
+      tip+='・増える率は取引のあるカード'+compare.cards+'枚の中で上から'+compare.top+'%（真ん中は月+'+number(compare.median)+'%）';
+      rank=compare.top<=50?' 上位'+compare.top+'%':' 率は低め';
+    }
+    if(caution)return warningChip('supplyPressure',(strong?'PSA10 増えすぎ':'PSA10 増加')+rank,tip,strong?'supply-strong':'');
     return '<span class="chip good" title="'+esc(tip)+'">'+(flat?'✓ PSA10 横ばい':'✓ PSA10 ゆるやか')+'</span>';
   }
   function inlineCeilingCard(row,list,content){
