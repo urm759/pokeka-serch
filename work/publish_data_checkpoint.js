@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const childProcess = require("node:child_process");
 const { spawnSync } = childProcess;
-const { withPushConfig } = require("./git_push_options");
+const { withPushConfig, sentSize, withoutProgress } = require("./git_push_options");
 const WRITE_CONFLICT_DEFERRED = 'write-conflict-deferred';
 const CONFLICT_FETCH_TIMEOUT_MS = 120_000;
 
@@ -26,7 +26,8 @@ function git(args, cwd, timeout) {
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'started',at:new Date(started).toISOString()}));
   const run = childProcess.spawnSync("git", withPushConfig(args), { cwd, encoding: "utf8", maxBuffer:64*1024*1024,
     ...(timeout ? {timeout, killSignal:'SIGKILL'} : {}) });
-  if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0}));
+  if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0,...(args[0]==='push'?{sent:sentSize(run.stderr)}:{})}));
+  if(args[0]==='push')run.stderr=withoutProgress(run.stderr);
   return { ok: run.status === 0, status:run.status, timedOut:run.error?.code==='ETIMEDOUT',
     durationMs:Date.now()-started, stdout:run.stdout || "", output: `${run.stdout || ""}${run.stderr || ""}`.trim() };
 }
@@ -109,7 +110,7 @@ function publish({ cwd = path.join(__dirname, ".."), message = "Publish determin
       record.attempts.push({at:new Date().toISOString(),stage:'fresh-pre-push-policy',durationMs:Date.now()-started,ok:checked.status===0&&!checked.error});save();
       if(checked.status!==0||checked.error)throw Error(checked.stderr||checked.error?.message||'Pre-push public policy verification failed');
     }
-    const pushed = git(["push", ...(reportCardrushLinks?["--porcelain"]:[]), "origin", "HEAD:main"], cwd);
+    const pushed = git(["push", "--progress", ...(reportCardrushLinks?["--porcelain"]:[]), "origin", "HEAD:main"], cwd);
     record.attempts.push({ at: new Date().toISOString(), stage: "push", durationMs:pushed.durationMs, ok: pushed.ok, message: pushed.output });
     if (pushed.ok) {
       const commit=git(["rev-parse", "HEAD"], cwd).output;
