@@ -586,7 +586,7 @@ const newVisible = newSheet.match(/<li id="sheet-new"[\s\S]*?<\/li>/)[0].split('
 assert.match(newVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> で買っても <span class="sheet-economics" title="PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益 <b class="loss">−¥250<\/b>（期待利益率 <b class="loss">-2.5%<\/b>）<\/span>/);
 assert.doesNotMatch(newVisible, /で買うと|¥900/);
 assert.equal((newSheet.match(/で買っても <span class="sheet-economics"/g)||[]).length, 2, 'a plan with null economics has no profit line');
-const stressNote = 'ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（PSA9の損・買値の上限など）で下がることがある。';
+const stressNote = 'ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。';
 assert.equal(newSheet.split(stressNote).length - 1, 1);
 assert.ok(newSheet.split('<details')[0].includes(`<p class="reason">${stressNote}</p>`));
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
