@@ -89,6 +89,7 @@ async function tick(){
   if(running)return;running=true;
   try{
     const state=await get();if(!state.enabled)return;state.runtimeVersion=chrome.runtime.getManifest().version;
+    C.repairReader(state,new Date().toISOString());
     if(state.active){const job=state.active;
       if(job.exportRequestedAt){
         if(job.downloadId!=null){const rows=await chrome.downloads.search({id:job.downloadId});const d=rows[0];if(d?.state==='complete'){if(!d.filename.replaceAll('\\','/').endsWith('/GemRate-Auto/pending/'+job.id+'/export.csv'))throw Error('CSV保存先が競合');await finish(state,job,d);return;}if(d?.state==='interrupted')throw Error('CSVダウンロード中断');}
