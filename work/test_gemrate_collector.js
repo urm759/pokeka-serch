@@ -27,7 +27,18 @@ const checkedExisting=Object.fromEntries(withNew.filter(s=>s.cards>0).map(s=>[s.
 const chosen=core.choose(withNew,{sets:checkedExisting},at);
 assert(chosen&&withNew.find(s=>s.setCode===chosen.setCode).cards===0,'after existing sets are checked, only a set without references uses the new-set slot');
 assert.equal(core.choose(withNew,{sets:checkedExisting,newSetDay:'2026-11-04'},at),null,'one new set per day');
-assert.equal(allSets.reduce((n,s)=>n+s.cards,0),Object.keys(realReferences.cards).length);
+// Every published card belongs to a collected set, except the pages reviewed for a manual CSV only (collect:false).
+const uncollected=(sets,reference)=>{const pages=new Set(sets.filter(s=>s.collect===false).map(s=>s.year+'|'+s.set));
+  return Object.values(reference.cards).filter(r=>{const q=new URL(r[4]).searchParams;return pages.has(q.get('year')+'|'+q.get('set_name'));}).length;};
+assert.equal(allSets.reduce((n,s)=>n+s.cards,0)+uncollected(rootScope.sets,realReferences),Object.keys(realReferences.cards).length);
+{
+  const page=(name,year)=>'https://www.gemrate.com/item-details?'+new URLSearchParams({grader:'psa',year:String(year),category:'tcg-cards',set_name:name});
+  const manualSet={...fresh,setCode:'ZZ-P',set:'Pokemon Japanese Fixture Promo',year:2098,denominator:null,collect:false};
+  const published={...realReferences,cards:{normal:['x',1,2,'2026-11-01',page(fresh.set,fresh.year)],promo:['y',1,2,'2026-11-01',page(manualSet.set,manualSet.year)]}};
+  const groups=core.groups({version:1,sets:[fresh,manualSet]},published);
+  assert.deepEqual(groups.map(s=>[s.setCode,s.cards]),[['ZZNEW',1]],'a published manual-only card neither stops nor enters the collector');
+  assert.equal(uncollected([fresh,manualSet],published),1);
+}
 assert.throws(()=>core.groups(rootScope,realReferences,{version:1,sets:[rootScope.sets[0]]}),/重複/);
 assert.equal(core.decide(set,null,page).exportCsv,false,'unchanged provider date never exports');
 assert.equal(core.decide(set,null,{...page,updated:'2026-11-01'}).newSourceDate,true);
