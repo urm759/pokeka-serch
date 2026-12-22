@@ -31,6 +31,28 @@ function gemrate(config, previous, now, initialAt) {
   return { status, remaining, lastNewSetAt, since, publishedSets: [...new Set([...known, ...published])].sort() };
 }
 
+// "One set was added" hid 31 failed first visits in a row (12-05 to 12-21). Look at the tries themselves.
+const NEW_SET_FAILURES = 3, DELIVERY_DAYS = 2;
+function gemrateNewSetTries(progress) {
+  const tries = Object.entries(progress?.sets || {}).filter(([, row]) => ['matched', 'failed'].includes(row.status) && Date.parse(row.at))
+    .sort(([a, x], [b, y]) => y.at.localeCompare(x.at) || a.localeCompare(b));
+  if (!tries.length) return { status: 'unknown' };
+  const streak = tries.findIndex(([, row]) => row.status === 'matched');
+  const failed = tries.slice(0, streak < 0 ? tries.length : streak);
+  const reasons = {};
+  for (const [, row] of failed) reasons[row.reason] = (reasons[row.reason] || 0) + 1;
+  return { status: failed.length >= NEW_SET_FAILURES ? 'stopped' : 'ok', failedInARow: failed.length,
+    lastTryAt: tries[0][1].at, reason: Object.entries(reasons).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null };
+}
+
+// The import runs on the owner's PC. When it fails there, nothing reaches GitHub, so silence is the signal.
+function gemrateDelivery(progress, now) {
+  const day = progress?.lastReceiptDay;
+  if (!day) return { status: 'unknown' };
+  const days = Math.round((Date.parse(jstDay(now)) - Date.parse(day)) / DAY);
+  return { status: days >= DELIVERY_DAYS ? 'stopped' : 'ok', lastReceiptDay: day };
+}
+
 function buyback(shops, permissions, now, since) {
   const results = {};
   const day = jstDay(now);
@@ -143,6 +165,8 @@ function evaluate(input, now, initialGemrateAt) {
   }
   return { version: 1, checkedAt, firstCheckedAt, items: {
     gemrateExpansion,
+    gemrateNewSetTries: gemrateNewSetTries(input.gemrateProgress),
+    gemrateDelivery: gemrateDelivery(input.gemrateProgress, now),
     buyback: buyback(input.shops || {}, input.permissions || {}, now, firstCheckedAt),
     sourcePayload: sourcePayload(input.source, now),
     dailyIndex: dailyIndex(input.trend),
@@ -151,14 +175,41 @@ function evaluate(input, now, initialGemrateAt) {
   } };
 }
 
-function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
+const LABELS = {
+  gemrateExpansion: 'GemRate：新しいセットが7日以上増えていない',
+  gemrateNewSetTries: 'GemRate：新しいセットの取得が続けて失敗',
+  gemrateDelivery: 'GemRate：PC からの受け取りが2日以上ない（PC・Chrome の拡張・1時間ごとの取り込みのどれかが停止）',
+  buyback: '買取価格：48時間以上、正常に受け取れていない',
+  sourcePayload: 'みんトレ：48時間以上、中身が変わらないか確認できていない',
+  dailyIndex: '日報の相場指数：比べられるのに出ていない',
+};
+// Every item judged "stopped" becomes an alert, including items added later without a label.
+function issues(report) {
+  const found = [];
+  const visit = (node, trail) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+    if (node.status === 'stopped') {
+      const since = node.lastAcceptedAt || node.lastNewSetAt || node.lastReceiptDay || node.lastChangeAt || node.observationDate || null;
+      const detail = [trail.slice(1).join(' '), node.failedInARow ? `${node.failedInARow}セット連続` : '', node.reason ? `理由 ${node.reason}` : '',
+        since ? `最後の正常 ${since.slice(0, 10)}` : ''].filter(Boolean).join('・');
+      found.push({ key: ['progress-watch', ...trail, 'stopped', ...(since ? [since] : [])].join(':'),
+        reason: (LABELS[trail[0]] || `${trail[0]}：停止`) + (detail ? `（${detail}）` : ''), url: null });
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) visit(child, [...trail, key]);
+  };
+  for (const [key, node] of Object.entries(report.items)) visit(node, [key]);
+  return found;
+}
+
+function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
   const read = file => {
     try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); }
     catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   };
   const links = [read('work/completion-outcomes-last.json')];
   for (let days = 9; days >= 0; days--) links.push(read(`work/completion-outcome-history/${jstDay(now - days * DAY)}.json`));
-  const report = evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
+  return evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
     digest: read('data/daily-digest.json'), gemrateReference: read('data/gemrate-reference-summary.json'),
     gemrateProgress: read('data/gemrate-expansion-progress.json'), gemrateReasons: read('work/gemrate-candidate-reasons.json'),
     gemrateCatalogById: new Map((read('data/card-catalog/index.json')?.cards ?? []).map(card => [card.id, card])),
@@ -167,9 +218,13 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemra
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
     proof: read('data/effective-price-cadence.json'),
   }, now, initialGemrateAt);
+}
+
+function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
+  const report = inspect(root, now, initialGemrateAt);
   atomicWrite(path.join(root, FILE), report, 0);
   return report;
 }
 
 if (require.main === module) console.log(JSON.stringify(build()));
-module.exports = { evaluate, build, FILE };
+module.exports = { evaluate, inspect, build, issues, FILE };

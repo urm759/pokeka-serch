@@ -80,6 +80,31 @@ function acquisitionGapIssues(runs = [], now = Date.now()) {
   return issues;
 }
 
+// Any workflow whose newest automatic run failed, including workflows added later. Only those with their own
+// finer check above or in sync_health_issue.js are left out. Pull request runs show their result on the PR.
+const OWN_CHECK_WORKFLOWS = [...ACQUISITION_WORKFLOWS, 'Weekly Full Regression Tests', 'Check published Pages release'];
+const FAILED = ['failure', 'timed_out', 'startup_failure', 'action_required'];
+function workflowIssues(workflows = [], runsById = {}) {
+  const issues = [];
+  for (const workflow of workflows) {
+    if (OWN_CHECK_WORKFLOWS.includes(workflow.name)) continue;
+    // GitHub switches schedules off by itself after 60 quiet days. A workflow the owner disabled stays quiet.
+    if (workflow.state === 'disabled_inactivity') {
+      issues.push({ key: `workflow:${workflow.path}:disabled`, reason: `自動処理「${workflow.name}」が GitHub に止められている（長く動きがないため）`, url: workflow.html_url || null });
+      continue;
+    }
+    if (workflow.state !== 'active') continue;
+    const done = (runsById[workflow.id] || []).filter(run => run.status === 'completed' && !/^pull_request/.test(run.event)
+      && (run.conclusion === 'success' || FAILED.includes(run.conclusion))).sort((a, b) => b.id - a.id);
+    const streak = done.findIndex(run => run.conclusion === 'success');
+    const failed = done.slice(0, streak < 0 ? done.length : streak);
+    if (!failed.length) continue;
+    issues.push({ key: `workflow:${workflow.path}:failing:${failed.at(-1).id}`,
+      reason: `自動処理「${workflow.name}」が失敗したまま（続けて${failed.length}回、最初 ${String(failed.at(-1).created_at || '').slice(0, 16)}Z）`, url: failed[0].html_url || null });
+  }
+  return issues;
+}
+
 // The timer's GitHub token is limited to this repository and expires on 2027-02-12
 // (ops/external-wakeup/README.md). Warn 14 days ahead so the timer does not stop silently.
 const TIMER_TOKEN_EXPIRES_AT = '2027-02-12T00:00:00Z', TIMER_TOKEN_WARN_DAYS = 14;
@@ -91,5 +116,5 @@ function timerTokenIssues(now = Date.now(), expiresAt = TIMER_TOKEN_EXPIRES_AT) 
       : `外部タイマーの GitHub トークンが期限切れ（${expiresAt.slice(0, 10)}）。外部タイマーからの起動が止まっている可能性`, url: null }];
 }
 
-module.exports = { weeklyIssues, buybackObservationIssues, latestFetchByShop, latestObservationByShop, acquisitionGapIssues, timerTokenIssues,
-  WEEKLY_STALE_HOURS, OBSERVATION_STALL_HOURS, ACQUISITION_GAP_HOURS, ACQUISITION_WORKFLOWS, TIMER_TOKEN_EXPIRES_AT };
+module.exports = { weeklyIssues, buybackObservationIssues, latestFetchByShop, latestObservationByShop, acquisitionGapIssues, workflowIssues, timerTokenIssues,
+  OWN_CHECK_WORKFLOWS,   WEEKLY_STALE_HOURS, OBSERVATION_STALL_HOURS, ACQUISITION_GAP_HOURS, ACQUISITION_WORKFLOWS, TIMER_TOKEN_EXPIRES_AT };

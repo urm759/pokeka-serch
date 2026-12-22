@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { evaluate } = require('./progress_watch');
+const { evaluate, issues } = require('./progress_watch');
 
 const now = Date.parse('2026-12-21T12:00:00Z');
 const hour = 3600000;
@@ -74,4 +74,35 @@ test('new cards with verified links count, and a week of zero needs evidence', (
   const added = {...latest, rows:{...latest.rows,new:{sources:{hareruya2:{linked:true}}}}};
   assert.equal(view({links:[baseline,added],coverage}).newCardLinks.newLinks,1);
   assert.equal(view({links:[baseline,added],coverage}).newCardLinks.status,'ok');
+});
+
+test('first visits that keep failing are an alert even while other sets grow', () => {
+  const failed = (hours, reason = 'set-option-mismatch') => ({ status: 'failed', at: ago(hours), reason });
+  const gemrate = { targets: [set('SV1', 12), set('SV2', 0)] };
+  const tries = sets => view({ gemrate, gemrateProgress: { sets } }, now, ago(1));
+  const broken = tries({ A: failed(1), B: failed(25), C: failed(49, 'page-not-ready'), D: { status: 'matched', at: ago(73) }, E: { status: 'untried' } });
+  assert.equal(broken.gemrateExpansion.status, 'ok', 'the old check alone stays quiet');
+  assert.deepEqual(broken.gemrateNewSetTries, { status: 'stopped', failedInARow: 3, lastTryAt: ago(1), reason: 'set-option-mismatch' });
+  assert.equal(tries({ A: failed(1), B: failed(25), D: { status: 'matched', at: ago(30) } }).gemrateNewSetTries.status, 'ok');
+  assert.equal(tries({ A: { status: 'matched', at: ago(0) }, B: failed(1), C: failed(2), D: failed(3) }).gemrateNewSetTries.status, 'ok', 'a success ends the alert');
+  assert.equal(tries({ E: { status: 'untried' } }).gemrateNewSetTries.status, 'unknown');
+});
+
+test('two silent days from the PC are an alert', () => {
+  const at = day => view({ gemrateProgress: { sets: {}, lastReceiptDay: day } }).gemrateDelivery.status;
+  assert.equal(at('2026-12-21'), 'ok');
+  assert.equal(at('2026-12-20'), 'ok');
+  assert.equal(at('2026-12-19'), 'stopped');
+  assert.equal(view({}).gemrateDelivery.status, 'unknown');
+});
+
+test('everything judged stopped is reported, also items without a label', () => {
+  const report = { items: { gemrateDelivery: { status: 'stopped', lastReceiptDay: '2026-12-19' }, dailyIndex: { status: 'ok' },
+    buyback: { good: { status: 'ok', slots: { A: { status: 'stopped' } } }, bad: { status: 'stopped', lastAcceptedAt: ago(60), slots: { B: { status: 'stopped' } } },
+      off: { status: 'inactive' } }, addedLater: { deep: { status: 'stopped' } } } };
+  const found = issues(report);
+  assert.deepEqual(found.map(row => row.key), ['progress-watch:gemrateDelivery:stopped:2026-12-19', 'progress-watch:buyback:good:slots:A:stopped',
+    'progress-watch:buyback:bad:stopped:' + ago(60), 'progress-watch:addedLater:deep:stopped']);
+  assert(found.every(row => /[ぁ-んァ-ン一-龥]/.test(row.reason)));
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'watch_update_health.js'), 'utf8'), /progress\.issues\(progress\.inspect\(ROOT,clockAt\)\)/);
 });
