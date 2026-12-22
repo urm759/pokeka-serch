@@ -325,6 +325,19 @@ function addWarningRegistry(root, digest, now, {personal = [], previousSheet, ra
   }
 }
 
+// Cards whose cheapest PSA10 listing is clearly under the market price the profit is calculated from: {id: [ask, percent under]}.
+// Display only (owner 12-23): such cards fell 20% or more a little more often in the answer check.
+const LOW_ASK_PCT = 5;
+function addLowAsks(root, digest) {
+  const catalog = readJson(path.join(root, 'data/pokemon-cards.json'), []);
+  const ids = displayedCardIds(digest);
+  digest.lowAsks = {};
+  for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) {
+    const price = Number(card.snkPsa10Price), ask = Number(card.snkPsa10Min);
+    if (!ids.has(card.id) || !(price > 0) || !(ask > 0) || ask > price * (1 - LOW_ASK_PCT / 100)) continue;
+    digest.lowAsks[card.id] = [ask, Math.round((1 - ask / price) * 100)];
+  }
+}
 function addCeilingWatch(root, digest, now) {
   delete digest.ceilingWatch;
   for (const [id, warning] of Object.entries(digest.cardWarnings)) {
@@ -545,6 +558,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
   addCeilingWatch(root, digest, now);
+  addLowAsks(root, digest);
   const costs = personal.find(profile => profile.holdings?.costs)?.holdings.costs;
   require('./digest_holdings').write(root, personal, digest.auditAt,
     costs && require('./holdings_sell_signals').build(root, now, costs));
@@ -568,5 +582,5 @@ function storeSheetPlanLimits(api, card) {
   }
 }
 
-module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, addCeilingWatch, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
+module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, addCeilingWatch, addLowAsks, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
 if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
