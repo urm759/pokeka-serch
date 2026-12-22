@@ -57,6 +57,7 @@ function build(root, sources, previous = {}, now = Date.now(), options = {}) {
   const observation = read(root, "data/psa-pc-observation.json");
   const overseasAccess=require('./overseas_access_policy');
   if(rows.pokedata&&!overseasAccess.allowed(root))Object.assign(rows.pokedata,{status:'permission-wait',stopReason:overseasAccess.read(root)?.reason||'公式APIの用途・許諾確認待ち'});
+  const buybackPolicies = read(root, "work/buyback-source-permissions.json").sources || {};
   for (const [id, shop] of Object.entries(read(root, "data/shop-buyback-summary.json").shops || {})) {
     rows[`buyback:${id}`] = { label: shop.name, lastAttempt: shop.lastAttempt || null, lastSuccess: shop.lastSuccess || null,
       publishedAt: rows.shopBuyback?.publishedAt || null, remaining: shop.unmatched ?? null,
@@ -65,6 +66,8 @@ function build(root, sources, previous = {}, now = Date.now(), options = {}) {
       freshCards: null, freshnessPct: null, stopReason: shop.error || null, status: shop.error ? "failed" : "partial",
       fulfilment: shop.fulfilment || "mail", sourceUpdatedAt: shop.sourceUpdatedAt || null,
       note: "最終成功は当サイトの取得日時。元サイト更新日時は未公表ならnull。未紐付けは取得不存在ではない" };
+    const frozenSince = buybackPolicies[id]?.frozenSince;
+    if (frozenSince) Object.assign(rows[`buyback:${id}`], {status:'frozen', stopReason:`利用者の指示で凍結中（${frozenSince}〜・再開は利用者の確認後）`});
   }
   for (const id of ['cardlabo', 'fukufuku']) {
     const summary = read(root, 'data/' + id + '-stock-summary.json', null);

@@ -42,7 +42,7 @@ elements.get('actualPurchaseMinInput').value='';elements.get('purchaseHeadroomMa
 context.api.restoreQuickFilters();assert.equal(elements.get('actualPurchaseMinInput').value,0);assert.equal(elements.get('purchaseHeadroomMaxInput').value,0);
 assert.equal(elements.get('profitSearchBasisInput').value,'current-cap');
 assert(sourceText.includes("mode !== 'now'"),'cap exploration cannot override immediate purchase');
-assert(sourceText.includes('const exploration = purchaseExploration(card,now)'),'display and filters share the same eligibility and headroom');
+assert(sourceText.includes('const exploration = purchaseExploration(card, now);') && sourceText.includes('cardPercent(exploration.headroom)') && sourceText.includes('const actual = purchaseExploration(card, now);'), 'display and filters share the same eligibility and headroom');
 const auditApi=require('./audit_search_profit_consistency').load(sourceText,new Date().toISOString());
 const allCards=auditApi.prepareCalculatedCards(auditApi.state.cards);
 // Isolate the explicit old cap comparison; every real URL main is tested as median separately.

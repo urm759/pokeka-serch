@@ -3588,22 +3588,12 @@
       "id": "psaPlanInput",
       "label": "PSA Japan 鑑定プラン",
       "category": "仕入れ判定・計算設定",
-      "initial": "standard",
+      "initial": "",
       "type": "select",
       "options": [
         {
-          "value": "standard",
-          "label": "スタンダード",
-          "selected": false
-        },
-        {
-          "value": "priority",
-          "label": "プライオリティ",
-          "selected": false
-        },
-        {
-          "value": "express",
-          "label": "エクスプレス",
+          "value": "",
+          "label": "料金プランを読み込み中",
           "selected": false
         }
       ],
@@ -3626,7 +3616,7 @@
       "id": "feeInput",
       "label": "PSA Japan 鑑定プラン",
       "category": "仕入れ判定・計算設定",
-      "initial": "12980",
+      "initial": "",
       "type": "hidden",
       "options": [],
       "removable": false,
@@ -3692,7 +3682,7 @@
       "id": "lockDaysInput",
       "label": "資金ロック日数",
       "category": "仕入れ判定・計算設定",
-      "initial": "91",
+      "initial": "",
       "type": "number",
       "options": [],
       "removable": false,
@@ -3824,7 +3814,7 @@
       "id": "gradingReserveInput",
       "label": "返却時の鑑定費予備資金",
       "category": "仕入れ判定・計算設定",
-      "initial": "129800",
+      "initial": "",
       "type": "number",
       "options": [],
       "removable": false,

@@ -4,8 +4,11 @@ const RULE='exact-reviewed-set-v1',FILE='confirmed-identities.json';
 const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function fingerprint(card,english){return hash([card.id,card.identityKey,card.name,card.language,card.rarity??null,card.finish??null,Boolean(card.identityReviewRequired),english?.englishName||null]);}
+// collect:false covers a manually received CSV of the normal page. The collector's own yearly page
+// (receiptPagePath) keeps its separate route proof and manual print review.
+const covers=(s,context)=>s.collect!==false||context.receiptPagePath===undefined;
 function scope(root,context){const file=path.join(root,'work/gemrate-reviewed-sets.json');if(!fs.existsSync(file))return null;
- return JSON.parse(fs.readFileSync(file)).sets?.find(s=>s.set===context.set&&s.year===context.year&&s.language===context.language&&s.grader===context.grader)||null;}
+ return JSON.parse(fs.readFileSync(file)).sets?.find(s=>s.set===context.set&&s.year===context.year&&s.language===context.language&&s.grader===context.grader&&covers(s,context))||null;}
 function enabled(s){return s?.automaticReference?.rule===RULE&&Array.isArray(s.automaticReference.parallels);}
 function load(store){const file=path.join(store,FILE);const r=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{version:1,rule:RULE,links:{}};
  if(r.version!==1||r.rule!==RULE||!r.links||Array.isArray(r.links))throw Error('Confirmed link registry schema invalid');return r;}
@@ -65,4 +68,4 @@ function validatePublic(root,summary,registered){
  }
  return true;
 }
-module.exports={RULE,FILE,scope,enabled,load,revision,resolve,authorized,publicEntry,validatePublic,fingerprint};
+module.exports={RULE,FILE,covers,scope,enabled,load,revision,resolve,authorized,publicEntry,validatePublic,fingerprint};

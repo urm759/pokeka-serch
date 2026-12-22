@@ -1,4 +1,4 @@
-param([switch]$Publish, [string]$RegisteredRepo)
+﻿param([switch]$Publish, [string]$RegisteredRepo)
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
 $File = Join-Path $Repo 'data/psa-pc-observation.json'
@@ -54,7 +54,7 @@ try {
     }
   }
   $Observation.acquisitionState = $State
-  $Observation.registeredRepo = $TaskRepo
+  $Observation.registeredRepo = 'registered PSA repository'
   $Observation.fetchProgress = if (Test-Path (Join-Path $TaskRepo 'work/psa-fetch-progress.json')) { Get-Content (Join-Path $TaskRepo 'work/psa-fetch-progress.json') -Raw | ConvertFrom-Json } else { $null }
   $Observation.phases = @{
     startup = if ($State.lastAttemptAt) { '起動済み' } else { '観測なし' }
@@ -81,7 +81,15 @@ try {
   })
   if ($Observation.tasks.Count -ne 3) { $Observation.error = 'PSA更新タスクの登録数が3件ではありません' }
 } catch { $Observation.error = $_.Exception.Message }
-$Observation | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $File -Encoding utf8
+$Temporary = $File + '.' + $PID + '.tmp'
+try {
+  $Observation | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $Temporary -Encoding utf8
+  & $Node (Join-Path $PSScriptRoot 'publication_privacy.js') $Temporary
+  if ($LASTEXITCODE -ne 0) { throw 'PSA観測の公開用変換に失敗' }
+  Move-Item -LiteralPath $Temporary -Destination $File -Force
+} finally {
+  if (Test-Path -LiteralPath $Temporary) { Remove-Item -LiteralPath $Temporary }
+}
 if ($Publish) {
   Push-Location $Repo
   try { & (Join-Path $PSScriptRoot 'publish_psa_update.ps1'); if ($LASTEXITCODE -ne 0) { throw '観測公開待ち。保存済みPSA受渡しを保持' } }

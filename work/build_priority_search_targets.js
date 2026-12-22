@@ -141,7 +141,8 @@ function build(root=ROOT,at=new Date().toISOString()) {
   if(root!==ROOT)throw Error('Profile evaluator requires its own fixed data root');
   const config=JSON.parse(fs.readFileSync(path.join(root,'work/priority-search-profiles.json'),'utf8'));
   const previousFile=path.join(root,'work/search-profile-targets.json');
-  const previous=fs.existsSync(previousFile)?JSON.parse(fs.readFileSync(previousFile,'utf8')):{profiles:[]};
+  const previous=require('./search_profile_variants').renameSavedHashes(
+    fs.existsSync(previousFile)?JSON.parse(fs.readFileSync(previousFile,'utf8')):{profiles:[]},require('./profile-url-hash-renames.json').renamed);
   const cycleFile=path.join(root,'data/search-profile-cycle-progress.json');
   const seeds=previous.departureHistoryImported?[]:departures.historySeeds(fs.existsSync(cycleFile)?JSON.parse(fs.readFileSync(cycleFile,'utf8')).cycles||[]:[]);
   const priorDepartures=[...seeds,...(previous.pendingDepartures||[])];

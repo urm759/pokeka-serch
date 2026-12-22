@@ -21,7 +21,7 @@ const api = {state: {psa9RatioMin: 0}, candidateMedianEvidence: candidateMedian,
 const atPrice = () => ({reasons: [], regularReasons: [], search: {profit: 5500, roi: 32}});
 const purchaseReasons = ['新鮮な独立2店舗の中央値根拠不足'];
 const entry = (c, reasons = purchaseReasons, listingReasons = []) => storeSheetSingleSource(api, c, reasons, listingReasons, atPrice, now);
-const one = entry(card('232/184', [quote]));
+const one = entry({...card('232/184', [quote]), id:'pk-1'});
 assert.deepEqual(one.singleSource, {source: quote.source, price: 10800, observedAt, soldOut: true,
   psa9Loss: 'PSA9 なら 約−5,400円（買値の60.0%・国内集計値）'});
 assert.equal(one.limits.stress, 9000);
@@ -71,6 +71,10 @@ try {
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
   assert.match(near, /<span class="chip check" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
+  const singleSourceRow = near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[0];
+  assert.match(singleSourceRow, /class="check-toggle" data-check-id="pk-1"/);
+  assert.doesNotMatch(singleSourceRow, /今の最安|ギリギリライン超え|で買うと/);
+  assert.match(singleSourceRow, /で買っても .*期待利益 <b>¥5,500<\/b>（期待利益率 <b>32\.0%<\/b>）/);
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
   assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
 

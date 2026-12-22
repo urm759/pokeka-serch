@@ -1,66 +1,166 @@
-const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const assert = require('node:assert/strict');
 
 const root = path.join(__dirname, '..');
-const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-const stats = app.slice(app.indexOf('function compactStatsHtml('), app.indexOf('function compactCardName('));
-const grid = stats.match(/<div class="card-stats"[\s\S]*?<\/div>/)[0];
-const labels = ['PSA10現在相場', 'PSA10時利益／利益率', '75日最大下落', '平均買取倍率'];
-assert.deepEqual([...grid.matchAll(/cell\("([^"]+)"/g)].map(match => match[1]), labels);
-assert.match(grid, /PSA9推定価格.*PSA9価格/);
-assert.doesNotMatch(grid, /<small>/);
-assert.doesNotMatch(stats.match(/const cell = [^\n]+/)[0], /<small>|\bsub\b/);
-assert.match(stats, /const keyLimits = threeLineLimits\(card\);/);
-const cardTemplate = app.slice(app.indexOf('const row = { id: card.id, html:'), app.indexOf('<details class="card-more"'));
-assert.match(cardTemplate, /class="content">\s*\$\{cardStats\.comparison\}\s*<div class="headline">/);
-assert.match(cardTemplate, /look-conclusion[^\n]+conclusion[^\n]*\n[^\n]*look-price-lines[^\n]+compact.difference[\s\S]*\$\{compact\?\.stats[\s\S]*条件まで/);
-assert.match(stats, /extraStats: [\s\S]*card-missing-stats">未取得：\$\{missing.join/);
-assert.match(cardTemplate, /lookWarningMarkup\(buyWarnings, card.id, compact\?\.periodWarning\)/);
-assert.match(stats, /aria-label="仕入れの比較"/);
-assert.match(stats, /class="card-extra-band"[^\n]+最高買取.*PSA10の増え方/);
-assert.match(cardTemplate, /look-stock-note\$\{[^\n]+escapeHtml\(psa9Loss.line\)/);
-
-assert.match(app, /<details class="card-more"[\s\S]*?\$\{candidateAction\}[\s\S]*?\$\{compact\?\.notes[\s\S]*?presetTagsHtml[\s\S]*?overseas-links[\s\S]*?"<\/details>"/);
-const notes = stats.match(/notes: `<ul[\s\S]+?<\/ul>`/)[0];
-for (const label of ['30日平均比', '計算買値', '拘束', '基準', '75日平均', '4期間の資金効率', 'psa9Loss.detail', 'psa9Loss.retry']) {
-  assert.ok(notes.includes(label), label);
+const updated = '2026-01-15T05:04:27.918Z';
+const fixedTime = Date.parse('2026-01-15T06:00:00Z');
+class FixedDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [fixedTime])); }
+  static now() { return fixedTime; }
 }
-assert.equal([...app.matchAll(/escapeHtml\(periodWarning\)/g)].length, 1);
-// The period-mismatch note must use a variable that compactStatsHtml actually declares (12-11 live ReferenceError).
-assert.ok(!/\$\{mismatch\}/.test(stats), 'notes must not reference the removed mismatch constant');
-assert.match(stats, /const periodWarning = card\.forecastPeriodMismatch \?/);
-assert.match(app, /const variant = JSON\.stringify\(\[state\.openCardDetails\.has\(card\.id\),state\.favorites\.has\(card\.id\),\s*state\.snkrUrlCache\[card\.id\],state\.actualResults\[card\.id\],state\.gradeObservations\[card\.id\],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,state\.openCardMore\.has\(String\(card\.id\)\)/);
-assert.match(css, /\.card-stats \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/);
-assert.match(css, /\.card-stats \{ grid-template-columns:repeat\(8,minmax\(0,1fr\)\); \}/);
-assert.match(css, /\.card-stats \{ grid-template-columns:repeat\(2,minmax\(0,1fr\)\); \}/);
+const shopUrl = 'https://hareruya2.com/products/test-card-1000';
+const offer = {source:'晴れる屋2', value:7700, updatedAt:updated, inventoryAt:updated, available:true, fresh:true, url:shopUrl};
+const offerEvidence = {...offer, condition:'状態A', kind:'販売価格', purchaseEligible:true, inventoryKnown:true, stock:3};
+const card = {
+  id:'fixture-card', saleTx7:7, saleTx30:23, name:'テストカード SAR [TEST 001/100]', model:'001/100', setCode:'TEST',
+  price:10000, psa10:29001, psa10Net:26101, psaTx30d:14, p10tv30:14, hareruya2Price:offer.value,
+  currentStoreOffer:offer, storePriceAudit:[offerEvidence], hareruya2Url:shopUrl,
+  priceAggregation:{value:10000, included:[offerEvidence, {source:'カードラッシュ',value:12209,updatedAt:updated,
+    kind:'販売価格',url:'https://www.cardrush-pokemon.jp/product/1000'}], confidence:'中'},
+  psaDecision:{expectedProfit:7800, expectedRoi:45},
+  purchaseDecision:{verdict:'価格次第', reasons:['在庫価格を確認']},
+  forecastPeriodMismatch:true,
+  buyback:{shops:{},avg30:18000}, buyback30:3,
+  psa10Audit:{source:'みんトレ', adoptedPrice:29001, observedAt:updated},
+  psa9Audit:{estimated:false, value:3600, source:'みんトレ', measurementType:'aggregate', updatedAt:updated},
+  official:{ten:76,total:100,rate:76,f:updated},
+  buyLimits:{clean:{hitRate:80, assumptions:{hitRate:.8}, stressBreakEvenMaxPrice:7500, stressForecastPrice:21000,
+    maxPrice:500, finalMaxPrice:500, exitPolicy:{adoptedPolicy:'marketplace'}}, scratch:{maxPrice:1300,hitRate:44}},
+};
+const averages = [27117, 26130, 25175, 24200];
+const periods = [7,30,75,200];
+const periodData = {asOf:'2026-01-15', periods, minimumObservationDays:{7:5,30:20,75:50,200:150},
+  cards:{[card.id]:[averages[0],6,averages[1],24,1,averages[2],65,1,1,averages[3],170,1,0]}};
+const view = {basis:'median',purchaseKind:'median',purchasePrice:10000,psa10Net:26101,psa10Profit:13101,psa10Roi:101.5,
+  assumptions:{hitRate:.8},lowerGradePrice:3600,exitLabel:'フリマ',label:'中央値 × 現相場',purchaseAt:updated,
+  economics:{expectedProfit:8500,expectedRoi:66}};
+const efficiency = {basis:'中央値',purchasePrice:view.purchasePrice,profit:8500,roi:66,annual:352,investment:12980,
+  days:68.26,calculationState:'calculated',exitLabel:'フリマ',scenario:'現相場',warnings:[],blockingReasons:[]};
+const guide = {cap:15531,capState:'available',minProfit:1300,minRoi:12,practicalPrice:7000,exitLabel:'フリマ',reasons:[],warnings:[
+  'PSA9は集計値・個別実成約未取得','古い売却資料・時点未確定','非10はPSA9仮置き・PSA8以下未評価','任意比較の証跡未取得',
+]};
 
-const drawStats = vm.runInNewContext(stats + 'compactStatsHtml', {
-  fmt: new Intl.NumberFormat('ja-JP'), state: { dropGuard: 'off' },
-  explorationMetrics: { observation: () => ({}), periodEfficiencyAverage: () => ({}), observationPeriods: [] },
-  signedExpectedMoney: value => Number.isFinite(value) ? { className: 'neutral', text: '¥0' } : { className: 'value-unavailable', text: '算出不可' },
-  numericTone: () => 'neutral', cardEfficiency: card => ({ annual: card.annual }),
-  cardBuybackSupport: () => ({}), threeLineLimits: () => ({}),
-  psa9GuideView: () => ({ measurementType: 'estimate' }), compactPsaGrowth: () => '記録なし', escapeHtml: String,
-});
-const missingStats = drawStats({ id: 'missing', psaTx30d: 0 }, {}, null);
-assert.deepEqual([...missingStats.stats.matchAll(/<span>(.*?)<\/span>/g)].map(match => match[1]), ['PSA10現在相場']);
-assert.match(missingStats.extraStats, /PSA9推定価格.*PSA10時採算.*平均買取倍率/);
-assert.equal([...missingStats.comparison.matchAll(/<dd class="value-unavailable">—<\/dd>/g)].length, 7);
-assert.doesNotMatch(missingStats.extraStats, /期待利益|資金効率|年換算|耐えられる下落|30日取引数/);
-const zeroStats = drawStats({ id: 'zero', annual: 0, p10tv30: 0, psaTx30d: 0 }, {
-  psa10Profit: 0, psa10Roi: 0, assumedRate: 0.8, economics: { expectedProfit: 0, expectedRoi: 0 },
-}, null);
-assert.deepEqual([...zeroStats.comparison.matchAll(/<dt>(.*?)<\/dt>/g)].map(match => match[1]), [
-  '期待利益', '期待利益率', '期待資金効率（年換算）', 'PSA10率（計算に使う率）', 'ギリギリライン', '耐えられる下落', 'PSA10の30日取引数',
-]);
-assert.deepEqual([...zeroStats.comparison.matchAll(/<dd[^>]*>(.*?)<\/dd>/g)].map(match => match[1]), ['¥0', '0.0%', '0.0%', '80.0%', '—', '—', '0件']);
-assert.match(zeroStats.stats, /PSA10時利益／利益率[\s\S]*¥0[\s\S]*0.0%/);
-assert.doesNotMatch(zeroStats.extraStats, /PSA10時採算|年換算/);
+function renderCard(app) {
+  const surface = new Map();
+  const models = Object.fromEntries([...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="\.\/([^?]+)\?/g)]
+    .filter(([,name]) => name !== 'app.js' && !name.endsWith('.mjs'))
+    .map(([,name]) => [name, fs.readFileSync(path.join(root, name), 'utf8')]));
+  const context = vm.createContext({
+    location:{href:'https://example.test/?card=fixture-card'}, URL, URLSearchParams, Date:FixedDate,
+    document:{getElementById:id=>{if(!surface.has(id)) surface.set(id,{}); return surface.get(id);},querySelectorAll:()=>[],addEventListener:()=>{}},
+    localStorage:{getItem:()=>null,setItem:()=>{}}, console, setTimeout, clearTimeout, addEventListener:()=>{},
+    fetch:()=>assert.fail('the fixed fixture must render offline'),
+    card:structuredClone(card), offer, periodData, view, efficiency, guide, updated,
+    snapshots:Object.fromEntries(periods.map((days, i) => [days, {mean:averages[i], median:averages[i]-5,max:31000,min:22000,
+      start:'2026-01-01',end:'2026-01-15',firstDate:'2026-01-02',latestDate:'2026-01-14',observedDays:[6,24,65,170][i],
+      drawdown:{percent:-11.4,peakDate:'2026-01-05',peakPrice:31000,troughDate:'2026-01-08',troughPrice:22000}}])),
+  });
+  context.window = context;
+  for (const source of Object.values(models)) vm.runInContext(source, context);
+  const start = app.indexOf('  const cardRows = visibleCards.map(');
+  const end = app.indexOf('  const markupMs =', start);
+  assert.ok(start > 0 && end > start);
+  return vm.runInContext(app.split('// Browser event bindings start here;')[0] + `
+    (() => {
+    Object.assign(state, {purchaseMode:'combined',psaPlan:'value',fee:2980,lockDays:60,calculationBuyMode:'median',
+      efficiencyScenario:'current',psa10PeriodSummary:periodData,dropGuard:'off'});
+    state.openCardDetails.add(card.id);
+    state.openCardMore?.add(card.id);
+    state.hareruya2Stock[card.id] = {stock:3,inventoryObservedAt:updated};
+    psa10PeriodDetails.set(card.id, {snapshots,tradeDemand:{aggregate:{at:updated,source:'https://example.test/trades'}}});
+    searchProfitView = () => view;
+    cardEfficiency = (card, now, mode, scenario, buy) => buy === 'store' ? {...efficiency,purchasePrice:offer.value,profit:10500,annual:451} : efficiency;
+    currentProfitGuide = () => guide;
+    guidePurchaseReference = () => ({profit:2350,roi:13.2,annual:19.1});
+    currentMarketView = () => ({...view,assumedRate:.8});
+    psa9GuideView = () => ({price:3600,guide:guide.cap,measurementType:'aggregate',profitReasons:[],sourceReasons:[],comparisonReasons:[]});
+    presetQualifications = () => ({tags:[],now:false});
+    cardSearchExclusions = () => ['検証用の検索条件に未達'];
+    gradeAssessment = () => ({card:{count:0}});
+    buildReturnPeriodTrial = () => ({});
+    const visibleCards = [card], individualCard = card, markupCache = new Map(), boundary = new Set();
+    const siteLookupMode = false, rawMode = false, entryView = null, challengeRows = new Map(), publishedSheet = new Map();
+    const activeChallenge = false;
+    if (threeLineLimits(card).online !== null) throw new Error('fixture requires a missing online limit');
+    ${app.slice(start, end)}
+    return cardRows[0].html;
+    })();
+  `, context);
+}
 
-const growth = app.slice(app.indexOf('function compactPsaGrowth('), app.indexOf('function compactStatsHtml('));
+function cardText(html, visibleOnly = false) {
+  const details = [];
+  let hiddenDepth = 0;
+  let inSummary = false;
+  const chunks = [];
+  for (const token of html.match(/<[^>]*>|[^<]+/g) || []) {
+    if (/^<details\b/.test(token)) {
+      const closed = visibleOnly && !/\sopen(?=\s|>)/.test(token);
+      details.push(closed);
+      if (closed) hiddenDepth++;
+    } else if (token === '</details>') {
+      if (details.pop()) hiddenDepth--;
+    } else if (token.startsWith('<summary')) inSummary = true;
+    else if (token === '</summary>') inSummary = false;
+    else if (!token.startsWith('<') && (hiddenDepth === 0 || (hiddenDepth === 1 && details.at(-1) && inSummary))) chunks.push(token);
+  }
+  return chunks.join(' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+}
+
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const html = renderCard(app);
+const visible = cardText(html, true);
+const all = cardText(html);
+const summary = [...html.matchAll(/<dt>(.*?)<\/dt>/g)].map(match => match[1]);
+assert.deepEqual(summary, ["期待利益", "期待利益率", "期待資金効率（年換算）", "PSA10率（計算に使う率）",
+  "ギリギリライン", "耐えられる下落", "PSA10の30日取引数", "今の最安", "仕入れ上限", "差額", "PSA10相場", "PSA9価格"]);
+assert.match(visible, /テストカード.*条件外.*期待利益.*今の最安.*仕入れ上限 — 条件に合う買値なし.*差額 — 上限超え.*根拠.*素体買値.*鑑定費.*PSA10率.*PSA10手取り.*PSA9手取り.*拘束日数 68.3日/);
+assert.match(html, /class="state-a-purchase-link" href="https:\/\/hareruya2.com\/products\/test-card-1000"[^>]*>晴れる屋2 ¥7,700/);
+assert.match(html, /href="https:\/\/www.cardrush-pokemon.jp\/product\/1000"/);
+assert.match(html, /data-snk-link/);
+assert.match(html, /<nav class="card-source-links"[^>]*>\s*<a href="https:\/\/toreca-souba.com\/cards\/fixture-card"[^>]*>トレカ相場<\/a>/);
+assert.match(visible, /相場の推移（7・30・75・200日）.*店の価格と在庫.*買取店.*PSA10の枚数・取得率.*上限の内訳.*資金効率の内訳.*データの確かさ/);
+for (const value of ["27,117", "26,130", "25,175", "24,200", "15,531", "7,700", "利益確保の仕入れ目安・現相場基準", "目安購入の参考"]) {
+  assert.equal(all.split(value).length - 1, 1, `${value} should appear once in the full card`);
+}
+assert.doesNotMatch(visible, /27,117|26,130|25,175|24,200|15,531/);
+const header = html.slice(0, html.indexOf("<details"));
+assert.match(header, /<li class="loss"[^>]*><span>PSA9 なら 約−/);
+assert.match(header, /<li class="caution"[^>]*>[\s\S]*?data-buy-warning="period"/);
+assert.match(header, /data-buy-warning="stressOver"/);
+assert.equal([...header.matchAll(/<li class="(?:caution|info)"/g)].length, 3);
+assert.match(header, /<button type="button" data-card-warning-more[^>]*>ほか [1-9]\d*件<\/button>/);
+assert.doesNotMatch(cardText(header), /PSA9の損が大きい|みんトレ/);
+assert.equal(cardText(header).split('条件外').length - 1, 1);
+assert.equal(cardText(header).split('ギリギリ超え').length - 1, 1);
+assert.doesNotMatch(header, /data-look-spark/);
+const evidence = html.slice(html.indexOf('data-card-evidence'));
+assert.match(evidence, /<summary>データの確かさ<\/summary>[\s\S]*?任意比較の証跡未取得/);
+const limits = html.slice(html.indexOf('<summary>上限の内訳'), html.indexOf('<summary>資金効率の内訳'));
+assert.match(limits, /利益確保の仕入れ目安・現相場基準<\/th><td>¥15,531<\/td>/);
+assert.equal([...html.matchAll(/data-buyback-support-detail=/g)].length, 1, 'buyback evidence renders once even with saved shop data');
+assert.doesNotMatch(html, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}/);
+assert.match(all, /2026-01-15/);
+const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+assert.match(css, /\.card-alert li.loss \{ color:var\(--value-loss\)/);
+assert.match(css, /@media\(max-width:600px\) \{\s*\.card-price-row/);
+const opener = app.slice(app.indexOf('function openCardWarningEvidence('), app.indexOf('function lookMoney('));
+for (const alreadyRendered of [false, true]) {
+  const openCardDetails = new Set();
+  const summary = {focus() { this.focused = true; },scrollIntoView() { this.scrolled = true; }};
+  const parent = {open: alreadyRendered};
+  const panel = {open:false, closest:()=>parent, querySelector:()=>summary};
+  const row = {dataset:{cardId:card.id}, querySelector:()=>alreadyRendered ? panel : null};
+  const open = vm.runInNewContext(opener+'openCardWarningEvidence', {state:{openCardDetails}, CSS:{escape:String},
+    render:()=>assert(openCardDetails.has(card.id)), els:{grid:{querySelector:()=>panel}}});
+  open(row);
+  assert(parent.open && panel.open && summary.focused && summary.scrolled);
+  assert.equal(openCardDetails.has(card.id), !alreadyRendered);
+}
+console.log(`PASS fixed card layout and warning/link visibility (${visible.length} visible characters, ${all.length} expanded)`);
+const growth = app.slice(app.indexOf('let popGrowthRanking = null;'), app.indexOf('function compactStatsHtml('));
 const model = require('../gemrate-pop-model');
 const official = {f:'2026-10-30',w30:{s:'増加'}};
 const row = ['ident',92,110,'2026-12-05','https://www.gemrate.com/item-details?grader=psa'];
@@ -69,16 +169,30 @@ const context = {
   window:{GemRatePopModel:model},uiDataManifest:{revision:'current'},
   gemRateReferenceRevision:'current',gemRateReferencePayload:{cards:{id:row},population:{cards:{id:sample}}},
   gemRateReferenceValue:(card, value)=>value?.[0]===card.identityKey ? value : null,
-  psaGrowthSummary:()=>({label:'30日 増加'}),sourceAgeDays:()=>40,
+  psaGrowthSummary:()=>({label:'30日 増加'}),sourceAgeDays:()=>40,state:{cards:[]},
 };
 const display = vm.runInNewContext(growth+'compactPsaGrowth',context);
 const asOf = Date.parse('2026-12-08T05:30:00Z');
 assert.equal(display({id:'id',identityKey:'ident',official},asOf),'GemRate 6日 +2枚（+2.2%）・12-05時点');
 assert.equal(display({id:'other',official},asOf),'公式 10-30まで 30日 増加');
+// Owner 12-22: "+0.8%" alone cannot be read as many or few. 40 trading cards grow 1..40 in 30 days on about 1,000.
+const world = {cards:{},population:{cards:{}}}, traded = [];
+for (let i = 1; i <= 40; i++) {
+  const now = ['ident'+i,1000+i,2000,'2026-12-05','https://www.gemrate.com/item-details?grader=psa'];
+  world.cards['g'+i] = now;
+  world.population.cards['g'+i] = model.summarize(now,[['2026-11-05',1000,1990],['2026-12-05',1000+i,2000]]);
+  traded.push({id:'g'+i,identityKey:'ident'+i,snkPsa10Price:20000,p10tv30:5});
+}
+const few = context.gemRateReferencePayload;
+Object.assign(context,{gemRateReferencePayload:world,state:{cards:traded}});
+assert.equal(display(traded[39],asOf),'GemRate 1か月 +3.8%・多め（真ん中 +2.0%）・12-05時点');
+assert.equal(display(traded[19],asOf),'GemRate 1か月 +2.0%・普通（真ん中 +2.0%）・12-05時点');
+assert.equal(display(traded[0],asOf),'GemRate 1か月 +0.1%・少なめ（真ん中 +2.0%）・12-05時点');
+context.state = {cards:traded.slice(0,29)};
+assert.equal(display(traded[39],asOf),'GemRate 30日 +40枚（+4%）・12-05時点','比べるカードが少ない日は枚数のまま');
+Object.assign(context,{gemRateReferencePayload:few,state:{cards:[]}});
 assert.equal(display({id:'other'},asOf),'記録なし');
 context.sourceAgeDays=()=>2;
 assert.equal(display({id:'id',identityKey:'ident',official},asOf),'公式 10-30まで 30日 増加');
 assert.doesNotMatch(growth,/再取得待ち/);
 assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示は計算経路で呼ばない');
-
-console.log('PASS カードの数字、詳細、描画キャッシュ、PSA10の増え方');

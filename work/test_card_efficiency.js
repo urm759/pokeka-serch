@@ -16,7 +16,7 @@ const now=Date.now(), date=new Date(now).toISOString();
 const context = vm.createContext({window:{PurchaseDecisionModel:require('../decision-model'),ExplorationMetrics:m,location:{href:'https://example.test/?effMin=0&effManual=10000&effBuy=manual&effScenario=current&sellDays=0&payoutDays=3'}},
   document:{getElementById:id=>{if(!inputs.has(id))inputs.set(id,{value:'',checked:false});return inputs.get(id);},querySelectorAll:()=>[]},
   URL,URLSearchParams,console,setTimeout,clearTimeout,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}});
-vm.runInContext(source.split('// Browser event bindings start here;')[0]+`\ncurrentMarketView=c=>c.testView;globalThis.api={state,cardEfficiency,cardEfficiencyPanel,resultSorter,efficiencySearchValue,efficiencySummary,readUrl,buildShareUrl,saveQuickFilters,restoreQuickFilters,computationKey};`,context);
+vm.runInContext(source.split('// Browser event bindings start here;')[0]+`\ncurrentMarketView=c=>c.testView;globalThis.api={state,cardEfficiency,cardEfficiencyDetails,resultSorter,efficiencySearchValue,efficiencySummary,readUrl,buildShareUrl,saveQuickFilters,restoreQuickFilters,computationKey};`,context);
 const api=context.api,s=api.state;
 Object.assign(s,{fee:10980,saleExtraCost:210,storeTravelCost:1000,lockDays:147,exitPolicy:'marketplace',efficiencyBuy:'auto',efficiencyScenario:'current',efficiencySaleDays:7,efficiencyPayoutDays:3,profitSearchBasis:'auto'});
 const card={id:'fixture',price:19000,currentStoreOffer:{value:10000,available:true,fresh:true,updatedAt:date,inventoryAt:date},
@@ -50,7 +50,7 @@ for(const o of [{...card.currentStoreOffer,updatedAt:null},{...card.currentStore
 s.efficiencyBuy='manual';s.efficiencyManualPrice=12000;
 assert.equal(api.cardEfficiency(card,now).purchasePrice,12000,'manual wins over available store price');
 s.efficiencyBuy='current-cap';e=api.cardEfficiency(card,now);assert.equal(e.profit,278);assert.equal(e.purchasePrice,16500);
-assert(api.cardEfficiencyPanel(card).includes('ほぼ0'));
+assert(api.cardEfficiencyDetails(card,{purchasePrice:e.purchasePrice},e,{price:10000}).includes('ほぼ0'));
 s.efficiencyBuy='auto';s.efficiencyScenario='central';assert.equal(api.cardEfficiency(card,now).annual,null,'147-day return cannot use91-day profit');
 s.purchaseMode='current-market';e=api.cardEfficiency(card,now);assert.equal(e.profit,6778);assert.equal(e.scenario,'現在出口相場が続く仮定','current exploration never mixes91-day forecast');
 s.exitPolicy='both';e=api.cardEfficiency(card,now);assert.equal(e.investment,21190,'marketplace conservative exit does not add buyback travel');

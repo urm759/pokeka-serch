@@ -33,7 +33,7 @@ const growthSlot={dataset:{gemratePopGrowth:'one'}};
 const ctx=vm.createContext({Date,URL,Map,Set,WeakSet,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s),uiDataManifest:manifest,state:{psaSpecificationHeld:{}},
  window:{GemRatePopModel:model,KeyedCardRenderer:{replaceContent:(el,html)=>{el.innerHTML=html;}}},
  document:{querySelectorAll:selector=>selector==='[data-gemrate-pop-growth]'?[growthSlot]:[]},
- fetchJsonMaybe:async(_file,options)=>{assert.equal(options.affectsCalculation,false);return {version:2,source:'GemRate',grader:'PSA',scope:'reviewed-csv-reference',cards:{one:row},population:{version:1,rule:'same-source-exact-print-dated-v1',cards:{one:s}}};}});
+ fetchJsonMaybe:async(file)=>{assert.equal(file,'./data/gemrate-reference-summary.json');return {version:2,source:'GemRate',grader:'PSA',scope:'reviewed-csv-reference',cards:{one:row},population:{version:1,rule:'same-source-exact-print-dated-v1',cards:{one:s}}};}});
 vm.runInContext(fragment+';globalThis.api={ensure:ensureGemRateReference,pop:gemRatePopGlance,panel:gemRatePopulationPanel,growth:gemRateGrowthPanel};',ctx);
 (async()=>{
  assert(ctx.api.growth(card,now).includes('読み込み中'));
@@ -53,7 +53,7 @@ vm.runInContext(fragment+';globalThis.api={ensure:ensureGemRateReference,pop:gem
  assert(ctx.api.growth(card,now).includes('+2枚／+2枚/日')&&ctx.api.growth(card,now).includes('実測1日間・2点'));
  setSummary([['2026-10-31',120,200],['2026-10-31',120,200]]);
  assert(ctx.api.growth(card,now).includes('観測不足'));
- assert.match(app,/searchProfitPanel\(chosenProfit\)[^\n]+\n\s*<div data-gemrate-pop-growth=/);
+assert.match(app, /cardSection\("PSA10の枚数・取得率", `[\s\S]*?<div data-gemrate-pop-growth=/);
  manifest.revision='failed';ctx.fetchJsonMaybe=async()=>null;
  await ctx.api.ensure([card]);
  assert(growthSlot.innerHTML.includes('読み込めませんでした')&&!growthSlot.innerHTML.includes('枚/日'));

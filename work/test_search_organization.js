@@ -13,8 +13,11 @@ const buyAdditions=['calculationBuyModeInput','medianBuyPctInput'];
 // 2026-12-02: authorized Collectors Club settings and PSA plan choices.
 const psaAdditions=['ccMemberInput','ccCardsInput'];
 assert.deepEqual(controls(html).filter(row=>psaAdditions.includes(row[0])),[['ccCardsInput','180',false],['ccMemberInput','',false]]);
+const psaDefaults=new Map([['feeInput',''],['gradingReserveInput',''],['lockDaysInput',''],
+  ['psaPlanInput','<option value="">料金プランを読み込み中</option>']]);
+const expectedControls=baseline.controls.map(row=>psaDefaults.has(row[0])?[row[0],psaDefaults.get(row[0]),row[2]]:row);
 const newSortOptions = /<option value="(?:expectedProfit|expectedRoi|cardEfficiency)-asc">[^<]*<\/option>/g;
-const reviewedControls=controls(html.replace(/\s*<option value="(?:bulk|value)">(?:バルク|バリュー)<\/option>/g,'')).map(row=>{
+const reviewedControls=controls(html).map(row=>{
   if(row[0]!=='sortInput')return row;
   assert.deepEqual([...row[1].matchAll(newSortOptions)].map(match=>match[0].match(/value="([^"]+)"/)[1]).sort(),
     ['cardEfficiency-asc','expectedProfit-asc','expectedRoi-asc']);
@@ -38,7 +41,7 @@ assert.deepEqual(controls(html).find(r=>r[0]===stockWatchAdditions[0]),[stockWat
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[0]),[buyAdditions[0],'<option value="median" selected>素体参考相場・中央値へ統一</option><option value="store">旧・実店舗買値を詳細で比較（主計算は中央値）</option><option value="legacy">旧URLの買値を詳細で比較（主計算は中央値）</option>',false]);
 assert.deepEqual(controls(html).find(r=>r[0]===buyAdditions[1]),[buyAdditions[1],'',false],'optional hypothetical percentage starts off');
 for(const id of ratioAdditions){const row=controls(html).find(r=>r[0]===id);assert(row,'authorized optional ratio control present: '+id);assert.equal(row[1],'');assert.equal(row[2],false,'new ratio controls remain disabled by default');}
-assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions,...dropGuardAdditions,...storeNearCapAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),baseline.controls,'existing IDs/options survive; only enumerated authorized additions are separated');
+assert.deepEqual(reviewedControls.filter(row=>!row[0].startsWith('observation') && !['buybackHighestMinInput','psa9AboveGuideInput','psa9GuideMinInput','psa9CostWithin5Input','psa9RoiMinInput',...ratioAdditions,...buyAdditions,...fallbackAdditions,...stockWatchAdditions,...boundaryAdditions,...psaAdditions,...dropGuardAdditions,...storeNearCapAdditions].includes(row[0])).map(row=>row[0]==='profitSearchBasisInput'?[row[0],row[1].replace('<option value="current-target">利益確保の仕入れ目安で購入・現相場基準（探索）</option>',''),row[2]]:row[0]==='efficiencyScenarioInput'?[row[0],row[1].replace(/<option value="obs(?:7|30|75|200)">[^<]*<\/option>/g,''),row[2]]:row[0]==='efficiencyBuyInput'?[row[0],row[1].replace(/<option value="(?:store|median|reference-min)"(?: selected)?>[^<]*<\/option>/g,''),row[2]]:row),expectedControls,'existing IDs/options survive with the reviewed PSA defaults and additions');
 for(const days of [7,30,75,200])assert(html.includes(`value="obs${days}"`),'all declared average choices exist');
 for(const [id,value,type] of [['roiInput','20','number'],['expectedRoiFilterInput','0','number'],['floorStateInput','stable','select'],['purchaseBelowCurrentCapInput','', 'checkbox']]) {
   const el={id,value,type,checked:true,tagName:type==='select'?'SELECT':'INPUT',options:[{value:'all'},{value:'stable'}]};
@@ -126,6 +129,11 @@ const legacyApp=beforeRequestedBuyMigration(normalizedApp.replace(filterBody,()=
   .replace(approvedWithdrawal,'')
   // Verify the reviewed URL body after undoing only the PSA settings covered by test_psa_bulk_plans.
   .replace('  if (state.psaFeeFromUrl != null) url.searchParams.set("fee", String(state.psaFeeFromUrl)); else url.searchParams.delete("fee");\n','  url.searchParams.set("fee", String(state.fee));\n')
+  .replace(`  if (state.lockDays != null && (url.searchParams.has("lock") || state.lockDays !== psaPlanLockDays(selectedPsaPlan()))) {
+    url.searchParams.set("lock", String(state.lockDays));
+  } else url.searchParams.delete("lock");`, '  url.searchParams.set("lock", String(state.lockDays));')
+  .replace(`  if (els.gradingReserveInput.value !== "") url.searchParams.set("reserve", String(state.gradingReserve));
+  else url.searchParams.delete("reserve");`, '  url.searchParams.set("reserve", String(state.gradingReserve));')
   .replace('  if (state.ccMember) url.searchParams.set("ccMember", "1"); else url.searchParams.delete("ccMember");\n','')
   .replace('  if (state.ccCards !== DEFAULT_CC_CARDS) url.searchParams.set("ccCards", String(state.ccCards)); else url.searchParams.delete("ccCards");\n','')
   .replace('  url.searchParams.set("calcBuy",state.calculationBuyMode);\n','')

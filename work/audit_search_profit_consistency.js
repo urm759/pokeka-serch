@@ -2,7 +2,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto'), assert = require('node:assert/strict');
 const ROOT = path.join(__dirname, '..');
-const specifiedUrl = 'https://urm759.github.io/pokeka-serch/?fee=10980&tx=0&tx7=0&psaTx=0&psaTx7=0&roi=20&psaMin=10000&psaMax=200000&sort=expectedProfit-desc&priceMax=25000&guide=70&cap=5000000&lock=147&expProfit=0&expRoi=10&annual=40&maxShare=120000&batch=10&reserve=1000000&sellFee=8&extraCost=0&psaPlan=standard&bb7=0&bb30=0&bb90=0&bbShops=0&locked=3500000&priceMin=0&buyLimitRatio=0&buybackDeduction=5&preset=combined&psa9RatioMin=70&psa9Aggregate=1&psa9Estimate=0&psa9Market=1&exitPolicy=both&buybackStores=all&selectedStores=&storeTravel=0&snkrFee=7&snkrShip=210&snkrOther=0&snkrTx7=0&snkrTx30=3&snkrProfit=0&snkrRoi=0&snkrAge=48&year2020=0&includeUnknownYear=0&profitBasis=auto&periodReference=1&psa9RatioMax=120&filterExpRoi=10&marketSearch=cap&marketCapMin=0&filterStressRoi=0&filterStressProfit=0';
+const specifiedUrl = 'https://urm759.github.io/pokeka-serch/?fee=10980&tx=0&tx7=0&psaTx=0&psaTx7=0&roi=20&psaMin=10000&psaMax=200000&sort=expectedProfit-desc&priceMax=25000&guide=70&cap=800000&lock=147&expProfit=0&expRoi=10&annual=40&maxShare=120000&batch=10&reserve=300000&sellFee=8&extraCost=0&psaPlan=standard&bb7=0&bb30=0&bb90=0&bbShops=0&locked=0&priceMin=0&buyLimitRatio=0&buybackDeduction=5&preset=combined&psa9RatioMin=70&psa9Aggregate=1&psa9Estimate=0&psa9Market=1&exitPolicy=both&buybackStores=all&selectedStores=&storeTravel=0&snkrFee=7&snkrShip=210&snkrOther=0&snkrTx7=0&snkrTx30=3&snkrProfit=0&snkrRoi=0&snkrAge=48&year2020=0&includeUnknownYear=0&profitBasis=auto&periodReference=1&psa9RatioMax=120&filterExpRoi=10&marketSearch=cap&marketCapMin=0&filterStressRoi=0&filterStressProfit=0';
 function inputs() {
   const map = new Map();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -49,8 +49,10 @@ function load(appSource, at, options = {}) {
     if ('dropGuardRecoveryRecent' in state) state.dropGuardRecoveryRecent=read('data/drop-guard-recovery-recent.json');
     state.buybackObservationSummary=read('data/buyback-observation-summary.json');`);
   const missing=[],cache=new Map();
+  const psaServices = options.psaServices == null ? null : Buffer.from(JSON.stringify(options.psaServices));
   const historical=file=>{
     const relative=path.relative(ROOT,String(file)).replace(/\\/g,'/');
+    if (relative === 'data/psa-japan-services.json' && psaServices) return psaServices;
     if(options.dataDirectory && relative.startsWith('data/')) {
       if(!cache.has(relative)) {
         const saved=path.join(options.dataDirectory,relative);
@@ -108,8 +110,9 @@ function build() {
   const variants={};
   for(const basis of ['limit','store','current']) {after.state.profitSearchBasis=basis;variants[basis]=after.searchProfitView(example);}
   after.state.profitSearchBasis='auto';
-  const plainCalculation = price => ({purchasePrice:price,psa10Price:33000,net:30360,fee:10980,
-    profit:30360-price-10980,psa10Roi:(30360-price-10980)/(price+10980)*100});
+  const specifiedFee = Number(new URL(specifiedUrl).searchParams.get('fee'));
+  const plainCalculation = price => ({purchasePrice:price,psa10Price:33000,net:30360,fee:specifiedFee,
+    profit:30360-price-specifiedFee,psa10Roi:(30360-price-specifiedFee)/(price+specifiedFee)*100});
   const privateFields=new Set(['cap','locked','reserve','maxShare','batch']);
   const report={version:1,referenceCommit:'7efb1da4',at,checkedUrlHash:crypto.createHash('sha256').update(specifiedUrl).digest('hex'),
     parameters:Object.fromEntries([...new URL(specifiedUrl).searchParams].filter(([key])=>!privateFields.has(key))),

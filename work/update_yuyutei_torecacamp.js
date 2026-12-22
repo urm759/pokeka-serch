@@ -1,6 +1,8 @@
 const fs = require("fs");
 const path = require("path");
+const gradingFee = require('../psa-plan-model').auditFee(require('../data/psa-japan-services.json'));
 const crypto = require("crypto");
+const { publicJson } = require('./publication_privacy');
 const { hasProductDetail, parseYuyuteiProduct, replayYuyuteiProduct } = require('./yuyutei_product_detail');
 
 const ROOT = path.join(__dirname, "..");
@@ -12,9 +14,9 @@ const FETCH_METRICS_PATH = path.join(__dirname, "source-fetch-metrics.json");
 function read(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }
 }
-function write(file, value) {
+function write(file, value, serialize = JSON.stringify) {
   const temporary = `${file}.tmp`;
-  fs.writeFileSync(temporary, JSON.stringify(value), "utf8");
+  fs.writeFileSync(temporary, serialize(value), "utf8");
   fs.renameSync(temporary, file);
 }
 function jstDate(value = new Date()) { return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value)); }
@@ -241,7 +243,7 @@ function setStock(history, cardId, index, value) {
 function yuyuteiPriority(card, buybackCards = {}, priorityContext = null) {
   const price = Number(card.price || 0);
   const psa10 = Number(card.snkPsa10Price || 0);
-  const expectedGross = psa10 > 0 && price > 0 ? psa10 * 0.92 - price - 12980 : -Infinity;
+  const expectedGross = psa10 > 0 && price > 0 && gradingFee != null ? psa10 * 0.92 - price - gradingFee : -Infinity;
   const currentCandidate = expectedGross >= 0 && Number(card.tv30 || 0) >= 30;
   const hasPsa10Market = psa10 > 0;
   const hasBuyback = Object.values(buybackCards[card.id]?.shops || {})
@@ -477,7 +479,7 @@ async function updateYuyutei(cards, paths) {
   write(paths.summary, {
     updatedAt: new Date().toISOString(), stockType: "point", cards: summary,
     crawl: { ...progress.lastRun, recentFailures: (progress.failures || []).slice(-10) },
-  });
+  }, publicJson);
   return {
     linked, matched, updated, attempted: targets.length, fetchedPages, cachedPages, parsedProducts, failed,
     linkageMissCount: linkageMisses.length, coverage: catalog.length,
@@ -1211,7 +1213,7 @@ async function updateTorecaCamp(cards, paths) {
   write(paths.summary, {
     updatedAt: new Date().toISOString(), stockType: "availability", cards: summary,
     crawl: { ...progress.lastRun, recentFailures: (progress.failures || []).slice(-10) },
-  });
+  }, publicJson);
   return {
     sitemapsSucceeded, listedProducts, detailFetched, parsed, stateA, referenceUpdated, linked, updated, failed, cacheHits, excluded,
     collectionBatch:bulkRun,acquiredCount:acquiredIds.size,

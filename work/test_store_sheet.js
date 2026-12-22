@@ -224,8 +224,8 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const twoPlans={rows:[{id:'two',name:'ピカチュウ: プロモ [SM-P 200]',cap:32500,buy:null,store:null,from:['マイ条件'],
     limits:{store:32500,online:28000,stress:39000},psa10:100000,rate:0.778,rateSource:'SM・ポケモンの中央値',low:false,reach:true,
     img:'https://pub-x.r2.dev/img_snk/two.webp',
-    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,stressProfit:200,stressRoi:0.5},
-      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,stressProfit:300,stressRoi:0.6}]}]};
+    plans:[{plan:'priority',label:'プライオリティ',from:['マイ条件'],cap:32500,limits:{store:32500,online:28000,stress:39000},buy:null,stressProfit:7800,stressRoi:20},
+      {plan:'value',label:'バリュー',from:['マイ条件'],cap:40000,limits:{store:40000,online:35500,stress:46000},buy:null,stressProfit:12000,stressRoi:23.5}]}]};
   const two=storeSheetHtml(twoPlans,[]);
   const li=two.match(/<li id="sheet-two"[\s\S]*?<\/li>/)[0];
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
@@ -236,12 +236,25 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const [visible] = li.split('<details');
   assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);
   assert.match(visible,/通販在庫なし/);
-  assert.doesNotMatch(visible,/で買っても/);
+  assert.match(visible,/¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥12,000<\/b>（期待利益率 <b>23\.5%<\/b>）/);
+  assert.match(visible,/¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥7,800<\/b>（期待利益率 <b>20\.0%<\/b>）/,'a 20% plan stays in view beside a plan that shows its profit');
   const fold = li.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
-  assert.match(fold,/プライオリティ：ギリギリライン ¥39,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥200<\/b>.*バリュー：ギリギリライン ¥46,000 で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥300<\/b>/);
+  assert.doesNotMatch(fold,/¥7,800/,'nor the 20% one');
+  assert.doesNotMatch(fold,/¥12,000/,'the profit in view is not repeated');
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
   assert.match(visible,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
+
+  const priced = {...twoPlans.rows[0], id:'pk-200', buy:46000, store:'晴れる屋2状態A'};
+  priced.plans = priced.plans.map((plan,index) => ({...plan, buy:46000, profit:2000+index*1000, roi:25+index}));
+  const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
+  const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
+  assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても .*¥7,800<\/b>（期待利益率 <b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ギリギリライン超え）<\/div>/);
+  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2<\/div>/);
+  assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
+  assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
+  assert.match(pricedDetails, /^<summary>.*詳しく<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
 // the fold and the fold title counts such cards. Out of stock (no price to judge) stays in front.
@@ -255,7 +268,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
-  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10が急に増加']]) {
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10 増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
     assert.ok(item.split('<details')[0].includes(warning), warning + ' stays on the folded card, outside its details');
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);

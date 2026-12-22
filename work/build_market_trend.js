@@ -12,6 +12,9 @@ const FILE = 'data/market-trend.json';
 const DAY = 86400000;
 const PERIODS = [7, 30, 91];
 const INDEX_MIN_PAIRS = 200;
+// Owner 12-22 「7日の値動きがずっと0%」: about 60% of all listed cards keep the same price for a week, so their
+// middle is always 0%. The headline uses cards that really trade; the phase and the archive groups stay as they are.
+const TRADED = { minPrice: 10000, minTrades30: 5 };
 const PRICE_BANDS = [
   [10000, 'under10k', '1万円未満'],
   [30000, 'under30k', '1万〜3万円未満'],
@@ -58,11 +61,11 @@ function marketDays(history, through) {
   for (const [id, rows] of Object.entries(history.cards || {})) {
     let last, changedOn;
     for (const row of dailyRows(rows).sort((a, b) => a[0].localeCompare(b[0]))) {
-      const [date, raw, price] = row, proof = row[10]?.[1];
+      const [date, raw, price] = row, trades30 = row[7] ?? null, proof = row[10]?.[1];
       if (!isDate(date) || date > through) continue;
       if (!last || price !== last.price || (proof && last.proof && proof !== last.proof)) changedOn = date;
       if (!byDate.has(date)) byDate.set(date, new Map());
-      last = { price, raw, proof: proof || last?.proof, changedOn };
+      last = { price, raw, trades30, proof: proof || last?.proof, changedOn };
       byDate.get(date).set(id, last);
     }
   }
@@ -144,7 +147,7 @@ function stats(rows) {
 
 function marketRows(before, current, listings, releases) {
   const groups = Object.fromEntries(Object.keys(GROUPS).map(key => [key, []]));
-  const rawChanges = [], premiumChanges = [];
+  const rawChanges = [], premiumChanges = [], traded = [];
   let unknownRelease = 0;
   for (const [id, now] of current) {
     const then = before.get(id);
@@ -154,6 +157,7 @@ function marketRows(before, current, listings, releases) {
       updated: now.changedOn > then.changedOn,
     };
     groups.all.push(row);
+    if (then.price >= TRADED.minPrice && now.trades30 >= TRADED.minTrades30) traded.push(row);
     const listing = listings?.get(id);
     if (now.price >= 10000 && listing && (!now.proof || listing.proof === now.proof) &&
         (listing.psa?.lower > 0 || listing.raw?.lower > 0)) groups.stage2.push(row);
@@ -166,13 +170,18 @@ function marketRows(before, current, listings, releases) {
       premiumChanges.push(pct(now.price, now.raw) - pct(then.price, then.raw));
     }
   }
-  return { groups, unknownRelease, rawChanges, premiumChanges };
+  return { groups, unknownRelease, rawChanges, premiumChanges, traded };
 }
 
-function marketWindow({ groups, unknownRelease, rawChanges, premiumChanges }, listings, asOf) {
+function tradedStats(rows) {
+  const { compared, medianPct, upPct, downPct } = stats(rows);
+  return { compared, medianPct, upPct, downPct };
+}
+
+function marketWindow({ groups, unknownRelease, rawChanges, premiumChanges, traded }, listings, asOf) {
   return {
     groups: Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, stats(rows)])),
-    unknownRelease, stage2Observed: Boolean(listings),
+    traded: tradedStats(traded), unknownRelease, stage2Observed: Boolean(listings),
     raw: { asOf, compared: rawChanges.length, medianPct: round(median(rawChanges)), premiumDeltaPp: round(median(premiumChanges)) },
   };
 }
@@ -474,8 +483,9 @@ function build(root = ROOT, now = Date.now(), profileStates) {
         days: 1, targetDate: shift(asOf, -1), compareDate: previousObservation,
         ...marketWindow(daily, currentListings, asOf),
       } : null;
-      // The first snapshot establishes the base. Later groups (e.g. stage 2)
-      // start at 100 on their first qualifying day.
+      // The first snapshot establishes the base. After a gap, the first new
+      // consecutive pair continues from the previous level. The comparison
+      // above still describes the gap without compounding it into the index.
       if (!dayChange || dayChange.compareDate === dayChange.targetDate) index = priceIndex(levels, daily.groups);
       markets.set(asOf, { asOf, periods, phase, supply, ...commentary(phase, week.groups), ...(dayChange && { day: dayChange }) });
     }
@@ -512,6 +522,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   const previous = before ? { asOf: previousAsOf, periods: before.periods.map(row => ({
     days: row.days, compareDate: row.compareDate ?? null,
     updatedMedianPct: row.groups?.all?.compared ? row.groups.all.updatedMedianPct ?? null : null,
+    ...(row.traded && { traded: { compared: row.traded.compared, medianPct: row.traded.medianPct } }),
   })) } : null;
   // Owner 12-17: the grading lines show their change from the previous GemRate date, like the price lines.
   const earlier = last?.grading && days.slice(0, -1).findLast(report => report.grading?.asOf && report.grading.asOf < last.grading.asOf)?.grading;
@@ -525,4 +536,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, PRICE_BANDS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };
+module.exports = { build, candidateStates, listingDays, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };

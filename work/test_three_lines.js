@@ -31,6 +31,14 @@ for (const [name, hash] of Object.entries(protectedHashes)) {
     assert.equal(source.split(input).length, 2);
     source = source.replace(input, 'decisionModel.storeOffers(priceEntries, priceAggregation)');
   }
+  if (name === 'buildShareUrl') {
+    // The PSA defaults follow the plan JSON. Keep the remaining share behavior hash-pinned.
+    source = source.replace(`  if (state.lockDays != null && (url.searchParams.has("lock") || state.lockDays !== psaPlanLockDays(selectedPsaPlan()))) {
+    url.searchParams.set("lock", String(state.lockDays));
+  } else url.searchParams.delete("lock");`, '  url.searchParams.set("lock", String(state.lockDays));')
+      .replace(`  if (els.gradingReserveInput.value !== "") url.searchParams.set("reserve", String(state.gradingReserve));
+  else url.searchParams.delete("reserve");`, '  url.searchParams.set("reserve", String(state.gradingReserve));');
+  }
   assert.equal(createHash('sha256').update(source).digest('hex'), hash, name);
 }
 
@@ -57,7 +65,7 @@ const context = vm.createContext({
     },
   },
 });
-vm.runInContext(sourceOf('floorToStep') + '\n' + app.slice(app.indexOf('const ONLINE_MISS_FACTOR'), app.indexOf('function goLimitNoteHtml')) +
+vm.runInContext(sourceOf('floorToStep') + '\n' + app.slice(app.indexOf('const ONLINE_MISS_FACTOR'), app.indexOf('function cardPriceRow')) +
   '\nglobalThis.evaluate = threeLineLimits; globalThis.factor = ONLINE_MISS_FACTOR;', context);
 assert.equal(context.factor, 1.2);
 assert.deepEqual(rates, [], 'loading the display helper performs no calculations');
@@ -70,6 +78,7 @@ caps = [37000, 33600];
 const limits = context.evaluate(example);
 assert.equal(limits.store, 30000);
 assert.equal(limits.online, 27000, 'applies the cap ratio to the operational limit and floors to ¥500');
+assert.equal(limits.onlineDisplayPrice, 27000);
 assert.equal(limits.stress, 42000);
 assert.equal(limits.stressPrice, 85000);
 assert.equal(rates[0], 52.9);
@@ -88,6 +97,10 @@ assert.ok(Math.abs(easyRate - 83.2) < 1e-9);
 assert.ok(Math.abs(hardRate - 44.8) < 1e-9);
 assert.ok(86 - easyRate < 54 - hardRate);
 assert.equal(adjustedRate(15), 1);
+caps = [1000, 400];
+const roundedToZero = context.evaluate(card(60, 500));
+assert.equal(roundedToZero.online, 0, 'preserve the rounded value for established warning logic');
+assert.equal(roundedToZero.onlineDisplayPrice, null, 'a rounded zero had no online quote in the old display');
 caps = [0];
 assert.equal(context.evaluate(card(60)).online, null);
 assert.equal(context.evaluate(card(60, 0)).online, null);

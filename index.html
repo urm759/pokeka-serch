@@ -13,7 +13,7 @@
 #market-source-note{margin:0 0 6px;color:var(--muted);font-size:12px}
   </style>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261217-site-colors" integrity="sha384-l2fh/BhWcEtf2ECUhIP220FDNhBN/4WXRPOBy45Xi12KuwQeve3cFEwwIszdiPgO" />
+  <link rel="stylesheet" href="./styles.css?v=20261222-search-card-followup" integrity="sha384-Y90ODLo6YL4v3qMJ18olxrBe7IaiEmsD5VyPLalCIycuNAWh3P5ZDgQTWZmqic3P" />
 </head>
 <body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
@@ -94,14 +94,10 @@
               <label class="control psa-plan-control">
                 <span>PSA Japan 鑑定プラン</span>
                 <select id="psaPlanInput">
-                  <option value="standard">スタンダード</option>
-                  <option value="priority">プライオリティ</option>
-                  <option value="express">エクスプレス</option>
-                  <option value="value">バリュー</option>
-                  <option value="bulk">バルク</option>
+                  <option value="">料金プランを読み込み中</option>
                 </select>
-                <input id="feeInput" type="hidden" value="12980" />
-                <small id="psaPlanSummary" class="control-help">公式料金 ¥11,980＋各種手数料 ¥1,000＝¥12,980</small>
+                <input id="feeInput" type="hidden" />
+                <small id="psaPlanSummary" class="control-help">PSA Japan の料金・納期を読み込み中</small>
               </label>
               <label class="inline-check"><input id="ccMemberInput" type="checkbox" /> Collectors Club の年会費を払っている（バルク用）</label>
               <label class="control">
@@ -110,7 +106,7 @@
               </label>
               <label class="control">
                 <span>資金ロック日数</span>
-                <input id="lockDaysInput" type="number" min="1" step="1" value="91" />
+                <input id="lockDaysInput" type="number" min="1" step="1" />
                 <small class="control-help">仕入れてから売却準備まで資金が動かせない日数。選択プランの公式予定納期＋返却・出品準備7日を自動入力します。</small>
               </label>
             </div>
@@ -699,7 +695,7 @@
           </label>
           <label class="control">
             <span>返却時の鑑定費予備資金</span>
-            <input id="gradingReserveInput" type="number" min="0" step="1000" value="129800" />
+            <input id="gradingReserveInput" type="number" min="0" step="1000" />
             <small class="control-help">PSAへの支払い用に残してある現金。鑑定費総額以上を入力します。</small>
           </label>
 
@@ -1079,7 +1075,7 @@
   <script src="./candidate-visibility.js?v=20260927-v1"></script>
   <script src="./catalog-index-adapter.js?v=20260927-v1"></script>
   <script src="./limit-display-model.js?v=20261101-guide80-stock" integrity="sha384-8Dj6kDpEE3qaB2GDuQxLasEtKnLuSX6XyReYUMyFlxwX5pxAKUg2ywbaygvn2vJ6"></script>
-  <script src="./return-horizon-model.js?v=20261004-reference-v1"></script>
+  <script src="./return-horizon-model.js?v=20261222-psa-plan-source" integrity="sha384-5VRJjhMuIkS28WinDmSR3jc07aeFJYvyAoEktd3jsKKwNUEyD5O/zagjQPhZfcYJ"></script>
   <script src="./floor-learning-model.js?v=1" integrity="sha384-64ZAKvUNJYori768nTy37ld5DOO71AVQk1s2vtNqJ/lie7xzbMLPJBFP210ymhkg"></script>
   <script src="./price-reference-model.js?v=20261004-reference-v1"></script>
   <script src="./purchase-memo-model.js?v=20261214-psa9-cap"></script>
@@ -1088,17 +1084,18 @@
   <script src="./update-health-banner.js?v=20261221-source-freeze"></script>
   <script src="./current-market-model.js?v=20261214-psa9-cap" integrity="sha384-4n568To+yehhew+URgpdhkV4NsnmXGIf/BrGUYqZ6hBCiZh8GHlg0iq6eHKhsRhg"></script>
   <script src="./ui-data-codec.js?v=20261123-date-runs-v1"></script>
-  <script src="./psa-plan-model.js?v=20261202-psa-bulk" integrity="sha384-rvN7A5237hIaSMwBgXRgs36Gq93H64k2ZxRPWn9MbbSmPzXfBof5mf38SY15dE//"></script>
+  <script src="./psa-plan-model.js?v=20261222-psa-plan-source" integrity="sha384-RCYI5Cs86KZDntCP7lqYKEcMKTsin6HUfHCdVEet7nNDdYMFNck/XZ+9eKmnvzvm"></script>
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
   <a class="return-to-filters" href="#searchSettingsDisclosure">検索条件へ</a>
   <script src="./psa10-listing-counts.js?v=20261121-verified-windows" integrity="sha384-nkvLMwYHU5vMst9JK9K/oiZI019Y1tXx7PMSOTvzG5cfQVeaqN7koZ3Z2REFa3/r"></script>
   <script src="./exploration-metrics.js?v=20261220-daily-shops" integrity="sha384-VINYUDJhUzP+uGsSQZsy8sJqp5T/JMYTQx+J6xQf8vvDdLqP4ObcmrN4Sn2ASIAZ"></script>
   <script src="./search-controls.js?v=20261203-drop-guard-recovery" integrity="sha384-TWCLHxULnEX8olArrzlxEP6AF/OOfhinjxIgkiDlPjBLkP0115hjvxJgI24peto1"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
-  <script src="./gemrate-pop-model.js?v=20261217-gemrate-supply" integrity="sha384-BM4UpWitLhws2j0rcsVIrFZB/1It2YcTo2qWqm7Y4AETjqTGVdLTRy7sBawxF2wL"></script>
-  <script src="./challenge-tier-model.js?v=20261214-psa9-cap" integrity="sha384-1VMEs/cgCiJxl5bAROsLMB9jjV6oeu5IPcyX08c47gpuxU2FZ7oNxr5A0QaF1KpP"></script>
+  <script src="./gemrate-pop-model.js?v=20261222-growth-words" integrity="sha384-fM6d6dvXelRD/Ooe9Q8d9TansPjGRfmTozwJsaCjjB87JHCLn0u75xxSFSZemYMt"></script>
+  <script src="./challenge-tier-model.js?v=20261222-psa-plan-source" integrity="sha384-2qgThd880VKJhmPzmROz7tDidI4sZE4ySeQ3morOtwDN3onZ9mfvOiXkkDiQlG1v"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
   <script src="./personal-sync.js?v=1"></script>
-  <script src="./app.js?v=20261221-sync-more" integrity="sha384-KaL846dlB0hsKfZcFkdpHoi1Nyzq4fukveHSei02fn6kBRFhcs65gTZe21FVfIBO"></script>
+  <script src="./sheet-limits-model.js?v=20261222-same-line" integrity="sha384-gXLDRNZ5n3JAXl2dSb1gpSjm3vKPClgHC0/YCUOxom3cy7LbM4gwgikvqgQy9OdG"></script>
+  <script src="./app.js?v=20261222-growth-words" integrity="sha384-061wJtYfM/Ht0I4cJ5SwtS+ZRNI7BN/fgz7EFa7q93EhnoQc3hvEE9Rq+HlEl0lq"></script>
 </body>
 </html>

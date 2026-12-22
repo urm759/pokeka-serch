@@ -6,13 +6,14 @@ const row={identity:'same',url:'https://www.pokedata.io/card/test',at:'2026-10-1
 function setup(fetch){
   const c=vm.createContext({Date,Map,Set,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:String,document:{querySelectorAll:()=>[]},
     state:{pokedataManifest:{sets:[{localCardIds:['test']}]}},uiDataManifest:{revision:'v1'},fetchJsonMaybe:fetch});
-  vm.runInContext(code+'\nglobalThis.api={ensureOverseasGlance,overseasPriceGlance,cache:overseasGlanceCache};',c);return c;
+  vm.runInContext(app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('function formatDuration('))+code+'\nglobalThis.api={ensureOverseasGlance,overseasPriceGlance,cache:overseasGlanceCache};',c);return c;
 }
 
 async function verifySearchLinks() {
-  const markup = app.slice(app.indexOf('${candidateGlance}'), app.indexOf('const markupMs'));
-  assert.match(markup, /<section class="market-links overseas-links"[^>]*>[\s\S]*?data-overseas-search-links=""[\s\S]*?<\/section>[\s\S]*?<details class="card-details"/);
-  assert.equal(markup.match(/data-overseas-search-links=""/g).length, 1, 'only one section, outside even when details are open');
+  const markup = app.slice(app.indexOf('const overseasLinks ='), app.indexOf('const markupMs'));
+  assert.match(markup, /<section class="market-links overseas-links"[^>]*>[\s\S]*?data-overseas-search-links=""[\s\S]*?<\/section>/);
+  assert.match(markup, /cardSection\("店の価格と在庫"[\s\S]*?\$\{overseasLinks\}/);
+  assert.equal(markup.match(/data-overseas-search-links=""/g).length, 1, 'overseas search links appear in one section');
   assert.match(app, /const committed = commitCardRows\(els\.grid, cardRows\);\s*observeOverseasSearchLinks\(\)/);
   const toggle = app.slice(app.indexOf('committed.changed.forEach(bindPsaHistoryDetails)'));
   assert.equal([...toggle.matchAll(/if \(!overseasSearchObserver\) void loadOverseasSearchLinks\(details\.closest\('\.card'\)\)/g)].length, 2, 'opening details is a fallback only');

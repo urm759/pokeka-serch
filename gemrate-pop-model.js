@@ -1,4 +1,4 @@
-// Same-source observations. Display, plus the PSA10 supply windows app.js uses when PSA official POP is stale (12-17). Never a search input.
+// Same-source observations for POP display and PSA10 supply windows when official POP is stale.
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.GemRatePopModel=api;})(typeof window!=='undefined'?window:this,function(){
   const DAYS=[7,30,75,200],DAY=86400000;
   function day(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
@@ -29,5 +29,37 @@
       psa10RateChange:100*(row[1]/row[2]-window[1]/window[2]),start:window[0],end:row[3],span,observed:window[3],maxGap:summary[2],partial,stale,
       label:stale?'比較不足・古値':delta<0?'減少・訂正確認':delta>0?'増加':'横ばい',correction:delta<0||row[2]<window[2]};
   }
-  return {DAYS,day,counts,valid,summarize,compare};
+  // Display only: one card's 30-day change when the window is long and fresh enough to read as a monthly pace.
+ function recentGrowth(row,summary,referenceDay){
+  const recent=compare(row,summary,30);
+  if(!recent.available||recent.span<21||recent.rate===null)return null;
+  const age=(referenceDay-day(row[3]))/DAY;
+  return referenceDay!==null&&age>=0&&age<=30?recent:null;
+ }
+ // Display only: where one card's monthly PSA10 growth stands among cards that really trade
+ // (PSA10 of 10,000 yen or more, 5 or more trades in 30 days). Low-priced cards would distort the middle.
+ const GROWTH_COMPARE={minPsa10:10000,minTrades30:5,minCards:30};
+ function growthComparison(gemrate,referenceDay,cards){
+  const rateOf=id=>{
+   const row=gemrate?.cards?.[id],recent=recentGrowth(row,gemrate?.population?.cards?.[id],referenceDay);
+   return recent?Math.max(0,recent.daily*30/row[1]*100):null;
+  };
+  const rates=[];
+  for(const card of cards){
+   if(!(card.snkPsa10Price>=GROWTH_COMPARE.minPsa10&&card.p10tv30>=GROWTH_COMPARE.minTrades30))continue;
+   const rate=rateOf(card.id);if(rate!==null)rates.push(rate);
+  }
+  if(rates.length<GROWTH_COMPARE.minCards)return ()=>null;
+  rates.sort((a,b)=>a-b);
+  const at=share=>{const place=(rates.length-1)*share;return Math.round((rates[Math.floor(place)]+rates[Math.ceil(place)])/2*10)/10;};
+  const low=at(0.25),median=at(0.5),high=at(0.75);
+  // The yardstick: a quarter of the cards grow slower than low, a quarter faster than high.
+  return Object.assign(id=>{
+   const rate=rateOf(id);if(rate===null)return null;
+   const above=rates.filter(value=>value>rate).length;
+   return {top:Math.min(100,Math.max(1,Math.round(above/rates.length*100))),cards:rates.length,median,
+    word:rate>=high?'多め':rate<=low?'少なめ':'普通'};
+  },{rateOf,baseline:{cards:rates.length,low,median,high}});
+ }
+ return {DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison};
 });

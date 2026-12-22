@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const vm = require('node:vm');
 const previous = require('./fixtures/gemrate-v0.1.5');
+const config = require('./fixtures/gemrate-collector-config-20261222.json');
 const core = require('./gemrate-collector-extension/core');
 const { build } = require('./build_gemrate_collector_config');
 const expansion = require('./gemrate_collection_expansion');
@@ -16,7 +17,6 @@ const { assessExpansion } = require('./gemrate_promotion_review');
 const ROOT = path.resolve(__dirname, '..');
 const PLAN = 'work/gemrate-collection-expansion.json';
 const plan = expansion.load(ROOT);
-const config = require('../data/gemrate-collector-config.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const oldTargets = [...previous.base, ...previous.staged];
 assert.equal(config.expansion, undefined, 'the previous worker only reads the existing targets');
@@ -25,7 +25,7 @@ const stage1Targets = core.withExpansion(config.targets, config.weeklyExpansion.
 assert.equal(hash(JSON.stringify(config.targets)), config.version);
 assert.equal(hash(JSON.stringify(stage1Targets)), config.weeklyExpansion.version);
 assert.equal(hash(JSON.stringify(targets)), config.advancedExpansion.version);
-const expected = expansion.effective(ROOT, plan);
+const expected = expansion.effective(ROOT, plan, null);
 assert.deepEqual(config.advancedExpansion.targets.map(s => s.setCode), expected.map(s => s.setCode));
 const pending = targets.filter(s => s.provisional);
 assert.deepEqual(pending.map(s => s.setCode), expected.filter(s => !config.targets.some(r=>r.setCode===s.setCode)).map(s => s.setCode));
@@ -34,7 +34,8 @@ const sample = expansion.active({ ...plan, activeStage: 1 }).map(s=>({...s, url:
 const plusCodes = ['SM3+', 'SM4+', 'SM5+'];
 const stage1Codes = ['M6A','M6','M5','M4','M3','M2A','M2','SV10','SV9A','SV9','SM4+'];
 // 12-17 利用者承認：今の候補に効く未受領10セットを第2段の先頭に（名前は確認待ち）。
-const stage2Codes = ['SM2L','SM8A','SM11','SM12','S4','S8','S9','S10P','SV1V','CLL','SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019'];
+const stage2Codes = ['SM2L','SM8A','SM11','SM12','S4','S8','S9','S10P','SV1V','CLL','SM-P-2018','SM-P-2017','SML','SM5S','SM3+','SMP2','SM5+','SM6A','SM6B','SM-P-2019',
+  'S-P','S7R','SI','SM1+','SM10A','SV8','SV8A'];
 const stage2Targets = config.advancedExpansion.targets.slice(stage1Codes.length);
 const stage2Plan = expansion.active(plan).slice(stage1Codes.length);
 assert.deepEqual(config.weeklyExpansion.targets.map(s => s.setCode), stage1Codes);
@@ -43,7 +44,7 @@ assert.deepEqual(stage2Targets.map(s => s.setCode), stage2Codes);
 assert(stage2Targets.every(s => s.cadenceDays === 7 && s.provisional));
 assert.deepEqual(stage2Plan.filter(s => s.nameStatus === 'needs-confirmation').map(s => s.setCode),
   stage2Codes.filter(code => !code.startsWith('SM-P-')));
-assert.equal(new Set(targets.map(s => s.setCode)).size, 55);
+assert.equal(new Set(targets.map(s => s.setCode)).size, 62);
 assert.deepEqual(sample.map(s => s.setCode), stage1Codes);
 assert(sample.every(s => s.cadenceDays === 7 && s.year >= 2017));
 assert.deepEqual(sample.filter(s => s.nameStatus === 'confirmed').map(s => s.setCode), ['M2A', 'M2', 'SM4+']);
@@ -92,9 +93,12 @@ const baseCodes = new Set(base.map(s => s.setCode));
 assert.deepEqual(new Set(previous.base.map(s => s.setCode)), baseCodes);
 const oldReplay = replay(oldTargets, 105, previous.choose, previous.usesNewSetSlot);
 const withoutCandidatePriority = sets => sets.map(({ candidateCount, ...set }) => set);
+// Isolate the upgrade from later changes in which base sets have published cards.
+const previousBase = new Map(previous.base.map(set => [set.setCode, set]));
+const upgradeReplay = replay(withoutCandidatePriority(stage1Targets.map(set => previousBase.get(set.setCode) ?? set)), 105);
 const newReplay = replay(withoutCandidatePriority(stage1Targets), 105);
 const patrolChanges = oldReplay.schedule.flatMap((oldDay, index) => {
-  const newDay = newReplay.schedule[index];
+  const newDay = upgradeReplay.schedule[index];
   const added = newDay.filter(code => baseCodes.has(code) && !oldDay.includes(code));
   const removed = oldDay.filter(code => baseCodes.has(code) && !newDay.includes(code));
   return added.length || removed.length ? [{day:index + 1, added, removed}] : [];
@@ -192,6 +196,24 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
     targets: [sm11] }, plusDays(1));
   assert.equal(recovered.sets.SM11.hold, undefined, 'reloading 0.1.9 after a prior config sync also recovers SM11');
   assert.equal(core.choose([sm11], recovered, plusDays(14)), sm11);
+}
+
+{
+  const failed = ['SM2L','S4','M3','SM12','SM11','S8','M2A','SV10','SM3+','M4','M5'];
+  const fresh = pending.find(s => s.setCode === 'S7R');
+  const fourCandidates = pending.find(s => s.setCode === 'S-P');
+  for (const code of failed) {
+    const set = pending.find(s => s.setCode === code);
+    const failedAt = at;
+    const reason = code === 'SM11' ? 'page-not-ready' : 'set-option-mismatch';
+    const state = { sets: { [code]: { expansionFailure: { at: failedAt, reason } } } };
+    const due = new Date(Date.parse(failedAt) + 14 * core.DAY).toISOString();
+    assert.equal(core.choose([fresh, set], state, new Date(Date.parse(failedAt) + core.DAY).toISOString()), fresh);
+    assert.equal(core.choose([fresh, set], state, due), set, code + ' retries ahead of a fresh set with equal or lower demand');
+    assert.equal(core.choose([fourCandidates, set], state, due), fourCandidates);
+    core.startAttempt(state, set, due);
+    assert.equal(core.choose([fresh, set], state, due), null);
+  }
 }
 
 // T4a may suggest a case/spacing match from the already rendered options.
@@ -376,7 +398,7 @@ try {
   assert.deepEqual(core.applyConfig({ config: firstConfig.weeklyExpansion.targets }, {
     schema: secondConfig.schema, version: secondConfig.advancedExpansion.version, targets: secondTargets
   }, at).config, secondTargets);
-  assert.deepEqual(replay(secondTargets, 35).first, secondTargets.map(s => s.setCode));
+  assert.deepEqual(replay(secondTargets, secondTargets.length).first, secondTargets.map(s => s.setCode));
   for (const s of plusTargets) {
     assert.throws(() => core.decide(s, null, { ...page, url: s.url, set: s.set, year: s.year, selectedSet: null }), /set-option-mismatch/);
   }
@@ -544,8 +566,7 @@ try {
   write(digestPath, digest);
   const today = build(root), queued = today.advancedExpansion.targets;
   const refreshed = () => JSON.parse(fs.readFileSync(path.join(root, expansion.PROGRESS)));
-  assert.deepEqual(refreshed().candidateCoverage, { date: digest.date, total: 7, queued: 6, notQueued: 1,
-    notQueuedSets: [{ setCode: 'S-P', status: 'candidate set not queued', cardIds: ['card-5'] }] });
+  assert.deepEqual(refreshed().candidateCoverage, { date: digest.date, total: 7, queued: 7, notQueued: 0, notQueuedSets: [] });
   assert.equal(queued.find(s => s.setCode === 'SM3+').candidateCount, 1);
   assert(queued.filter(s => s.printedSetCode === 'SM-P').every(s => s.candidateCount === undefined));
   assert.equal(core.choose(queued, {}, at).setCode, 'M5', 'count includes both profile and store-sheet cards');
@@ -553,12 +574,12 @@ try {
   assert.equal(core.choose(queued, failed, at).setCode, 'M6A', 'skip failures and break count ties by the original order');
   const firstCoverage = refreshed().candidateCoverage;
   digest.date = '2026-12-21';
-  digest.storeSheet.rows = [candidateCard('card-8', 'M6 2/100'), candidateCard('card-9', 'S7R 1/100')];
+  digest.storeSheet.rows = [candidateCard('card-8', 'M6 2/100'), candidateCard('card-9', 'S7D 1/100')];
   write(digestPath, digest);
   const tomorrow = build(root);
   assert.equal(core.choose(tomorrow.advancedExpansion.targets, {}, at).setCode, 'M6', 'daily rebuild changes the priority');
   assert.notEqual(tomorrow.advancedExpansion.version, today.advancedExpansion.version);
-  assert.deepEqual(refreshed().candidateCoverage.notQueuedSets, [{ setCode: 'S7R', status: 'candidate set not queued', cardIds: ['card-9'] }]);
+  assert.deepEqual(refreshed().candidateCoverage.notQueuedSets, [{ setCode: 'S7D', status: 'candidate set not queued', cardIds: ['card-9'] }]);
   assert.deepEqual(refreshed().sets.M6A, updated.sets.M6A);
   assert.deepEqual(expansion.mergeProgress(root, refreshed(), { ...updated, candidateCoverage: firstCoverage }).candidateCoverage,
     refreshed().candidateCoverage, 'older receipt checkpoints preserve the current daily coverage');
@@ -615,5 +636,12 @@ require('node:test').test('the collector writes mismatch evidence from the loade
   assert.equal(downloaded[0].kind, 'gemrate-source-hold-v1');
   assert.equal(downloaded[0].reason, 'set-option-mismatch');
   assert.deepEqual(downloaded[0].setOptions, { url: set.url, year: set.year, grader: 'psa', category: 'tcg-cards', names: [japanese] });
-  receipts.validateHold(downloaded[0], ROOT);
+  const receiptRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gemrate-hold-'));
+  try {
+    write(path.join(receiptRoot, PLAN), { ...plan, activeStage: 1 });
+    write(path.join(receiptRoot, 'work/gemrate-reviewed-sets.json'), { version: 1, sets: [] });
+    receipts.validateHold(downloaded[0], receiptRoot);
+  } finally {
+    fs.rmSync(receiptRoot, { recursive: true, force: true });
+  }
 });

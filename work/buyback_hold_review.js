@@ -34,6 +34,9 @@ function transition(previous, attempt) {
   if (attempt.slot) {
     change.slotGoodCounts = attempt.success ? {...previous.slotGoodCounts,[attempt.slot]:{count, at}} : previous.slotGoodCounts;
     change.slotLowCounts = {...previous.slotLowCounts,[attempt.slot]:attempt.low || []};
+    change.slotAttempts = {...previous.slotAttempts,[attempt.slot]:{
+      at, count, status: attempt.success ? 'accepted' : status || 'failed', pageEvidence
+    }};
   }
   const withdrawn = buybackListingWithdrawn(previous);
   if (priorDrop || withdrawn || status === 'count-drop-review' || attempt.accepted) {
@@ -71,9 +74,11 @@ function receipt(results, failures, recheck) {
     heldStores:held.map(f=>f.source), newFailures:errors.map(f=>({source:f.source,reason:f.error})), recheck};
 }
 
-function warnings(summary, deadlines, now) {
+// A shop the owner froze is expected to stay silent until the owner confirms it is back: no warnings.
+function warnings(summary, deadlines, now, permissions = {}) {
   const issues = [];
   for (const [id,meta] of Object.entries(summary.shops || {})) {
+    if (permissions[id]?.frozenSince) continue;
     const {acceptedAt, acceptedReason, acceptedSlot} = meta.countDropReview || {};
     const age = now - Date.parse(acceptedAt);
     if (id === 'torecabank' && age >= 0 && age < 24 * HOUR && acceptedReason) {

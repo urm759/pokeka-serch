@@ -745,7 +745,7 @@ async function main({ rebuildSaved = false } = {}) {
     if (slot || priorDrop || shop.dailyOnly) {
       // Persist the attempted window before I/O so a killed worker cannot immediately retry it.
       previousSummary.shops[shop.id] = {...review, holdStartedAt:priorDrop ? review.holdStartedAt || review.lastAttempt : null,
-        lastAttempt:at, refreshed:false, ...(slot ? {slotGoodCounts} : {})};
+        lastAttempt:at, refreshed:false, ...(slot ? {slotGoodCounts, slotAttempts:{...review?.slotAttempts,[slot]:{at,status:'started'}}} : {})};
       require('./acquisition_retry').atomicWrite(SUMMARY_PATH,previousSummary,0);
     }
     try {
@@ -817,8 +817,14 @@ async function main({ rebuildSaved = false } = {}) {
       const evidence = pageEvidence(fetched,responseCapture);
       if (empty && evidence.pages > 0 && !evidence.pageCounts) evidence.pageCounts = Array(evidence.pages).fill(0);
       if (drop || empty) preserveFailedResponses(shop.id,responseCapture);
-      attempts.set(shop.id,{at,status,count,pageEvidence:evidence,...slotEvidence,
-        ...(slot ? {low:lowReview?.low} : {})});
+      const attempt = {at,status,count,pageEvidence:evidence,...slotEvidence,
+        ...(slot ? {low:lowReview?.low} : {})};
+      if (slot) {
+        // Save the quarantined observation before a different store can time out.
+        previousSummary.shops[shop.id] = {...previousSummary.shops[shop.id], ...holdReview.transition(previousSummary.shops[shop.id], attempt),
+          error:String(error.message || error)};
+        require('./acquisition_retry').atomicWrite(SUMMARY_PATH,previousSummary,0);
+      } else attempts.set(shop.id,attempt);
       failures.push({source:shop.id,attemptedAt:at,error:String(error.message || error),knownDrop:Boolean(priorDrop && drop && !access && !format)});
       if (priorDrop) recheck.push({source:shop.id,at,result:access || format ? status : drop ? 'still-low' : 'failed',count});
       console.warn(`${shop.name}: existing data was preserved: ${error.message || error}`);
@@ -1021,6 +1027,7 @@ async function main({ rebuildSaved = false } = {}) {
       ...(previous.countDropReview ? {countDropReview:previous.countDropReview} : {}),
       ...(previous.slotGoodCounts ? {slotGoodCounts:previous.slotGoodCounts} : {}),
       ...(previous.slotLowCounts ? {slotLowCounts:previous.slotLowCounts} : {}),
+      ...(previous.slotAttempts ? {slotAttempts:previous.slotAttempts} : {}),
       ...holdReview.transition(previous,attempts.get(shop.id)),
       adapterVersion:result?.adapterVersion || previous.adapterVersion || null,
       coverageComplete:result?result.fullListing===true:previous.coverageComplete ?? null,

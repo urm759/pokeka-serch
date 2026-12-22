@@ -8,7 +8,7 @@ assert.equal(cm.targetGuide({eligible:false},{fee:10000,minProfit:0,minRoi:10}).
 browser.window.LimitDisplayModel=undefined;assert.throws(()=>cm.targetGuide({eligible:false},{}),/classifyCap/,'dependency disappearance fails explicitly');
 const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const bindings=app.split('// Browser event bindings start here;')[0];
-function context(overrides={}){let fetched=0;const w={PurchaseDecisionModel:require('../decision-model'),PurchaseRatioModel:require('../purchase-ratio-model'),LimitDisplayModel:require('../limit-display-model'),CurrentMarketModel:require('../current-market-model'),ExplorationMetrics:require('../exploration-metrics'),FloorLearningModel:require('../floor-learning-model'),...overrides};const ctx=vm.createContext({window:w,document:{getElementById:()=>null,querySelectorAll:()=>[]},console,URL,URLSearchParams,setTimeout,clearTimeout,fetch:()=>{fetched++;throw Error('test must fail before data loading')}});vm.runInContext(bindings+';globalThis.boot={init,check:assertCalculationDependencies};',ctx);return{ctx,get fetched(){return fetched}};}
+function context(overrides={}){let fetched=0;const w={PurchaseDecisionModel:require('../decision-model'),PurchaseRatioModel:require('../purchase-ratio-model'),LimitDisplayModel:require('../limit-display-model'),CurrentMarketModel:require('../current-market-model'),ExplorationMetrics:require('../exploration-metrics'),FloorLearningModel:require('../floor-learning-model'),PsaPlanModel:require('../psa-plan-model'),GemRatePopModel:require('../gemrate-pop-model'),...overrides};const ctx=vm.createContext({window:w,document:{getElementById:()=>null,querySelectorAll:()=>[]},console,URL,URLSearchParams,setTimeout,clearTimeout,fetch:()=>{fetched++;throw Error('test must fail before data loading')}});vm.runInContext(bindings+';globalThis.boot={init,check:assertCalculationDependencies};',ctx);return{ctx,get fetched(){return fetched}};}
 async function verifyCatalogRequestOrdering() {
   const {ctx} = context();
   const pending = new Map(), renders = [];
@@ -106,23 +106,24 @@ async function verifyDropGuardRequestOrdering() {
 (async()=>{context().ctx.boot.check();
  await verifyCatalogRequestOrdering();
  await verifyDropGuardRequestOrdering();
- for(const patch of [{PurchaseDecisionModel:{}},{PurchaseDecisionModel:{...require('../decision-model'),stockConfirmationCoverage:undefined}},{PurchaseDecisionModel:{...require('../decision-model'),capPsa9SalePrice:undefined}},{LimitDisplayModel:undefined},{LimitDisplayModel:{}},{CurrentMarketModel:{}},{PurchaseRatioModel:{}},{ExplorationMetrics:{}},{FloorLearningModel:undefined}]){
+ for(const patch of [{PurchaseDecisionModel:{}},{PurchaseDecisionModel:{...require('../decision-model'),stockConfirmationCoverage:undefined}},{PurchaseDecisionModel:{...require('../decision-model'),capPsa9SalePrice:undefined}},{LimitDisplayModel:undefined},{LimitDisplayModel:{}},{CurrentMarketModel:{}},{PurchaseRatioModel:{}},{ExplorationMetrics:{}},{FloorLearningModel:undefined},{GemRatePopModel:undefined},{PsaPlanModel:undefined},{PsaPlanModel:{problem(){}}}]){
   const c=context(patch);await assert.rejects(c.ctx.boot.init(),e=>e.code==='CALCULATION_DEPENDENCY_UNAVAILABLE');assert.equal(c.fetched,0,'failed dependencies must not load data or produce partial candidates');
  }
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const lookVersion='20261217-site-colors';
+ const lookVersion='20261222-search-card-followup';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],lookVersion);
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261221-sync-more',['app.js']],
+  ['20261222-growth-words',['app.js','gemrate-pop-model.js']],
+  ['20261222-same-line',['sheet-limits-model.js']],
+  ['20261222-psa-plan-source',['psa-plan-model.js','challenge-tier-model.js','return-horizon-model.js']],
   ['20261220-daily-shops',['exploration-metrics.js']],
-  ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js','challenge-tier-model.js']],
+  ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],
-  ['20261202-psa-bulk',['psa-plan-model.js']],
   ['20261101-guide80-stock',['limit-display-model.js']],
   ['20261121-verified-windows',['psa10-listing-counts.js']],
  ];
@@ -134,13 +135,13 @@ async function verifyDropGuardRequestOrdering() {
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('drop-guard-recovery.js')<names.indexOf('app.js'));
+ assert(names.indexOf('decision-model.js')<names.indexOf('sheet-limits-model.js') && names.indexOf('sheet-limits-model.js')<names.indexOf('app.js'));
  const floor=linked.find(m=>m[1]==='floor-learning-model.js');
  assert(floor && names.indexOf('floor-learning-model.js')<names.indexOf('app.js'));
  assert.equal(floor[3].match(/integrity="([^"]+)"/)?.[1],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../floor-learning-model.js'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('floor-learning-model.js text eol=lf'));
  assert(names.indexOf('psa10-listing-counts.js')<names.indexOf('exploration-metrics.js'),'shared listing calculations load before the optional search facade');
  const pop=linked.find(m=>m[1]==='gemrate-pop-model.js');assert(pop);assert(names.indexOf('gemrate-pop-model.js')<names.indexOf('app.js'));
- assert.equal(pop[2],'20261217-gemrate-supply');
  assert(names.indexOf('exploration-metrics.js')<names.indexOf('challenge-tier-model.js'));
  assert(names.indexOf('challenge-tier-model.js')<names.indexOf('app.js'));
  assert.equal(pop[3].match(/integrity="([^"]+)"/)?.[1],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../gemrate-pop-model.js'))).digest('base64'));

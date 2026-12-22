@@ -29,7 +29,8 @@
   function groups(scope,reference,collection={version:1,sets:[]}){
     if(scope?.version!==1||reference?.version!==2||reference.source!=='GemRate'||reference.grader!=='PSA')throw Error('公開設定の版不一致');
     if(collection.version!==1||!Array.isArray(collection.sets))throw Error('取得設定の版不一致');
-    const all=[...scope.sets,...collection.sets];
+    // collect:false = reviewed for a manually received CSV only.
+    const all=[...scope.sets,...collection.sets].filter(s=>s.collect!==false);
     checkRoutes(all);
     return all.filter(s=>s.language==='Japanese'&&s.grader==='PSA'&&validSetCode(s.setCode)&&s.set.startsWith('Pokemon Japanese ')).map(s=>{
       const rows=Object.values(reference.cards).filter(r=>samePage(r[4],s));return {...s,url:url(s),cards:rows.length,baselineDate:rows.map(r=>r[3]).sort().at(-1)||null};
@@ -73,9 +74,26 @@
     if(nameMismatch(old?.hold)&&Number.isFinite(Date.parse(old.hold.at)))return old.hold;
     // Version 0.1.8 stored a one-hour deadline for readiness failures.
     if(old?.retryAt&&old.attemptDay)return {at:new Date(old.retryAt-3600000).toISOString(),reason:'page-not-ready'};
-    const resolved=old?.holdHistory?.findLast(h=>['exact-option-corrected-in-config','set-code-confirmed-from-page'].includes(h.resolution));
+    const resolved=old?.holdHistory?.findLast(h=>!h.readerFixedAt&&['exact-option-corrected-in-config','set-code-confirmed-from-page'].includes(h.resolution));
     return resolved?.resolution==='exact-option-corrected-in-config'&&nameMismatch(resolved)
       &&Number.isFinite(Date.parse(resolved.at))?resolved:null;
+  }
+  // Until 0.1.10 every first visit failed as set-option-mismatch, whatever the name. Those failures say
+  // nothing about the set, so they are kept in the history but no longer delay it. Daily limits stay.
+  function repairReader(state,at){
+    if(state.readerVersion===2)return state;
+    const wrong=f=>nameMismatch(f)||f?.reason==='set-option-mismatch';
+    for(const [code,row] of Object.entries(state.sets||{})){
+      if(checked(row))continue;
+      const {hold,expansionFailure:failure,expansionRetryStartedAt,...rest}=row,past=[];
+      if(wrong(failure))past.push(failure);
+      if(wrong(hold))past.push(hold);
+      const history=(row.holdHistory||[]).map(h=>wrong(h)?{...h,readerFixedAt:at}:h);
+      state.sets[code]={...rest,...(hold&&!wrong(hold)?{hold}:{}),...(failure&&!wrong(failure)?{expansionFailure:failure}:{}),
+        ...(expansionRetryStartedAt&&!wrong(failure)&&!wrong(hold)?{expansionRetryStartedAt}:{}),
+        ...(history.length||past.length?{holdHistory:[...history,...past.map(f=>({...f,resolvedAt:at,readerFixedAt:at,resolution:'reader-text-field'}))]}:{})};
+    }
+    state.readerVersion=2;return state;
   }
   function startAttempt(state,set,at){
     const old=state.sets?.[set.setCode];
@@ -118,7 +136,7 @@
       if(old?.retryAt>Date.parse(at)||old?.attemptDay===today&&old.attempts>=2)return false;
       if(failure){
         const lastFailure=Math.max(Date.parse(failure.at),Date.parse(old.expansionRetryStartedAt||failure.at));
-        if(untried||Date.parse(at)-lastFailure<14*DAY)return false;
+        if((untried&&!s.candidateCount)||Date.parse(at)-lastFailure<14*DAY)return false;
       }
       const last=old?.checkedDay||(old?.checkedAt&&day(old.checkedAt));
       if(s.provisional&&last)return false; // Collect one CSV while awaiting reconciliation.
@@ -127,18 +145,19 @@
       return Date.parse(today)-Date.parse(last)>=(s.cadenceDays??(weekly(s)?7:1))*DAY;
     });
     const oldest=(a,b)=>lastCheck(a).localeCompare(lastCheck(b));
-    const untriedExpansion=s=>isNewExpansion(s,state.sets?.[s.setCode])&&!failures.has(s.setCode);
+    const candidateCount=s=>isNewExpansion(s,state.sets?.[s.setCode])?s.candidateCount??0:0;
     // Keep the existing collection-only rotation at one check per day. Its
     // rechecks run before expansion and leave the new-set slot available.
     return due.filter(s=>
       (!baseCollection.has(s.setCode)||!baseCollectionDone)
       &&(!usesNewSetSlot(s,state.sets?.[s.setCode])||!newSetDone)).sort((a,b)=>
       (layered?lane(a)-lane(b):Number(b.cards>0)-Number(a.cards>0))
+      || candidateCount(b)-candidateCount(a)
+      || (candidateCount(a)?Number(failures.has(b.setCode))-Number(failures.has(a.setCode)):0)
       || (failures.has(a.setCode)&&failures.has(b.setCode)?
         day(failures.get(a.setCode).at).localeCompare(day(failures.get(b.setCode).at))
         || Number(confirmedName(b))-Number(confirmedName(a))
         || failures.get(a.setCode).at.localeCompare(failures.get(b.setCode).at):0)
-      || (untriedExpansion(a)&&untriedExpansion(b)?(b.candidateCount??0)-(a.candidateCount??0):0)
       || (a.provisional&&b.provisional?a.expansionRank-b.expansionRank:oldest(a,b))
       || Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
   }
@@ -261,7 +280,11 @@
     const selector=document.getElementById('set_name');
     const options=Array.from(selector?.options||[]);
     const exact=expectedSet&&options.filter(o=>o.value===expectedSet);
-    const selectedSet=exact?.length===1&&exact[0].selected?expectedSet:null;
+    // The page now shows the set in a text field, not a dropdown. Accept it only when the field and
+    // the page title both name exactly the requested year and set.
+    const typed=Boolean(expectedSet)&&selector?.tagName==='INPUT'&&selector.value===expectedSet
+      &&String(document.title).startsWith(Number(value('year'))+' '+expectedSet+' ');
+    const selectedSet=typed||exact?.length===1&&exact[0].selected?expectedSet:null;
     const grader=value('grader'),category=value('category'),year=Number(value('year'));
     let setNameHint,setOptions;
     if(!selectedSet&&expectedSet&&options.length&&lookupYear===year&&grader==='psa'&&category==='tcg-cards'){
@@ -276,5 +299,5 @@
     if(!updated||!count||!document.getElementById('csv_download'))return {error:'page-not-ready',...mismatchEvidence};
     return {url:location.href,...(expectedSet?{selectedSet}:{}),...mismatchEvidence,grader,category,year,set:value('set_name'),language:'Japanese',updated,checkedAt:new Date().toISOString(),csvRows:Number(count.replaceAll(',','')),setTotals:{psa10:number(/Total Gems\s*([\d,]+)/),total:number(/Total Grades\s*([\d,]+)/)}};
   }
-  const api={day,url,samePage,validSetCode,validRoute,pagePath,sameRoute,checkRoutes,groups,withExpansion,hasBudget,usesNewSetSlot,isNewExpansion,nameMismatch,hasSetCodePrefix,sameOptionsPage,temporaryProviderError,expansionFailure,startAttempt,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
+  const api={day,url,samePage,validSetCode,validRoute,pagePath,sameRoute,checkRoutes,groups,withExpansion,hasBudget,usesNewSetSlot,isNewExpansion,nameMismatch,hasSetCodePrefix,sameOptionsPage,temporaryProviderError,expansionFailure,repairReader,startAttempt,choose,decide,recoverableCsv,claim,bindingMatches,clickExportOnce,receiptFilename,readPage,configDue,applyConfig,DAY};if(typeof module==='object')module.exports=api;else root.GemRateCollector=api;
 })(typeof self==='object'?self:globalThis);

@@ -10,7 +10,7 @@
   const addDays = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
   function validConfig(config) {
-    return config?.version === 1 && config.returnDays && Array.isArray(config.bands) && config.bands.length > 0
+    return config?.version === 1 && Array.isArray(config.plans) && Array.isArray(config.bands) && config.bands.length > 0
       && [config.challengeShare, config.challengeCardPct, config.minMedianRoi].every(n => Number.isFinite(n) && n >= 0)
       && (config.eyeUpliftPts === undefined || Number.isFinite(config.eyeUpliftPts) && config.eyeUpliftPts >= 0 && config.eyeUpliftPts <= 30)
       && config.bands.every(band => band && [band.min, band.lowPct, band.medianPct].every(Number.isFinite)
