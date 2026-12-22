@@ -1719,17 +1719,18 @@ function threeLineLimits(card) {
 
 // Owner 12-22: the ギリギリライン shown here is the digest's one (it still meets the plan conditions, 期待利益率 included),
 // not the zero-profit line. null = no price meets the conditions. Display only: limits, verdicts and filters are unchanged.
+// Owner 12-23: it also keeps the 下落ガード. Without its thresholds no line is shown, instead of the higher one.
 const sheetStressLines = new WeakMap();
 function sheetLines(card) {
   const model = window.SheetLimitsModel, pass = efficiencyRenderPass;
-  if (!model) return null;
+  if (!model || ["a", "b"].includes(state.dropGuard) && !state.dropGuardThresholds) return null;
   const saved = pass && sheetStressLines.get(pass)?.get(card);
   if (saved) return saved.value;
   let value;
   // The render pass remembers one manual-price result per card, so the search over prices must run outside it.
   efficiencyRenderPass = null;
   try {
-    const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits };
+    const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits, dropGuardHolds };
     const challengeOnly = challengeMode() && cardSearchExclusions(card, {diagnostic: false}).length > 0;
     value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly);
   } finally { efficiencyRenderPass = pass; }
@@ -1952,7 +1953,7 @@ function tolerableMarketDecline(scenario, limit = 100) {
 
 const DROP_GUARD_RECOVERY_NOTE = "すぐ戻って保っている（9月）→基準A";
 
-function dropGuardAssessment(card, view, forSearch = false) {
+function dropGuardRule(card) {
   const table = state.dropGuardThresholds;
   const today = csvJstDate();
   const { key, registrationYear } = releaseYearFilter.dropGuardReleaseAgeBand(card, today,
@@ -1962,11 +1963,24 @@ function dropGuardAssessment(card, view, forSearch = false) {
     && window.DropGuardRecovery?.qualifies(state.dropGuardRecoveryRecent, card.id, today);
   const value = band?.[relaxed ? "a" : state.dropGuard];
   const threshold = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  return { threshold, relaxed,
+    label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : "") };
+}
+
+function dropGuardAssessment(card, view, forSearch = false) {
+  const { threshold, relaxed, label } = dropGuardRule(card);
   const scenario = forSearch && threshold == null ? null : marketDeclineScenario(card, view, marketConfirmationAt(card));
   const tolerance = tolerableMarketDecline(scenario, forSearch ? threshold : 100);
   const buybackFloor = !forSearch && tolerance >= 65 && scenario.usesBuybackAt(65);
-  return { threshold, tolerance, buybackFloor,
-    label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : ""), relaxed };
+  return { threshold, tolerance, buybackFloor, label, relaxed };
+}
+
+// The same rule as dropGuardExclusion at one buy price, without searching for the exact tolerable drop.
+function dropGuardHolds(card, purchasePrice) {
+  const { threshold } = dropGuardRule(card);
+  if (threshold == null) return true;
+  const profit = marketDeclineScenario(card, { purchasePrice }, marketConfirmationAt(card))?.profitAt(threshold);
+  return !(Number.isFinite(profit) && profit <= 0);
 }
 
 function dropGuardToleranceText(tolerance) {
@@ -7426,7 +7440,7 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
   ];
   const notes = [...new Set([exploration.reason, ...(exploration.warnings || []), ...(guide.reasons || []), ...(guide.warnings || [])].filter(Boolean))];
   return `<table class="card-key-table"><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join("")}</tbody></table>
-    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率などの条件を守れる上限（日報と同じ）。</small>
+    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率や下落の基準などの条件を守れる上限（日報と同じ）。</small>
     ${limitDisplay.currentCapNote ? `<small>${escapeHtml(limitDisplay.currentCapNote)}</small>` : ""}
     ${notes.length ? `<small>${notes.map(escapeHtml).join("／")}</small>` : ""}`;
 }
