@@ -69,7 +69,7 @@ try {
   const rendered = renderSheet(updated, [profile]);
   const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
-  assert.match(near, /<span class="chip check" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
+  assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
   const singleSourceRow = near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[0];
   assert.match(singleSourceRow, /class="check-toggle" data-check-id="pk-1"/);

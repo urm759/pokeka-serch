@@ -545,7 +545,9 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   }
   addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
   addCeilingWatch(root, digest, now);
-  require('./digest_holdings').write(root, personal, digest.auditAt);
+  const costs = personal.find(profile => profile.holdings?.costs)?.holdings.costs;
+  require('./digest_holdings').write(root, personal, digest.auditAt,
+    costs && require('./holdings_sell_signals').build(root, now, costs));
   fs.writeFileSync(file, JSON.stringify(digest));
   return digest;
 }

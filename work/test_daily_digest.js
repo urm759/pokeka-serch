@@ -373,8 +373,10 @@ setImmediate(async ()=>{
   const rendered=elements.list.innerHTML;
   const sellChip='<span class="chip check" data-card-warning="sell" title="出品10件・7日の取引1件・相場の9割以上で買う店 0店（確かめた店2店）">売れ行き遅い（在庫70日分）</span>';
   const visibleSheet=rendered.match(/<ul id="storeSheetList">(.*?)<\/ul>/)[1];
-  assert.ok(visibleSheet.match(/<li id="sheet-warn".*?<\/li>/)[0].split('<details')[0].includes(sellChip));
-  assert.ok(rendered.match(/data-digest-card="warn".*?<\/li>/)[0].split('<div class="row">')[0].includes(sellChip));
+  // A crowded card shows the lower-ranked warnings as plain text, still outside the fold.
+  const marks=html=>html.replaceAll(' plain"','"');
+  assert.ok(marks(visibleSheet.match(/<li id="sheet-warn".*?<\/li>/)[0].split('<details')[0]).includes(sellChip));
+  assert.ok(marks(rendered.match(/data-digest-card="warn".*?<\/li>/)[0].split('<div class="row">')[0]).includes(sellChip));
   assert.match(rendered, /早見表外[^]*?<span class="chip check" data-card-warning="sell" title="出品2件・7日の取引0件・相場の9割以上で買う店 0店（確かめた店1店）">売れ行き遅い（売れていない）<\/span><\/div><details class="ai-reason">/);
   assert.equal(rendered.match(/売れ行き遅い/g).length,3);
   assert.equal(rendered.match(/data-digest-card="pk-6"/g).length,1,'gained, challenge and ordinary lists share one card row');
@@ -382,13 +384,13 @@ setImmediate(async ()=>{
   assert.match(rendered,/旧JSON参考.*参考買値 <b>¥13,000<\/b>/);
   assert.match(rendered,/購入 <b><a href="https:\/\/torecacamp-pokemon.com\/products\/x"/);
   assert.match(rendered,/⚠ PSA9の損が大きい/);
-  assert.match(rendered,/<span class="chip check" data-card-warning="shopPsa9">店のPSA9が安い（シンソク 9,000円・比率 183%）<\/span>/,'the sheet checks the ratio at the printed store line');
+  assert.match(rendered,/<span class="chip check(?: plain)?" data-card-warning="shopPsa9">店のPSA9が安い（シンソク 9,000円・比率 183%）<\/span>/,'the sheet checks the ratio at the printed store line');
   assert.match(rendered,/<span class="chip check" data-card-warning="departureNarrow">ぎりぎり<\/span>PSA9（集計値） ¥18,850→¥18,149（-3\.7%） ・ PSA10 ¥68,000→¥48,500（-28\.7%）/);
   assert.match(rendered,/ぎりぎり＝PSA9 や買取などの値が5%以内動いただけで/);
   assert.match(rendered,/外れたカード2<\/a> ・ 利益条件 ・ <span class="chip check" data-card-warning="departureNarrow">ぎりぎり<\/span>買取の中央 ¥34,750→¥33,500（-3\.6%） ・ 素体の最安 ¥20,800（magi）→¥27,000（晴れる屋2）（\+29\.8%） ・ 値動きが不安定（価格安定性30点未満）/);
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
-  assert.match(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/class="chip check" data-card-warning="lowRate"[^>]*>⚠ PSA10取得率が低い種類/);
+  assert.match(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/class="chip check(?: plain)?" data-card-warning="lowRate"[^>]*>⚠ PSA10取得率が低い種類/);
   assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
   assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"( open)?><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
@@ -401,7 +403,7 @@ setImmediate(async ()=>{
   assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
   assert.match(foreground, /id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表/);
   assert.match(foreground, /資金の11%まで・1枚4%まで（バリュー／プライオリティ）/);
-  assert.match(foreground, /challenge=1&amp;card=trial[^>]*>挑戦カード.*挑戦枠のみ.*目利きしだい.*¥10,000/);
+  assert.match(foreground, /challenge=1&amp;card=trial[^>]*>挑戦カード.*目利きしだい.*挑戦枠のみ.*¥10,000/);
   assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   // Owner 12-18: the submission calculator keeps its own contents entry (「簡易計算がなくなってる」).

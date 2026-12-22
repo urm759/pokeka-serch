@@ -67,7 +67,7 @@ const example = {version: 1, auditAt: at, fees: [100, 50], reasons: [['75日買�
     review: [[1600, 500, 3, 1], [1450, 500, 1, 1]],
     stock: [[1600, 500, 3, 2], [1450, 500, 1, 2]],
     candidate: [[1600, 500, 3, 0], [1450, 500, 1, 1]],
-  }};
+  }, sell: {asOf: '2026-12-22', shops: ['店A'], cards: {review: [25, 0, null, 40, 0, 55000, 1200], stock: [null, null, 6, null]}}};
 const gained = {id:'pk-1', name:'追加カード'};
 const savedDigest = {auditAt: at, generatedAt: at, profiles: [
   {id:'user-priority', name:'プライオリティ', count:2, candidates:[{id:'candidate',name:'条件内カード'},gained], gained:[gained]},
@@ -137,6 +137,8 @@ async function open(storage = new Map(), market = example) {
   assert.match(holdings('list').innerHTML,/chip check" data-card-warning="holdingReview">見直し/);
   assert.match(holdings('list').innerHTML,/chip info">買う側の都合で外れただけ/);
   assert.match(holdings('list').innerHTML,/chip info">条件内/);
+  assert.match(holdings('list').innerHTML,/PSA10 で売るなら：早めに（30日で\+25%・60日の高値・出品が14日で\+40%） ／ 買取 店A ¥55,000（フリマより手取り 約\+¥1,200）/);
+  assert.equal((holdings('list').innerHTML.match(/PSA10 で売るなら/g)||[]).length,1,'one sign alone is not shown');
   assert.match(headline.outerHTML,/<b>確認<\/b> 手持ち 3枚 見直し/);
   assert.doesNotMatch(headline.outerHTML,/<b>⚠ 赤字の注意/);
   holdings('json').value='[{"id":"bad","name":"bad","buy":1000,"count":0}]';

@@ -242,7 +242,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.doesNotMatch(fold,/¥7,800/,'nor the 20% one');
   assert.doesNotMatch(fold,/¥12,000/,'the profit in view is not repeated');
   assert.match(li,/<img class="sheet-img"[^>]*><div class="sheet-body">/,'text sits beside the image');
-  assert.match(visible,/バリュー<\/strong><span class="chip check"[^>]*>申告8万円超<\/span>/);
+  assert.match(visible,/バリュー<\/strong> <span class="chip check plain"[^>]*>申告8万円超<\/span>/);
   assert.doesNotMatch(li.split('バリュー</strong>')[0],/申告8万円超/,'priority line has no declared-value mark');
 
   const priced = {...twoPlans.rows[0], id:'pk-200', buy:46000, store:'晴れる屋2状態A'};
@@ -268,13 +268,13 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
   const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
-  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10 増加']]) {
+  for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10の枚数 増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
     assert.ok(item.split('<details')[0].includes(warning), warning + ' stays on the folded card, outside its details');
     assert.equal(visible.includes('id="sheet-' + id + '"'), false);
   }
   const stock = visible.match(/<li id="sheet-stock"[\s\S]*?<\/li>/)[0];
-  assert.match(stock.split('<details')[0], /<span class="chip check" data-card-warning="sheetStock">通販在庫なし<\/span>/);
+  assert.match(stock.split('<details')[0], /<span class="chip check(?: plain)?" data-card-warning="sheetStock">通販在庫なし<\/span>/);
   assert.equal(folded.includes('id="sheet-stock"'), false);
   assert.match(folded, /id="sheet-under"/);
   assert.match(rendered, /<summary>上限から遠いカード 4枚<span class="chip check">うち注意つき 3枚<\/span>（/);
