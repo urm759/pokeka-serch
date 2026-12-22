@@ -527,6 +527,19 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small>、ニンフィアVMAX CSR（12\/11まで載っていた） <small>プライオリティ<\/small><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> イーブイ <small>プライオリティ（バリューには前から）<\/small>/);
+  // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
+  const oneShop={id:'one-shop',name:'一店カード',buy:null,cap:null,limits:{stress:17000},singleSourceAdded:true,plans:[
+    {plan:'value',label:'バリュー',from:['マイ条件'],limits:{stress:17000},singleSource:{source:'店A',price:16800,observedAt:'2026-12-21T23:31:58Z',soldOut:true}}]};
+  const left=id=>[{id,name:'マイ条件',candidates:[],lost:[{id:'one-shop',name:'一店カード',reasons:['根拠','利益条件']}]}];
+  const leftLine=(id,rows)=>helpers.headlineHtml({},left(id),new Map(),new Map(rows.map(r=>[r.id,r])));
+  assert.match(leftLine('user-value',[oneShop]),/✗ 外れた<\/b>.*（値段の手がかりが1店だけになった・早見表には参考で残る）/);
+  assert.match(leftLine('user-value',[]),/（利益が足りない／値段の根拠が足りない）/);
+  assert.doesNotMatch(leftLine('user-value',[]),/参考で残る/);
+  assert.doesNotMatch(leftLine('user-priority',[oneShop]),/参考で残る/,'another plan\'s row does not count');
+  const leftSheet=helpers.storeSheetHtml({rows:[oneShop]},left('user-value'));
+  assert.match(leftSheet,/マイ条件から外れた・参考で残る/);
+  assert.doesNotMatch(leftSheet,/早見表に追加| data-gained/);
+  assert.match(helpers.storeSheetHtml({rows:[oneShop]},[]),/ data-gained.*✓ 早見表に追加/s);
   const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
   assert.equal((sheet.match(/class="check-toggle"/g)||[]).length, 2);
   assert.match(sheet,/<span class="chip info" title="バリューに12\/15まで載っていた">↩ 戻った バリュー<\/span>/);
