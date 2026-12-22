@@ -118,9 +118,8 @@ async function verifyDropGuardRequestOrdering() {
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261222-search-card-cap-display',['app.js']],
+  ['20261222-growth-yardstick',['app.js','gemrate-pop-model.js']],
   ['20261222-psa-plan-source',['psa-plan-model.js','challenge-tier-model.js','return-horizon-model.js']],
-  ['20261222-gemrate-forecast',['gemrate-pop-model.js']],
   ['20261220-daily-shops',['exploration-metrics.js']],
   ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],

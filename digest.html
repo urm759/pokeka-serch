@@ -720,6 +720,13 @@ summary{cursor:pointer}
         note:(slowing?'<p class="row">参考：'+esc(gr.midRead)+'</p>':'')+'<p class="market-legend"><small>短期 7日÷30日・中期 30日÷75日・長期 75日÷200日'+(lg&&lg.provisional?'（仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。</small></p>'};
     };
     var grading=gradingBlock(m.grading,m.previousGrading);
+    // Owner 12-22: "+0.◯%" on one card says nothing without a yardstick, so the middle and the quarter lines sit here.
+    var yard=m.growthBaseline;
+    if(grading&&yard){
+      grading.table+='<p class="row growth-yardstick"><strong>PSA10の増え方の目安（1か月）</strong>真ん中 '+signed(yard.median,'%')+
+        '・'+signed(yard.low,'%')+' 以下は少なめ・'+signed(yard.high,'%')+' 以上は多め</p>';
+      grading.note+='<p class="market-legend"><small>PSA10の増え方の目安＝PSA10 1万円以上で30日に5件以上売れたカード '+yard.cards+'枚を増える率の順に並べた真ん中。少なめ・多めは下と上の4分の1。</small></p>';
+    }
     var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
       (general&&general.delta!==null?'<p class="row">公開監査の既定条件 '+general.count+'件（'+signed(general.delta)+'件）</p>':'')+
       (raw&&raw.compared?'<p class="row">素体 '+signed(raw.medianPct,'%')+'／PSA10の素体に対する上乗せ率 '+signed(raw.premiumDeltaPp,'pt')+'（'+compared(week)+'・同一カード'+raw.compared+'件）</p>':'<p class="row">素体・PSA10との差は比較データなし</p>')+
@@ -824,7 +831,13 @@ summary{cursor:pointer}
       ? evidence.source+' '+evidence.days+'日（'+evidence.span+'日間の実測）でPSA10 +'+number(evidence.increase)+
         '枚'+(Number.isFinite(rate)?'（月+'+number(rate)+'%）':'')+'・30日取引 '+number(trades)+'件'
       : 'GemRate 30日でPSA10 +'+number(pop.pct30)+'%（1日あたり +'+number(pop.recentDaily)+'枚）';
-    if(caution)return warningChip('supplyPressure',strong?'PSA10 増えすぎ':'PSA10 増加',tip,strong?'supply-strong':'');
+    var compare=evidence.compare,rank='';
+    if(compare){
+      if(trades>0&&evidence.monthlyIncrease>0)tip+='（1か月の増加は取引の'+(evidence.monthlyIncrease/trades).toFixed(1)+'倍）';
+      tip+='・増える率は取引のあるカード'+compare.cards+'枚の中で上から'+compare.top+'%（真ん中は月+'+number(compare.median)+'%）';
+      rank=compare.top<=50?' 上位'+compare.top+'%':' 率は低め';
+    }
+    if(caution)return warningChip('supplyPressure',(strong?'PSA10 増えすぎ':'PSA10 増加')+rank,tip,strong?'supply-strong':'');
     return '<span class="chip good" title="'+esc(tip)+'">'+(flat?'✓ PSA10 横ばい':'✓ PSA10 ゆるやか')+'</span>';
   }
   function inlineCeilingCard(row,list,content){

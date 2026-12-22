@@ -45,13 +45,7 @@ function compareRows(a, b) {
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
-function popSurgeComparison(pop, summary, referenceDay) {
-  const recent = popModel.compare(pop, summary, 30);
-  if (!recent.available || recent.span < 21 || recent.rate === null) return null;
-
-  const age = (referenceDay - popModel.day(pop[3])) / DAY;
-  return referenceDay !== null && age >= 0 && age <= 30 ? recent : null;
-}
+const popSurgeComparison = popModel.recentGrowth;
 
 function popSurgeSignal(id, gemrate, referenceDay, trades30 = 0) {
   const pop = gemrate?.cards?.[id], summary = gemrate?.population?.cards?.[id];
@@ -64,6 +58,8 @@ function popSurgeSignal(id, gemrate, referenceDay, trades30 = 0) {
     span: recent.span, increase: recent.delta, trades30,
     monthlyIncrease: recent.daily * 30, monthlyGrowthRate: recent.daily * 30 / pop[1] * 100};
 }
+
+const supplyGrowthComparison = popModel.growthComparison;
 
 function addPopSurges(rows, gemrate, date, cards) {
   const candidates = [];
@@ -273,4 +269,4 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, psa9MarketWarnings };
+module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };

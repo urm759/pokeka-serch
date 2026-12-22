@@ -1736,6 +1736,21 @@ function cardPriceRow(card, offer, limits, psa9, limitDisplay) {
   </dl>`;
 }
 
+// Display only: the same yardstick as the digest, so "+0.8%" can be read as many or few.
+let popGrowthRanking = null;
+function popGrowthRank(card, now = Date.now()) {
+  const data = gemRateReferencePayload, model = window.GemRatePopModel;
+  if (!data?.population || !model?.growthComparison) return null;
+  const day = Math.floor((now + 9 * 3600000) / 86400000) * 86400000;
+  if (popGrowthRanking?.data !== data || popGrowthRanking.cards !== state.cards || popGrowthRanking.day !== day) {
+    popGrowthRanking = { data, cards: state.cards, day, of: model.growthComparison(data, day, state.cards) };
+  }
+  const of = popGrowthRanking.of, rank = of(card.id);
+  if (!rank) return null;
+  const rate = of.rateOf(card.id), base = of.baseline;
+  return { ...rank, rate, word: rate >= base.high ? '多め' : rate <= base.low ? '少なめ' : '普通' };
+}
+
 function compactPsaGrowth(card, now = Date.now()) {
   const official = card.official?.bundle ? null : card.official;
   const date = String(official?.f || "").slice(0, 10);
@@ -1749,6 +1764,11 @@ function compactPsaGrowth(card, now = Date.now()) {
   if (gemRateReferenceValue(card, row, now)) {
     const summary = gemRateReferencePayload?.population?.cards?.[card.id];
     const model = window.GemRatePopModel;
+    const rank = popGrowthRank(card, now);
+    if (rank) {
+      const one = value => (value > 0 ? '+' : '') + value.toFixed(1) + '%';
+      return `GemRate 1か月 ${one(rank.rate)}・${rank.word}（真ん中 ${one(rank.median)}・上位${rank.top}%）・${row[3].slice(5)}時点`;
+    }
     for (const days of model?.DAYS || []) {
       const change = model.compare(row, summary, days, now);
       if (!change.available) continue;

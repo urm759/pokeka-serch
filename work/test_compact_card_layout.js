@@ -160,7 +160,7 @@ for (const alreadyRendered of [false, true]) {
   assert.equal(openCardDetails.has(card.id), !alreadyRendered);
 }
 console.log(`PASS fixed card layout and warning/link visibility (${visible.length} visible characters, ${all.length} expanded)`);
-const growth = app.slice(app.indexOf('function compactPsaGrowth('), app.indexOf('function compactStatsHtml('));
+const growth = app.slice(app.indexOf('let popGrowthRanking = null;'), app.indexOf('function compactStatsHtml('));
 const model = require('../gemrate-pop-model');
 const official = {f:'2026-10-30',w30:{s:'増加'}};
 const row = ['ident',92,110,'2026-12-05','https://www.gemrate.com/item-details?grader=psa'];
@@ -169,12 +169,28 @@ const context = {
   window:{GemRatePopModel:model},uiDataManifest:{revision:'current'},
   gemRateReferenceRevision:'current',gemRateReferencePayload:{cards:{id:row},population:{cards:{id:sample}}},
   gemRateReferenceValue:(card, value)=>value?.[0]===card.identityKey ? value : null,
-  psaGrowthSummary:()=>({label:'30日 増加'}),sourceAgeDays:()=>40,
+  psaGrowthSummary:()=>({label:'30日 増加'}),sourceAgeDays:()=>40,state:{cards:[]},
 };
 const display = vm.runInNewContext(growth+'compactPsaGrowth',context);
 const asOf = Date.parse('2026-12-08T05:30:00Z');
 assert.equal(display({id:'id',identityKey:'ident',official},asOf),'GemRate 6日 +2枚（+2.2%）・12-05時点');
 assert.equal(display({id:'other',official},asOf),'公式 10-30まで 30日 増加');
+// Owner 12-22: "+0.8%" alone cannot be read as many or few. 40 trading cards grow 1..40 in 30 days on about 1,000.
+const world = {cards:{},population:{cards:{}}}, traded = [];
+for (let i = 1; i <= 40; i++) {
+  const now = ['ident'+i,1000+i,2000,'2026-12-05','https://www.gemrate.com/item-details?grader=psa'];
+  world.cards['g'+i] = now;
+  world.population.cards['g'+i] = model.summarize(now,[['2026-11-05',1000,1990],['2026-12-05',1000+i,2000]]);
+  traded.push({id:'g'+i,identityKey:'ident'+i,snkPsa10Price:20000,p10tv30:5});
+}
+const few = context.gemRateReferencePayload;
+Object.assign(context,{gemRateReferencePayload:world,state:{cards:traded}});
+assert.equal(display(traded[39],asOf),'GemRate 1か月 +3.8%・多め（真ん中 +2.0%・上位1%）・12-05時点');
+assert.equal(display(traded[19],asOf),'GemRate 1か月 +2.0%・普通（真ん中 +2.0%・上位50%）・12-05時点');
+assert.equal(display(traded[0],asOf),'GemRate 1か月 +0.1%・少なめ（真ん中 +2.0%・上位98%）・12-05時点');
+context.state = {cards:traded.slice(0,29)};
+assert.equal(display(traded[39],asOf),'GemRate 30日 +40枚（+4%）・12-05時点','比べるカードが少ない日は枚数のまま');
+Object.assign(context,{gemRateReferencePayload:few,state:{cards:[]}});
 assert.equal(display({id:'other'},asOf),'記録なし');
 context.sourceAgeDays=()=>2;
 assert.equal(display({id:'id',identityKey:'ident',official},asOf),'公式 10-30まで 30日 増加');

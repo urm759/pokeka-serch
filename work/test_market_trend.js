@@ -303,6 +303,10 @@ async function test() {
   assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
   assert.doesNotMatch(gradingHtml, /trend-chips/);
+  // Owner 12-22: one card's "+0.8%" needs a yardstick, so the middle and the quarter lines sit under the grading table.
+  assert.doesNotMatch(gradingHtml, /growth-yardstick/, 'no yardstick without the comparison');
+  const yardHtml = await render({ ...next, market: { ...next.market, grading, growthBaseline: { cards: 142, low: 1, median: 1.7, high: 2.5 } } });
+  assert.match(yardHtml, /PSA10の増え方の目安（1か月）<\/strong>真ん中 .*?\+1\.7%.*?・.*?\+1%.*? 以下は少なめ・.*?\+2\.5%.*? 以上は多め<\/p>/);
   const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
   assert.doesNotMatch(sameDate, /対象増/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
