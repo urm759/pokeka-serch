@@ -7,7 +7,8 @@ const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Weekly capacity (4-J AG) is display only: funds are loaded from localStorage, never from the digest.
 async function render(digest, stored) { return renderWith(digest, stored == null ? {} : { 'pokeka-digest-funds': stored }); }
-async function renderWith(digest, saved) {
+async function renderWith(digest, inputs) {
+  const saved = { 'pokeka-digest-funds': '4500000', ...inputs };
   const elements = { meta: {}, list: {} };
   vm.runInNewContext(script, {
     document: { getElementById: id => elements[id] }, URL,
@@ -45,7 +46,6 @@ async function test() {
   const [conditions, details] = folded.split('</details>');
   assert.match(conditions, /^<summary>条件を変える<\/summary>/);
   assert.deepEqual(inputIds(conditions), ['mixp', 'buy-user-priority', 'buy-user-value', 'own-rate']);
-  assert.match(conditions, /資金は未入力のため450万円で計算/);
   assert.match(details, /<summary>組み合わせ・くわしく<\/summary>.*1枚あたりの利益は.*最初の返却.*組み合わせ（1週間）.*プランごと.*月の利益 ＝/);
   assert.match(html, /value="4500000"/);
   // Priority: (30,000+50,000)/2 + 12,980 = 52,980 per card (the selling cost is not tied up);
@@ -73,10 +73,16 @@ async function test() {
   assert.match(details, /1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します/);
   assert.match(html, /<summary>組み合わせ・くわしく<\/summary>/);
   assert.match(html, /この端末に保存し、接続中はほかの端末と共有します/);
+  // Owner 12-22: the public page has no amount of its own. Without typed funds only the inputs are shown.
+  const unset = (await renderWith(digest, { 'pokeka-digest-funds': null })).match(/<section class="capacity" id="capacity">[\s\S]*?<\/section>/)[0];
+  assert.deepEqual(inputIds(unset), ['funds', 'target']);
+  assert.match(unset, /<input id="funds" [^>]*value="">/);
+  assert.match(unset, /資金を入れると、1週間に出せる枚数と月の利益を計算します/);
+  assert.doesNotMatch(unset, /<table>|今週|NaN|undefined/);
+  assert.doesNotMatch(page, /DEFAULT_FUNDS|\d+万円で計算/);
   // Saved funds are used.
   const rich = await render(digest, '10000000');
   assert.match(rich, /value="10000000"/);
-  assert.doesNotMatch(rich, /未入力のため/);
   assert.match(rich, /プライオリティ：今週 <span class="key-num"><b>11枚<\/b>/);
   // Owner 12-13 calculator: monthly profit and what a monthly target needs (expected profit of today's candidates).
   // Priority profit 20,000, value 10,000; a month is 52/12 weeks. Value only 8 a week -> 346,667 -> shown as 347,000.
