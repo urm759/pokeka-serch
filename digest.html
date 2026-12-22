@@ -1139,7 +1139,7 @@ summary{cursor:pointer}
       var linkedPlans=[];
       var labels=new Map(plans.map(function(p){
         if(!multi||!p.label)return [p.plan,''];
-        var owner=candidates?.size>1&&candidates.has(p.plan)?planOwners.get(x.id+'|'+p.plan)?.profile||candidates.get(p.plan):null;
+        var owner=candidates?.size>1&&candidates.has(p.plan)?planOwners.get(x.id+'|'+p.plan)?.profile||candidates.get(p.plan):(p.from||[]).includes('マイ条件')?ownerProfiles.get(p.plan):null;
         var link=planAnalysisLink(x,owner,p.label,p.label);
         if(link)linkedPlans.push(p.plan);
         return [p.plan,link||esc(p.label)];
