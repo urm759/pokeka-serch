@@ -118,9 +118,9 @@ async function verifyDropGuardRequestOrdering() {
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261222-search-card-cap-display',['app.js']],
+  ['20261222-same-line',['app.js','sheet-limits-model.js']],
+  ['20261222-growth-yardstick',['gemrate-pop-model.js']],
   ['20261222-psa-plan-source',['psa-plan-model.js','challenge-tier-model.js','return-horizon-model.js']],
-  ['20261222-gemrate-forecast',['gemrate-pop-model.js']],
   ['20261220-daily-shops',['exploration-metrics.js']],
   ['20261214-psa9-cap',['decision-model.js','current-market-model.js','purchase-ratio-model.js']],
   ['20261203-drop-guard-recovery',['release-year-filter.js','search-controls.js','drop-guard-recovery.js']],
@@ -135,6 +135,7 @@ async function verifyDropGuardRequestOrdering() {
   assert(attributes.split(/\r?\n/).includes(file+' text eol=lf'),file+' must keep integrity bytes on Windows checkouts');
  }
  assert(names.indexOf('drop-guard-recovery.js')<names.indexOf('app.js'));
+ assert(names.indexOf('decision-model.js')<names.indexOf('sheet-limits-model.js') && names.indexOf('sheet-limits-model.js')<names.indexOf('app.js'));
  const floor=linked.find(m=>m[1]==='floor-learning-model.js');
  assert(floor && names.indexOf('floor-learning-model.js')<names.indexOf('app.js'));
  assert.equal(floor[3].match(/integrity="([^"]+)"/)?.[1],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../floor-learning-model.js'))).digest('base64'));
