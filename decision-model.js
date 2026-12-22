@@ -363,7 +363,12 @@
       };
     };
     if (!previous) {
-      const operational = Math.floor((rounded * config.initialSafetyFactor) / step) * step;
+      const discounted = (value, unit) => Math.floor((value * config.initialSafetyFactor) / unit) * unit;
+      // The step is coarser just above a price boundary. Without this, a theoretical cap of 29,000 gave 26,000
+      // while 30,000 gave 25,000. The lower amount wins (owner approved 2026-12-22).
+      const operational = Math.min(discounted(rounded, step), ...(input.roundingStep ? [] : [10000, 30000, 100000])
+        .filter((boundary) => rounded < boundary)
+        .map((boundary) => discounted(boundary, capRoundingStep(boundary))));
       const safetyText = config.initialSafetyFactor < 1
         ? `初回安全係数 ${(config.initialSafetyFactor * 100).toFixed(0)}%を適用`
         : "初回は理論最終上限を価格帯単位で切り下げ";

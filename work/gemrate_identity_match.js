@@ -1,6 +1,6 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v4';
+const VERSION='exact-set-number-name-rarity-parallel-v5';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
   return {amp:'&',apos:"'",quot:'"',lt:'<',gt:'>',nbsp:' '}[key.toLowerCase()];
@@ -12,8 +12,12 @@ const ENERGY_EVIDENCE=[
   'https://asia.pokemon-card.com/my/card-search/detail/5165/',
   'https://www.pokemon-card.com/deck/result.html/deckID/XppXRp-qg9Q3U-RpyyUM'
 ];
+// GemRate wrote one tag team in the other order (SM9 114 "Latios & Latias GX-Hyper"). Same two Pokemon, same GX print:
+// set, number and rarity are still compared by the callers.
+const tagTeam=s=>{const m=decodeName(s).normalize('NFKC').trim().match(/^([^&]+)&([^&]+?)\s+GX$/i);return m?[m[1],m[2]].map(normalized).sort().join('&'):null;};
 function equivalentName(card,english,source){
   if(normalized(english)===normalized(source))return true;
+  const team=tagTeam(english);if(team&&team===tagTeam(source))return true;
   const p=printed(card.name);
   const scoped=require('./psa-name-aliases.json').sourceNames?.find(a=>a.evidence?.length>=2
     &&normalizedSetCode(a.set)===p?.set&&a.numbers.includes(String(p?.number))&&a.denominator===p?.denominator

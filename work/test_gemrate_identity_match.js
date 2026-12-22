@@ -26,6 +26,14 @@ assert.equal(resolve([shakeRow],context,[shake],shakeEnglish,options).mappings.l
 for(const bad of [{...shake,name:'ぐんぐんシェイク UR[S6a 100/069]'},{...shake,name:'ぐんぐんシェイク UR[S6a 099/070]'},{...shake,name:'別カード UR[S6a 099/069]'}])
   assert.equal(resolve([shakeRow],context,[bad],shakeEnglish,options).mappings.length,0);
 assert.equal(resolve([{...shakeRow,Parallel:'Missing Texture'}],context,[shake],shakeEnglish,options).mappings.length,0);
+{
+ // SM9 114: GemRate has the tag team in the other order. Number, rarity and both names still have to agree.
+ const team={id:'team',name:'ラティアス&ラティオスGX HR [SM9 114/095]',identityKey:'team',language:'ja'},sm9={setCode:'SM9',denominator:95,contextProof:'saved-page-hash'};
+ const teamEnglish={team:{englishName:'Latias & Latios GX HR [SM9 114/095]'}},row={'Card #':'114',Name:'Full Art/Latios & Latias GX-Hyper',Parallel:'Base'};
+ const links=(r,e=teamEnglish)=>resolve([r],context,[team],e,sm9).mappings.length;
+ assert.equal(links(row),1);
+ for(const bad of [{...row,'Card #':'104'},{...row,Name:'Full Art/Latios & Latias GX'},{...row,Name:'Full Art/Latios & Celebi GX-Hyper'},{...row,Name:'Full Art/Latios GX-Hyper'}])assert.equal(links(bad),0);
+}
 assert.deepEqual(printed(cards[0].name),{set:'s6a',number:71,denominator:69});
 assert.deepEqual(printed('Pikachu [SV-P 001]'),{set:'svp',number:1,denominator:null});
 assert.equal(printed('Pikachu [SM3++ 001/072]'),null);
