@@ -215,7 +215,8 @@ async function main() {
   watchIssues.push(...payloadUnchangedIssues(readFreshness(ROOT), clockAt));
   const buybackSummary = JSON.parse(fs.readFileSync(path.join(ROOT,'data/shop-buyback-summary.json'),'utf8'));
   const formalDeadlines = JSON.parse(fs.readFileSync(path.join(ROOT,'data/formal-freshness-deadlines.json'),'utf8'));
-  watchIssues.push(...require('./buyback_hold_review').warnings(buybackSummary,formalDeadlines,clockAt));
+  watchIssues.push(...require('./buyback_hold_review').warnings(buybackSummary,formalDeadlines,clockAt,
+    JSON.parse(fs.readFileSync(path.join(ROOT,'work/buyback-source-permissions.json'),'utf8')).sources));
   // 4-J C: silent stops. Each check is isolated so a failure is reported, never hidden.
   try{watchIssues.push(...require('./silent_stop_checks').weeklyIssues((await api(`${API}/actions/workflows/weekly-full-tests.yml/runs?per_page=5`)).workflow_runs||[],clockAt));}
   catch(error){watchIssues.push({key:'weekly-tests:check-error',reason:'週次全テストの実行一覧を読めず：'+error.message,url:null});}
