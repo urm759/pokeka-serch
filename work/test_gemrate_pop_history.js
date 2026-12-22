@@ -53,7 +53,7 @@ vm.runInContext(fragment+';globalThis.api={ensure:ensureGemRateReference,pop:gem
  assert(ctx.api.growth(card,now).includes('+2枚／+2枚/日')&&ctx.api.growth(card,now).includes('実測1日間・2点'));
  setSummary([['2026-10-31',120,200],['2026-10-31',120,200]]);
  assert(ctx.api.growth(card,now).includes('観測不足'));
- assert.match(app,/searchProfitPanel\(chosenProfit\)[^\n]+\n\s*<div data-gemrate-pop-growth=/);
+assert.match(app, /cardSection\("PSA10の枚数・取得率", `[\s\S]*?<div data-gemrate-pop-growth=/);
  manifest.revision='failed';ctx.fetchJsonMaybe=async()=>null;
  await ctx.api.ensure([card]);
  assert(growthSlot.innerHTML.includes('読み込めませんでした')&&!growthSlot.innerHTML.includes('枚/日'));

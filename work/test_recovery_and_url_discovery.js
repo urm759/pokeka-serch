@@ -71,5 +71,5 @@ assert.equal(failures.sourceRetry.held,true,'access restriction stops this sourc
   assert.match(src,/HARERUYA2_SEARCH_BATCH \|\| 40/,'search batch size unchanged');
 }
 const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
-assert(app.includes("state.openCardDetails.has(String(card.id)) ? `"));
+assert(app.includes('const detailsOpen = state.openCardDetails.has(String(card.id));') && app.includes('${detailsOpen ? `'));
 console.log('Independent raw backup, broken JSON preservation, exact URL matching and lazy detail regressions passed');
