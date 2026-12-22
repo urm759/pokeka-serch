@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Monitor alerts already known on 2026-11-25 (owner-stopped sources, old merge-review holds); 2026-12-01 added the 120h no-fetch alerts of the two owner-stopped buyback stores (bluerocket, kaitori-homura-mail). Their key carries the last fetch time, so a resumed store notifies again. Only alerts outside this list open the notification issue. Remove a key here when it should notify again.",
+  "note": "Monitor alerts already known on 2026-11-25 (owner-stopped sources, old merge-review holds); 2026-12-01 added the 120h no-fetch alerts of the two owner-stopped buyback stores (bluerocket, kaitori-homura-mail). Their key carries the last fetch time, so a resumed store notifies again. Only alerts outside this list open the notification issue. Remove a key here when it should notify again. 2026-12-22 added the last manual runs of two stopped acquisitions (Cardrush stock 08-23, Yuyutei evidence 11-11); a new failure has a new key and notifies.",
   "acknowledgedAt": "2026-11-25",
   "acknowledged": [
     "buyback-hold:bluerocket:2026-11-21T02:56:59.225Z",
@@ -29,6 +29,8 @@
     "source:cardrush:stale",
     "source:snkrRaw:stale",
     "source:yuyutei:manual-wait",
-    "source:yuyutei:stale"
+    "source:yuyutei:stale",
+    "workflow:.github/workflows/update-cardrush-stock.yml:failing:32620904446",
+    "workflow:.github/workflows/yuyutei-product-evidence.yml:failing:43015921770"
   ]
 }

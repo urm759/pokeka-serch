@@ -172,11 +172,16 @@ function validateCoverage(coverage) {
   if (cards.size !== coverage.notQueued) throw invalid();
 }
 
+const validDay = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
+  && new Date(day).toISOString().slice(0, 10) === day;
+const receiptDay = at => new Date(at + 9 * 3600000).toISOString().slice(0, 10);
+
 function validateProgress(root, progress) {
   const codes = new Set(load(root)?.candidates.map(s => s.setCode));
-  if (progress?.version !== 1 || Object.keys(progress).some(key => !['version', 'sets', 'candidateCoverage'].includes(key)) || !progress.sets
+  if (progress?.version !== 1 || Object.keys(progress).some(key => !['version', 'sets', 'candidateCoverage', 'lastReceiptDay'].includes(key)) || !progress.sets
     || typeof progress.sets !== 'object' || Array.isArray(progress.sets)) throw Error('Invalid GemRate expansion progress');
   if (Object.hasOwn(progress, 'candidateCoverage')) validateCoverage(progress.candidateCoverage);
+  if (Object.hasOwn(progress, 'lastReceiptDay') && !validDay(progress.lastReceiptDay)) throw Error('Invalid GemRate receipt day');
   for (const [code, row] of Object.entries(progress.sets)) {
     if (!codes.has(code) || !row || typeof row !== 'object') throw Error('Invalid GemRate expansion set status');
     const { correction, suggestion, ...attempt } = row;
@@ -222,7 +227,9 @@ function mergeProgress(root, existing, incoming) {
   for (const [code, row] of Object.entries(incoming.sets).filter(current)) sets[code] = laterProgress(sets[code], row);
   // Daily report coverage belongs to the local config build. A receipt
   // checkpoint may have been produced against an older daily report.
-  return { version: 1, sets, ...(existing?.candidateCoverage ? { candidateCoverage: existing.candidateCoverage } : {}) };
+  const lastReceiptDay = [existing?.lastReceiptDay, incoming.lastReceiptDay].filter(Boolean).sort().at(-1);
+  return { version: 1, sets, ...(existing?.candidateCoverage ? { candidateCoverage: existing.candidateCoverage } : {}),
+    ...(lastReceiptDay ? { lastReceiptDay } : {}) };
 }
 
 function buildProgress(root, store) {
@@ -266,7 +273,10 @@ function buildProgress(root, store) {
     if (result) sets[row.setCode] = laterProgress(sets[row.setCode], { ...result,
       ...(corrections.has(row.setCode) ? { correction: corrections.get(row.setCode) } : {}) });
   }
-  const result = mergeProgress(root, existing, { version: 1, sets });
+  const received = Object.values(receipts).filter(row => ['queued', 'complete'].includes(row.status))
+    .map(row => Date.parse(row.checkedAt)).filter(at => at <= Date.now());
+  const result = mergeProgress(root, existing, { version: 1, sets,
+    ...(received.length ? { lastReceiptDay: receiptDay(Math.max(...received)) } : {}) });
   const registered = ['gemrate-reviewed-sets.json', 'gemrate-collection-sets.json'].flatMap(file => {
     const full = path.join(root, 'work', file);
     return fs.existsSync(full) ? read(full).sets : [];

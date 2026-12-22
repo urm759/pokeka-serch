@@ -525,6 +525,7 @@ try {
   }
   assert.equal(receipts.receive(root, optionStore, optionDownloads, at).status, 'received');
   const updated = expansion.buildProgress(root, optionStore);
+  assert.equal(updated.lastReceiptDay, new Date(Date.parse(at) + 9 * 3600000).toISOString().slice(0, 10), 'the PC publishes the day of its newest receipt');
   assert.equal(updated.sets.M6A.status, 'untried');
   assert.equal(updated.sets.M6A.correction.status, 'confirmed-from-page');
   assert.equal(updated.sets.M6A.correction.set, 'Pokemon Japanese m6A-Anniversary Set');
