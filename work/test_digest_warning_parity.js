@@ -166,7 +166,7 @@ function fixture(variant) {
     limits:{stress:noLimit?null:10000}, psa9LossWarning:55, singleSource:evidence};
   const warnings = {...flags};
   if (far) delete warnings.sell;
-  return {date:at.slice(0,10), auditAt:at, generatedAt:at, cardWarnings:{[id]:warnings},
+  return {date:at.slice(0,10), auditAt:at, generatedAt:at, cardWarnings:{[id]:warnings}, lowAsks:{[id]:[9000,10]},
     profiles:[
       {id:'user-priority', name:'プライオリティ', url:profileUrl('priority'), count:0, candidates:[], lost:[departure],
         challenge:{count:1, candidates:[{...purchaseRow,eye:true}], gained:[name]}},
@@ -201,6 +201,9 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
     assert.equal(tag, list.startsWith('headline-') || ['challenge-gained','challenge-lost'].includes(list) ? 'span' : 'li');
     assert.equal((body.match(/class="check-toggle"/g)||[]).length, list.startsWith('store-') ? 1 : 0, list);
     seen.push(list);
+    // The low listing is plain text wherever the profit is used to decide a purchase.
+    assert.equal(body.includes('PSA10 の一番安い出品は ¥9,000（相場より10%安い）'),
+      list.startsWith('store-') || ['candidates','gained','challenge','ai-picks'].includes(list), list + ' low listing');
     // Owner 12-23: at most three coloured marks per card, however many warnings apply; the rest are plain text or folded.
     if (tag === 'li') {
       const marks = [...body.replace(/<details[\s\S]*?<\/details>/g, '').matchAll(/class="chip([^"]*)"/g)].filter(([,classes]) => !/ plain\b/.test(classes));

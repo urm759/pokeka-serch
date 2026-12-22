@@ -35,6 +35,7 @@ const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
 async function test() {
   const html = await render(digest);
   assert.match(html, /<h2>提出の配分（簡易計算）<\/h2>/);
+assert.match(html, /分け方の目安：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで/);
   const capacity = html.match(/<section class="capacity" id="capacity">[\s\S]*?<\/section>/)[0];
   const [front, folded] = capacity.split('<details class="report-explanation calc-conditions">');
   const inputIds = part => [...part.matchAll(/<input id="([^"]+)"/g)].map(match => match[1]);
