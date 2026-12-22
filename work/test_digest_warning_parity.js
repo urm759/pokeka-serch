@@ -114,6 +114,7 @@ const nonCardRows = [
   'mon(r[0])', '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">倍率',
   "esc(r[0].replace", 'shortCell+term', '<th scope="col">短期', 'esc(m.groups[key])',
   '<th scope="col">区分', 'vc==null', '<th scope="col">出し方',
+  '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
 ];
 // Scan all literal li/tr openings, including those embedded in longer templates.
 const rowTemplates = renderScript.split(/\r?\n/).flatMap(line => [...line.matchAll(/<(?:li|tr)(?=[\s'"+>$\x60])/g)]
