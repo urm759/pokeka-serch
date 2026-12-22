@@ -136,10 +136,10 @@ function evaluate(input, now, initialGemrateAt) {
   const firstCheckedAt = valid(input.previous?.firstCheckedAt, now) || checkedAt;
   const gemrateExpansion = gemrate(input.gemrate, input.previous?.items?.gemrateExpansion, now, initialGemrateAt);
   if (input.digest && input.gemrateReference && Array.isArray(input.gemrate?.targets)) {
-    const { date, total, ...groups } = classify(input.digest, input.gemrate, input.gemrateReference,
-      input.gemrateProgress, input.gemrateReasons);
+    const { date, total, linked, queued, reasoned, gaps } = classify(input.digest, input.gemrate, input.gemrateReference,
+      input.gemrateProgress, input.gemrateReasons, input.gemrateCatalogById);
     gemrateExpansion.candidates = { date, total, ...Object.fromEntries(
-      Object.entries(groups).map(([status, ids]) => [status, ids.length])) };
+      Object.entries({ linked, queued, reasoned, gaps }).map(([status, ids]) => [status, ids.length])) };
   }
   return { version: 1, checkedAt, firstCheckedAt, items: {
     gemrateExpansion,
@@ -161,6 +161,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemra
   const report = evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
     digest: read('data/daily-digest.json'), gemrateReference: read('data/gemrate-reference-summary.json'),
     gemrateProgress: read('data/gemrate-expansion-progress.json'), gemrateReasons: read('work/gemrate-candidate-reasons.json'),
+    gemrateCatalogById: new Map((read('data/card-catalog/index.json')?.cards ?? []).map(card => [card.id, card])),
     shops: read('data/shop-buyback-summary.json')?.shops, permissions: read('work/buyback-source-permissions.json')?.sources,
     source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),

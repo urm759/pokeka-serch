@@ -37,3 +37,5 @@
 2026-12-22の53枚を固定フィクスチャにし、紐づけ・収集待ち・理由記録のいずれかに全件該当することを運用回帰テストに追加した。`data/progress-watch.json` の `items.gemrateExpansion.candidates` に件数を出力する。
 
 `node work/run_operational_regressions.js` は204件すべて成功した。外部取得は0件。
+
+未紐付け・未予約の候補は、カードの発売年、セットの発売年、旧シリーズと特定できるセットコードの順で判定する。2017年より前の候補（例 `pk-13193` の `XY-P`）は、手動登録なしで `old-card-deferred` として理由記録済みに集計する。
