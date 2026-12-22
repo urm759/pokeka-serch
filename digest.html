@@ -1049,15 +1049,18 @@ summary{cursor:pointer}
         if(own&&planId&&(!planOwners.has(key)||c.cap<planOwners.get(key).cap))planOwners.set(key,{profile:p,cap:c.cap});
       });
     });
-    function stressEconomics(p,label){
+    // Owner 12-21 / 12-22: the profit in view is the one at the ギリギリライン. Only rows at exactly 20% (the floor
+    // that sets the line, already said once above the list) are folded; the profit at the online price is always folded.
+    function stressProfitHtml(p){
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
-      var profit=(p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit));
-      var roi=p.stressRoi.toFixed(1)+'%';
-      return '<div class="sheet-lines">'+(label?label+'：':'')+'ギリギリライン '+yen(p.limits.stress)+
-        ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+profit+'</b>（期待利益率 <b'+
-        (p.stressRoi<0?' class="loss"':'')+'>'+roi+'</b>）</span></div>';
+      return ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+
+        (p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit))+'</b>（期待利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+p.stressRoi.toFixed(1)+'%</b>）</span>';
     }
-    // Same expected-profit view at today's cheapest online price, when the shop price is known.
+    function atProfitFloor(p){return Number.isFinite(p.stressRoi)&&p.stressRoi.toFixed(1)==='20.0';}
+    function foldedStress(p,label){
+      var profit=atProfitFloor(p)?stressProfitHtml(p):'';
+      return profit?'<div class="sheet-lines">'+(label?label+'：':'')+'ギリギリライン '+yen(p.limits.stress)+profit+'</div>':'';
+    }
     function currentEconomics(p,price){
       if(!price||!Number.isFinite(p.profit)||!Number.isFinite(p.roi))return '';
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
@@ -1070,11 +1073,11 @@ summary{cursor:pointer}
       var price=Number.isFinite(p.buy)?'今の最安 '+yen(p.buy)+(store?' '+esc(String(store).replace(/状態A$/,'')):''):'';
       var economics=currentEconomics(p,price);
       var overLine=price&&Number.isFinite(limits.stress)&&p.buy>limits.stress;
-      var now=overLine?'<div class="sheet-lines sheet-now sheet-over-line">'+price+'（ギリギリライン超え）</div>':economics;
+      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ギリギリライン超え）':'')+'</div>':'';
       return {
-        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span></div>'+now+
+        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+(atProfitFloor(p)?'':stressProfitHtml(p))+'</div>'+now+
           (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':''),
-        folded:overLine&&economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
+        folded:economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
       };
     }
     function singleSourceChip(e){
@@ -1144,14 +1147,14 @@ summary{cursor:pointer}
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
-      var details=foldedEconomics+plans.map(function(p){return stressEconomics(p,labels.get(p.plan));}).join('');
+      var details=foldedEconomics+plans.map(function(p){return foldedStress(p,labels.get(p.plan));}).join('');
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
       var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
         '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+lines+
-        (more?'<details class="sheet-facts"><summary>'+facts+(foldedEconomics?'・詳しく':'')+'</summary>'+more+details+'</details>':
+        (more?'<details class="sheet-facts"><summary>'+facts+(details?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings.includes('data-card-warning=')||outOfStock||x.singleSource||
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
