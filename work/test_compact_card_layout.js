@@ -116,7 +116,7 @@ const all = cardText(html);
 const summary = [...html.matchAll(/<dt>(.*?)<\/dt>/g)].map(match => match[1]);
 assert.deepEqual(summary, ["期待利益", "期待利益率", "期待資金効率（年換算）", "PSA10率（計算に使う率）",
   "ギリギリライン", "耐えられる下落", "PSA10の30日取引数", "今の最安", "仕入れ上限", "差額", "PSA10相場", "PSA9価格"]);
-assert.match(visible, /テストカード.*条件外.*期待利益.*今の最安.*仕入れ上限 ¥500 安定重視.*差額 −¥7,200 上限超え.*根拠.*素体買値.*鑑定費.*PSA10率.*PSA10手取り.*PSA9手取り.*拘束日数 68.3日/);
+assert.match(visible, /テストカード.*条件外.*期待利益.*今の最安.*仕入れ上限 — 条件に合う買値なし.*差額 — 上限超え.*根拠.*素体買値.*鑑定費.*PSA10率.*PSA10手取り.*PSA9手取り.*拘束日数 68.3日/);
 assert.match(html, /class="state-a-purchase-link" href="https:\/\/hareruya2.com\/products\/test-card-1000"[^>]*>晴れる屋2 ¥7,700/);
 assert.match(html, /href="https:\/\/www.cardrush-pokemon.jp\/product\/1000"/);
 assert.match(html, /data-snk-link/);

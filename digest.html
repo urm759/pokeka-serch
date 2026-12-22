@@ -1329,7 +1329,7 @@ summary{cursor:pointer}
   }
   // Weekly capacity (4-J AG): reference only. Funds are typed here and stored in localStorage.
   // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
-  var FUNDS_KEY='pokeka-digest-funds',DEFAULT_FUNDS=4500000;
+  var FUNDS_KEY='pokeka-digest-funds';
   // Owner 12-13 (option B): money stays out for the PSA period plus selling (7 days) and payout (3 days),
   // the same sellDays/payoutDays as the plan URLs, and a tenth of the funds is kept back for delays and misses.
   var SALE_DAYS=7,PAYOUT_DAYS=3,FUNDS_RESERVE=0.1;
@@ -1455,15 +1455,15 @@ summary{cursor:pointer}
       (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは今日の候補と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';
   }
   function capacityHtml(profiles){
-    var saved=loadFunds(),funds=saved||DEFAULT_FUNDS,rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
+    var funds=loadFunds(),rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
     if(!rows.length)return '';
     var target=loadNumber(TARGET_KEY,DEFAULT_TARGET),mixWanted=loadNumber(MIXP_KEY,MIX_PRIORITY,true);
-    var a=allocation(profiles,funds,mixWanted,ownRate);
+    var a=funds?allocation(profiles,funds,mixWanted,ownRate):null;
     var month=function(pc,vc){
       var m=monthly(a,pc,vc),mh=monthly(a,pc,vc,true),k=function(x){return Math.round(x/1000)*1000;};
       return m==null?'':'<span class="reason"> → 月の利益の見込み '+yen(k(m))+(mh!=null&&k(mh)>k(m)?'〜'+yen(k(mh)):'')+'</span>';
     };
-    var inputs='<div class="row calc-inputs"><label>資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+funds+'"> 円</label>'+
+    var inputs='<div class="row calc-inputs"><label>資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+(funds||'')+'"> 円</label>'+
       '<span aria-hidden="true">・</span><label>月の目標 <input id="target" type="number" inputmode="numeric" min="0" step="10000" value="'+target+'"> 円</label></div>';
     var conditions='<details class="report-explanation calc-conditions"><summary>条件を変える</summary><div class="row">'+
       '<label>混ぜるときのプライオリティ <input id="mixp" type="number" inputmode="numeric" min="0" step="1" value="'+mixWanted+'"> 枚/週</label>'+
@@ -1471,8 +1471,10 @@ summary{cursor:pointer}
         return '<label>'+esc(planName({name:r.name}))+'の平均仕入れ <input id="buy-'+esc(r.id)+'" class="plan-buy" type="number" inputmode="numeric" min="0" step="1000" value="'+(r.typed?r.avg:'')+'"'+
           (r.todayAvg!=null?' placeholder="'+Math.round(r.todayAvg)+'"':'')+'> 円</label>';
       }).join('')+'<label>自分の PSA10 率（%） <input id="own-rate" type="number" inputmode="decimal" min="0" max="100" step="any" value="'+(ownRate==null?'':ownRate)+'"></label></div>'+
-      '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p>'+
-      (saved?'':'<p class="legend">資金は未入力のため450万円で計算</p>')+'</details>';
+      '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p></details>';
+    // The page is public, so it holds no amount of its own (owner 12-22): without the funds typed here there is no result.
+    if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+
+      '<p class="legend">資金を入れると、1週間に出せる枚数と月の利益を計算します。資金はこの端末に保存し、接続中はほかの端末と共有します。公開ページには載りません。</p></section>';
     var profitBasis=a?'<p class="reason">1枚あたりの利益は今日の候補の見込み利益の平均：'+
       (a.profitP?'プライオリティ '+yen(a.profitP.today??a.profitP.value)+'（'+a.profitP.count+'枚）':'プライオリティ 候補なし')+'／'+
       (a.profitV?'バリュー '+yen(a.profitV.today??a.profitV.value)+'（'+a.profitV.count+'枚）':'バリュー 候補なし')+'。'+

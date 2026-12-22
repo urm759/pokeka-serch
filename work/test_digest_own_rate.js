@@ -65,7 +65,7 @@ async function openPage(storage = new Map(), data = digest, PokekaSync) {
   elements['own-rate'] = input;
   elements.capacity = capacity;
   const context = {URL, PokekaSync, document: {getElementById: id => elements[id], querySelectorAll: () => []},
-    localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
+    localStorage: {getItem: key => storage.get(key) ?? (key === 'pokeka-digest-funds' ? '4500000' : null), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
     fetch: async (...request) => {requests.push(request); return {ok: true, json: async () => data};}};
   vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
