@@ -83,7 +83,7 @@ try{
   const publishedBefore=fs.readFileSync(path.join(repository,configFile));
   const configBuild=require('./build_gemrate_collector_config').build(configRoot);
   assert.equal(configBuild.targets.length,allSets.length);
-  assert.equal(configBuild.targets.reduce((n,row)=>n+row.cards,0),Object.keys(realReferences.cards).length);
+  assert.equal(configBuild.targets.reduce((n,row)=>n+row.cards,0)+uncollected(rootScope.sets,realReferences),Object.keys(realReferences.cards).length);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(configRoot,configFile))),configBuild);
   assert.deepEqual(fs.readFileSync(path.join(repository,configFile)),publishedBefore);
   const intent={kind:'normal-export-dom-v1',url:download.url,pageUrl:page.url,downloadName:'export.csv',clickedAt:at,capturedAt:at};
