@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const childProcess = require("node:child_process");
 const { spawnSync } = childProcess;
+const { withPushConfig } = require("./git_push_options");
 const WRITE_CONFLICT_DEFERRED = 'write-conflict-deferred';
 const CONFLICT_FETCH_TIMEOUT_MS = 120_000;
 
@@ -23,7 +24,7 @@ function git(args, cwd, timeout) {
   const started=Date.now();
   const timed=process.env.PRIORITY_PUBLICATION_TIMING==='1'||['commit','bundle','push','fetch','merge'].includes(args[0]);
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'started',at:new Date(started).toISOString()}));
-  const run = childProcess.spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer:64*1024*1024,
+  const run = childProcess.spawnSync("git", withPushConfig(args), { cwd, encoding: "utf8", maxBuffer:64*1024*1024,
     ...(timeout ? {timeout, killSignal:'SIGKILL'} : {}) });
   if(timed)console.log(JSON.stringify({publicationStage:'git-'+args[0],phase:'finished',durationMs:Date.now()-started,ok:run.status===0}));
   return { ok: run.status === 0, status:run.status, timedOut:run.error?.code==='ETIMEDOUT',

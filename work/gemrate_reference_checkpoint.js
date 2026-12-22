@@ -39,7 +39,7 @@ function push(root=ROOT,store=path.resolve(root,'../private-research/gemrate')){
  const commit=git(root,['commit-tree',tree,...parents,'-m','Queue validated GemRate factual references'],{env});
  const changed=git(root,['diff','--name-only',base,commit]).split('\n').filter(Boolean);
  if(changed.some(f=>!FILES.includes(f)))throw Error('Checkpoint escapes compact reference boundary');
- git(root,['push','origin',commit+':refs/heads/'+BRANCH]);
+ git(root,require('./git_push_options').withPushConfig(['push','origin',commit+':refs/heads/'+BRANCH]));
  return save({status:'queued-for-cloud',queued:true,commit,changed});
  }finally{release();}
 }
