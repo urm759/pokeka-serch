@@ -247,4 +247,4 @@ jobs:
           fi
           node work/publication_file_size.js --staged
           git commit -m "Refresh all Pokemon site data"
-          git push
+          git -c pack.usePathWalk=true push

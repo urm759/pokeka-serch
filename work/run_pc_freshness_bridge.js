@@ -88,7 +88,7 @@ async function run(root=path.resolve(__dirname,'..'),store=process.env.GEMRATE_P
     require(path.join(worker,'work/enforce_overseas_publication')).verify(worker);
     // No unchecked merge or force push. A concurrent main update stays saved
     // for the regular validated merge path on the next aggregation attempt.
-    git(worker,['push','origin','HEAD:main']);result.publication={status:'recovered-saved-checkpoint',published:true,commit:git(worker,['rev-parse','HEAD'])};
+    git(worker,require('./git_push_options').withPushConfig(['push','origin','HEAD:main']));result.publication={status:'recovered-saved-checkpoint',published:true,commit:git(worker,['rev-parse','HEAD'])};
    }else result.publication=require(path.join(worker,'work/publish_data_checkpoint')).publish({cwd:worker,message:'Maintain proven PC product quotes without AI'});
   });
   // A Git push is not a Pages confirmation. Existing Watch/public lineage

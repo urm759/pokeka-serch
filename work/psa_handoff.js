@@ -136,7 +136,7 @@ function publish(root = ROOT, options = {}) {
           }
           git(["add", "data", "work"], checkout);
           git(["-c", "user.name=PSA checkpoint publisher", "-c", "user.email=psa-checkpoint@users.noreply.github.com", "commit", "-m", "Publish saved PSA handoff without reacquisition"], checkout);
-          git(["push", "origin", "HEAD:main"], checkout);
+          git(require("./git_push_options").withPushConfig(["push", "origin", "HEAD:main"]), checkout);
           const commit = git(["rev-parse", "HEAD"], checkout);
           journal.attempts.push({ at: new Date().toISOString(), base, commit, status: "published" });
           atomicWrite(path.join(outbox, `${packet.digest}.json.ack`), { commit, publishedAt: new Date().toISOString() });
