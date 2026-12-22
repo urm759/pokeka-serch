@@ -14,6 +14,12 @@ function withEvaluationDate(at,run){
 function violations(result,limits=budgets){
   return Object.entries(limits.maximum).filter(([key,max])=>!Number.isFinite(result[key]) || result[key]>max).map(([key,max])=>`${key}: ${result[key]} / maximum ${max}`);
 }
+// The card body is built only while its details are open. Checked by work/test_performance_guard.js too, so a
+// rewrite of app.js that this guard cannot read fails in the PR, not in the scheduled price refresh (2026-12-22).
+function detailsStayLazy(app){
+  const open=/const detailsOpen = state\.openCardDetails\.has\(String\(card\.id\)\);/.test(app);
+  return open&&/<details class="card-details"[^>]*\$\{detailsOpen \? "open" : ""\}>[\s\S]{0,400}?<div class="card-details-body">\s*\$\{detailsOpen \? `/.test(app);
+}
 function startupFiles(root,manifest){
   const glance=path.join(root,'data/psa-pop-glance');
   const fixed=['data/ui/manifest.json','data/update-health-banner.json','data/market-source-freshness.json',manifest.aliases['data/gemrate-reference-summary.json']||'data/gemrate-reference-summary.json'];
@@ -76,7 +82,7 @@ function measure(){
   const modelResult=withEvaluationDate(evaluatedAt,EvaluationDate=>new Function('require','__dirname','process','assert','median','EvaluationDate',measuredPrefix+suffix)(require,__dirname,process,assert,median,EvaluationDate));
   const result={initialBytes,startupBytes,startupExtraFiles:startup.length,doubleInitialBytes,jsonParseMs,doubleJsonParseMs,searchMs:median(searchTimes),doubleSearchMs:median(doubleSearchTimes),...modelResult};
   const errors=violations(result);
-  assert(app.includes("state.openCardDetails.has(String(card.id)) ? `"),'closed details must stay lazy');
+  assert(detailsStayLazy(app),'closed details must stay lazy');
   assert(!files.some(f=>/psa-mapping-review|psa-history|performance-(?:guard|history)|scheduled-cycle/.test(f)),'raw audit/history must not become startup payload');
   return {generatedAt:new Date().toISOString(),environment:'Node.js same production calculation/index; not browser paint or gzip transfer',
     fixedQuery:'M2 110/080',repeats:3,settings:'production audit defaults / 119 days',...result,
@@ -98,4 +104,4 @@ if(require.main===module){
   if(result.fixedComparison.warnings.length)console.warn(`::warning::同条件の固定基準比性能悪化: ${result.fixedComparison.warnings.join(', ')}`);
   if(result.errors.length)process.exitCode=1;
 }
-module.exports={violations,measure,withEvaluationDate,startupFiles};
+module.exports={detailsStayLazy,violations,measure,withEvaluationDate,startupFiles};

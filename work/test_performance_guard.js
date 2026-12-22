@@ -1,5 +1,9 @@
 const assert=require('node:assert/strict');
-const {violations}=require('./measure_performance_guard');
+const fs=require('node:fs'),path=require('node:path');
+const {violations,detailsStayLazy}=require('./measure_performance_guard');
+const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+assert(detailsStayLazy(app),'the shipped app.js builds card details only while they are open');
+assert(!detailsStayLazy(app.replace(/(<div class="card-details-body">\s*)\$\{detailsOpen \? `/,'$1${true ? `')),'details that are always built must be rejected');
 assert.deepEqual(violations({searchMs:500},{maximum:{searchMs:500}}),[]);
 assert.equal(violations({searchMs:501},{maximum:{searchMs:500}}).length,1);
 assert.equal(violations({initialBytes:25000000},{maximum:{initialBytes:24000000}}).length,1);
