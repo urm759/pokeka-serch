@@ -49,7 +49,6 @@ const sheetLinks = analysisLinks(row('store-near', shared));
 assert.deepEqual(sheetLinks.map(({href, label}) => [href, label]), [
   [urlFor('priority', shared), 'リーリエのピッピ'],
   [urlFor('priority', shared), 'プライオリティ'], [urlFor('value', shared), 'バリュー'],
-  [urlFor('priority', shared), 'プライオリティ'], [urlFor('value', shared), 'バリュー'],
 ]);
 for (const link of sheetLinks.slice(1)) assert.equal(link.aria, `リーリエのピッピの${link.label}の分析を見る`);
 assert.deepEqual(analysisLinks(row('store-near', single)).map(link => link.href), [urlFor('priority', single)]);
