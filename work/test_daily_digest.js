@@ -591,6 +591,16 @@ for (const [roi, folds] of [[19.96, true], [20, true], [20.04, true], [20.06, fa
   assert.equal(/・詳しく<\/summary>.*ギリギリライン ¥9,000 で買っても .*¥3,000/.test(details), folds, `${roi}% folded`);
   assert.equal(row.split('で買っても').length - 1, 1, 'shown once');
 }
+// Owner 12-22: with two plans, a 20% line next to a plan whose profit is in view is shown too (リーリエのピッピex).
+for (const [other, inView] of [[25.9, 2], [20, 0], [null, 0]]) {
+  const row = helpers.storeSheetHtml({rows:[{id:'pair', name:'2プラン', buy:null, cap:null, rate:0.78, rateSource:'このカードのPSA公式実績', plans:[
+    {plan:'priority', label:'プライオリティ', limits:{stress:23474}, stressProfit:7260, stressRoi:20.0006},
+    {plan:'value', label:'バリュー', limits:{stress:28776}, stressProfit:other === null ? null : 8958, stressRoi:other},
+  ]}]}, []).match(/<li id="sheet-pair".*?<\/li>/)[0];
+  const [visible] = row.split('<details class="sheet-facts">');
+  assert.equal(visible.split('で買っても').length - 1, inView, `other plan ${other}%`);
+  assert.equal(row.split('で買っても').length - 1, other === null ? 1 : 2, 'each profit is shown once');
+}
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},

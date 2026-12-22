@@ -1073,14 +1073,15 @@ summary{cursor:pointer}
     });
     // Owner 12-21 / 12-22: the profit in view is the one at the ギリギリライン. Only rows at exactly 20% (the floor
     // that sets the line, already said once above the list) are folded; the profit at the online price is always folded.
+    // When another plan of the same card shows its profit, the 20% one stays in view too, so the two can be compared.
     function stressProfitHtml(p){
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
       return ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+
         (p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit))+'</b>（期待利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+p.stressRoi.toFixed(1)+'%</b>）</span>';
     }
     function atProfitFloor(p){return Number.isFinite(p.stressRoi)&&p.stressRoi.toFixed(1)==='20.0';}
-    function foldedStress(p,label){
-      var profit=atProfitFloor(p)?stressProfitHtml(p):'';
+    function foldedStress(p,label,showFloor){
+      var profit=atProfitFloor(p)&&!showFloor?stressProfitHtml(p):'';
       return profit?'<div class="sheet-lines">'+(label?label+'：':'')+'ギリギリライン '+yen(p.limits.stress)+profit+'</div>':'';
     }
     function currentEconomics(p,price){
@@ -1088,7 +1089,7 @@ summary{cursor:pointer}
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
         (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
     }
-    function planLines(p,limits,label,planLabel,store){
+    function planLines(p,limits,label,planLabel,store,showFloor){
       var range=p.minimumBuy>1?'対象買値 '+yen(p.minimumBuy)+'以上':'';
       var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
       store=p.store||store;
@@ -1097,7 +1098,7 @@ summary{cursor:pointer}
       var overLine=price&&Number.isFinite(limits.stress)&&p.buy>limits.stress;
       var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ギリギリライン超え）':'')+'</div>':'';
       return {
-        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+(atProfitFloor(p)?'':stressProfitHtml(p))+'</div>'+now+
+        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+(atProfitFloor(p)&&!showFloor?'':stressProfitHtml(p))+'</div>'+now+
           (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':''),
         folded:economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
       };
@@ -1157,10 +1158,11 @@ summary{cursor:pointer}
         Array.from(new Set(risks)).map(function(r){
           return /^挑戦枠のみ/.test(r)?'<span class="chip info">'+esc(r)+'</span>':warningChip(SHEET_RISK_IDS[r],r);
         }).join('');
+      var showFloor=plans.some(function(p){return stressProfitHtml(p)&&!atProfitFloor(p);});
       var planDisplay=(plans.length?plans:[x]).map(function(p){
         var planLabel=labels.get(p.plan)||'';
         var label=multi?'<strong class="chip '+planClass(p)+'">'+planLabel+'</strong>'+overDeclared(p)+singleSourceChip(p.singleSource)+' ':'';
-        return planLines(p,p.limits||limits,label,planLabel,x.store);
+        return planLines(p,p.limits||limits,label,planLabel,x.store,showFloor);
       });
       var lines=planDisplay.map(function(p){return p.visible;}).join('');
       var foldedEconomics=planDisplay.map(function(p){return p.folded;}).join('');
@@ -1169,7 +1171,7 @@ summary{cursor:pointer}
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
       var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
-      var details=foldedEconomics+plans.map(function(p){return foldedStress(p,labels.get(p.plan));}).join('');
+      var details=foldedEconomics+plans.map(function(p){return foldedStress(p,labels.get(p.plan),showFloor);}).join('');
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
