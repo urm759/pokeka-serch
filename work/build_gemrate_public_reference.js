@@ -56,7 +56,11 @@ function build(root=ROOT,store=path.resolve(root,'../private-research/gemrate'))
           const spec=JSON.parse(row.specEvidence);
           // Evidence annotations may be corrected without fabricating a new observation.
           // The current registry is validated above and the raw print is re-matched below.
-          if(spec.rule!=='reviewed-exact-identity-v1'||!require('./gemrate_reviewed_additions').sameIdentity(spec.review,additions.find(r=>r.cardId===row.cardId)))throw Error('Addition review mismatch');
+          const entry=additions.find(r=>r.cardId===row.cardId);
+          const exact=spec.rule==='reviewed-exact-identity-v1'&&require('./gemrate_reviewed_additions').sameIdentity(spec.review,entry);
+          // A previously parsed row can be reviewed later. Its raw source and
+          // counts have already been verified; require the exact mapping below.
+          if(!exact&&(spec.rule==='reviewed-exact-identity-v1'||!entry.evidence.some(e=>e.role==='retained-english-print')))throw Error('Addition review mismatch');
           const identity=JSON.parse(row.identity);
           const checked=require('./gemrate_reviewed_additions').mappings([{'Card #':identity[3],Name:identity[4],Parallel:identity[5]}],sidecar.context,[card],additions);
           if(checked.length!==1||checked[0].cardId!==row.cardId)throw Error('Addition identity review mismatch');

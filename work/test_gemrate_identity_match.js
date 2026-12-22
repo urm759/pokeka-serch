@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{printed,resolve}=require('./gemrate_identity_match'),{key}=require('./gemrate_csv_import');
+const assert=require('node:assert/strict'),{printed,resolve,matchesReviewedPrint}=require('./gemrate_identity_match'),{key}=require('./gemrate_csv_import');
 const context={grader:'PSA',language:'Japanese',set:'saved Japanese set',year:2021};
 const rows=[{'Card #':'071',Name:'Full Art/Leafeon V',Parallel:'Base'},
  {'Card #':'070',Name:'Full Art/Leafeon V',Parallel:'Base'},
@@ -55,4 +55,25 @@ for(const [setCode,denominator,number,name,en] of [
   assert.equal(resolve([row],context,[card,{...card,id:'duplicate'}],{...names,duplicate:translation},scope).review[0].reason,'ambiguous-catalog');
   assert.equal(resolve([row,row],context,[card],names,scope).review[0].reason,'multiple-source-specifications');
 }
+for(const [domestic,name,source,parallel] of [
+  ['SR: SA','Pikachu SR: SA','Full Art/Pikachu','Base'],
+  ['SSR','Pikachu SSR','Full Art/Pikachu','Base'],
+  ['(N) HR','Pikachu (N) HR','Full Art/Pikachu-Hyper','Base'],
+  ['BWR','Pikachu BWR','Pikachu','BW Rare'],
+  ['SAR仕様','Pikachu SAR Style','Pikachu','Base'],
+  ['R: マスターボールミラー','Pikachu R: Master Ball Mirror','Pikachu','Master Ball Reverse Holo'],
+]){
+  const card={name:`ピカチュウ ${domestic}[SV2a 094/165]`};
+  const english=`${name} [SV2a 094/165]`;
+  const scope={setCode:'SV2A',denominator:165};
+  const row={'Card #':'０９４／１６５',Name:source,Parallel:parallel};
+  assert(matchesReviewedPrint(card,english,row,scope),domestic);
+  for(const patch of [{'Card #':'094/166'},{'Card #':'094-A'},{Name:'Other Pokémon'},{Parallel:'Missing Texture'}]){
+    assert(!matchesReviewedPrint(card,english,{...row,...patch},scope),domestic);
+  }
+  assert(!matchesReviewedPrint(card,english,{...row,Name:source.endsWith('-Hyper')?source.replace(/-Hyper$/,''):source+'-Hyper'},scope));
+  assert(!matchesReviewedPrint(card,english.replace('SV2a','SV2D'),row,scope));
+}
+assert(!matchesReviewedPrint({name:'ゲンガー R:[SV2a 094/165]'},'Gengar R: Master Ball Mirror [SV2a 094/165]',
+  {'Card #':'094',Name:'Gengar',Parallel:'Master Ball Reverse Holo'},{setCode:'SV2A',denominator:165}));
 console.log('PASS GemRate exact Japanese set/number/name/finish, SA vs SR, duplicate candidates, foreign and persistent discrepancy hold');

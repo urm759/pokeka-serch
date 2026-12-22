@@ -118,7 +118,7 @@
       if(old?.retryAt>Date.parse(at)||old?.attemptDay===today&&old.attempts>=2)return false;
       if(failure){
         const lastFailure=Math.max(Date.parse(failure.at),Date.parse(old.expansionRetryStartedAt||failure.at));
-        if(untried||Date.parse(at)-lastFailure<14*DAY)return false;
+        if((untried&&!s.candidateCount)||Date.parse(at)-lastFailure<14*DAY)return false;
       }
       const last=old?.checkedDay||(old?.checkedAt&&day(old.checkedAt));
       if(s.provisional&&last)return false; // Collect one CSV while awaiting reconciliation.
@@ -127,18 +127,19 @@
       return Date.parse(today)-Date.parse(last)>=(s.cadenceDays??(weekly(s)?7:1))*DAY;
     });
     const oldest=(a,b)=>lastCheck(a).localeCompare(lastCheck(b));
-    const untriedExpansion=s=>isNewExpansion(s,state.sets?.[s.setCode])&&!failures.has(s.setCode);
+    const candidateCount=s=>isNewExpansion(s,state.sets?.[s.setCode])?s.candidateCount??0:0;
     // Keep the existing collection-only rotation at one check per day. Its
     // rechecks run before expansion and leave the new-set slot available.
     return due.filter(s=>
       (!baseCollection.has(s.setCode)||!baseCollectionDone)
       &&(!usesNewSetSlot(s,state.sets?.[s.setCode])||!newSetDone)).sort((a,b)=>
       (layered?lane(a)-lane(b):Number(b.cards>0)-Number(a.cards>0))
+      || candidateCount(b)-candidateCount(a)
+      || (candidateCount(a)?Number(failures.has(b.setCode))-Number(failures.has(a.setCode)):0)
       || (failures.has(a.setCode)&&failures.has(b.setCode)?
         day(failures.get(a.setCode).at).localeCompare(day(failures.get(b.setCode).at))
         || Number(confirmedName(b))-Number(confirmedName(a))
         || failures.get(a.setCode).at.localeCompare(failures.get(b.setCode).at):0)
-      || (untriedExpansion(a)&&untriedExpansion(b)?(b.candidateCount??0)-(a.candidateCount??0):0)
       || (a.provisional&&b.provisional?a.expansionRank-b.expansionRank:oldest(a,b))
       || Number(weekly(a))-Number(weekly(b))||(b.priority||0)-(a.priority||0)||a.setCode.localeCompare(b.setCode))[0]||null;
   }
