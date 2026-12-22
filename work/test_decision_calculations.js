@@ -188,6 +188,17 @@ assert.equal(initialOperational.previousDate, null);
 assert.equal(initialOperational.initialSafetyFactor, 1);
 assert.equal(initialOperational.smoothing, "平滑化なし");
 assert.notEqual(initialOperational.operational, 50000, "初回上限へ固定5万円を混入しない");
+{
+  // A higher theoretical cap never gives a lower operational cap, for any safety factor in use.
+  const cap = (theoreticalCap, initialSafetyFactor) => model.operationalCap({ theoreticalCap, history: [], config: { initialSafetyFactor } }).operational;
+  assert.deepEqual([28000, 29000, 30000].map((value) => cap(value, 0.9)), [25000, 25000, 25000]);
+  assert.equal(cap(97500, 0.9), 87500, "ほかの境目の上限は変えない");
+  for (const factor of [0.9, 1]) for (let value = 500, last = 0; value <= 200000; value += 500) {
+    const now = cap(value, factor);
+    assert(now >= last && now <= value, `上限の逆転 ${value} × ${factor}`);
+    last = now;
+  }
+}
 const loweredOperational = model.operationalCap({ theoreticalCap: 35000, history: [{ date: "2026-09-03", theoretical: 40000, operational: 40000 }] });
 assert.equal(loweredOperational.operational, 35000);
 assert.equal(loweredOperational.reason, "危険方向のため上限引き下げを即時反映");
