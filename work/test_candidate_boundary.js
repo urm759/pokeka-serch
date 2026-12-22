@@ -60,7 +60,8 @@ for (const change of [{candidateBoundary:false},{purchaseMode:'now'},{goConfiden
 state.specifiedImplicitInputs = ['roiInput'];
 assert.equal(candidateSearchResults([near]).boundary.size,0,'a new set of conditions starts with no history');
 assert.equal(fresh.goConfidence,'GO・確認済み','underlying card verdict is unmodified');
-assert.match(app,/onBoundary \? '<span class="candidate-boundary-badge">境目・下がり中/);
+assert.match(app, /boundary: onBoundary \|\| historyBoundary/);
+assert.match(app, /boundary: "条件の境目"/);
 assert.match(app,/const displayVerdict = onBoundary \|\| entryHeld \? "購入保留"/);
 assert.match(app,/if \(els.goCountStat\) els.goCountStat.textContent = fmt.format\(strict.filter/);
 

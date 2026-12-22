@@ -51,7 +51,7 @@ assert.equal(classes.confirmedLowRarity,1);assert.equal(classes.unclassified,1,'
 const fs=require('node:fs'),vm=require('node:vm'),app=fs.readFileSync('app.js','utf8');
 const fragment=app.slice(app.indexOf('const psaPopGlanceCache='),app.indexOf('// Presentation only:'));
 const ctx=vm.createContext({Date,Map,Set,gemRatePopGlance:()=>null,fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:s=>String(s),state:{psaSpecificationHeld:{}},document:{}});
-vm.runInContext(fragment+'\nglobalThis.api={psaPopGlance,cache:psaPopGlanceCache};',ctx);
+vm.runInContext(app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('function formatDuration('))+fragment+'\nglobalThis.api={psaPopGlance,cache:psaPopGlanceCache};',ctx);
 const c2={id:'display',official:official(120)};
 ctx.api.cache.set(c2.id,{at:c2.official.f,ten:120,k:require('./build_psa_pop_glance').sourceKey(c2.official),windows:[[20,100,2,new Date(end-2*DAY).toISOString(),0]],p:[0,0,0,0,0]});
 const html=ctx.api.psaPopGlance(c2,false,end);

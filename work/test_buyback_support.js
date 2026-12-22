@@ -79,7 +79,7 @@ assert.equal(issue({name:'プロモ 電話抽選100名限定配布品'},'電話�
 assert.notEqual(builder.physicalKey({...card,name:'電話抽選100名限定'}),builder.physicalKey({...card,name:'電話抽選50名限定'}));
 assert.equal(issue({name:'フクオカのピカチュウ P [SV-P 289](スペシャルBOX「ポケモンセンターフクオカ」)'},'フクオカのピカチュウ(PROMO)'),true,'a card included in a box is not the sealed box itself');
 for(const file of ['.github/workflows/daily-fast-update.yml','.github/workflows/priority-price-refresh.yml','.github/workflows/safe-checkpoint-backfill.yml'])assert(fs.readFileSync(file,'utf8').includes('test_buyback_support.js'));
-assert(fs.readFileSync('app.js','utf8').includes("state.openCardDetails.has(String(card.id)) ? buybackSupportHtml(card,true) : ''"),'detail generation lazy');
+assert.match(fs.readFileSync('app.js','utf8'), /card-details-body">\s*\$\{detailsOpen \? `[\s\S]*?cardSection\("買取倍率と照合根拠", buybackSupportHtml\(card, true\)/, 'detail generation stays lazy');
 assert(fs.readFileSync('app.js','utf8').includes('card=state.cardById[id]'),'detail loader uses the established ID dictionary, not a Map');
 assert.equal(require('./buyback-source-permissions.json').sources['cardshop151-store'].status,'public-page');
 assert(fs.readFileSync('.github/workflows/daily-fast-update.yml','utf8').includes('work/buyback-price-observations.json'),'normal daily publication must retain genuine observed quote history');
@@ -95,7 +95,7 @@ assert.deepEqual(m.buybackSupport(compact,'fixture','all',[],now,10000,card.iden
 const vm=require('node:vm'),app=fs.readFileSync('app.js','utf8');
 const context=vm.createContext({Date:class extends Date{static now(){return now;}},Map,WeakMap,JSON,Intl,explorationMetrics:m,
   fmt:new Intl.NumberFormat('ja-JP'),formatJstTimestamp:s=>s,escapeHtml:s=>String(s).replaceAll('<','&lt;')});
-vm.runInContext('const state={buybackObservationSummary:'+JSON.stringify(compact)+',buybackStoreMode:"all",selectedBuybackStores:[]};'
+vm.runInContext(app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('function formatDuration('))+'const state={buybackObservationSummary:'+JSON.stringify(compact)+',buybackStoreMode:"all",selectedBuybackStores:[]};'
   +app.slice(app.indexOf('function windowTrendMarkup('),app.indexOf('function pairedPriceTrendMarkup('))
   +app.slice(app.indexOf('const buybackSupportCache ='),app.indexOf('async function loadBuybackSupportDetail'))
   +'globalThis.render=buybackSupportHtml;',context);
@@ -107,8 +107,7 @@ const detail=context.render({...card,psa10:10000},true);
 assert.match(detail.replace(/<[^>]*>/g,''),/同店・他カードの通常倍率 0.800倍/);assert.match(detail,/通常比 \+12.5%/);assert.doesNotMatch(html,/同店内上位7.7%/);
 assert.match(html,/data-buyback-ratio="0.9"/);assert.match(detail,/data-buyback-ratio="0.8"/);
 assert.match(html,/採算用出口とは別/);
-const glance=app.slice(app.indexOf('const candidateGlance ='),app.indexOf('const row = { id: card.id, html:',app.indexOf('const candidateGlance =')));
-assert(glance.includes('${buybackSupportHtml(card)}'),'compact highest quote is visible without opening the card detail');
+assert.match(app,/cardSection\("買取店",[\s\S]*?cardSection\("買取倍率と照合根拠", buybackSupportHtml\(card, true\)/,'the buyback section shows the highest quote and its evidence once');
 console.log('PASS gross support: no costs; same-day proof/spec; own-excluded band/common baseline; null/small sample; high valid prices; missing/partial days; outlet selection and merchant dedupe; freshness; lazy details; acquisition priority only');
 
 vm.runInContext('globalThis.supportCacheProbe={read:cardBuybackSupport,put:(id,rows)=>buybackSupportDetails.set(id,rows)}',context);

@@ -23,9 +23,9 @@ const source = fields => capture([card], new Map(fields ? [[card.id, fields]] : 
 const context = vm.createContext({
   explorationMetrics, fmt: new Intl.NumberFormat('ja-JP'), escapeHtml: String, TextEncoder, crypto: crypto.webcrypto,
   Date: class extends Date { static now() { return now; } },
-  formatJstTimestamp: value => value, state: { cardById: { [card.id]: card } },
+  state: { cardById: { [card.id]: card } },
 });
-vm.runInContext(getDisplay, context);
+vm.runInContext(section('function formatJstTimestamp(', 'function formatDuration(') + getDisplay, context);
 const read = (receipt, summary, selected = card, at = now) => context.psa10Trade30Display(selected, receipt, summary, identity(selected), at);
 function both(selected, trade, label, note) {
   for (const kind of ['activity', 'audit']) {
@@ -37,7 +37,7 @@ function both(selected, trade, label, note) {
 }
 
 const zero = read(source({ p10tv30: 0 }));
-both(card, zero, '0件', 'みんトレ集計・確認 ' + observedAt);
+both(card, zero, '0件', 'みんトレ集計・確認 2026-11-30');
 assert.match(context.psa10Trade30Markup(card, zero, 'listing'), /出品最安の参考値・30日取引0件/);
 assert.equal(context.psa10Trade30Markup({ ...card, snkPsa10Count: 2 }, zero, 'listing'), '');
 const old = { tradeDemand: { sourceUrl, times: [previousAt], cards: { [card.id]: [null, 7, 0] } } };
@@ -45,9 +45,9 @@ both(card, read(source({ p10tv7: 0 })), '未取得', '原票に30日項目なし
 both(card, read(source(null)), '未取得', '一括原票にカードなし');
 both(card, read(source({ p10tv30: 0 }), old, { ...card, identityReviewRequired: true }), '未取得', 'カード仕様の照合保留');
 both(card, read(source({ p10tv30: 0 }), old, { ...card, identityKey: 'different' }), '未取得', 'カード仕様の照合保留');
-both(card, read(source({ p10tv7: 0 }), old), '7件', `過去の集計（${previousAt}）`);
-both(card, read(source({ p10tv30: 0 }), old, card, now + 3 * day), '0件', `過去の集計（${observedAt}）`);
-both(card, read(source({ p10tv30: 12 }), old), '12件', 'みんトレ集計・確認 ' + observedAt);
+both(card, read(source({ p10tv7: 0 }), old), '7件', '過去の集計（2026-11-27）');
+both(card, read(source({ p10tv30: 0 }), old, card, now + 3 * day), '0件', '過去の集計（2026-11-30）');
+both(card, read(source({ p10tv30: 12 }), old), '12件', 'みんトレ集計・確認 2026-11-30');
 both(card, read(source({ p10tv30: null })), '未取得', '原票の30日件数が無効');
 both(card, read(source({ p10tv30: 0 }), old, card, now - day), '未取得', '一括原票を確認できませんでした');
 both(card, read(source({}), null, { ...card, p10tv30: 8 }), '未取得', '保存値 8件（確認根拠未取得）');
