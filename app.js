@@ -7411,7 +7411,7 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
   ];
   const notes = [...new Set([exploration.reason, ...(exploration.warnings || []), ...(guide.reasons || []), ...(guide.warnings || [])].filter(Boolean))];
   return `<table class="card-key-table"><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join("")}</tbody></table>
-    <small>ギリギリラインは条件（期待利益率など）を満たすいちばん高い買値で、日報と同じ。想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。</small>
+    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率などの条件を守れる上限（日報と同じ）。</small>
     ${limitDisplay.currentCapNote ? `<small>${escapeHtml(limitDisplay.currentCapNote)}</small>` : ""}
     ${notes.length ? `<small>${notes.map(escapeHtml).join("／")}</small>` : ""}`;
 }
