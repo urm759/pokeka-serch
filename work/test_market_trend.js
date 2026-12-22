@@ -289,10 +289,6 @@ async function test() {
     longReadyFrom: '2027-02-27', midRead: '中期・長期で PSA10 の伸びが鈍化（底の印の材料）' },
     previousGrading: { asOf: '2026-12-13', cards: 900, pacePct: -10.2, submittedPacePct: -8.7, gemRateWeek: 80.5 } } });
   // 12-17 利用者「シンプルに」：小さな表1つ（行＝提出・PSA10・PSA10率、列＝7日・短期・中期・長期）。
-  // Owner 12-22: one card's "+0.8%" needs a yardstick, so the middle and the quarter lines sit under the grading table.
-  assert.doesNotMatch(gradingHtml, /growth-yardstick/, 'no yardstick without the comparison');
-  const yardHtml = await render({ ...next, market: { ...next.market, grading, growthBaseline: { cards: 142, low: 1, median: 1.7, high: 2.5 } } });
-  assert.match(yardHtml, /PSA10の増え方の目安（1か月）<\/strong>真ん中 .*?\+1\.7%.*?・.*?\+1%.*? 以下は少なめ・.*?\+2\.5%.*? 以上は多め<\/p>/);
   assert.match(gradingHtml, /<strong>鑑定<\/strong> <small>世界・GemRate 922枚（対象増）・12\/14まで<\/small>/);
   assert.match(gradingHtml, /<tr><th scope="row">提出<small class="now">7日 \+16,686<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -8\.7%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11\.3%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -29\.3%<small class="prov">仮<\/small><\/td><td class="flow" title="10\/31〜11\/14 141\.4 → 30日 100 → 7日 91\.3（30日＝100）"><span><i style="height:24px"><\/i><i style="height:17px"><\/i><i class="now" style="height:15px"><\/i><\/span><\/td><\/tr>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
@@ -307,6 +303,10 @@ async function test() {
   assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
   assert.doesNotMatch(gradingHtml, /trend-chips/);
+  // Owner 12-22: one card's "+0.8%" needs a yardstick, so the middle and the quarter lines sit under the grading table.
+  assert.doesNotMatch(gradingHtml, /growth-yardstick/, 'no yardstick without the comparison');
+  const yardHtml = await render({ ...next, market: { ...next.market, grading, growthBaseline: { cards: 142, low: 1, median: 1.7, high: 2.5 } } });
+  assert.match(yardHtml, /PSA10の増え方の目安（1か月）<\/strong>真ん中 .*?\+1\.7%.*?・.*?\+1%.*? 以下は少なめ・.*?\+2\.5%.*? 以上は多め<\/p>/);
   const sameDate = await render({ ...next, market: { ...next.market, grading, previousGrading: { asOf: '2026-12-14', cards: 922 } } });
   assert.doesNotMatch(sameDate, /対象増/, 'no note while the card set is unchanged');
   console.log('PASS market trend: historical dates, paired domestic metrics, phases, weekly digest and publication');
