@@ -26,8 +26,8 @@ assert.match(markup, /<label class="inline-check diagnostic-control" for="diagno
 assert(!/<label class="control control-wide">[\s\S]*?<label class="inline-check"/.test(markup), "検索欄のラベルを入れ子にしない");
 assert(markup.indexOf('class="quick-presets"') < markup.indexOf('id="candidateList"'));
 assert(markup.includes('class="advanced-filters primary-settings"'));
-assert(app.includes('aria-label="仕入れ判断の要点"'));
-assert(app.includes('購入先確認済み・今すぐ仕入れ候補'));
+assert(app.includes('class="look-conclusion"'));
+assert(app.includes('上限内の在庫を確認済み'));
 assert(app.includes('プリセットのみ ${fmt.format(audit.presetOnly)} → 追加条件後 ${fmt.format(audit.final)}件'));
 assert(app.includes('推奨仕入れ値ではありません'));
 assert(app.includes('${purchaseSummaryPanel}') && app.includes('class="card-details"'));

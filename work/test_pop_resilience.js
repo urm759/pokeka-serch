@@ -9,7 +9,7 @@ function setup(fetch){
     fmt:new Intl.NumberFormat('ja-JP'),escapeHtml:String,state:{psaSpecificationHeld:{}},document:{querySelectorAll:()=>[]},
     window:{GemRatePopModel:require('../gemrate-pop-model')},uiDataManifest:{revision:'v1',hashes:{},referenceDisplayIds:[]},uiFetchCache:new Map(),uiLoadMetrics:[],loadedDataRevision:0,uiDataInvalid:false,
     els:{catalogCoverageSummary:{}},performance:{now:()=>0,getEntriesByName:()=>[]},fetch});
-  vm.runInContext(fetchCode+'\n'+gemrate+'\n'+glance+'\nglobalThis.api={ensurePsaPopGlance,psaPopGlance,sourceKey:psaPopSourceKey,cache:psaPopGlanceCache};',ctx);return ctx;
+  vm.runInContext(app.slice(app.indexOf('function formatJstTimestamp('),app.indexOf('function formatDuration('))+fetchCode+'\n'+gemrate+'\n'+glance+'\nglobalThis.api={ensurePsaPopGlance,psaPopGlance,sourceKey:psaPopSourceKey,cache:psaPopGlanceCache};',ctx);return ctx;
 }
 const response=(value,ok=true)=>({ok,status:ok?200:404,url:'https://test.local/data.json',text:async()=>typeof value==='string'?value:JSON.stringify(value)});
 (async()=>{

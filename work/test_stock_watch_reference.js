@@ -22,24 +22,24 @@ const availableComparison = {...actual, price: 13000, headroom: explorationMetri
 
 const helpers = app.slice(app.indexOf('function candidateStockPolicy('), app.indexOf('function computeCardSearchExclusions('));
 const stockNote = app.match(/const stockNote = ([^\r\n]+);/);
-const stockNoteMarkup = app.match(/(\$\{stockNote \? `<p class="look-stock-note">[^\r\n]+)/);
-assert(stockNote && stockNoteMarkup, 'stock watch appears in the shared card body outside the folded details');
+const cautions = app.slice(app.indexOf('function cardCautionsMarkup('),app.indexOf('function lookVerdict('));
+assert(stockNote && app.indexOf('${cautions.header}') >= 0 && app.indexOf('${cautions.header}') < app.indexOf('<details class="card-details"'), 'stock watch stays outside folded details');
 const {filterPrice, renderBadge} = vm.runInNewContext(
-  helpers + '\n({filterPrice: stockWatchFilterPrice, renderBadge: (card, soldBasis = null) => { const stockNote = '
-    + stockNote[1] + '; return `' + stockNoteMarkup[1] + '`; }})',
+  helpers + cautions + '\n({filterPrice: stockWatchFilterPrice, renderBadge: (card, soldBasis = null) => { const stockNote = '
+    + stockNote[1] + '; return cardCautionsMarkup("fixture", {stockNote, buyWarnings:[], warnings:[], marketWarnings:[]}).header; }})',
   {state, explorationMetrics, escapeHtml: String, Date: {now: () => now}, purchaseExploration: row => row === available ? availableComparison : actual},
 );
 assert.equal(filterPrice(card), actual);
-assert.equal(renderBadge(card), '');
+assert.doesNotMatch(renderBadge(card), /class="caution"/);
 state.stockWatchReference = true;
 const reference = filterPrice(card);
 assert.equal(reference.price, 15000);
 assert.equal(reference.cap, actual.cap);
 assert.equal(reference.headroom, explorationMetrics.percent(actual.cap, 15000));
-assert.equal(renderBadge(card), `<p class="look-stock-note">${watchLabel}</p>`);
-assert.equal(renderBadge(card, {onlineUnavailable: true}), '<p class="look-stock-note">通販在庫なし・店頭で確認</p>');
+assert.match(renderBadge(card), new RegExp(`<li class="caution"[^>]*><span>${watchLabel}</span>`));
+assert.match(renderBadge(card, {onlineUnavailable: true}), /<li class="caution"[^>]*><span>通販在庫なし・店頭で確認<\/span>/);
 assert.equal(filterPrice(available), availableComparison);
-assert.equal(renderBadge(available), '');
+assert.doesNotMatch(renderBadge(available), /class="caution"/);
 for (const included of [
   [first],
   [first, shopQuote('cardrush-pokemon.jp', 18000)],
@@ -47,10 +47,10 @@ for (const included of [
 ]) {
   const insufficient = {priceAggregation: {value: 15000, included}};
   assert.equal(filterPrice(insufficient), actual);
-  assert.equal(renderBadge(insufficient), '');
+  assert.doesNotMatch(renderBadge(insufficient), /class="caution"/);
 }
 state.actualPurchaseMax = null;
-assert.equal(renderBadge(card), '', 'no badge without a purchase price or headroom filter');
+assert.doesNotMatch(renderBadge(card), /class="caution"/, 'no badge without a purchase price or headroom filter');
 
 const url = new URL(specifiedUrl);
 url.searchParams.set('purchaseMax', '16000');

@@ -152,7 +152,7 @@ const api = vm.runInContext(source.split("// Browser event bindings start here;"
   scheduleCatalogQueryLoad = () => {};
   searchProfitView = card => ({ purchasePrice: card.testBuy });
   psaPlanProblem = () => null;
-  ({state, cardSearchExclusions, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario,
+  ({state, cardSearchExclusions, compactStatsHtml, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario,
     tolerableMarketDecline, buildShareUrl, readUrl, restoreQuickFilters, persistExplicitSearchSettings,
     syncFromUI, exportSearchCsv, importSearchCsv})
 `, context);
@@ -194,7 +194,8 @@ const plateau = api.marketDeclineScenario(shopCard, { purchasePrice: 0 }, at);
 assert(plateau.profitAt(65) > plateau.profitAt(99.9), "PSA9 falls with the scenario even after the PSA10 buyback reaches its floor");
 assert.equal(api.tolerableMarketDecline(plateau), 100);
 const plateauNote = api.dropGuardNoteHtml(shopCard, { purchasePrice: 0 });
-assert.match(plateauNote, /65%以上.*65%下落以降の買取想定額は固定/);
+assert.match(api.compactStatsHtml(shopCard, {purchasePrice:0}, {}), /耐えられる下落<\/dt><dd>65%以上/);
+assert.match(plateauNote, /65%下落以降の買取想定額は固定/);
 assert.doesNotMatch(plateauNote, /100%まで/);
 state.dropGuard = "off";
 Object.assign(state, { exitPolicy: "marketplace", saleExtraCost: 0, storeTravelCost: 0, buybackDeductionRate: 0 });
@@ -215,7 +216,7 @@ state.dropGuard = "a";
 assert.deepEqual(matches(), ["medium", "strong", "unknown", "no-date"]);
 state.dropGuard = "b";
 assert.deepEqual(matches(), ["strong", "unknown"]);
-assert.match(api.dropGuardNoteHtml(candidates[3], { purchasePrice: 6840 }), /算出不可（基準 58\.6%/);
+assert.match(api.dropGuardNoteHtml(candidates[3], { purchasePrice: 6840 }), /下落ガード 基準 58\.6%/);
 assert.match(api.dropGuardNoteHtml(candidates[4], { purchasePrice: 5850 }), /基準 35\.7%・発売日不明/);
 state.dropGuardRecoveryRecent = liveRecovery;
 assert.deepEqual(matches(), ["medium", "strong", "unknown"], "B uses A for a fast and held recovery");

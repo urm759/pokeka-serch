@@ -24,8 +24,8 @@ function section(from, until) {
 vm.runInContext(section('buildScenarioInput', 'buildSupplyPipeline')
   + section('storeBuybackExitUsable', 'currentMarketView')
   + section('signedExpectedMoney', 'buyLimitText')
-  + section('recentReleaseWarning', 'favoriteCards'), context);
-const { recentReleaseWarning, marketDeclineWarning, weeklyPsa10RiseWarning, cardMarketWarnings, marketWarningsHtml } = context;
+  + section('recentReleaseWarning', 'favoriteCards') + section('cardCautionsMarkup', 'lookVerdict'), context);
+const { recentReleaseWarning, marketDeclineWarning, weeklyPsa10RiseWarning, cardMarketWarnings, cardCautionsMarkup } = context;
 
 const release = (rd, date = today) => recentReleaseWarning({ catalogCompletion: { rd, ry: 2025 } }, date);
 assert.equal(release('2025-06-02'), null);
@@ -80,11 +80,15 @@ state.saleExtraCost = 0;
 
 const warnings = cardMarketWarnings(card, { purchasePrice: 6840 }, at);
 assert.equal(warnings.length, 3);
-const warningMarkup = marketWarningsHtml(warnings);
-assert.equal([...warningMarkup.matchAll(/<summary>/g)].length, 3);
-assert.equal([...warningMarkup.matchAll(/1回の値下がり局面に基づく参考の注意です。/g)].length, 3);
-assert.equal(marketWarningsHtml([]), '');
-assert.match(source, /lookWarningMarkup\(buyWarnings, card.id, compact\?\.periodWarning\)[\s\S]*?marketWarningsHtml\(marketWarnings\)[\s\S]*?<details class="card-more"/);
-assert.equal([...source.matchAll(/marketWarningsHtml\(marketWarnings(?:[,)])/g)].length, 1);
+const {header:warningMarkup, evidence} = cardCautionsMarkup("fixture", {buyWarnings:[], warnings:[], marketWarnings:warnings});
+assert.doesNotMatch(warningMarkup, /<details\b/);
+for (const warning of warnings) {
+  assert(warningMarkup.includes(warning.label));
+  assert(warningMarkup.includes(warning.evidence));
+  assert(evidence.includes(warning.evidence));
+}
+assert.match(source, /const marketWarnings = rawMode \? \[\] : cardMarketWarnings\(card, chosenProfit, marketConfirmedAt\)/);
+assert.match(source, /cardCautionsMarkup\(card.id,[\s\S]*?marketWarnings, psa9Loss[\s\S]*?\$\{cautions.header\}[\s\S]*?<details class="card-details"/);
+assert.match(source, /for \(const warning of marketWarnings\) add\(warning.label, warning.evidence\)/);
 assert.match(html, /styles\.css\?v=2026\d{4}-[a-z0-9-]+"/, 'the stylesheet carries a cache-busting version');
 console.log('PASS market warning boundaries, missing and mismatched evidence, existing exit models, and card markup');
