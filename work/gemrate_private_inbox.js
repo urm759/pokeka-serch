@@ -63,7 +63,7 @@ function validate(sidecar,bytes,store,root=ROOT) {
     let ten=0,all=0;
     for(const row of rows){const a=csv.count(row[gems]),b=csv.count(row[total]);if(a===null||b===null||a>b)throw Error('CSV set counts invalid');ten+=a;all+=b;}
     if(ten!==proof.setTotals.psa10||all!==proof.setTotals.total)throw Error('CSV/set page totals mismatch');
-    return {context,setCode:s.setCode,denominator:s.denominator,...(candidate?{provisional:true}:{}),
+    return {context,setCode:s.setCode,denominator:s.denominator,...(candidate?{provisional:true}:{}),...(s.printRules?{printRules:s.printRules}:{}),
       ...(s.printedSetCode?{printedSetCode:s.printedSetCode}:{}),...(matcher.promoScope(s)?{promoCampaign:s.promoCampaign}:{})};
   }
   // Keep the original S6a proof path intact; new sets require the registry above.
