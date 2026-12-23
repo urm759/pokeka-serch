@@ -118,7 +118,24 @@ function build(root, digest, owners, previousSheet, previousDate) {
     const singleSources = p.id === owner?.id ? (owner.storeSheetSingleSources || []).filter(c => !candidateIds.has(c.id)) : [];
     return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}}), singleSources};
   });
-  return assemble(root, {...digest, profiles}, profileLimits, previousSheet, previousDate);
+  const result = assemble(root, {...digest, profiles}, profileLimits, previousSheet, previousDate);
+  if (!result) return result;
+  const missing = missingCandidates(digest.profiles, profileLimits, result.rows);
+  return missing.length ? {...result, missing} : result;
+}
+
+// Owner 12-23: a card can stay in the owner's candidates while its row leaves the sheet, and nothing said so.
+// The headline names every such card with the reason, for as long as it lasts.
+function missingCandidates(profiles, profileLimits, rows) {
+  const plansOnSheet = new Map(rows.map(row => [row.id, new Set(row.plans.map(p => p.plan))]));
+  return profiles.filter(p => /^user-/.test(p.id || '')).flatMap(p => {
+    const plan = submissionPlan(p);
+    return (p.candidates || []).filter(c => !plansOnSheet.get(c.id)?.has(plan)).map(c => {
+      const lines = profileLimits.get(p.id)?.[c.id], line = lines?.uncheckedStress, minimumBuy = lines?.minimumBuy;
+      return {id: c.id, name: c.name, profile: p.id, ...(line > 0 && {line}), ...(minimumBuy > 1 && {minimumBuy}),
+        reason: !lines || line === undefined ? 'unchecked' : !(line > 0) ? 'no-line' : line < minimumBuy ? 'below-minimum' : 'conditions'};
+    });
+  });
 }
 
 function assemble(root, digest, profileLimits = new Map(), previousSheet, previousDate) {
@@ -269,4 +286,4 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, assemble, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };
+module.exports = { build, assemble, missingCandidates, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };

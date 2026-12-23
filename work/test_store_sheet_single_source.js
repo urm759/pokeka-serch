@@ -62,11 +62,39 @@ try {
   const nextDay = sheet.build(root, {...digest, date: '2026-12-22'}, owners, updated, digest.date);
   assert.equal(nextDay.rows.find(row => row.id === one.id).singleSourceAdded, undefined);
 
+  // Owner 12-23: a candidate whose buy line fell under the plan's minimum buy leaves the sheet; the headline says why.
+  assert.equal(baseline.missing, undefined, 'nothing is reported while every candidate has its row');
+  const dropped = {id: 'dropped', name: 'マリィの練習 [S-P 140](プロモーションカード)', buy: 7700, cap: null};
+  const lacking = lines => sheet.build(root, {...digest, profiles: [{...profile, candidates: [regular, dropped]}]},
+    new Map([['value', {...owner, rows: [...owner.rows, {...dropped, qualified: true}], storeSheetSingleSources: [],
+      storeSheetLimits: {regular: one.limits, ...(lines && {dropped: {store: null, online: null, stress: null, cap: null, ...lines}})}}]]));
+  const below = lacking({uncheckedStress: 5500, minimumBuy: 5934});
+  assert.deepEqual(below.rows.map(row => row.id), ['regular']);
+  assert.deepEqual(below.missing, [{id: 'dropped', name: dropped.name, profile: 'user-value', line: 5500, minimumBuy: 5934, reason: 'below-minimum'}]);
+  assert.equal(lacking({uncheckedStress: 0, minimumBuy: 5934}).missing[0].reason, 'no-line');
+  assert.equal(lacking({uncheckedStress: 8000, minimumBuy: 5934}).missing[0].reason, 'conditions');
+  assert.equal(lacking(null).missing[0].reason, 'unchecked');
+  assert.equal(lacking({stress: 7000, minimumBuy: 5934}).missing, undefined, 'a card on the sheet is not reported');
+
   const html = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
   const js = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)[1];
   const renderSheet = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) +
     'return storeSheetHtml;})()', {URL});
   const rendered = renderSheet(updated, [profile]);
+  const renderHeadline = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) + 'return headlineHtml;})()', {URL});
+  const named = {...profile, name: 'マイ条件・バリュー', count: 2};
+  const headline = storeSheet => renderHeadline({...digest, storeSheet}, [named], new Map(), new Map());
+  assert.match(headline(below), /候補だが早見表に無い<\/b> <a [^>]*card=dropped[^>]*>マリィの練習 140<\/a> <small>バリュー<\/small>（ギリギリライン ¥5,500 が買値の下限 ¥5,934 より低い）<\/div><\/li>/);
+  assert.doesNotMatch(headline(baseline), /早見表に無い/);
+  // Owner 12-23: with many cards every name stays in view and only the reasons are folded.
+  const many = n => headline({...below, missing: Array.from({length: n}, (_, i) => ({...below.missing[0], id: 'm' + i, name: 'カード' + i}))});
+  const [front, folded] = many(5).match(/<div class="change-line info"><b>候補だが早見表に無い 5枚<\/b>(.*?)<\/div>/)[1].split('<details class="change-more"><summary>理由を見る</summary>');
+  for (let i = 0; i < 5; i++) {
+    assert.match(front, new RegExp('card=m' + i + '[^>]*>カード' + i + '</a>'));
+    assert.match(folded, new RegExp('<span class="change-row">カード' + i + ' <small>バリュー</small>（ギリギリライン'));
+  }
+  assert.doesNotMatch(front, /買値の下限/);
+  assert.doesNotMatch(many(3), /change-more/);
   const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
   assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
