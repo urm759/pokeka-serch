@@ -62,7 +62,7 @@ function gemRateNames(card, reviewed, [setCode, number, denominator]) {
 function build() {
   const catalog = read('data/pokemon-cards.json');
   const english = read('work/snkr_english_names.json').cards;
-  const pokedataSets = read('work/pokedata-link-sets.json').sets;
+  const pokedataSets = read('work/pokedata-link-map.json').sets;
   const reviewed = new Map(read('work/gemrate-reviewed-additions.json').cards.map(row => [row.cardId, row]));
   const setNames = new Map(read('work/gemrate-reviewed-sets.json').sets
     .filter(set => set.language === 'Japanese' && set.setCode && set.denominator)
