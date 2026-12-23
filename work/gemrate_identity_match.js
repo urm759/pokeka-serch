@@ -1,11 +1,12 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v10';
+const VERSION='exact-set-number-name-rarity-parallel-v11';
 // Saved CSVs are matched again when this or the registration of their own set changes. Raise it only for a change that
 // can affect a set whose registration stays the same: matching every saved CSV again takes longer than one hourly run.
 // v7 and v8 added opt-in rules only, so just the sets that switched one on are matched again.
 // v9 reads two more ways of writing a promo number; a promo page only takes the numbers listed in its registration.
 // v10 reads "1st Edition-Ultra Rare"; only a set registered with that label and firstEdition uses it.
+// v11 adds the opt-in rule 'pack' and the code of the Extra Regulation Box, which no set used before.
 const RECHECK='exact-set-number-name-rarity-parallel-v6';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
@@ -41,7 +42,9 @@ function printed(name) {
   const promo=label.match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*(?:\/\s*(?:\d+|\1)\s*)?\]/i);
   // The same promo number written the other way round: [323 S-P], [030/XY-P].
   const turned=!m&&!promo?label.match(/\[\s*(\d+)\s*[\/ ]\s*([a-z0-9]+-P)\s*\]/i):null;
-  return m?{set:normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}
+  // The Extra Regulation Box numbers its 48 cards once, but labels some BW and some XY. The provider has one page for it.
+  const box=m&&Number(m[3])===48&&/^(?:BW|XY)$/i.test(m[1])&&/エクストラレギュレーションBOX|Extra Regulation Box/i.test(label);
+  return m?{set:box?'exbox':normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}
     :turned?{set:normalizedSetCode(turned[2]),number:Number(turned[1]),denominator:null}:null;
 }
 // These provider labels describe specific prints. Apply them only to the
@@ -84,9 +87,11 @@ const promoParallels=c=>c?.parallels??(c?.parallel?[c.parallel]:[]);
 const promoPrint=(c,number)=>c?.prints?.[number]??null;
 function validPrints(c){return c.prints===undefined||Object.entries(c.prints).every(([n,label])=>c.numbers.includes(Number(n))&&promoParallels(c).includes(label));}
 function promoScope(s){return s?.denominator===null&&/-P$/i.test(s.setCode||'')&&s.promoCampaign?.domesticMarker&&promoParallels(s.promoCampaign).length>0&&Array.isArray(s.promoCampaign.numbers)&&s.promoCampaign.numbers.length>0&&new Set(s.promoCampaign.numbers).size===s.promoCampaign.numbers.length&&s.promoCampaign.numbers.every(Number.isSafeInteger)&&validPrints(s.promoCampaign);}
+// pack: two packs share one set code and one set size (XY8). Only cards whose domestic name states this pack count.
+const inPack=(card,rules)=>!rules?.pack||String(card.name).includes(rules.pack);
 function eligibleCard(card,scope){const variant=require('./card_identity').canonicalIdentity(card).variant,p=printed(card.name);return promoScope(scope)?p?.set===normalizedSetCode(scope.setCode)&&scope.promoCampaign.numbers.includes(p.number)
   &&(promoPrint(scope.promoCampaign,p.number)?!variant||variant==='promo'||variant===MIRROR:variant==='promo'&&String(card.name).includes(scope.promoCampaign.domesticMarker))
-  :!variant||variant===MASTER&&scope.printRules?.masterBall===true||[POKE,MIRROR].includes(variant)&&variant===scope.printRules?.reverseHolo||variant===MIRROR&&scope.printRules?.reverseFoil===true||variant===FIRST&&scope.printRules?.firstEdition===true||variant==='sar-style'&&scope.printRules?.secretBase==='any';}
+  :inPack(card,scope.printRules)&&(!variant||variant===MASTER&&scope.printRules?.masterBall===true||[POKE,MIRROR].includes(variant)&&variant===scope.printRules?.reverseHolo||variant===MIRROR&&scope.printRules?.reverseFoil===true||variant===FIRST&&scope.printRules?.firstEdition===true||variant==='sar-style'&&scope.printRules?.secretBase==='any');}
 // Print rules are switched on per reviewed set, never by default. Set, number, denominator and name must still agree.
 // masterBall: the provider's own "Master Ball Reverse Holo" row is the domestic master ball mirror.
 // secretBase: older sets have no parallel label for prints numbered above the set size. Accepted only when the
@@ -130,7 +135,7 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
   const byNumber=new Map(),set=normalizedSetCode(setCode),printCount=new Map(),baseRows=new Map(),firstRows=new Map();
   const slot=(number,variant)=>number+(variant===MASTER||/ball-mirror$|^mirror$|^first-edition$/.test(variant)?'|'+variant:'');
   if(!promo&&printRules){
-    for(const c of cards){const p=printed(c.name);if(c.language!=='ja'||p?.set!==set||p.denominator!==denominator)continue;
+    for(const c of cards){const p=printed(c.name);if(c.language!=='ja'||p?.set!==set||p.denominator!==denominator||!inPack(c,printRules))continue;
       const k=slot(p.number,identityOf(c).variant);printCount.set(k,(printCount.get(k)||0)+1);}
     for(const r of rows){const m=r.Parallel==='Base'?baseRows:r.Parallel===FIRST_ROW?firstRows:null;
       if(m&&/^\d+$/.test(r['Card #']))m.set(Number(r['Card #']),(m.get(Number(r['Card #']))||0)+1);}
