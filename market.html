@@ -35,8 +35,8 @@ h3{font-size:14px;margin:12px 0 2px}
 .legend i.box{height:10px}
 .chart{position:relative}
 .chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
-.chart text{font-size:10px;fill:var(--muted)}
-.readout{min-height:1.4em;font-size:12px;font-variant-numeric:tabular-nums;margin:2px 0 0}
+.chart text{font-size:11px;fill:var(--muted)}
+.readout{min-height:1.4em;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 0}
 .readout b{font-weight:600}
 .band{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--card)}
 .band i{display:block;height:100%}
@@ -44,6 +44,9 @@ h3{font-size:14px;margin:12px 0 2px}
 .wait{color:var(--muted);font-size:13px}
 #market-toc{display:flex;flex-wrap:wrap;gap:3px 5px;margin:0 0 8px}
 #market-toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
+.fold{margin:0 0 12px}
+.fold>summary{min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--accent);font-weight:600;cursor:pointer}
+.fold[open]>summary{margin-bottom:10px}
 [id]{scroll-margin-top:16px}
 .chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .chart-role{display:block;width:fit-content;max-width:100%;margin:0 0 8px;padding:2px 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600}
@@ -75,23 +78,37 @@ h3{font-size:14px;margin:12px 0 2px}
 
   // 折れ線：dates は日付の列、series は {label, color, values}（日付と同じ長さ、値がない日は null）。
   // 横軸は実際の日付の間隔（記録が抜けた日は線を切る）。指でなぞると、その日の値を下に出す。
+  // 目盛りは 1・2・5 の倍数のきりのいい値だけ（2〜6本）。
+  function niceTicks(lo,hi,whole){
+    var raw=(hi-lo)/4,power=Math.pow(10,Math.floor(Math.log10(raw))),m=raw/power;
+    var step=(m<=1.5?1:m<=3?2:m<=7?5:10)*power;if(whole)step=Math.max(1,step);
+    var digits=Math.max(0,-Math.floor(Math.log10(step)+1e-9)),ticks=[];
+    for(var k=Math.ceil(lo/step-1e-9);k*step<=hi+step*1e-9;k++)ticks.push(Number((k*step).toFixed(digits)));
+    return ticks;
+  }
   function lineChart(dates,series,opts){
     opts=opts||{};
-    var W=340,H=opts.height||150,L=34,R=8,T=8,B=18;
+    var W=340,H=opts.height||170,L=38,R=8,T=8,B=20;
     var maxGap=(opts.maxGapDays||3)*86400000;
     var times=dates.map(function(d){return Date.parse(d+'T00:00:00Z');});
     var t0=times[0],t1=times[times.length-1]||t0+1;
     var vals=[];series.forEach(function(s){s.values.forEach(function(v){if(Number.isFinite(v))vals.push(v);});});
     if(!vals.length)return '<p class="wait">まだ記録がありません。</p>';
     var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
-    if(opts.bars){hi=Math.max(1,hi);lo=-hi;}
+    var capped=false;
+    if(opts.bars){
+      // 1日だけ飛び出た日に合わせると、ふだんの動きがつぶれる。上位3%を除いた高さの1.5倍で切り、印を付ける。
+      var sorted=vals.slice().sort(function(a,b){return a-b;}),usual=sorted[Math.floor((sorted.length-1)*0.97)]*1.5;
+      if(usual>0&&hi>usual*1.3){hi=usual;capped=true;}
+      hi=Math.max(1,hi);lo=-hi;
+    }
     if(opts.zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}
     if(hi===lo){hi+=1;lo-=1;}
     var pad=(hi-lo)*0.08;hi+=pad;if(!(opts.zero&&lo===0)&&!opts.floor0)lo-=pad;if(opts.floor0)lo=Math.max(0,lo);
     var x=function(t){return t0===t1?(L+W-R)/2:L+(t-t0)/(t1-t0)*(W-L-R);};
     var y=function(v){return T+(hi-v)/(hi-lo)*(H-T-B);};
     var out='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(opts.label||'')+'">';
-    [hi-pad,(hi+lo)/2,lo+(opts.floor0||opts.zero&&lo===0?0:pad)].forEach(function(v){
+    niceTicks(lo,hi,opts.plain).forEach(function(v){
       out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'+
         '<text x="'+(L-4)+'" y="'+(y(v)+3).toFixed(1)+'" text-anchor="end">'+esc(signedAxis(v,opts))+'</text>';
     });
@@ -104,8 +121,9 @@ h3{font-size:14px;margin:12px 0 2px}
         var width=t0===t1?8:Math.min(8,(W-L-R)*86400000/(t1-t0)*0.8);
         s.values.forEach(function(v,i){
           if(!Number.isFinite(v))return;
-          var end=y(s.direction*v);
+          var over=capped&&v>hi,end=y(s.direction*(over?hi:v));
           out+='<rect x="'+(x(times[i])-width/2).toFixed(2)+'" y="'+Math.min(end,y(0)).toFixed(2)+'" width="'+width.toFixed(2)+'" height="'+Math.abs(end-y(0)).toFixed(2)+'" fill="'+s.color+'"/>';
+          if(over){var cx=x(times[i]),tip=end-s.direction*1,base=end+s.direction*6;out+='<polygon points="'+cx.toFixed(1)+','+tip.toFixed(1)+' '+(cx-4).toFixed(1)+','+base.toFixed(1)+' '+(cx+4).toFixed(1)+','+base.toFixed(1)+'" fill="var(--text)"/>';}
         });
         return;
       }
@@ -127,10 +145,10 @@ h3{font-size:14px;margin:12px 0 2px}
     return '<div class="chart" data-chart="'+id+'">'+out+'</div><div class="readout" id="'+id+'-read"></div>';
   }
   function signedAxis(v,opts){
-    if(opts.decimals!=null)return v.toFixed(opts.decimals);
-    var r=Math.abs(v)>=100?Math.round(v):Math.round(v*10)/10;
+    var r=Number(v.toFixed(4));
+    if(opts.decimals!=null)return String(r);
     if(opts.bars)return Math.abs(r)+'%';
-    if(opts.plain)return Math.abs(v)>=10000?Math.round(v/1000)+'千':r.toLocaleString('ja-JP');
+    if(opts.plain)return Math.abs(v)>=10000?Number((v/1000).toFixed(1))+'千':r.toLocaleString('ja-JP');
     return (opts.zero&&r>0?'+':'')+r+(opts.unit||'');
   }
   var charts={},chartId=0;
@@ -161,7 +179,7 @@ h3{font-size:14px;margin:12px 0 2px}
     });
   }
 
-  var data,gradingDays,bottomHistory,salesDays,group='all',comparison='price',salesGroup='all';
+  var data,gradingDays,bottomHistory,salesDays,group='all',comparison='price',salesGroup='all',moreOpen=false,tocOpen=false;
   var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
   var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)']];
   var CHART_ROLES={
@@ -236,7 +254,7 @@ h3{font-size:14px;margin:12px 0 2px}
     var series=[{label:'上がった',key:'upPct',color:'var(--up)',direction:1},{label:'下がった',key:'downPct',color:'var(--down)',direction:-1}];
     series.forEach(function(s){s.values=days.map(function(d){return d.day?.groups?.all?.[s.key];});});
     return historyChart(days,series,{bars:true,zero:true,rate:true,unit:'%',label:'毎日の動きの大きさ'})+
-      '<p class="note">1日で2%以上上がったカードの割合を上に、2%以上下がった割合を下に示します。両方の棒が短いほど相場は落ち着いています。</p>';
+      '<p class="note">1日で2%以上上がったカードの割合を上に、2%以上下がった割合を下に示します。両方の棒が短いほど相場は落ち着いています。白い三角の日は目盛りの外まで動いた日で、触れると値が出ます。</p>';
   }
 
   function premiumChart(days){
@@ -380,19 +398,6 @@ h3{font-size:14px;margin:12px 0 2px}
       ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+
       '<p class="note">2%以上 動いたカードの割合（'+esc(labels[group]||'全体')+'）。緑が黄土より上なら上がるカードのほうが多い。</p></section>';
 
-    html+=heading('group-comparison','価格帯・発売時期ごとの値動きくらべ')+comparisonChart(days)+'</section>';
-    html+=heading('daily-movement','毎日の動きの大きさ')+dailyMovement(days)+'</section>';
-    html+=heading('premium','PSA10と素体の差の変化')+premiumChart(days)+'</section>';
-    html+=heading('bottom-watch','底値圏のカードの数')+bottomChart(bottomHistory)+'</section>';
-
-    // 4. 出品数
-    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
-    if(supplyDays.length>1){
-      html+=heading('listings','出品数の推移')+lineChart(dates,[
-        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
-      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">同じカードどうしで比べた出品の数（'+day(supplyDays[0].date)+'から）。減っていれば売り物が細っている（底の印の材料）。</p></section>';
-    }
-
     html+=heading('sales','出品と売れ行き')+salesCharts(heading)+'</section>';
 
     // 5. 買取
@@ -415,13 +420,33 @@ h3{font-size:14px;margin:12px 0 2px}
     // 7. 鑑定（GemRate）
     html+=heading('grading','鑑定の推移（世界・GemRate）')+gradingCharts(gradingDays,heading)+'</section>';
 
+    // 8. ときどき見るもの（畳む）
+    var main=html,mainLinks=links.length;html='';
+    html+=heading('group-comparison','価格帯・発売時期ごとの値動きくらべ')+comparisonChart(days)+'</section>';
+    html+=heading('daily-movement','毎日の動きの大きさ')+dailyMovement(days)+'</section>';
+    // 全部の日が 0 の間は読み取れるものがないので出さない。動いたら自動で戻る。
+    if(days.some(function(d){return Math.abs(d.periods?.[0]?.raw?.premiumDeltaPp)>0;}))html+=heading('premium','PSA10と素体の差の変化')+premiumChart(days)+'</section>';
+    html+=heading('bottom-watch','底値圏のカードの数')+bottomChart(bottomHistory)+'</section>';
+
+    // 4. 出品数
+    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
+    if(supplyDays.length>1){
+      html+=heading('listings','出品数の推移')+lineChart(dates,[
+        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
+      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">同じカードどうしで比べた出品の数（'+day(supplyDays[0].date)+'から）。減っていれば売り物が細っている（底の印の材料）。</p></section>';
+    }
+    html=main+'<details class="fold" id="more-charts"'+(moreOpen?' open':'')+'><summary>ほかのグラフ（'+(links.length-mainLinks)+'）</summary>'+html+'</details>';
+
     var list=document.getElementById('list');
-    list.innerHTML='<nav id="market-toc" aria-label="目次">'+links.join('')+'</nav>'+html;
+    list.innerHTML='<details class="fold" id="toc-fold"'+(tocOpen?' open':'')+'><summary>目次</summary><nav id="market-toc" aria-label="目次">'+links.join('')+'</nav></details>'+html;
+    var fold=function(id){return document.getElementById(id);};
     list.onclick=function(event){
       var link=event.target.closest('#market-toc a, a.back-toc');
       if(link){
         event.preventDefault();
-        document.getElementById(link.hash.slice(1)).scrollIntoView();
+        var target=document.getElementById(link.hash.slice(1)),box=target.closest&&target.closest('details.fold');
+        if(box)box.open=true;
+        target.scrollIntoView();
         return;
       }
       var button=event.target.closest('[data-group], [data-comparison], [data-sales-group]');
@@ -429,6 +454,7 @@ h3{font-size:14px;margin:12px 0 2px}
       var attribute=button.hasAttribute('data-group')?'data-group':button.hasAttribute('data-sales-group')?'data-sales-group':'data-comparison';
       var value=button.getAttribute(attribute);
       if(attribute==='data-group')group=value;else if(attribute==='data-sales-group')salesGroup=value;else comparison=value;
+      moreOpen=!!fold('more-charts')?.open;tocOpen=!!fold('toc-fold')?.open;
       charts={};chartId=0;render();
       list.querySelector('['+attribute+'="'+value+'"]').focus({preventScroll:true});
     };

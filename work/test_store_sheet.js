@@ -206,7 +206,7 @@ assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" widt
 assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
 assert.doesNotMatch(page, /sheet-store|店舗基準の上限|limits\.store\)/, 'owner 12-13: no store-based cap in the sheet');
-assert.match(page, /<span class="sheet-online">通販基準の上限 <strong>'\+yen\(limits\.online\)/);
+assert.match(page, /<span class="sheet-online">通販の上限 <strong>'\+yen\(limits\.online\)/);
 assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
 assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
@@ -217,7 +217,7 @@ for (const plan of ['value', 'priority']) assert.match(page, new RegExp(`\\.chip
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('<details class="sheet-facts">'), 'PSA10 now is shown unfolded');
-assert.match(sheetItem, /PSA10 今 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
+assert.match(sheetItem, /PSA10 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules,gained\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(previous\)/);
@@ -241,8 +241,8 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const [visible] = li.split('<details');
   assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);
   assert.match(visible,/通販在庫なし/);
-  assert.match(visible,/¥46,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥12,000<\/b>（期待利益率 <b>23\.5%<\/b>）/);
-  assert.match(visible,/¥39,000<\/strong><\/span> で買っても <span class="sheet-economics" title="[^"]*">期待利益 <b>¥7,800<\/b>（期待利益率 <b>20\.0%<\/b>）/,'a 20% plan stays in view beside a plan that shows its profit');
+  assert.match(visible,/¥46,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? <span class="sheet-economics" title="[^"]*">期待利益 <b>¥12,000<\/b>（<b>23\.5%<\/b>）/);
+  assert.match(visible,/¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? <span class="sheet-economics" title="[^"]*">期待利益 <b>¥7,800<\/b>（<b>20\.0%<\/b>）/,'a 20% plan stays in view beside a plan that shows its profit');
   const fold = li.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
   assert.doesNotMatch(fold,/¥7,800/,'nor the 20% one');
   assert.doesNotMatch(fold,/¥12,000/,'the profit in view is not repeated');
@@ -255,8 +255,8 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
   const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
   assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
-  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> で買っても .*¥7,800<\/b>（期待利益率 <b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ギリギリライン超え）<\/div>/);
-  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> で買っても .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2<\/div>/);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥7,800<\/b>（<b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ギリギリライン超え）<\/div>/);
+  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2<\/div>/);
   assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
   assert.match(pricedDetails, /^<summary>.*詳しく<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
@@ -324,9 +324,9 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     const head = item.match(/<div class="name">(.*?)<\/div>/)[1];
     const chips = Array.from(head.matchAll(/<span class="chip [^"]+"[^>]*>([^<]+)<\/span>/g), m => m[1]);
     assert.equal(new Set(chips).size, chips.length, row.id+' unique labels');
-    assert.deepEqual([...item.matchAll(/対象買値 (¥[\d,]+)以上/g)].map(m=>m[1]),
+    assert.deepEqual([...item.matchAll(/<span class="sheet-min"[^>]*>下限 (¥[\d,]+)<\/span>/g)].map(m=>m[1]),
       row.plans.filter(p=>p.minimumBuy>1).map(p=>yen(p.minimumBuy)));
-    const analysis = item.match(/<div class="name"><span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
+    const analysis = item.match(/<div class="name">(?:<button.*?<\/button>)?<span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
     assert.ok(analysis, row.id);
     const url = new URL(analysis[1].replace(/&amp;/g, '&'));
     assert.equal(url.searchParams.get('card'), row.id);
