@@ -125,7 +125,8 @@ const efficiencyContext = vm.createContext({
   efficiencyFields: [['effManual', 'efficiencyManualPrice']], freshnessDeadline: () => Infinity,
   currentMarketView: () => ({eligible: true, rawCap: current.expectedSale - input.fee}),
 });
-const cardEfficiency = vm.runInContext(sourceOf('cardEfficiency') + '\ncardEfficiency', efficiencyContext);
+const cardEfficiency = vm.runInContext(app.slice(app.indexOf('let settingsPass = null;'), app.indexOf('function searchMemoFor('))
+  + sourceOf('efficiencyDataText') + sourceOf('cardEfficiency') + '\ncardEfficiency', efficiencyContext);
 const api = {state, cardEfficiency, threeLineLimits: context.evaluate};
 const result = storeSheetPlanLimits(api, stressCard);
 assert.equal(state.efficiencyManualPrice, 37000, 'restore the configured manual price');
