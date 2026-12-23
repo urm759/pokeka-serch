@@ -12,7 +12,8 @@ function setup(fetch){
 async function verifySearchLinks() {
   const markup = app.slice(app.indexOf('const overseasLinks ='), app.indexOf('const markupMs'));
   assert.match(markup, /<section class="market-links overseas-links"[^>]*>[\s\S]*?data-overseas-search-links=""[\s\S]*?<\/section>/);
-  assert.match(markup, /cardSection\("店の価格と在庫"[\s\S]*?\$\{overseasLinks\}/);
+  assert.match(markup, /\$\{rawMode \? "" : marketLinks\}\$\{overseasLinks\}\s*\$\{cardSection\(/, 'the links sit above the folded sections');
+  assert.equal(markup.match(/\$\{overseasLinks\}/g).length, 1);
   assert.equal(markup.match(/data-overseas-search-links=""/g).length, 1, 'overseas search links appear in one section');
   assert.match(app, /const committed = commitCardRows\(els\.grid, cardRows\);\s*observeOverseasSearchLinks\(\)/);
   const toggle = app.slice(app.indexOf('committed.changed.forEach(bindPsaHistoryDetails)'));
@@ -47,7 +48,7 @@ async function verifySearchLinks() {
     requests.push({url,resolve});
   });
   const globals = {state:{cardById},els:{grid:{children:rows}},URLSearchParams,fetch,escapeHtml:s=>s.replaceAll('&','&amp;')};
-  const setup = IntersectionObserver => vm.runInNewContext(`${source}\n${shard}\n({observeOverseasSearchLinks,loadOverseasSearchLinks,overseasGlanceShard})`, {...globals,IntersectionObserver});
+  const setup = IntersectionObserver => vm.runInNewContext(`${source}\n${shard}\n({observeOverseasSearchLinks,loadOverseasSearchLinks,overseasGlanceShard,overseasSearchLinks})`, {...globals,IntersectionObserver});
   const api = setup(Observer), [first,offscreen] = rows;
   const shared = rows.slice(1).find(row => api.overseasGlanceShard(row.dataset.cardId) === api.overseasGlanceShard(first.dataset.cardId));
   assert(shared && shared !== offscreen);
@@ -68,7 +69,11 @@ async function verifySearchLinks() {
     assert.equal(url.searchParams.get('LH_Sold'),'1');
     assert.equal(url.searchParams.get('LH_Complete'),'1');
   }
-  assert.match(urls[0].searchParams.get('_nkw'), /PSA 10$/);
+  assert.equal(urls[0].searchParams.get('_nkw'), 'Pokemon Japanese Test Card 12/100 PSA 10');
+  const words = (...x) => new URL(api.overseasSearchLinks(...x)[0][1]).searchParams.get('_nkw');
+  assert.equal(words('Lugia V','S-P Promotional cards','S-P 324'), 'Pokemon Japanese Lugia V S-P 324 PSA 10');
+  assert.equal(words("Farfetch'd: Master Ball Mirror",'Pokemon Card 151','083/165'), "Pokemon Japanese Farfetch'd Master Ball 083/165 PSA 10");
+  assert.equal(words('Scizor : Old Back','Crossing the Ruins...','NEO2 212'), 'Pokemon Japanese Scizor Crossing the Ruins... NEO2 212 PSA 10');
   assert.match(urls[1].searchParams.get('_nkw'), /-graded/);
   assert.equal(urls[2].hostname,'www.pricecharting.com');
   assert.equal(urls[2].searchParams.get('q'),'Pokemon Japanese Test Set Test Card #12');
