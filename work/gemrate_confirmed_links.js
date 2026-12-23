@@ -15,7 +15,7 @@ function load(store){const file=path.join(store,FILE);const r=fs.existsSync(file
 function revision(s,cards,english,manual){
  const code=matcher.normalizedSetCode(s?.setCode);
  const selected=cards.filter(c=>matcher.printed(c.name)?.set===code);
- return hash([RULE,matcher.VERSION,s,manual,selected.map(c=>[c.id,fingerprint(c,english[c.id])]).sort(([a],[b])=>a.localeCompare(b))]);
+ return hash([RULE,matcher.RECHECK,s,manual,selected.map(c=>[c.id,fingerprint(c,english[c.id])]).sort(([a],[b])=>a.localeCompare(b))]);
 }
 function resolve(source,context,cards,english,options,registry,manual=[]){
  const byId=new Map(cards.map(c=>[c.id,c])),reused=[],pending=[],review=[],held=new Set(options.heldKeys||[]);
