@@ -339,6 +339,9 @@ async function test() {
   assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
   assert.match(gradingHtml, /短期 7日÷30日・中期 30日÷75日・長期 75日÷200日（仮＝30日÷10\/31〜11\/14）。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。/);
   assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
+// Owner 12-23: this table was wider than a phone, so the page moved sideways while scrolling.
+assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../digest.html'), 'utf8'),
+  /@media \(max-width:480px\)\{[\s\S]*?\.grade-table td \.t\{display:block;/);
   assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
   assert.doesNotMatch(gradingHtml, /trend-chips/);

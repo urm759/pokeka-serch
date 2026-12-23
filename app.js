@@ -1868,8 +1868,11 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
     ["耐える下落", "耐えられる下落", tolerance === "—" ? null : tolerance],
     ["30日取引数", "PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
+  // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
+  const basis = profit.className !== "value-unavailable" && view.purchasePrice > 0
+    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
-    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>`;
+    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}`;
 }
 
 function compactCardName(card) {
