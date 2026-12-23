@@ -1991,21 +1991,24 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .card-set { color:var(--muted); font-size:12px; }
 .row.card:not(.snkr-raw-mode) .headline-side { grid-template-columns:auto auto; align-items:center; column-gap:10px; }
 .card-verdict-badge { grid-column:1; }
-.card-comparison { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; margin:0 0 5px; }
-.card-comparison > div { display:grid; grid-template-rows:1fr auto; min-width:0; padding:3px 5px; border:1px solid var(--line); border-radius:5px; background:var(--card2); }
-.card-comparison dt { color:var(--muted); font-size:11px; line-height:1.15; }
-.card-comparison dd { margin:0; color:var(--value-buy); font-size:14px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.card-comparison { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; margin:8px 0 6px; }
+.card-comparison > div { grid-column:span 3; display:grid; grid-template-rows:1fr auto; min-width:0; padding:4px 7px; border:1px solid var(--line); border-radius:5px; background:var(--card2); }
+.card-comparison > .lead { grid-column:span 4; }
+.card-comparison dt { color:var(--muted); font-size:12px; line-height:1.25; }
+.card-comparison .lead dd { font-size:20px; }
+.card-comparison .lead-text dd { font-size:13px; }
+.card-comparison dd { margin:0; color:var(--value-buy); font-size:15px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .card-comparison dd.negative { color:var(--value-loss); }
 .card-comparison dd.value-unavailable { color:var(--muted); }
 .card-price-row { display:grid; grid-template-columns:1.5fr repeat(4,minmax(0,1fr)); gap:6px; margin:7px 0; }
 .card-price-row > div { min-width:0; padding:5px 7px; border:1px solid var(--line); border-radius:5px; }
-.card-price-row dt,.card-price-row .card-price-note { color:var(--muted); font-size:11px; }
+.card-price-row dt,.card-price-row .card-price-note { color:var(--muted); font-size:12px; }
 .card-price-row dd { margin:0; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .card-price-row .card-price-note { font-weight:400; }
 .card-alert li.loss { color:var(--value-loss); background:var(--look-pending-bg); }
 .card-alert li { line-height:1.45; }
-.card-alert .card-caution-more { padding:0; background:none; }
-.card-caution-more button { padding:2px 6px; font:inherit; color:var(--value-warning); text-decoration:underline; }
+.look-warnings.card-alert .card-caution-more { flex-basis:100%; padding:0; background:none; }
+.card-caution-more button { width:100%; padding:2px 0; border:0; background:none; text-align:left; font:inherit; font-size:12px; font-weight:400; color:var(--muted); display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .card-source-links { display:flex; flex-wrap:wrap; gap:4px 12px; margin:5px 0 8px; font-size:12px; }
 .card-source-links strong { font-weight:inherit; }
 .card-period-spark { margin:0 0 6px; }
@@ -2027,14 +2030,15 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
   .card-price-row { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
   .card-price-row > div { grid-column:span 2; padding:4px; }
   .card-price-row > div:nth-child(n+4) { grid-column:span 3; }
-  .card-price-row dd { font-size:12px; }
+  .card-price-row dd { font-size:15px; }
+  .card-price-row [data-price-kind="store"] dd { font-size:14px; }
   .look-breakdown :is(th,td) { padding:3px 4px; }
 }
 @media(max-width:680px) {
-  .card-comparison { grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:38px; }
-  .card-comparison > div { padding:2px 4px; }
-  .card-comparison dt { font-size:9px; }
-  .card-comparison dd { font-size:12px; }
+  .card-comparison > div { padding:4px 5px; }
+  .card-comparison dt { font-size:11px; }
+  .card-comparison .lead dd { font-size:18px; }
+  .card-comparison .lead-text dd { font-size:12px; }
 }
 .row.card:not(.snkr-raw-mode) .headline-side .favorite-toggle { grid-area:1 / 2 / 3; width:40px; min-height:40px; padding:0; font-size:22px; }
 .card-extra-band { display:flex; flex-wrap:wrap; gap:3px 14px; margin:5px 0; color:var(--muted); font-size:12px; line-height:1.5; }
@@ -2270,7 +2274,8 @@ body[data-look-theme] #grid[data-look-view="gallery"] .row > .content { padding:
 #grid[data-look-view="gallery"] .content > :not(.card-comparison,.headline,.look-conclusion,.look-warnings,.look-gallery-open,.look-card-links,.card-warning-strip),
 #grid[data-look-view="gallery"] .look-card-links > :not(.look-metric),
 #grid[data-look-view="gallery"] .look-card-links:not(:has(.look-metric)) { display:none; }
-#grid[data-look-view="gallery"] .card-comparison { grid-auto-rows:auto; }
+#grid[data-look-view="gallery"] .card-comparison > div { grid-column:span 6; }
+#grid[data-look-view="gallery"] .card-comparison .lead dd { font-size:16px; }
 body[data-look-theme] #grid[data-look-view="gallery"] .headline-side { grid-template-columns:1fr; width:100%; justify-items:center; }
 #grid[data-look-view="gallery"] .look-metric { text-align:center; }
 #grid[data-look-view="gallery"] .look-gallery-open { display:block; margin:7px auto 0; font-size:11px; }

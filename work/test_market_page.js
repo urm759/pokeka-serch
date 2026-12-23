@@ -170,7 +170,16 @@ function latest(elements, id) {
     candidates: '買える候補の多さ',
     grading: '新しい PSA10 の量',
   };
+  // 全部の日が 0 の間、上乗せ幅のグラフは出ない。動いた日があれば出る。
+  const premiumMoved = rows => rows.some(d => Math.abs(d.periods?.[0]?.raw?.premiumDeltaPp) > 0);
+  assert.equal(contents.includes('id="premium"'), premiumMoved(trend.days));
+  const withPremium = structuredClone(trend), flatPremium = structuredClone(trend);
+  withPremium.days.filter(d => Number.isFinite(d.periods?.[0]?.raw?.premiumDeltaPp)).at(-1).periods[0].raw.premiumDeltaPp = 1.5;
+  for (const d of flatPremium.days) if (d.periods?.[0]?.raw) d.periods[0].raw.premiumDeltaPp = 0;
+  const premiumView = await render([], withPremium);
+  assert.doesNotMatch((await render([], flatPremium)).list.innerHTML, /id="premium"/);
   for (const [id, role] of Object.entries(expectedRoles)) {
+    if (id === 'premium') { assert.match(section(premiumView, id), new RegExp('chart-role">' + role + '<')); continue; }
     const badges = [...section(view, id).matchAll(/<span class="chart-role">([^<]*)<\/span>/g)];
     assert.deepEqual(badges.map(badge => badge[1]), [role], id);
   }
@@ -180,8 +189,21 @@ function latest(elements, id) {
   assert.equal(new Set(targets).size, targets.length);
   assert.equal((contents.match(/href="#market-toc">↑目次/g) || []).length, targets.length);
   assert.equal(targets.length, (contents.match(/<h[23]>/g) || []).length);
-  assert.deepEqual(targets.slice(targets.indexOf('listings'), targets.indexOf('buyback') + 1),
-    ['listings', 'sales', 'sales-counts', 'sales-stock', 'buyback']);
+  assert.deepEqual(targets.slice(targets.indexOf('sales'), targets.indexOf('buyback') + 1),
+    ['sales', 'sales-counts', 'sales-stock', 'buyback']);
+  // よく見るグラフは開いたまま、ときどき見るものは「ほかのグラフ」に畳む。
+  const folded = contents.slice(contents.indexOf('id="more-charts"'));
+  assert(contents.includes('id="more-charts"><summary>ほかのグラフ（' + (folded.match(/<section /g) || []).length + '）</summary>'));
+  for (const id of ['group-comparison', 'daily-movement', 'bottom-watch', 'listings']) assert(folded.includes('id="' + id + '"'), id);
+  for (const id of ['phase', 'price-trend', 'weekly-movement', 'sales', 'buyback', 'candidates', 'grading']) assert(!folded.includes('<section id="' + id + '"'), id);
+  assert.match(contents, /<details class="fold" id="toc-fold"><summary>目次<\/summary><nav id="market-toc"/);
+  // 目盛りは 1・2・5 の倍数。
+  for (const chart of contents.match(/<svg [\s\S]*?<\/svg>/g)) {
+    const ticks = [...chart.matchAll(/text-anchor="end">([^<]*)<\/text>/g)].map(m => m[1]).filter(v => !v.includes('/'))
+      .map(v => Number(v.replace(/[+,%]|pt|日|件|枚/g, '').replace('千', 'e3')));
+    assert(ticks.length >= 1 && ticks.length <= 6 && ticks.every(Number.isFinite), JSON.stringify(ticks));
+    if (ticks.length > 1) assert.match(Math.abs(ticks[1] - ticks[0]).toExponential(6), /^[125]\.0*e/, JSON.stringify(ticks));
+  }
   assert.match(section(view, 'sales'), /<details[^>]*>.*再売買を含む/);
   const salesNow = sales.days.at(-1);
   function checkSales(row) {
@@ -234,9 +256,18 @@ function latest(elements, id) {
     assert(bars.every(m => Math.abs(+m[1] + (color === 'up' ? +m[2] : 0) - zero) < 0.1));
     assert(latest(view, 'daily-movement').includes((color === 'up' ? '上がった ' : '下がった ') + days.at(-1).day.groups.all[key] + '%'));
   }
-  const deltas = trend.days.map(d => d.periods?.[0]?.raw?.premiumDeltaPp).filter(Number.isFinite);
-  assert.equal((section(view, 'premium').match(/<circle /g) || []).length, deltas.length);
-  assert(latest(view, 'premium').includes(pct(deltas.at(-1)).replace('%', 'pt')));
+  // 1日だけ飛び出た日は目盛りの外として三角を付け、値は触ると出る。
+  const spike = structuredClone(trend), spikeDays = spike.days.filter(d => Number.isFinite(d.day?.groups?.all?.upPct));
+  for (const d of spikeDays) { d.day.groups.all.upPct = 5; d.day.groups.all.downPct = 5; }
+  assert.doesNotMatch(section(await render([], spike), 'daily-movement'), /<polygon/);
+  spikeDays.at(-1).day.groups.all.upPct = 60;
+  const spiked = await render([], spike);
+  assert.equal((section(spiked, 'daily-movement').match(/<polygon/g) || []).length, 1);
+  assert(latest(spiked, 'daily-movement').includes('上がった 60%'));
+
+  const deltas = withPremium.days.map(d => d.periods?.[0]?.raw?.premiumDeltaPp).filter(Number.isFinite);
+  assert.equal((section(premiumView, 'premium').match(/<circle /g) || []).length, deltas.length);
+  assert(latest(premiumView, 'premium').includes(pct(deltas.at(-1)).replace('%', 'pt')));
 
   // 移動した列、0枚の日、以前の履歴（プラン列なし）も表示できる。
   const plans = { columns: ['plan', 'cap'], days: [
