@@ -6,10 +6,16 @@ const ROOT = path.join(__dirname, '..');
 const DAY = 86400000;
 const minimumObservationDays = { 7: 5, 30: 15, 75: 45, 200: 200 };
 const PERIODS = [7, 30, 75, 200];
-const dayTime = value => {
+const parseDayTime = value => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return NaN;
   const stamp = Date.parse(value + 'T00:00:00Z');
   return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === value ? stamp : NaN;
+};
+const dayStamps = new Map(); // the same few hundred days are asked millions of times
+const dayTime = value => {
+  let stamp = dayStamps.get(value);
+  if (stamp === undefined) dayStamps.set(value, stamp = parseDayTime(value));
+  return stamp;
 };
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const median = values => { const a = values.slice().sort((x, y) => x - y); return a.length ? (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2 : null; };
