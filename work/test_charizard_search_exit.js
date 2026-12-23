@@ -135,3 +135,19 @@ console.log(JSON.stringify({
   searchMs: Number(elapsedMs.toFixed(2)),
   loadedJsonFiles: new Set(matches.map((entry) => entry.p)).size,
 }, null, 2));
+
+// Foreign editions stay out of the name search and the lists (owner 2026-12-24).
+{
+  const rows = [
+    { id: "ja", name: "ピカチュウ P [SV-P 001]", language: "ja", status: "データ補完中", chunk: 0 },
+    { id: "en", name: "ピカチュウ P [SVP EN 085]【英語版】", language: "en", status: "データ補完中", chunk: 0 },
+    { id: "zh", name: "ピカチュウ :中国語箔押しエラー", language: "zh", status: "データ補完中", chunk: 0 },
+    { id: "tw", name: "ピカチュウ P [SV-P 052]【台湾版】", language: "ja", status: "データ補完中", chunk: 0 },
+  ];
+  const context = { state: { catalogIndex: rows, searchIndex: [], searchRankById: new Map() }, searchIndexModel: null, compactSearch: search.compact, Map };
+  const ids = call => Array.from(vm.runInNewContext(`${searchFunction}\n${call}`, context), entry => entry.id);
+  assert.deepEqual(ids('catalogIndexMatches("all")'), ["ja"]);
+  assert.deepEqual(ids('catalogIndexMatches("all", "ピカチュウ")'), ["ja"]);
+  assert.deepEqual([...context.state.searchRankById.keys()], ["ja"], "件数にも海外版を数えない");
+  assert(app.includes("if (calculated.some(isForeignEdition)) calculated = calculated.filter(card => !isForeignEdition(card));"));
+}

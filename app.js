@@ -1857,7 +1857,7 @@ function profitGapText(reason) {
   const text = String(reason || "");
   const found = [
     [/価格対立|照合保留/, "店どうしの値段の食い違い・カードの確認待ち"],
-    [/独立2店舗|1元以下/, "新しい値段の店が2店ない"],
+    [/独立2店舗|1元以下/, state.singleShopBuy ? "店の新しい値段がない（48時間以内）" : "新しい値段の店が2店ない"],
     [/古値・日時不明/, "店の値段が古い"],
     [/買取出口データ不足/, "買取店の値段が足りない"],
     [/PSA9価格自体が未取得/, "PSA9の値段がない"],
@@ -4444,7 +4444,7 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
       || scope === "analysis" && entry.status === "分析可能";
     return statusMatch;
   };
-  if (!query) return state.catalogIndex.filter(statusMatches);
+  if (!query) return state.catalogIndex.filter((entry) => statusMatches(entry) && !isForeignEdition(entry));
   if (lookup && !compactSearch(query)) {
     state.searchRankById = new Map();
     return [];
@@ -4453,15 +4453,22 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
   if (searchIndexModel && state.searchIndex.length) {
     const catalogById = new Map(state.catalogIndex.map((entry) => [String(entry.id), entry]));
     const matches = searchIndexModel.search(state.searchIndex, query, { limit: lookup ? Infinity : 250 })
-      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c });
+      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c })
+      .filter((entry) => !isForeignEdition(entry));
     state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
     // Count all matches without increasing the existing shard requests.
     return lookup ? matches.slice(0, 250) : matches;
   }
   const queryKey = compactSearch(query);
-  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey));
+  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey) && !isForeignEdition(entry));
   state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
   return matches;
+}
+
+// Owner 2026-12-24: 英語版 and other foreign editions are left out of search and lists. Their data stays, and a
+// direct link to one still opens. Two 台湾版 rows are stored as Japanese, so the name is read as well.
+function isForeignEdition(card) {
+  return Boolean(card?.language && card.language !== "ja") || /【[^】]*(?:語版|台湾版|海外版)[^】]*】/.test(card?.name || "");
 }
 
 async function loadCatalogEntries(entries, { query = false } = {}) {
@@ -8511,7 +8518,7 @@ function siteLookupMatches(cards) {
   const query = compactSearch(state.q);
   if (!query) return [];
   if (state.catalogIndex.length) return cards.filter(card => state.searchRankById.has(String(card.id)));
-  return cards.filter(card => compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
+  return cards.filter(card => !isForeignEdition(card) && compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
 }
 
 function visibleSearchCards(enriched, calculated, individualId) {
@@ -8552,6 +8559,7 @@ function render() {
   finally { renderMemo = previous; efficiencyRenderPass=previousEfficiency; }
 }
 function candidateListView(calculated, entryView, normalizedQuery) {
+  if (calculated.some(isForeignEdition)) calculated = calculated.filter(card => !isForeignEdition(card));
   const compareResults = resultSorter();
   const activeChallenge = challengeMode();
   const challengeRows = new Map();
