@@ -44,7 +44,7 @@ async function verifySearchLinks() {
   const source = app.slice(app.indexOf('const overseasSearchRequests'), app.indexOf('const psa10PeriodDetails'));
   const shard = app.match(/^function overseasGlanceShard\(id\).*$/m)[0];
   const fetch = url => new Promise(resolve => {
-    assert.match(url, /^\.\/assets\/overseas-search\/\d+\.json\?v=20261130$/);
+    assert.match(url, /^\.\/assets\/overseas-search\/\d+\.json\?v=20261223$/);
     requests.push({url,resolve});
   });
   const globals = {state:{cardById},els:{grid:{children:rows}},URLSearchParams,fetch,escapeHtml:s=>s.replaceAll('&','&amp;')};
@@ -62,9 +62,9 @@ async function verifySearchLinks() {
   requests[0].resolve({ok:true,json:async()=>fixture});
   await new Promise(setImmediate);
   const links = [...first.target.innerHTML.matchAll(/<a class="market-link" href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)];
-  assert.deepEqual(links.map(m=>m[2]), ['eBay 落札済み・PSA 10','eBay 落札済み・素体','PriceCharting 検索']);
+  assert.deepEqual(links.map(m=>m[2]), ['eBay 落札済み・PSA 10','PSA 9','素体']);
   const urls = links.map(m=>new URL(m[1].replaceAll('&amp;','&')));
-  for (const url of urls.slice(0,2)) {
+  for (const url of urls) {
     assert.equal(url.hostname,'www.ebay.com');
     assert.equal(url.searchParams.get('LH_Sold'),'1');
     assert.equal(url.searchParams.get('LH_Complete'),'1');
@@ -74,9 +74,20 @@ async function verifySearchLinks() {
   assert.equal(words('Lugia V','S-P Promotional cards','S-P 324'), 'Pokemon Japanese Lugia V S-P 324 PSA 10');
   assert.equal(words("Farfetch'd: Master Ball Mirror",'Pokemon Card 151','083/165'), "Pokemon Japanese Farfetch'd Master Ball 083/165 PSA 10");
   assert.equal(words('Scizor : Old Back','Crossing the Ruins...','NEO2 212'), 'Pokemon Japanese Scizor Crossing the Ruins... NEO2 212 PSA 10');
-  assert.match(urls[1].searchParams.get('_nkw'), /-graded/);
-  assert.equal(urls[2].hostname,'www.pricecharting.com');
-  assert.equal(urls[2].searchParams.get('q'),'Pokemon Japanese Test Set Test Card #12');
+  assert.match(urls[1].searchParams.get('_nkw'), /12\/100 PSA 9$/);
+  assert.match(urls[2].searchParams.get('_nkw'), /-graded/);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.overseasSearchLinks('S-P+Promos/Lugia+V+324'))), [['PokeDATA（素体・PSA10・PSA9）','https://www.pokedata.io/card/S-P+Promos/Lugia+V+324']], 'one link when PokeDATA has the print');
+  const {pokedataPath} = require('./build_overseas_search_names'), sets = require('./pokedata-link-sets.json').sets;
+  const direct = (domestic, ...x) => pokedataPath(sets, {name:domestic}, ...x);
+  assert.equal(direct('ルギアV: プロモ[324 S-P]','Lugia V','S-P','324',null), 'S-P+Promos/324', 'a promo number has one print');
+  assert.equal(direct('エーフィVMAX: SA/プロモ[S-P 189]','Espeon VMAX: SA','S-P','189',null), 'S-P+Promos/189');
+  assert.equal(direct('ピカチュウ :再販[S-P 001]','Pikachu: Resale','S-P','001',null), null);
+  assert.equal(direct('ミミッキュVMAX(アセロラ) [S8b 234/184]','Mimikyu VMAX (Acerola)','S8B','234','184'), 'VMAX+Climax/234');
+  assert.equal(direct('ブラッキー R[SV8a 092/187]','Umbreon','SV8A','092','187'), 'Terastal+Festival+ex/Umbreon+092', 'mirror prints share this number');
+  assert.equal(direct('ゲンガー R:マスターボールミラー[SV2a 094/165]','Gengar: Master Ball Mirror','SV2A','094','165'), 'Pokemon+Card+151+Japanese/Gengar+Master+Ball+094');
+  assert.equal(direct('ブラッキー&ダークライGX [SMM 010/031]','Umbreon & Darkrai GX','SMM','010','031'), 'Tag+Team+GX+Starter+Sets/Umbreon+%26+Darkrai+GX+010');
+  for (const other of [['ゲンガー R:モンスターボールミラー[SV2a 094/165]','Gengar :Monster Ball Mirror','SV2A','094','165'], ['ゲンガー R ミラー[SV2a 094/165]','Gengar','SV2A','094','165'],
+    ['ラティオス R :1ED [CP2 019/027]','Latios 1st Edition','CP2','019','027'], ['フーパ :開封済[XY-P 155]','Hoopa','XY-P','155',null], ['カード[ZZZ 001/010]','Card','ZZZ','001','010']]) assert.equal(direct(...other), null, other[0]);
   assert.equal(shared.target.textContent,'海外リンクなし（英語名未登録）');
   assert.equal(offscreen.target.dataset.overseasSearchLinks,'');
 

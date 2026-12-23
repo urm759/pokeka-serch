@@ -29,6 +29,21 @@ function snkrNames(card, saved, print) {
   return [searchableName(match[1]), set.replace(/\s*×\s*Pokemon Card Game$/i, '').trim()];
 }
 
+// PokeDATA shows raw, PSA 10 and PSA 9 on one page. A print it names differently or does not separate
+// (mirror kinds, first editions, unlisted sets) keeps the eBay words instead, so no other print's price is opened.
+// Its card page opens when the words given are part of its own name, so a number that has only one print
+// (a promo or a number above the set size) is sent alone; the others need the name to pick the ordinary print.
+function pokedataPath(sets, card, name, setCode, number, denominator) {
+  const set = Object.hasOwn(sets, setCode) && sets[setCode];
+  if (!set || /1ED|初版|開封|エラー|再販|再録/i.test(card.name) || /resale|reprint|error|opened?\b/i.test(name)) return null;
+  const [base, print = '', ...more] = name.replace(/[☆★]/g, '').replace(/\s*\([^)]*\)/g, '').split(/\s*:\s*/).map(part => part.trim());
+  const masterBall = /^Master Ball Mirror$/i.test(print), digits = number.match(/^\d+$/)?.[0];
+  const alone = !masterBall && (denominator === null || Number(digits) > Number(denominator));
+  if (!base || !digits || !alone && (more.length || print && !masterBall) || /ミラー/.test(card.name) && !masterBall) return null;
+  const part = text => encodeURIComponent(text).replace(/%20/g, '+');
+  return part(set) + '/' + part([alone ? '' : base, masterBall ? 'Master Ball' : '', digits].filter(Boolean).join(' '));
+}
+
 function gemRateSetName(value, setCode) {
   const title = clean(value).replace(/^Pokemon Japanese\s+/i, '')
     .replace(/^(?:Sword & Shield|Sun & Moon)\s+/i, '');
@@ -47,12 +62,13 @@ function gemRateNames(card, reviewed, [setCode, number, denominator]) {
 function build() {
   const catalog = read('data/pokemon-cards.json');
   const english = read('work/snkr_english_names.json').cards;
+  const pokedataSets = read('work/pokedata-link-sets.json').sets;
   const reviewed = new Map(read('work/gemrate-reviewed-additions.json').cards.map(row => [row.cardId, row]));
   const setNames = new Map(read('work/gemrate-reviewed-sets.json').sets
     .filter(set => set.language === 'Japanese' && set.setCode && set.denominator)
     .map(set => [set.setCode + '/' + set.denominator, gemRateSetName(set.set, set.setCode)]));
   const shards = Array.from({ length: 16 }, () => Object.create(null));
-  const counts = { snkr: 0, gemRate: 0, reviewedSet: 0 };
+  const counts = { pokedata: 0, snkr: 0, gemRate: 0, reviewedSet: 0 };
   for (const card of catalog) {
     if (card.language !== 'ja' || !card.identityKey || card.identityReviewRequired
       || /未開封|[2-9]\s*枚セット|エラー版/.test(card.name)) continue;
@@ -71,7 +87,9 @@ function build() {
     // Match overseasGlanceShard in app.js, also used by other detail-only data.
     let hash = 0;
     for (const char of card.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-    const row = [card.identityKey, name, set, printed];
+    const direct = pokedataPath(pokedataSets, card, name, setCode, number, denominator);
+    if (direct) counts.pokedata++;
+    const row = direct ? [card.identityKey, direct] : [card.identityKey, name, set, printed];
     shards[hash % shards.length][card.id] = row;
     counts[names === snkr ? 'snkr' : 'gemRate']++;
     if (reviewedSet) counts.reviewedSet++;
@@ -85,4 +103,5 @@ function build() {
   console.log(JSON.stringify({ catalog: catalog.length, ...counts }));
 }
 
-build();
+if (require.main === module) build();
+module.exports = { pokedataPath };
