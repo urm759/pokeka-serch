@@ -129,5 +129,27 @@ assert.equal(printed('_のピカチュウ プロモ [S8a-P I 007/025]'),null,'fo
   for(const s of sets)for(const n of [...(s.promoCampaign?.names||[]),...(s.printRules?.names||[])])assert(n.evidence.length>=2&&n.evidence.every(u=>/^https:\/\//.test(u))&&n.note,s.setCode+' '+n.number);
   for(const s of sets)assert.equal(s.automaticReference?.parallels.includes('Reverse Holo')||false,Boolean(s.printRules?.reverseHolo),s.setCode);
 }
+{ // a sheet without card numbers: only empty numbers, and the reviewed name picks the card
+  const mew=card('mew','はじまりの樹のミュウ [10th](ダイヤモンドパール「映画10周年記念 プレミアムシート」)','The Tree of Beginnings Mew [10th](Diamond Pearl "Movie 10th Anniversary Premium Sheet")'),lugia=card('lugia','爆誕のルギア [10th](ダイヤモンドパール「映画10周年記念 プレミアムシート」)','Explosive Birth Lugia [10th](Diamond Pearl "Movie 10th Anniversary Premium Sheet")');
+  const names=[{number:0,source:"Tree of Beginning's Mew",english:'The Tree of Beginnings Mew',evidence:['a','b']}],s={setCode:'10TH',denominator:11,printRules:{unnumbered:true,names}};
+  const rows=[row('',"Tree of Beginning's Mew-Holo"),row('','Explosive Birth Lugia-Holo')];
+  assert.deepEqual(run(rows,[mew,lugia],s),[['mew','Base'],['lugia','Base']]);
+  assert.deepEqual(run(rows,[mew,lugia],{...s,printRules:{names}}),[],'off by default');
+  assert.deepEqual(run([row('0','Explosive Birth Lugia-Holo'),row('12a','Explosive Birth Lugia-Holo')].slice(1),[lugia],s),[],'a strange number is not an empty one');
+  assert.deepEqual(run([rows[1],row('','Explosive Birth Lugia')],[lugia],s),[],'two rows for one card');
+}
+{ // 1ED mirrors: the domestic card marked mirror and 1ED, never the plain 1ED card or the unlimited mirror
+  const pack='(拡張パック「ソウルシルバーコレクション」)',plain=card('plain','ピカチュウ ● :1ED [L1-S 032/070]'+pack,'Pikachu :1ED [L1-S 032/070](x)'),both=card('both','ピカチュウ ● :ミラー :1ED [L1-S 032/070]'+pack,'Pikachu :Mirror :1ED [L1-S 032/070](x)'),mirror=card('mirror','ピカチュウ ● :ミラー [L1-S 032/070]'+pack,'Pikachu :Mirror [L1-S 032/070](x)');
+  const rules={firstEdition:true,reverseFoil:true,firstMirror:true},s={setCode:'L1S',denominator:70,parallels:['Base','1st Edition'],printRules:rules},all=[plain,both,mirror];
+  const first=row('032','Pikachu','1st Edition'),foil=row('032','Pikachu-Reverse Foil','1st Edition'),open=row('032','Pikachu-Reverse Foil');
+  assert.deepEqual(run([first,foil,open],all,s),[['plain','1st Edition'],['both','1st Edition'],['mirror','Base']]);
+  assert.deepEqual(run([foil],[plain,mirror],s),[],'no card marked with both');assert.deepEqual(run([open],[plain,both],s),[]);
+  assert.deepEqual(run([foil],all,{...s,printRules:{firstEdition:true}}),[],'off by default');
+}
+{ // the BW Shiny Collection shares its code with a Sword & Shield starter set
+  const {printed}=require('./gemrate_identity_match');
+  assert.equal(printed('ピカチュウ U :1ED [SC 007/020](コンセプトパック「シャイニーコレクション」)').set,'scbw');
+  assert.equal(printed('リザードンVMAX [SC 002/021](スターターセットVMAX「リザードン」)').set,'sc');
+}
 assert.equal(links.RULE,'exact-reviewed-set-v1');
 console.log('PASS GemRate print rules: off by default, one card and one row per number, mirrors never mixed with ordinary prints');

@@ -28,19 +28,19 @@ h3{font-size:14px;margin:12px 0 2px}
 #price-trend details{margin:4px 0 12px}
 #price-trend summary{cursor:pointer;color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:17px;min-height:34px;padding:3px 11px;font:inherit;font-size:12px}
 .chips button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin:0 0 4px}
 .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .legend i.box{height:10px}
 .chart{position:relative}
 .chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
-.chart text{font-size:11px;fill:var(--muted)}@media (min-width:700px){.chart text{font-size:6.5px}}
+.chart text{font-size:12px;fill:var(--muted)}@media (min-width:700px){.chart text{font-size:6.5px}}
 .readout{min-height:1.4em;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 0}
 .readout b{font-weight:600}
 .band{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--card)}
 .band i{display:block;height:100%}
-.band-dates{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.band-dates{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 .wait{color:var(--muted);font-size:13px}
 #market-toc{display:flex;flex-wrap:wrap;gap:3px 5px;margin:0 0 8px}
 #market-toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
@@ -50,7 +50,8 @@ h3{font-size:14px;margin:12px 0 2px}
 [id]{scroll-margin-top:16px}
 .chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .chart-role{display:block;width:fit-content;max-width:100%;margin:0 0 8px;padding:2px 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600}
-.back-toc{flex:none;color:var(--accent);font-size:12px;font-weight:400;padding:2px 0}
+.back-toc{flex:none;color:var(--accent);font-size:12px;font-weight:400;padding:8px 0;margin:-6px 0}
+.note>summary{padding:7px 0;cursor:pointer}
 :root{--violet:#684aa0;--teal:#007879}
 @media (prefers-color-scheme: dark){:root{--violet:#c5a7f2;--teal:#75d4cd}}
 </style>

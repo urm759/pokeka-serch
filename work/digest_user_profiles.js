@@ -35,6 +35,22 @@ function storeSheetSingleSource(api, card, reasons, listingReasons, atPrice, now
     // The same PSA9 reference line as candidates, at the store line (display only: shows the red PSA9 chip).
     singleSource: {source, price, observedAt, soldOut: soldOut === true, psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
 }
+// Owner 12-23: a card that fails only because its online price is over the buy line can still be bought in a shop sale.
+// The line itself keeps every condition; it is listed on the sheet with its own mark and never counted as a candidate.
+const PRICE_ONLY = /^(利益条件|単体年換算資金効率条件|仕入れ余裕率条件|国内PSA9比率|現在買える状態A価格範囲|参考買値の価格範囲|下落に弱い)/;
+function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
+  if (listingReasons.length || !reasons.length || !reasons.every(reason => PRICE_ONLY.test(reason))) return null;
+  // Today's cheapest offer decides the distance; a card sold out online uses the price the search judged it at.
+  const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
+  const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
+  if (!(price > 0)) return null;
+  const limits = checkedSheetLimits(api, card, atPrice, false);
+  if (!(limits.stress > 0) || price < limits.minimumBuy || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
+  return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
+    storeOnly: {price, source: inStock && offer.source || null, ...(!inStock && {soldOut: true}),
+      offPct: Math.max(0, Math.ceil((1 - limits.stress / price) * 100)),
+      psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
+}
 function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
@@ -57,7 +73,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const remaining = new Set(before);
   const priceRefresh = !shadow;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
-  const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [];
+  const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [], storeSheetStoreOnlys = [];
   const warningPsa9Net = {}, supplyByCard = {};
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, costs: {saleFeeRate: api.state.saleFeeRate, saleExtraCost: api.state.saleExtraCost,
@@ -102,11 +118,16 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       holdings.cards[c.id] = holdingsModel.cardEconomics(api, c, reasons);
       if (c.psa10 >= 10000) holdings.search.push(c.id);
     }
-    if (!reasons.length || challenge.has(c) || checkedReportPrice)
-      storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+    if (!reasons.length || challenge.has(c) || checkedReportPrice) {
+      const lines = storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+      // Without a buy line the card leaves the sheet; keep the unchecked line so the digest can say why.
+      if (!(lines.stress > 0)) lines.uncheckedStress = api.threeLineLimits(c).stress ?? null;
+    }
     if (reasons.length && /^user-/.test(profile.id)) {
       const entry = storeSheetSingleSource(api, c, searchReasons, listingReasons, atPrice, options.now);
       if (entry) storeSheetSingleSources.push(entry);
+      const storeOnly = !entry && !challenge.has(c) && storeSheetStoreOnly(api, c, searchReasons, listingReasons, atPrice);
+      if (storeOnly) storeSheetStoreOnlys.push(storeOnly);
     }
     // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
     // or more, with why they are out of the candidates and today's cap. Candidates are not changed.
@@ -117,7 +138,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
         buy: offer && offer.available !== false && Number.isFinite(offer.value) ? offer.value : null});
     }
     // The digest chooses the display prices after the profile evaluation, including the watch's reference buy.
-    if (!reasons.length || checkedReportPrice || challenge.has(c) || watch.at(-1)?.id === c.id || storeSheetSingleSources.at(-1)?.id === c.id) {
+    if (!reasons.length || checkedReportPrice || challenge.has(c) || watch.at(-1)?.id === c.id || storeSheetSingleSources.at(-1)?.id === c.id || storeSheetStoreOnlys.at(-1)?.id === c.id) {
       const net = holdings?.cards[c.id] ? holdings.cards[c.id][1] : holdingsModel.psa9Net(api, c);
       if (Number.isFinite(net)) warningPsa9Net[c.id] = net;
     }
@@ -166,7 +187,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const plan = {id: planId, available, calendarDays: servicePlan?.calendarDays ?? null,
     lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, prices, warningPsa9Net, supplyByCard,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
@@ -192,4 +213,4 @@ if (require.main === module) {
   const {profile, at, before, reportPrices, includeHoldings} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings)));
 }
-module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource};
+module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource, storeSheetStoreOnly};
