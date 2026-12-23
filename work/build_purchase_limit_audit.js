@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const shopPriceLows = require("./shop_price_lows");
 
 const root = path.join(__dirname, "..");
 const read = (file, fallback = null) => {
@@ -282,9 +283,10 @@ if (process.argv.includes("--verify")) {
 } else {
   write('work/purchase-price-targets.json', { generatedAt:freshPriceAudit.generatedAt, profile:'公開監査の既定費用・売却先（ユーザー設定は変更しない）', rows:priceTargets });
   write('data/purchase-price-freshness-audit.json', freshPriceAudit);
+  const priceRows = Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null}]));
   write('work/purchase-price-observation-snapshot.json', { at:freshPriceAudit.generatedAt,
     analyzed:calculated.filter(card => card.catalogCompletion?.s === '分析可能').length,
-    rows:Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null}])) });
+    rows:priceRows, lows:shopPriceLows.update(shopPriceLows.load(root).lows, freshPriceAudit.generatedAt, priceRows) });
   const cohortBaseline = read("work/acquisition-audit-baseline.json", null);
   const cohortIds = new Set(Object.keys(cohortBaseline?.availability?.rows || {}));
   if (cohortIds.size) {
