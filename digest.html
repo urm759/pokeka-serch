@@ -80,7 +80,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 #holdings form{display:grid;gap:6px;margin:10px 0}#holdings :is(input,select,textarea,button){font:inherit;max-width:100%}
 #holdings :is(input[type=search],select,textarea){width:100%}#holdings input[type=number]{width:8em}
 #holdings textarea{display:block;min-height:5em;margin:4px 0}#holdings .row{align-items:center}
-.chip.muted{background:var(--line);color:var(--muted);font-weight:400}.store-sheet .sheet-stress{white-space:nowrap}.store-sheet .sheet-low30{color:var(--muted)}.chip.store-only{background:none;color:var(--text);outline:1px solid var(--text);outline-offset:-1px}
+.chip.muted{background:var(--line);color:var(--muted);font-weight:400}.store-sheet .sheet-stress{white-space:nowrap}.store-sheet .sheet-low30{color:var(--muted);font-size:13px}.chip.store-only{background:none;color:var(--text);outline:1px solid var(--text);outline-offset:-1px}
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase,.market-quick .chip.phase{margin:0}
@@ -1232,7 +1232,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var price=Number.isFinite(nowPrice)?(p.storeOnly?.soldOut?'通販は売り切れ・参考 ':'今の最安 ')+yen(nowPrice)+(store?' '+esc(String(store).replace(/状態A$/,'')):''):'';
       var economics=currentEconomics(p,price);
       var overLine=price&&Number.isFinite(limits.stress)&&nowPrice>limits.stress;
-      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ギリギリライン超え）':'')+'</div>':'';
+      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ライン超え）':'')+'</div>':'';
       return {
         visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+range+(atProfitFloor(p)&&!showFloor?'':stressProfitHtml(p))+'</div>'+now+
           (online?'<div class="sheet-lines">'+online+'</div>':''),
@@ -1243,9 +1243,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     function low30Html(x){
       var e=x.low30;if(!e)return '';
       var day=function(d){return Number(d.slice(5,7))+'/'+Number(d.slice(8,10));};
-      var low=e.days?'・最安 '+yen(e.price)+' '+esc(String(e.shop).replace(/状態A$/,'')):'';
-      return '<div class="sheet-lines sheet-low30" title="在庫があった日の通販の最安を、今のギリギリライン '+yen(e.line)+' と比べたもの">'+(x.shopNow?'':'今は通販に在庫なし。')+'この30日：'+
-        (!e.days?'通販に在庫なし':e.hitDays?'ライン以下が'+e.hitDays+'日（最後 '+day(e.lastHit)+'）':'一度もライン以下なし')+low+'</div>';
+      return '<div class="sheet-lines sheet-low30" title="在庫があった日の通販の最安を、今のギリギリライン '+yen(e.line)+' と比べたもの">'+(x.shopNow?'':'在庫なし・')+
+        (e.days?'30日の最安 '+yen(e.price)+(e.shop===x.shopNow?.store?'':' '+esc(String(e.shop).replace(/状態A$/,'')))+(e.hitDays?'・ライン以下 '+e.hitDays+'日（〜'+day(e.lastHit)+'）':'・ライン以下なし'):'30日とも通販に在庫なし')+'</div>';
     }
     function singleSourceChip(e){
       if(!e)return '';

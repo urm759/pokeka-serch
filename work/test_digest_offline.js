@@ -129,7 +129,7 @@ async function run() {
   const cachedRow = elements.list.innerHTML.match(/<li id="sheet-pk-1".*?<\/li>/)[0];
   const [visible, details] = cachedRow.split('<details');
   assert.match(visible, /class="check-toggle"/);
-  assert.match(visible, /今の最安 ¥15,000（ギリギリライン超え）/);
+  assert.match(visible, /今の最安 ¥15,000（ライン超え）/);
   assert.doesNotMatch(visible, /期待利益/);
   assert.match(details, /期待利益 <b>¥3,500<\/b>/);
   document.visibilityState = 'hidden';
