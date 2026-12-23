@@ -36,6 +36,32 @@
   const age=(referenceDay-day(row[3]))/DAY;
   return referenceDay!==null&&age>=0&&age<=30?recent:null;
  }
+ // The PSA10 rate the profits and caps use (owner approval 2026-12-23): the all-time rate is too high for
+ // cards graded now (2.8 points on traded cards, 4.7 on SM), so the cards graded since the saved official count are mixed in.
+ // rate = all-time + (recent - all-time) * n / (n + 200); fewer than 20 recent cards keep the all-time rate.
+ const RATE_BLEND=200,RATE_MIN_RECENT=20,RATE_DAYS=200;
+ function gradeRate(saved,row,summary){
+  if(!Number.isFinite(saved?.rate)||saved.bundle||!counts(saved.ten,saved.total)||!valid(row,summary))return null;
+  const savedDate=String(saved.f||'').slice(0,10),from=day(savedDate),end=day(row[3]);
+  // A newer official count wins; a count that went down is a correction or another print, so nothing is mixed.
+  if(from===null||from>=end||row[1]<saved.ten||row[2]<saved.total)return null;
+  const base=(end-from)/DAY<=RATE_DAYS?[savedDate,saved.ten,saved.total]:summary[3][3];
+  const cumulative=row[1]/row[2]*100,count=base?row[2]-base[2]:0,ten=base?row[1]-base[1]:0;
+  if(count<RATE_MIN_RECENT||ten<0||ten>count)return {rate:cumulative,cumulative,recent:null,count:Math.max(0,count),from:base?.[0]||null,to:row[3]};
+  const recent=ten/count*100;
+  return {rate:cumulative+(recent-cumulative)*count/(count+RATE_BLEND),cumulative,recent,count,from:base[0],to:row[3]};
+ }
+ // Replaces each saved rate in place and keeps the saved one as savedRate for the official-count display.
+ function applyGradeRates(population,data){
+  let applied=0;
+  if(data?.source!=='GemRate'||data?.grader!=='PSA'||data?.population?.rule!=='same-source-exact-print-dated-v1')return applied;
+  for(const [id,row] of Object.entries(data.cards||{})){
+   const saved=population[id];if(!saved||saved.recentGrades)continue;
+   const result=gradeRate(saved,row,data.population.cards?.[id]);if(!result)continue;
+   population[id]={...saved,rate:result.rate,savedRate:saved.rate,recentGrades:result};applied++;
+  }
+  return applied;
+ }
  // Display only: where one card's monthly PSA10 growth stands among cards that really trade
  // (PSA10 of 10,000 yen or more, 5 or more trades in 30 days). Low-priced cards would distort the middle.
  const GROWTH_COMPARE={minPsa10:10000,minTrades30:5,minCards:30};
@@ -61,5 +87,5 @@
     word:rate>=high?'多め':rate<=low?'少なめ':'普通'};
   },{rateOf,baseline:{cards:rates.length,low,median,high}});
  }
- return {DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison};
+ return {DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison,gradeRate,applyGradeRates};
 });

@@ -3007,6 +3007,7 @@ function buildScenarioInput(card, condition, forecastPrice = Number(card.futureP
   const assumptions = decisionModel.gradeAssumptions({
     condition,
     officialRate: card.official?.rate,
+    officialRateLabel: card.official?.recentGrades ? "累計＋最近の鑑定" : null,
     fallbackRate: guideConfig().hitRate,
     fallbackLabel: `${guideConfig().label}（公式未取得の代用）`,
     psa9Price: hasActualPsa9 ? psa9Audit.value : null,
@@ -3094,6 +3095,17 @@ function buildSupplyPipeline(card) {
     pipeline.evidence = pipeline.evidence.map((text) => /供給圧力比/.test(text) ? `${text}（GemRate ${gemrate.date}まで）` : text);
   }
   return pipeline;
+}
+
+// 計算に使う PSA10率へ、保存した公式の枚数より後に鑑定された分を混ぜる（12-23 承認）。
+function applyRecentGradeRates(population, data) {
+  return window.GemRatePopModel?.applyGradeRates?.(population, data) || 0;
+}
+function recentGradeNote(official) {
+  const mix = official?.recentGrades;
+  if (!mix) return "";
+  return mix.recent == null ? `累計 ${mix.cumulative.toFixed(1)}%（${mix.to}時点・最近の鑑定が少なく累計のまま）`
+    : `累計 ${mix.cumulative.toFixed(1)}% に、${mix.from}〜${mix.to} の${fmt.format(mix.count)}枚（${mix.recent.toFixed(1)}%）を混ぜた率`;
 }
 
 // GemRate の同じ印刷の実測から、7日・30日の PSA10 増加を期間の日数にそろえて出す。
@@ -7692,13 +7704,13 @@ async function ensureGemRateReference(cards) {
 }
 function gradeRateSummary(card, trial = null) {
   const official = card.official;
-  const rate = official?.rate;
+  const rate = official?.savedRate ?? official?.rate;
   const assumptions = card.buyLimits?.clean?.assumptions;
   const assumed = trial?.assumedRate ?? assumptions?.hitRate;
   const source = trial?.rateSource || assumptions?.hitRateSource || "未取得";
   const held = state.psaSpecificationHeld[card.id];
   const missingLabel = held ? "仕様不一致で保留" : "未取得";
-  return `<div class="grade-rate-summary"><div data-grade-reference="${escapeHtml(card.id)}">${gemRateReferenceHeader(card) || `<span>PSA10取得率</span><small>PSA公式・保存値</small><strong class="${Number.isFinite(rate) ? "" : "value-unavailable"}">${Number.isFinite(rate) ? `${rate.toFixed(1)}%` : missingLabel}</strong><small>${Number.isFinite(official?.total) ? `母数 TOTAL ${fmt.format(official.total)}枚／10 ${Number.isFinite(official.ten) ? fmt.format(official.ten) : "未取得"}枚` : "母数未取得"}／確認 ${escapeHtml(cardDate(official?.f || held?.f))}</small>${held ? `<small class="price-stale">通常版POPで代用しません。${escapeHtml(held.reason)} <a href="${escapeHtml(held.u)}" target="_blank" rel="noreferrer">公式候補</a></small>` : ""}`}</div><div><span>計算採用10率</span><strong class="${Number.isFinite(assumed) ? "" : "value-unavailable"}">${Number.isFinite(assumed) ? `${(assumed * 100).toFixed(1)}%` : "未取得"}</strong><small>${escapeHtml(source)}。公式比率は目視選別後の成功保証ではありません。</small></div></div><div data-psa-pop-glance="${escapeHtml(card.id)}">${psaPopGlance(card)}</div>`;
+  return `<div class="grade-rate-summary"><div data-grade-reference="${escapeHtml(card.id)}">${gemRateReferenceHeader(card) || `<span>PSA10取得率</span><small>PSA公式・保存値</small><strong class="${Number.isFinite(rate) ? "" : "value-unavailable"}">${Number.isFinite(rate) ? `${rate.toFixed(1)}%` : missingLabel}</strong><small>${Number.isFinite(official?.total) ? `母数 TOTAL ${fmt.format(official.total)}枚／10 ${Number.isFinite(official.ten) ? fmt.format(official.ten) : "未取得"}枚` : "母数未取得"}／確認 ${escapeHtml(cardDate(official?.f || held?.f))}</small>${held ? `<small class="price-stale">通常版POPで代用しません。${escapeHtml(held.reason)} <a href="${escapeHtml(held.u)}" target="_blank" rel="noreferrer">公式候補</a></small>` : ""}`}</div><div><span>計算採用10率</span><strong class="${Number.isFinite(assumed) ? "" : "value-unavailable"}">${Number.isFinite(assumed) ? `${(assumed * 100).toFixed(1)}%` : "未取得"}</strong><small>${escapeHtml(recentGradeNote(official) || source)}。公式比率は目視選別後の成功保証ではありません。</small></div></div><div data-psa-pop-glance="${escapeHtml(card.id)}">${psaPopGlance(card)}</div>`;
 }
 
 function currentMarketProfitPanel(view, summaryShown = false) {
@@ -9408,14 +9420,14 @@ function renderContent() {
     ` : official ? `
       <details class="psa-official" data-psa-history="${escapeHtml(card.id)}" data-psa-shard="${escapeHtml(official.sh)}">
         <summary>
-          <div><span>PSA公式Population / 取得 ${escapeHtml(officialFetchedDate)}</span><strong>PSA10取得率 ${Number(official.rate || 0).toFixed(1)}%</strong></div>
+          <div><span>PSA公式Population / 取得 ${escapeHtml(officialFetchedDate)}</span><strong>PSA10取得率 ${Number(official.savedRate ?? official.rate ?? 0).toFixed(1)}%</strong></div>
           <div class="psa-summary-actions"><b class="psa-growth ${officialStale ? "pending" : psaGrowth.className}">${officialStale ? `最終取得 ${escapeHtml(officialFetchedDate)}・再取得待ち` : `PSA10増加 ${escapeHtml(psaGrowth.label)}`}</b><b>数値を見る</b></div>
         </summary>
         <div class="psa-official-body">
           <div class="psa-official-metrics">
             <div><span>PSA10枚数</span><strong>${fmt.format(official.ten)}枚</strong></div>
             <div><span>TOTAL枚数</span><strong>${fmt.format(official.total)}枚</strong></div>
-            <div><span>10取得率</span><strong>${Number(official.rate || 0).toFixed(1)}%</strong></div>
+            <div><span>10取得率</span><strong>${Number(official.savedRate ?? official.rate ?? 0).toFixed(1)}%</strong></div>
           </div>
           <div class="psa-changes">${psaChangeBadge(official.w7, 7)}${psaChangeBadge(official.w30, 30)}${psaChangeBadge(official.w90, 90)}</div>
           <div class="psa-chart" data-psa-chart></div>
@@ -10078,6 +10090,7 @@ async function init() {
     state.psaSpecificationHeld = psaData?.specificationHeld || Object.create(null);
     attachBundlePopulations(state.psaPopulation);
     state.gemrateSupply = gemRateSupplyWindows(gemrateData);
+    applyRecentGradeRates(state.psaPopulation, gemrateData);
     if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
     // Apply the scope selected while initial data was loading. Query chunks are
     // scheduled by syncFromUI once the initial card snapshot is installed.
