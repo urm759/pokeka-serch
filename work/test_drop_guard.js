@@ -194,7 +194,7 @@ const plateau = api.marketDeclineScenario(shopCard, { purchasePrice: 0 }, at);
 assert(plateau.profitAt(65) > plateau.profitAt(99.9), "PSA9 falls with the scenario even after the PSA10 buyback reaches its floor");
 assert.equal(api.tolerableMarketDecline(plateau), 100);
 const plateauNote = api.dropGuardNoteHtml(shopCard, { purchasePrice: 0 });
-assert.match(api.compactStatsHtml(shopCard, {purchasePrice:0}, {}), /耐えられる下落<\/dt><dd>65%以上/);
+assert.match(api.compactStatsHtml(shopCard, {purchasePrice:0}, {}), /title="耐えられる下落"><dt>耐える下落<\/dt><dd>65%以上/);
 assert.match(plateauNote, /65%下落以降の買取想定額は固定/);
 assert.doesNotMatch(plateauNote, /100%まで/);
 state.dropGuard = "off";

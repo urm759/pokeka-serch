@@ -289,7 +289,10 @@ const write = (file, data) => {
 try {
   fs.mkdirSync(store);
   fs.writeFileSync(path.join(store, '.gitignore'), '*\n');
-  write(path.join(root, PLAN), { ...plan, activeStage: 1 });
+  // The real page name of SM6A turned out to be the old candidate (seen 2026-12-23).
+  // The fixture keeps a different one, so the renamed-page checks below still bite.
+  write(path.join(root, PLAN), { ...plan, activeStage: 1, candidates: plan.candidates.map(s => s.setCode === 'SM6A'
+    ? { ...s, set: 'Pokemon Japanese Sun & Moon Strength Expansion Pack Dragon Storm' } : s) });
   write(path.join(root, 'work/gemrate-reviewed-sets.json'), { version: 1, sets: [] });
   write(path.join(root, 'data/ui/manifest.json'), {});
   write(path.join(root, 'data/ui/gemrate-reference-summary.json'), {});

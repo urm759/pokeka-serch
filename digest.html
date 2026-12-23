@@ -131,8 +131,9 @@ summary{cursor:pointer}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
 .sheet-economics .loss{color:var(--loss)}
 .sheet-lines strong{white-space:nowrap}
-.sheet-stress strong,strong.sheet-stress{color:#9d2929}.sheet-online strong{color:#17608a}
-@media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress{color:#fca5a5}.sheet-online strong{color:#7dd3fc}}
+/* Blue marks the numbers a purchase is judged by; red stays for losses only. */
+.sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#17608a}
+@media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#7dd3fc}}
 .sheet-stress strong{font-size:18px}
 #offline-banner{padding:8px;background:var(--caution-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
@@ -154,7 +155,10 @@ summary{cursor:pointer}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
+.sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}.sheet-min{color:var(--muted);font-size:12px;white-space:nowrap}.sheet-economics,.sheet-psa10{white-space:nowrap}
 @media (max-width:480px){
+  /* The arrow sits above its number: side by side the table is wider than a phone and the whole page sways. */
+  .grade-table td .t{display:block;width:17px;margin:0 0 1px}
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
   .store-sheet .sheet-lines{font-size:14px}.sheet-facts{font-size:13px}
   .sheet-lines strong.chip,.sheet-lines .chip.warn{font-size:12px;margin:0;padding:0 3px}
@@ -1182,8 +1186,8 @@ summary{cursor:pointer}
     // When another plan of the same card shows its profit, the 20% one stays in view too, so the two can be compared.
     function stressProfitHtml(p){
       if(!(p?.limits?.stress>0)||!Number.isFinite(p.stressProfit)||!Number.isFinite(p.stressRoi))return '';
-      return ' で買っても <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+
-        (p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit))+'</b>（期待利益率 <b'+(p.stressRoi<0?' class="loss"':'')+'>'+p.stressRoi.toFixed(1)+'%</b>）</span>';
+      return ' <span class="sheet-economics" title="ギリギリラインで買ったときの期待利益と期待利益率。'+NET_PROFIT_NOTE+'">期待利益 <b'+(p.stressProfit<0?' class="loss"':'')+'>'+
+        (p.stressProfit<0?'−':'')+yen(Math.abs(p.stressProfit))+'</b>（<b'+(p.stressRoi<0?' class="loss"':'')+'>'+p.stressRoi.toFixed(1)+'%</b>）</span>';
     }
     function atProfitFloor(p){return Number.isFinite(p.stressRoi)&&p.stressRoi.toFixed(1)==='20.0';}
     function foldedStress(p,label,showFloor){
@@ -1196,16 +1200,16 @@ summary{cursor:pointer}
         (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
     }
     function planLines(p,limits,label,planLabel,store,showFloor){
-      var range=p.minimumBuy>1?'対象買値 '+yen(p.minimumBuy)+'以上':'';
-      var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販基準の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
+      var range=p.minimumBuy>1?' <span class="sheet-min" title="対象買値の下限。これより安い買値は条件の対象外">下限 '+yen(p.minimumBuy)+'</span>':'';
+      var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
       store=p.store||store;
       var price=Number.isFinite(p.buy)?'今の最安 '+yen(p.buy)+(store?' '+esc(String(store).replace(/状態A$/,'')):''):'';
       var economics=currentEconomics(p,price);
       var overLine=price&&Number.isFinite(limits.stress)&&p.buy>limits.stress;
       var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ギリギリライン超え）':'')+'</div>':'';
       return {
-        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+(atProfitFloor(p)&&!showFloor?'':stressProfitHtml(p))+'</div>'+now+
-          (range||online?'<div class="sheet-lines">'+range+(range&&online?' ／ ':'')+online+'</div>':''),
+        visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+range+(atProfitFloor(p)&&!showFloor?'':stressProfitHtml(p))+'</div>'+now+
+          (online?'<div class="sheet-lines">'+online+'</div>':''),
         folded:economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
       };
     }
@@ -1217,7 +1221,7 @@ summary{cursor:pointer}
       var outOfStock=x.cap>0&&x.buy==null;
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'';
       var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
-      var rate=x.rate!=null?'PSA10率 '+Math.round(x.rate*100)+'%':'PSA10率 データなし';
+      var rate=x.rate!=null?'率 <b>'+Math.round(x.rate*100)+'%</b>':'率 データなし';
       var source=x.rate!=null&&x.rateSource?'<p>PSA10率の根拠：'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'</p>':'';
       var limits=x.limits||{},name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);
@@ -1277,7 +1281,7 @@ summary{cursor:pointer}
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
       var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
-      var facts='<span class="sheet-psa10">PSA10 今 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
+      var facts='<span class="sheet-psa10">PSA10 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
       var details=foldedEconomics+plans.map(function(p){return foldedStress(p,labels.get(p.plan),showFloor);}).join('');
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');
@@ -1286,8 +1290,8 @@ summary{cursor:pointer}
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
-      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+
-        '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+checkButton(x,profile?.id||primary?.plan)+'</div>'+few.notes+lowAskHtml(x.id)+lines+
+      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
+        '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+'</div>'+few.notes+lowAskHtml(x.id)+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+(details?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
       var hasRisk=risks.length||cheap||cardWarnings.includes('data-card-warning=')||outOfStock||x.singleSource||
@@ -1297,7 +1301,7 @@ summary{cursor:pointer}
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+
-      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
+      '<p class="reason">期待利益（率）はギリギリラインで買ったときの数字。ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
       '<p>通販は通販基準の上限です。PSA10率には、このカードの累計に最近の鑑定を混ぜた率などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+

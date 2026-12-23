@@ -114,11 +114,14 @@ const html = renderCard(app);
 const visible = cardText(html, true);
 const all = cardText(html);
 const summary = [...html.matchAll(/<dt>(.*?)<\/dt>/g)].map(match => match[1]);
-assert.deepEqual(summary, ["期待利益", "期待利益率", "期待資金効率（年換算）", "PSA10率（計算に使う率）",
-  "ギリギリライン", "耐えられる下落", "PSA10の30日取引数", "今の最安", "仕入れ上限", "差額", "PSA10相場", "PSA9価格"]);
+assert.deepEqual(summary, ["ギリギリライン", "期待利益", "期待利益率", "資金効率/年", "PSA10率",
+  "耐える下落", "30日取引数", "今の最安", "仕入れ上限", "差額", "PSA10相場", "PSA9価格"]);
+for (const full of ["期待資金効率（年換算）", "耐えられる下落", "PSA10率（計算に使う率）", "PSA10の30日取引数"]) assert.ok(html.includes(`title="${full}"`), full);
 assert.match(visible, /テストカード.*条件外.*期待利益.*今の最安.*仕入れ上限 — 条件に合う買値なし.*差額 — 上限超え.*根拠.*素体買値.*鑑定費.*PSA10率.*PSA10手取り.*PSA9手取り.*拘束日数 68.3日/);
 assert.match(html, /class="state-a-purchase-link" href="https:\/\/hareruya2.com\/products\/test-card-1000"[^>]*>晴れる屋2 ¥7,700/);
 assert.match(html, /href="https:\/\/www.cardrush-pokemon.jp\/product\/1000"/);
+// The large profit is at the calculation price, unlike the digest, so the price must be stated beside it.
+assert.match(html, /<\/dl><p class="comparison-basis">期待利益は ¥[\d,]+（[^）]+）で買った場合<\/p>/);
 assert.match(html, /data-snk-link/);
 assert.match(html, /<nav class="card-source-links"[^>]*>\s*<a href="https:\/\/toreca-souba.com\/cards\/fixture-card"[^>]*>トレカ相場<\/a>/);
 assert.match(visible, /相場の推移（7・30・75・200日）.*店の価格と在庫.*買取店.*PSA10の枚数・取得率.*上限の内訳.*資金効率の内訳.*データの確かさ/);
@@ -130,8 +133,11 @@ const header = html.slice(0, html.indexOf("<details"));
 assert.match(header, /<li class="loss"[^>]*><span>PSA9 なら 約−/);
 assert.match(header, /<li class="caution"[^>]*>[\s\S]*?data-buy-warning="period"/);
 assert.match(header, /data-buy-warning="stressOver"/);
-assert.equal([...header.matchAll(/<li class="(?:caution|info)"/g)].length, 3);
-assert.match(header, /<button type="button" data-card-warning-more[^>]*>ほか [1-9]\d*件<\/button>/);
+// At most three coloured marks in total (losses included); every other label stays readable on the grey line.
+assert.equal([...header.matchAll(/<li class="(?:loss|caution|info)"/g)].length, 3);
+assert.match(header, /<button type="button" data-card-warning-more[^>]*>ほか [1-9]\d*件：[^<]+<\/button>/);
+const restLine = header.match(/>ほか (\d+)件：([^<]+)<\/button>/);
+assert.equal(restLine[2].split("・").length >= Number(restLine[1]), true);
 assert.doesNotMatch(cardText(header), /PSA9の損が大きい|みんトレ/);
 assert.equal(cardText(header).split('条件外').length - 1, 1);
 assert.equal(cardText(header).split('ギリギリ超え').length - 1, 1);

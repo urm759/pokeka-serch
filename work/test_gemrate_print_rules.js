@@ -43,6 +43,18 @@ assert.deepEqual(printed('ピカチュウ: プロモ[323 S-P](プロモーショ
 assert.deepEqual(printed('リザードンEX PROMO [030/XY-P] (2014年)'),{set:'xyp',number:30,denominator:null});
 assert.deepEqual(printed('ポンチョを着たピカチュウ: プロモ[XY-P 203/XY-P]'),{set:'xyp',number:203,denominator:null});
 for(const label of ['わるいリザードン [PMCG4 No.006]','ミュウ [10th]','ピカチュウV-UNION RRR[s8a 025-028/028]','カード [001/100]'])assert.equal(printed(label),null);
+// The Extra Regulation Box has one numbering under two codes; the other BW and XY labels keep their own code
+assert.deepEqual(printed('ミュウ [BW 009/048](BW / XY「エクストラレギュレーションBOX」)'),{set:'exbox',number:9,denominator:48});
+assert.deepEqual(printed('Rayquaza EX [XY 019/048](BW / XY "Extra Regulation Box")'),{set:'exbox',number:19,denominator:48});
+assert.deepEqual(printed('カード [XY 019/048](別の商品)'),{set:'xy',number:19,denominator:48});
+assert.deepEqual(printed('カード [XY 104/171](エクストラレギュレーションBOX)'),{set:'xy',number:104,denominator:171});
+{ // pack: two packs under one code and one set size never take each other's rows
+  const s={setCode:'XY8',denominator:59,printRules:{secretBase:'any',pack:'赤い閃光'}},red=card('red','ミュウツーEX SR [XY8 062/059](拡張パック「赤い閃光」)','Mewtwo EX SR [XY8 062/059](Expansion Pack "Red Flash")'),blue=card('blue','ミュウツーEX SR [XY8 062/059](拡張パック「青い衝撃」)','Mewtwo EX SR [XY8 062/059](Expansion Pack "Blue Impact")'),r=row('062','Full Art/Mewtwo EX');
+  assert.deepEqual(run([r],[blue],s),[],'the other pack stays unlinked');assert.deepEqual(run([r],[red,blue],s),[['red','Base']]);
+  assert(eligibleCard(red,s)&&!eligibleCard(blue,s)&&eligibleCard(blue,{...s,printRules:{secretBase:'any'}}));
+  assert.deepEqual(run([r],[red,blue],{...s,printRules:{secretBase:'any'}}),[],'without the rule the number stays ambiguous');
+  const {sets}=require('./gemrate-reviewed-sets.json');for(const x of sets.filter(x=>x.setCode==='XY8'))assert(x.printRules?.pack,'XY8 needs its pack name');
+}
 // trainer suffix
 const sm={setCode:'SM11B',denominator:49,printRules:{trainerSuffix:true}},lillie=card('l','ソルガレオ&ルナアーラGX (リーリエ) RR[SM11b 020/049]','Solgaleo & Lunala GX (Lillie) RR[SM11b 020/049]'),lr=row('020','Solgaleo & Lunala GX');
 assert.deepEqual(run([lr],[lillie],sm),[['l','Base']]);assert.deepEqual(run([lr],[lillie],{...sm,printRules:null}),[]);

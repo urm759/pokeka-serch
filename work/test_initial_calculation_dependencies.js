@@ -112,13 +112,13 @@ async function verifyDropGuardRequestOrdering() {
  const linked=[...html.matchAll(/<script\s+src="\.\/([^?]+)\?v=([^"]+)"([^>]*)><\/script>/g)];
  const names=linked.map(m=>m[1]);assert(names.indexOf('limit-display-model.js')<names.indexOf('current-market-model.js'));assert(names.indexOf('current-market-model.js')<names.indexOf('app.js'));
  const attributes=fs.readFileSync(path.join(__dirname,'../.gitattributes'),'utf8');
- const lookVersion='20261222-search-card-followup';
+ const lookVersion='20261223-profit-basis';
  const styles=[...html.matchAll(/<link rel="stylesheet" href="\.\/styles\.css\?v=([^"]+)" integrity="([^"]+)"\s*\/>/g)];
  assert.equal(styles.length,1);assert.equal(styles[0][1],lookVersion);
  assert.equal(styles[0][2],'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(__dirname,'../styles.css'))).digest('base64'));
  assert(attributes.split(/\r?\n/).includes('styles.css text eol=lf'),'styles.css must keep integrity bytes on Windows checkouts');
  const assetVersions=[
-  ['20261223-pokedata-link',['app.js']],
+  ['20261223-profit-basis',['app.js']],
   ['20261223-settings-pass',['exploration-metrics.js','psa10-listing-counts.js']],
   ['20261223-line-guard',['sheet-limits-model.js']],
   ['20261222-psa-plan-source',['psa-plan-model.js','challenge-tier-model.js','return-horizon-model.js']],
