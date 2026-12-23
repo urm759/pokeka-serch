@@ -1,3 +1,4 @@
+const { cardLabel } = require('./card_label');
 const { readHistory } = require('./history_partitions');
 // Bottom watch (AI-HANDOFF 4-J AE): a reference list for the daily report. It reads only saved
 // observations (no source requests, no AI) and never changes candidates, conditions or calculations.
@@ -129,7 +130,7 @@ function build(root, now, personal) {
     if (s.values[0] !== true || s.count < RULE.minSignals) continue;
     recorded[id] = [s.count, bits(s.values), last[2], positive(last[1]) ? last[1] : null, ratio,
       s.detail.bottom.dropPct ?? null, s.detail.bottom.rangePct ?? null, entry.cap ?? null, entry.plan];
-    shown.push({ id, name: String(entry.name || '').replace(/\s*\(.*$/, '').slice(0, 60), plan: PLAN_LABELS[entry.plan],
+    shown.push({ id, name: cardLabel(entry.name).slice(0, 60), plan: PLAN_LABELS[entry.plan],
       count: s.count, judged: s.judged, signals: bits(s.values), dropPct: s.detail.bottom.dropPct ?? null,
       psa10: last[2], buy: entry.buy ?? null, referenceBuy: entry.buy == null ? (positive(last[1]) ? last[1] : null) : null,
       cap: entry.cap > 0 ? entry.cap : null, candidate: entry.candidate === true, reasons: entry.candidate ? [] : (entry.reasons || []).slice(0, 2) });
