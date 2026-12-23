@@ -1,5 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.Psa10ListingCounts=api;})(typeof window==='object'?window:globalThis,function(){
-  const DAY=86400000,day=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10),number=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+  const DAY=86400000,days=new Map(),
+    // The same few check times are read for every card.
+    day=at=>{let value=days.get(at);if(value===undefined){value=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);if(days.size>=5000)days.clear();days.set(at,value);}return value;},number=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
   function observe(input,now=Date.now()){
     const u=new URL(input.url),at=Date.parse(input.observedAt);
     if(input.version!==1||input.source!=='SNKRDUNK'||input.language!=='ja'||input.grade!=='PSA10'||input.forSaleOnly!==true||!input.cardId||!input.identityKey||!Number.isFinite(at)||at>now||u.origin!=='https://snkrdunk.com'||u.pathname!=='/apparels/'+input.productId+'/used'||u.searchParams.get('conditionIds')!=='22')throw Error('PSA10販売中・仕様・実確認日時の根拠不足');

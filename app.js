@@ -53,8 +53,31 @@ let lastSearchTiming = null;
 let renderMemo = null;
 let searchMemoCache = null;
 let cardMarkupCache = null;
+// While one pass goes over all cards nothing changes the settings, so what depends only on them is worked out
+// once. Outside a pass, or when a trial has put in another fee, period or buying mode, it is worked out each time.
+let settingsPass = null;
+const settingsIds = new Map();
+// finishedCards: the cards are complete, so their own part of the cache keys can be kept for the pass as well.
+function withSettingsPass(run, {finishedCards=false} = {}) {
+  const previous = settingsPass;
+  settingsPass = {shared:new Map(), cards:finishedCards ? new WeakMap() : null, fee:state.fee, lockDays:state.lockDays, buyMode:state.calculationBuyMode};
+  try { return run(); } finally { settingsPass = previous; }
+}
+function oncePerPass(name, make) {
+  if (!settingsPass || settingsPass.fee !== state.fee || settingsPass.lockDays !== state.lockDays || settingsPass.buyMode !== state.calculationBuyMode) return make();
+  if (!settingsPass.shared.has(name)) settingsPass.shared.set(name, make());
+  return settingsPass.shared.get(name);
+}
+// A short number that stands for exactly this list of settings.
+function settingsId(name, values) {
+  return oncePerPass(name, () => {
+    const text = JSON.stringify([name, values()]);
+    if (!settingsIds.has(text)) settingsIds.set(text, settingsIds.size + 1);
+    return settingsIds.get(text);
+  });
+}
 function searchMemoFor(cards) {
-  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort'].includes(key));
+  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort','snkrObserver'].includes(key));
   const key = JSON.stringify([entries.filter(([,value]) => value == null || typeof value !== 'object'),
     [...state.favorites],state.gradeObservations,state.actualResults]);
   const refs = entries.filter(([,value]) => value != null && typeof value === 'object').map(([,value]) => value);
@@ -105,8 +128,9 @@ function computationKey() {
     state.purchaseMode === 'specified' ? 'combined' : state.purchaseMode === "current-market" ? "normal" : state.purchaseMode,state.sourceUpdates,state.gradeObservations]);
 }
 function freshnessDeadline(cards, now) {
-  // Refresh at exact known expiries as well as day boundaries used by older models.
-  let deadline = Math.min(now + 60000, Math.floor(now / 86400000 + 1) * 86400000,
+  // Refresh at exact known expiries as well as day boundaries used by older models. Between them no result
+  // changes (15 times over a day, all cards, both plans, 2026-12-23), so the extra refresh is only a safety net.
+  let deadline = Math.min(now + 600000, Math.floor(now / 86400000 + 1) * 86400000,
     Math.floor((now + 9 * 3600000) / 86400000 + 1) * 86400000 - 9 * 3600000);
   const consider = (date, hours) => {
     const expiry = decisionModel.observationTime(date) + hours * 3600000 + 1;
@@ -151,7 +175,7 @@ function calculatedCardsForSearch(cards, {force=false,now=Date.now(),lookupOnly=
       return value;
     }
   }
-  const value = prepareCalculatedCards(cards);
+  const value = withSettingsPass(() => prepareCalculatedCards(cards));
   calculatedCardCache = {cards,length:cards.length,key,sources,value,expires:freshnessDeadline(value,now)};
   return value;
 }
@@ -1719,17 +1743,18 @@ function threeLineLimits(card) {
 
 // Owner 12-22: the ギリギリライン shown here is the digest's one (it still meets the plan conditions, 期待利益率 included),
 // not the zero-profit line. null = no price meets the conditions. Display only: limits, verdicts and filters are unchanged.
+// Owner 12-23: it also keeps the 下落ガード. Without its thresholds no line is shown, instead of the higher one.
 const sheetStressLines = new WeakMap();
 function sheetLines(card) {
   const model = window.SheetLimitsModel, pass = efficiencyRenderPass;
-  if (!model) return null;
+  if (!model || ["a", "b"].includes(state.dropGuard) && !state.dropGuardThresholds) return null;
   const saved = pass && sheetStressLines.get(pass)?.get(card);
   if (saved) return saved.value;
   let value;
   // The render pass remembers one manual-price result per card, so the search over prices must run outside it.
   efficiencyRenderPass = null;
   try {
-    const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits };
+    const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits, dropGuardHolds };
     const challengeOnly = challengeMode() && cardSearchExclusions(card, {diagnostic: false}).length > 0;
     value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly);
   } finally { efficiencyRenderPass = pass; }
@@ -1952,7 +1977,7 @@ function tolerableMarketDecline(scenario, limit = 100) {
 
 const DROP_GUARD_RECOVERY_NOTE = "すぐ戻って保っている（9月）→基準A";
 
-function dropGuardAssessment(card, view, forSearch = false) {
+function dropGuardRule(card) {
   const table = state.dropGuardThresholds;
   const today = csvJstDate();
   const { key, registrationYear } = releaseYearFilter.dropGuardReleaseAgeBand(card, today,
@@ -1962,11 +1987,24 @@ function dropGuardAssessment(card, view, forSearch = false) {
     && window.DropGuardRecovery?.qualifies(state.dropGuardRecoveryRecent, card.id, today);
   const value = band?.[relaxed ? "a" : state.dropGuard];
   const threshold = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  return { threshold, relaxed,
+    label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : "") };
+}
+
+function dropGuardAssessment(card, view, forSearch = false) {
+  const { threshold, relaxed, label } = dropGuardRule(card);
   const scenario = forSearch && threshold == null ? null : marketDeclineScenario(card, view, marketConfirmationAt(card));
   const tolerance = tolerableMarketDecline(scenario, forSearch ? threshold : 100);
   const buybackFloor = !forSearch && tolerance >= 65 && scenario.usesBuybackAt(65);
-  return { threshold, tolerance, buybackFloor,
-    label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : ""), relaxed };
+  return { threshold, tolerance, buybackFloor, label, relaxed };
+}
+
+// The same rule as dropGuardExclusion at one buy price, without searching for the exact tolerable drop.
+function dropGuardHolds(card, purchasePrice) {
+  const { threshold } = dropGuardRule(card);
+  if (threshold == null) return true;
+  const profit = marketDeclineScenario(card, { purchasePrice }, marketConfirmationAt(card))?.profitAt(threshold);
+  return !(Number.isFinite(profit) && profit <= 0);
 }
 
 function dropGuardToleranceText(tolerance) {
@@ -4145,6 +4183,9 @@ function operationalSettings() {
 }
 
 function sharedOperationalSettingsMatch() {
+  return oncePerPass('shared-limit-settings', compareSharedOperationalSettings);
+}
+function compareSharedOperationalSettings() {
   const shared = state.operationalLimitHistory;
   const current = operationalSettings();
   const previousSettings = { buybackStoreMode: "mail", selectedBuybackStores: "", storeTravelCost: 0, ...shared?.settings };
@@ -4415,7 +4456,7 @@ async function loadCatalogEntries(entries, { query = false } = {}) {
 }
 
 let catalogQueryTimer = null;
-function scheduleCatalogQueryLoad() {
+function scheduleCatalogQueryLoad({ redraw = true } = {}) {
   clearTimeout(catalogQueryTimer);
   const requestId = ++state.searchRequestId;
   searchRuntime.queryError = null;
@@ -4425,7 +4466,7 @@ function scheduleCatalogQueryLoad() {
   const scope = state.catalogScope;
   if (!query || !state.catalogIndex.length && !siteLookupMode) {
     state.searchRankById = new Map();
-    render();
+    if (redraw) render();
     return;
   }
   searchRuntime.queryPending = true;
@@ -5038,8 +5079,16 @@ function marketplaceFallbackState(card, exit = card?.buyLimits?.clean?.buybackEx
   if (market > lowest * MARKETPLACE_FALLBACK_MAX_MARKET_TO_LOWEST) return { active: false, reason: "フリマ代替・PSA10相場が最安出品より5%超高い" };
   return { active: true, reason: null };
 }
+function efficiencyDataText(card) {
+  const saved = settingsPass?.cards?.get(card);
+  if (saved !== undefined) return saved;
+  const text = JSON.stringify(efficiencyDataKey(card));
+  settingsPass?.cards?.set(card, text);
+  return text;
+}
 function currentMarketView(card, reference = false) {
-  const key = JSON.stringify([reference,efficiencyDataKey(card),state.currentMarketManualPrice,state.marketplaceFallback,computationFields.map(name=>state[name]),state.sourceUpdates,state.updateStatus?.sources?.toreca]);
+  const settings = settingsId('market-view', () => [state.currentMarketManualPrice,state.marketplaceFallback,computationFields.map(name=>state[name]),state.sourceUpdates,state.updateStatus?.sources?.toreca]);
+  const key = `${reference}|${settings}|${efficiencyDataText(card)}`;
   const cache = reference ? efficiencyViewCache : currentMarketViewCache;
   const cached = cache.get(card);
   if (cached?.key === key && Date.now() < cached.expires) return cached.value;
@@ -5447,7 +5496,7 @@ let explicitResultSort = null;
 
 function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedScenario=state.efficiencyScenario, selectedBuy) {
   if(selectedBuy===undefined)selectedBuy=['store','median'].includes(state.calculationBuyMode)?state.calculationBuyMode:state.efficiencyBuy;
-  const passKey=JSON.stringify([mode,selectedScenario,selectedBuy]);
+  const passKey=`${mode}|${selectedScenario}|${selectedBuy}`;
   const passEntry=efficiencyRenderPass?.get(card)?.get(passKey);
   if(passEntry && now<passEntry.expires)return passEntry.value;
   const remember=entry=>{
@@ -5455,11 +5504,13 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     return entry.value;
   };
   const observationDays = /^obs(7|30|75|200)$/.test(selectedScenario) ? Number(selectedScenario.slice(3)) : null;
-  const key = JSON.stringify([mode,state.marketplaceFallback,state.singleShopBuy,candidateStockPolicy(),state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
-    ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
-    selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
+  const settings = settingsId('efficiency', () => [state.marketplaceFallback,state.singleShopBuy,candidateStockPolicy(),state.calculationBuyMode,state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,state.efficiencyScenario,
     efficiencyFields.map(([,f])=>f === 'efficiencyMin' ? null : state[f]),state.fee,state.saleExtraCost,state.storeTravelCost,state.lockDays,state.exitPolicy,
     state.saleFeeRate,state.buybackDeductionRate,state.buybackStoreMode,state.selectedBuybackStores,state.sourceUpdates]);
+  const key = `${passKey}|${settings}|${efficiencyDataText(card)}` + JSON.stringify([
+    ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
+    selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
+    ]);
   const variantKey=selectedBuy+':'+selectedScenario;
   const periodCache = observationDays || selectedBuy!==state.efficiencyBuy ? observationEfficiencyCache.get(card) || new Map() : null;
   const cached = periodCache ? periodCache.get(variantKey) : efficiencyCache.get(card);
@@ -6221,7 +6272,7 @@ function buildSearchAudit(cards, {includePresets=true} = {}) {
 }
 function computeSearchAudit(cards, {includePresets=true} = {}) {
   const modes = {combined:"サイト基準で厳選",specified:"指定条件で検索"};
-  const evaluations = cards.map(card => ({card, flags:presetQualifications(card), reasons:cardSearchExclusions(card)}));
+  const evaluations = withSettingsPass(() => cards.map(card => ({card, flags:presetQualifications(card), reasons:cardSearchExclusions(card)})), {finishedCards:true});
   const modeKey = state.purchaseMode === "low-risk" ? "lowRisk" : state.purchaseMode;
   const base = evaluations.filter(row => state.purchaseMode === 'specified' ? row.flags.catalogReady : state.purchaseMode === "normal" || (state.purchaseMode === "snkr-raw" ? row.card.snkrRawFlip?.tier && row.card.snkrRawFlip.tier !== "none" : row.flags[modeKey]));
   const overlap = {}, sequential = {};
@@ -6791,12 +6842,17 @@ function verifiedListingViews(card,now=Date.now()) {
   return explorationMetrics.listingCounts.providerViews(state.verifiedListingReferences,card,{catalogHash:uiDataManifest?.hashes?.['data/pokemon-cards.json'] || state.verifiedListingCatalogHash,now});
 }
 function verifiedListingView(card,now=Date.now()){return verifiedListingViews(card,now).psa10;}
+function verifiedListingSettings() {
+  if(!verifiedListingFields.some(key=>Number.isFinite(state[key])&&state[key]>=0))return null;
+  return {psa10:{...state,label:'みんトレ掲載PSA10出品数'},raw:{listingCurrentMin:state.rawListingCurrentMin,listingCurrentMax:state.rawListingCurrentMax,listingMeanMin:state.rawListingMeanMin,listingMeanMax:state.rawListingMeanMax,listingMean75Min:state.rawListingMean75Min,listingMean75Max:state.rawListingMean75Max,listingMean200Min:state.rawListingMean200Min,listingMean200Max:state.rawListingMean200Max,label:'みんトレ掲載美品出品数'}};
+}
 function verifiedListingExclusions(card) {
-  if(!verifiedListingFields.some(key=>Number.isFinite(state[key])&&state[key]>=0))return [];
+  const settings=oncePerPass('listing-filter',verifiedListingSettings);
+  if(!settings)return [];
   if(!explorationMetrics.listingCounts?.providerViews)return ['みんトレ出品数・計算モジュール読込不成立'];
   if(state.verifiedListingStatus!=='ready')return ['みんトレ出品数・'+(state.verifiedListingStatus==='failed'?'読込失敗':'読込待ち')];
   const views=verifiedListingViews(card),model=explorationMetrics.listingCounts;
-  return [...model.reasons(views.psa10,{...state,label:'みんトレ掲載PSA10出品数'}),...model.reasons(views.raw,{listingCurrentMin:state.rawListingCurrentMin,listingCurrentMax:state.rawListingCurrentMax,listingMeanMin:state.rawListingMeanMin,listingMeanMax:state.rawListingMeanMax,listingMean75Min:state.rawListingMean75Min,listingMean75Max:state.rawListingMean75Max,listingMean200Min:state.rawListingMean200Min,listingMean200Max:state.rawListingMean200Max,label:'みんトレ掲載美品出品数'})];
+  return [...model.reasons(views.psa10,settings.psa10),...model.reasons(views.raw,settings.raw)];
 }
 function verifiedListingPanel(card,compact=false) {
   const views=verifiedListingViews(card),m=explorationMetrics.listingCounts,status=state.verifiedListingStatus;
@@ -7426,7 +7482,7 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
   ];
   const notes = [...new Set([exploration.reason, ...(exploration.warnings || []), ...(guide.reasons || []), ...(guide.warnings || [])].filter(Boolean))];
   return `<table class="card-key-table"><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join("")}</tbody></table>
-    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率などの条件を守れる上限（日報と同じ）。</small>
+    <small>ギリギリラインの想定PSA10 ${cardYen(limits.stressPrice)}。通販は非10率を2割増し。損益分岐上限は推奨仕入れ値ではありません。ギリギリラインは期待利益率や下落の基準などの条件を守れる上限（日報と同じ）。</small>
     ${limitDisplay.currentCapNote ? `<small>${escapeHtml(limitDisplay.currentCapNote)}</small>` : ""}
     ${notes.length ? `<small>${notes.map(escapeHtml).join("／")}</small>` : ""}`;
 }
@@ -7556,10 +7612,9 @@ function psa10RateRefPanel(card) {
     <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10取得率が低い種類</b>':''}</small>
     <small>保存済みのGemRate集計（基準日 ${escapeHtml(psa10RateRefAsOf)}）から。上限・GO・正式条件への適用なし。</small></span></div>`;
 }
-async function ensurePsa10RateRef(cards) {
+function loadPsa10RateRef() {
   const revision=uiDataManifest?.revision||'legacy';
   if(psa10RateRefRevision!==revision){psa10RateRefRevision=revision;psa10RateRefIndex=null;psa10RateRefRequest=null;}
-  if(!cards.length)return;
   if(!psa10RateRefRequest)psa10RateRefRequest=fetchJsonMaybe('./data/psa10-rate-reference.json',{affectsCalculation:false}).then(data=>{
     if(!data||data.version!==1||!data.groups||!Array.isArray(data.groupKeys)||!data.cards||!(data.lowMedian>0))return;
     const index=new Map();
@@ -7572,7 +7627,12 @@ async function ensurePsa10RateRef(cards) {
     }
     if(psa10RateRefRevision===revision){psa10RateRefIndex=index;psa10RateRefAsOf=String(data.asOf||'');}
   }).catch(()=>{});
-  await psa10RateRefRequest;if(psa10RateRefRevision!==revision)return;
+  return psa10RateRefRequest;
+}
+async function ensurePsa10RateRef(cards) {
+  if(!cards.length)return;
+  const revision=uiDataManifest?.revision||'legacy';
+  await loadPsa10RateRef();if(psa10RateRefRevision!==revision)return;
   let refreshCardWarnings = false;
   for (const list of document.querySelectorAll("[data-look-warnings]")) {
     const reference = psa10RateRefIndex?.get(list.dataset.lookWarnings);
@@ -9741,7 +9801,8 @@ function syncFromUI(event, { savePreferences = true, share = true } = {}) {
   state.year2020Only = els.year2020Input.checked;
   state.includeUnknownYear = els.includeUnknownYearInput.checked;
   state.diagnosticSearch = Boolean(els.diagnosticSearchInput?.checked && state.q);
-  scheduleCatalogQueryLoad();
+  // The capital, fee and exit settings are read below; render() at the end draws once with all of them.
+  scheduleCatalogQueryLoad({ redraw: false });
   state.psaCapital = Number(els.psaCapitalInput.value || 0);
   state.lockedCapital = Number(els.lockedCapitalInput.value || 0);
   state.lockDays = parseOptionalNumber(els.lockDaysInput.value) ?? psaPlanLockDays(selectedPsaPlan());
@@ -9824,6 +9885,7 @@ function assertCalculationDependencies() {
   if(missing.length){const error=new Error('計算モジュールの読込失敗・版不一致：'+missing.join('／')+'。再読み込みしてください。');error.code='CALCULATION_DEPENDENCY_UNAVAILABLE';throw error;}
   currentMarketModel.assertDependencies();
 }
+const STARTUP_PARALLEL_READS = 12;
 async function init() {
   if (document.body) document.body.dataset.siteSearch = siteLookupMode ? "lookup" : "candidates";
   const applySavedView = initializeLook();
@@ -9888,10 +9950,16 @@ async function init() {
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
-    for (let i = 0; i < initialFiles.length; i += 4) {
-      await Promise.all(initialFiles.slice(i, i + 4).map(name => fetchJsonMaybe(`./data/${name}.json`)));
-      if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
+    const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
+    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
+    // A listing-count filter needs this file before any result can be shown.
+    if (verifiedListingFields.some(key => parseOptionalNumber(document.getElementById(key + 'Input')?.value) != null)) {
+      startupReads.push(() => ensureVerifiedListingReferences([], true));
     }
+    await Promise.all(Array.from({ length: STARTUP_PARALLEL_READS }, async () => {
+      while (startupReads.length && !uiDataInvalid) await startupReads.shift()();
+    }));
+    if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
     state.updateStatus = await fetchJsonMaybe("./data/update-status.json");
     state.psa10PeriodSummary = await fetchJsonMaybe("./data/psa10-period-summary.json");
     state.buybackPostingCoverage = await fetchJsonMaybe('./data/buyback-posting-coverage.json');

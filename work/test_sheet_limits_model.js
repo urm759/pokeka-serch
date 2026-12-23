@@ -14,7 +14,7 @@ const minimums = {minExpectedProfit: 5000, minExpectedRoi: 20, minAnnualEfficien
   minExpectedProfitFilter: 5000, minExpectedRoiFilter: 20, efficiencyMin: 30};
 // Sale 60,000 yen, fee 10,000 yen: zero profit at 50,000 yen, 20% profit at 40,000 yen.
 const state = {...minimums, fee: 10000, lockDays: 100, actualPurchaseMin: 20000, actualPurchaseMax: 99999, efficiencyManualPrice: null};
-let searches = 0, challenge = false;
+let searches = 0, challenge = false, guardLine = Infinity;
 const context = vm.createContext({
   window: {SheetLimitsModel: model}, state, efficiencyRenderPass: new WeakMap(),
   cardEfficiency() {
@@ -26,6 +26,7 @@ const context = vm.createContext({
   purchasePsa9Ratio: () => ({ratio: 80, psa9Price: 30000}),
   purchaseExploration: () => ({cap: 45000}),
   threeLineLimits: () => ({store: 38000, online: 36000, stress: 50000}),
+  dropGuardHolds: (card, buy) => !(buy > guardLine), // the plan's 下落ガード allows prices up to guardLine
   challengeMode: () => challenge, cardSearchExclusions: () => ['仕入れ余裕率条件'],
 });
 const line = vm.runInContext(code + 'sheetStressLine', context);
@@ -39,7 +40,7 @@ assert.equal(state.efficiencyManualPrice, null, 'the entered price is restored')
 const counted = searches;
 assert.equal(line(card), 40000);
 assert.equal(searches, counted, 'one search per card and render');
-const api = {state, ...Object.fromEntries(['cardEfficiency', 'purchasePsa9Ratio', 'purchaseExploration', 'threeLineLimits'].map(k => [k, context[k]]))};
+const api = {state, ...Object.fromEntries(['cardEfficiency', 'purchasePsa9Ratio', 'purchaseExploration', 'threeLineLimits', 'dropGuardHolds'].map(k => [k, context[k]]))};
 context.efficiencyRenderPass = null;
 assert.equal(digest.checkedSheetLimits(api, card, digest.minimumAtPrice(api, card), false).stress, 40000, 'same number as the digest');
 
@@ -49,6 +50,25 @@ assert.equal(line(card), 30000);
 state.minExpectedRoi = state.minExpectedRoiFilter = 200;
 assert.equal(line(card), null);
 Object.assign(state, minimums);
+
+// Owner 12-23: every shown line also keeps the 下落ガード, for regular and challenge-only cards alike.
+guardLine = 35000;
+const both = () => [vm.runInContext('sheetLines', context)(card), digest.checkedSheetLimits(api, card, digest.minimumAtPrice(api, card), false)];
+for (const lines of both()) assert.deepEqual([lines.store, lines.online, lines.stress, lines.stressProfit], [35000, 35000, 35000, 15000]);
+challenge = true;
+assert.equal(line(card), 35000);
+challenge = false;
+guardLine = 15000; // below the lowest allowed buy price
+for (const lines of both()) assert.deepEqual([lines.store, lines.online, lines.stress], [null, null, null]);
+guardLine = Infinity;
+assert.equal(digest.minimumAtPrice(api, card)(40000).reasons.length, 0, 'the price check of the candidates is unchanged');
+state.dropGuard = 'a';
+assert.equal(line(card), null, 'no line while the thresholds are missing, instead of the higher one');
+state.dropGuardThresholds = {version: 1};
+assert.equal(line(card), 40000);
+Object.assign(state, {dropGuard: 'off', dropGuardThresholds: undefined});
+assert.match(app, /threeLineLimits, dropGuardHolds \};/);
+assert.match(fs.readFileSync(path.join(__dirname, 'audit_search_profit_consistency.js'), 'utf8'), /searchApi\.dropGuardHolds = /, 'the digest reads the same rule');
 
 // The headroom condition does not apply to challenge-only cards, as in the digest.
 state.purchaseHeadroomMin = 50;

@@ -152,7 +152,7 @@ summary{cursor:pointer}
 .store-sheet li:has(> .sheet-body > .name > .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--key-bg);border-radius:8px;padding-left:8px;padding-right:8px}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
-.check-outside,.sheet-over-line{color:#626262}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
+.check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
@@ -262,10 +262,13 @@ summary{cursor:pointer}
     target.scrollIntoView({block:'center'});
   }
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
+  // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
   function checkName(full){
     const s=String(full||'');const m=s.match(/\[([^\]\s]+)\s+([^\]]+)\]/);
-    let name=(m?s.slice(0,m.index):s).replace(/[:：].*$/,'').trim();
-    name=name.replace(/\s+(?:C|U|R|RR|RRR|SR|SSR|SAR|AR|UR|HR|CSR|CHR|MUR|ACE|K|PR|P|TR|S|A|H)$/,'').trim();
+    const [card,...kinds]=(m?s.slice(0,m.index):s.replace(/\s*\[.*$/,'')).split(/[:：]/);
+    const kind=kinds.join(' ').replace(/[（(][^）)]*[）)]/g,'').replace(/プロモ\s+P(?=\s|$)/,'プロモ').trim();
+    let name=(card.trim()+' '+kind).replace(/\s+/g,' ').trim();
+    if(m&&/-P$/.test(m[1])&&!/プロモ/.test(kind))name=name.replace(/ PR?$/,' プロモ');
     if(!m)return name;
     return name+' '+(/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim());
   }
@@ -1141,7 +1144,7 @@ summary{cursor:pointer}
       return '<th scope="col">'+esc(planName(p))+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){
       return '<tr><th scope="row">'+esc(row[0])+'</th>'+row[1].map(function(v){return '<td>'+esc(v||'なし')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>'+
       '<p>ほかに、サイトの判定（見送り・要確認）と、カードや値段の確認が済んでいるかも見る。店の買取がないカードは、フリマの手取りで買取倍率と需要を見る。</p>'+
-      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。</p>'+
+      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。相場が下がったときの備え（下落に弱いかの基準）も守る。</p>'+
       '<p>例外は印で分かる：挑戦枠（上限だけ届かない）・正式条件のみ・値段の手がかりは1店だけ・境目・見送り</p></div>';
   }
   function storeSheetHtml(s,profiles,rules,gained){
@@ -1294,7 +1297,7 @@ summary{cursor:pointer}
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near.length+'枚）</h2>'+backToToc()+
-      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
+      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
       '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）</p>'+
       '<p>通販は通販基準の上限です。PSA10率には、このカードのPSA公式実績などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+

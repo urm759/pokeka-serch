@@ -46,4 +46,34 @@ async function originalFailure(){
  vm.runInContext(source.slice(start,end)+';globalThis.run=fetchJsonMaybe;',ctx);
  await ctx.run('./data/a.json');await ctx.run('./data/b.json');assert(ctx.uiDataInvalid);assert.match(displayed,/a.json HTTP 503/,'later load failures and generic version guards retain the first concrete cause');assert.equal(ctx.uiDataError.message,displayed);
 }
-(async()=>{await deferredCase(true);await deferredCase(false);await sharedChunk();await originalFailure();console.log('PASS loading/zero/error separation, exact-version deferred listing search, shared concurrent shard completion, first HTTP cause retention, read-only URL comparison and live-monitor unknown/error distinction');})().catch(e=>{console.error(e);process.exitCode=1});
+// The startup files are read side by side (bounded), each once, and a version mismatch stops the start.
+async function startupReads(filterSet,mismatchAt){
+ const from=source.indexOf('// Bound parallel reads;'),to=source.indexOf('state.updateStatus = await',from);assert(from>0&&to>from);
+ const seen=[],names=Array.from({length:30},(_,i)=>'file-'+i);let open=0,most=0;
+ const ctx=vm.createContext({initialFiles:names,uiDataInvalid:false,uiDataError:null,verifiedListingFields:['listingCurrentMax'],Error,
+  document:{getElementById:id=>id==='listingCurrentMaxInput'?{value:filterSet?'50':''}:null},parseOptionalNumber:v=>v==null||v===''?null:Number(v),
+  fetchJsonMaybe:async url=>{seen.push(url);most=Math.max(most,++open);await new Promise(r=>setImmediate(r));open--;if(url.includes('/'+mismatchAt+'.'))ctx.uiDataInvalid=true;},
+  loadPsa10RateRef:async()=>{seen.push('rate');},ensureVerifiedListingReferences:async(cards,force)=>{assert(!cards.length&&force);seen.push('listing');}});
+ const limit=source.match(/const STARTUP_PARALLEL_READS = (\d+);/);assert(limit);
+ const run=vm.runInContext('(async()=>{const STARTUP_PARALLEL_READS='+limit[1]+';'+source.slice(from,to)+'})',ctx);
+ if(mismatchAt){await assert.rejects(run(),/版が一致しません/);assert(seen.length<names.length,'no further file is requested after a version mismatch');return;}
+ await run();
+ assert.equal(most,Number(limit[1]),'files do not wait for the previous group');
+ assert.deepEqual(seen.filter(x=>x.includes('file-')).sort(),names.map(x=>'./data/'+x+'.json').sort());
+ assert(seen.includes('./data/gemrate-reference-summary.json')&&seen.includes('rate'));
+ assert.equal(seen.filter(x=>x==='listing').length,filterSet?1:0,'the listing file is read early only when a listing filter is set');
+ assert.equal(new Set(seen).size,seen.length,'nothing is read twice');
+}
+// One settings change draws once, after every setting is read (it used to calculate twice, first with stale capital).
+function oneDrawPerChange(){
+ const from=source.indexOf('function syncFromUI('),body=source.slice(from,source.indexOf('\n}',from));
+ const load=body.indexOf('scheduleCatalogQueryLoad({ redraw: false });'),draw=body.lastIndexOf('\n  render();');
+ assert(load>0&&draw>body.indexOf('state.snkrRawIncludeReference =')&&draw>load);
+ assert(!/scheduleCatalogQueryLoad\(\)/.test(body));assert.equal(body.split('\n  render();').length-1,1);
+ const at=source.indexOf('function scheduleCatalogQueryLoad('),state={q:'',searchRequestId:0,catalogScope:'analysis',catalogIndex:[]};let draws=0;
+ const ctx=vm.createContext({state,siteLookupMode:false,catalogQueryTimer:null,searchRuntime:{booted:true,queryPending:true,queryError:Error('old')},clearTimeout(){},render:()=>draws++,Map});
+ vm.runInContext(source.slice(at,source.indexOf('\n}',at)+2)+';globalThis.run=scheduleCatalogQueryLoad;',ctx);
+ ctx.run({redraw:false});assert.equal(draws,0);assert.equal(ctx.searchRuntime.queryPending,false);assert.equal(ctx.searchRuntime.queryError,null);assert.equal(state.searchRequestId,1,'older requests are still cancelled');
+ ctx.run();assert.equal(draws,1);
+}
+(async()=>{oneDrawPerChange();await startupReads(true);await startupReads(false);await startupReads(true,'file-0');await deferredCase(true);await deferredCase(false);await sharedChunk();await originalFailure();console.log('PASS loading/zero/error separation, exact-version deferred listing search, shared concurrent shard completion, first HTTP cause retention, read-only URL comparison and live-monitor unknown/error distinction');})().catch(e=>{console.error(e);process.exitCode=1});

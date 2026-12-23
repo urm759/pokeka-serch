@@ -152,7 +152,7 @@ const api = vm.runInContext(source.split("// Browser event bindings start here;"
   scheduleCatalogQueryLoad = () => {};
   searchProfitView = card => ({ purchasePrice: card.testBuy });
   psaPlanProblem = () => null;
-  ({state, cardSearchExclusions, compactStatsHtml, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario,
+  ({state, cardSearchExclusions, compactStatsHtml, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario, dropGuardHolds, dropGuardExclusion,
     tolerableMarketDecline, buildShareUrl, readUrl, restoreQuickFilters, persistExplicitSearchSettings,
     syncFromUI, exportSearchCsv, importSearchCsv})
 `, context);
@@ -212,7 +212,16 @@ const matches = () => candidates.filter(candidate => !api.cardSearchExclusions(c
 assert.equal(state.dropGuard, "off");
 assert.deepEqual(matches(), ["weak", "medium", "strong", "unknown", "no-date"]);
 const normal = matches();
+assert.equal(api.dropGuardHolds(card, 8600), true, "no guard is set");
 state.dropGuard = "a";
+// The buy lines use the quick check; it must agree with the search at every price.
+let allowed = 0, blocked = 0;
+for (const sample of [card, candidates.at(-2), candidates[3]]) for (let buy = 100; buy <= 9000; buy += 100) {
+  const holds = api.dropGuardHolds(sample, buy);
+  assert.equal(holds, api.dropGuardExclusion(sample, { purchasePrice: buy }) == null, `${sample.id} ${buy}`);
+  if (holds) allowed++; else blocked++;
+}
+assert(allowed > 20 && blocked > 20);
 assert.deepEqual(matches(), ["medium", "strong", "unknown", "no-date"]);
 state.dropGuard = "b";
 assert.deepEqual(matches(), ["strong", "unknown"]);

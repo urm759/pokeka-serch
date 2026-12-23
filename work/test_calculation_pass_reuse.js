@@ -168,7 +168,7 @@ for (const api of [before, after]) {
     }
     const first = api.calculatedCardsForSearch(input, {force:true, now:epoch});
     const deadline = hook.expires;
-    assert(deadline > epoch && deadline <= epoch + 60000);
+    assert(deadline > epoch && deadline <= epoch + 600000, 'refreshed at the next known expiry, or after ten minutes at the latest');
     hook.reset();
     assert.strictEqual(api.calculatedCardsForSearch(input, {now:deadline - 1}), first);
     assert.equal(hook.builds, 0, 'cache hit performs no pipeline builds');

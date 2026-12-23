@@ -55,7 +55,7 @@ function minimumAtPrice(api, card, {skipUnset = false} = {}) {
   };
 }
 
-// Profit, ROI and annual efficiency all decrease as the purchase price rises.
+// Profit, ROI, annual efficiency and the tolerable market drop all decrease as the purchase price rises.
 // Stay inside the plan window and the site's original line, to the nearest yen.
 function checkedSheetLimits(api, card, atPrice, challengeOnly) {
   const original = api.threeLineLimits(card);
@@ -64,7 +64,14 @@ function checkedSheetLimits(api, card, atPrice, challengeOnly) {
   const headroomFloor = !challengeOnly && s.purchaseHeadroomMax != null
     ? api.purchaseExploration(card).cap / (1 + s.purchaseHeadroomMax / 100) : 0;
   const first = Math.ceil(Math.max(1, s.actualPurchaseMin || 0, ratioFloor, headroomFloor));
-  const passes = buy => !(challengeOnly ? atPrice(buy).reasons : atPrice(buy).regularReasons).length;
+  // Owner 12-23: buying at a shown line must also keep the plan's 下落ガード (the search's 下落に弱い). Only the lines
+  // check it here: a candidate is already judged by the search at its own buy price, so candidates do not change.
+  const guarded = new Map();
+  const keepsDropGuard = buy => {
+    if (!guarded.has(buy)) guarded.set(buy, !api.dropGuardHolds || api.dropGuardHolds(card, buy));
+    return guarded.get(buy);
+  };
+  const passes = buy => !(challengeOnly ? atPrice(buy).reasons : atPrice(buy).regularReasons).length && keepsDropGuard(buy);
   function ceiling(line) {
     if (!Number.isFinite(line) || !Number.isFinite(first)) return null;
     let high = Math.floor(Math.min(line, api.state.actualPurchaseMax ?? Infinity)), low = first;

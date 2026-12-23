@@ -163,6 +163,18 @@
     return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? `${value}T00:00:00+09:00` : value);
   }
 
+  const shopHosts = new Map();
+  // The host of a product page without "www."; null when the address cannot be read.
+  function shopHost(url) {
+    let host = shopHosts.get(url);
+    if (host === undefined) {
+      try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { host = null; }
+      if (shopHosts.size >= 40000) shopHosts.clear();
+      shopHosts.set(url, host);
+    }
+    return host;
+  }
+
   function comparablePriceEvidence(aggregation = {}, options = {}) {
     const now = options.now ?? Date.now(), ttl = options.ttlMs ?? 48 * 3600000;
     const all = [...(aggregation.included || []), ...(aggregation.outliers || []), ...(aggregation.excluded || [])];
@@ -179,7 +191,7 @@
       else if (now - at > ttl) reasons.push('古値との比較・48時間外');
       let origin = row.upstreamSource || row.originId || row.merchantId;
       if (!origin && row.kind === '成約相場') reasons.push('成約集計の上流元・独立性未確認');
-      if (!origin) try { origin = new URL(row.url).hostname.replace(/^www\./, ''); } catch {}
+      if (!origin) origin = shopHost(row.url) ?? origin;
       if (!origin) reasons.push('独立した採用元の根拠不足');
       if (origin && seen.has(origin)) reasons.push('同一店舗・転載の重複');
       const item = { ...row, comparisonReasons: reasons };
@@ -1181,5 +1193,5 @@
     };
   }
 
-  return { MODEL_VERSION, capPsa9SalePrice, lowerGradePriceAt, hasBlockingDataAnomaly, comparablePriceEvidence, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, buybackScenarioProceeds, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
+  return { MODEL_VERSION, capPsa9SalePrice, lowerGradePriceAt, hasBlockingDataAnomaly, comparablePriceEvidence, shopHost, priceReview, referenceFreshness, purchasePriceState, stockConfirmationCoverage, shopObservation, observationTime, storeOffers, aggressivePurchaseZone, aggregatePrices, bargainDecisionEligible, buybackExitProfit, buybackScenarioProceeds, conservativeBuybackExit, economicsFromExpectedSale, exitPolicyCaps, shouldIncludeVerdict, capRoundingStep, capitalLimits, capitalPlan, economicsScenarioMatrix, expectedEconomics, gradeAssumptions, isSuspectedCardMismatch, matchConfidenceLabel, maxBuyPrice, median, operationalCap, operationalCapConcentration, portfolioPlan, portfolioStress, purchaseAvailability, purchaseCaps, purchaseDecision, purchaseLimitMarketRatio, resilienceMetrics, resolvePsa9Price, targetProfitMaxBuyPrice, weightedMedian };
 });

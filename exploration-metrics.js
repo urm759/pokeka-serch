@@ -67,8 +67,8 @@
     if (cached && now >= cached.at && now <= cached.expires) return cached.result;
     const latest = new Map();
     for (const row of [...comparison.included, ...comparison.excluded]) {
-      let host;
-      try { host = new URL(row.url).hostname.replace(/^www\./, ''); } catch { continue; }
+      const host = decisionModel.shopHost(row.url);
+      if (host === null) continue;
       const direct = /^(cardrush-pokemon\.jp|hareruya2\.com|yuyu-tei\.jp|torecacamp-pokemon\.com|magicardshop\.jp)$/.test(host);
       const origin = row.upstreamSource || row.originId || row.merchantId || (direct ? host : null);
       const at = Date.parse(row.updatedAt);
