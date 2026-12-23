@@ -36,5 +36,54 @@ assert.equal(printed('_のピカチュウ プロモ [S8a-P I 007/025]'),null,'fo
   for(const same of Object.values(byCode).filter(x=>x.length>1)){const n=same.flatMap(s=>s.promoCampaign?.numbers||[NaN]);assert(n.every(Number.isInteger)&&new Set(n).size===n.length);}
   for(const s of sets)assert.equal(s.automaticReference?.parallels.includes('Master Ball Reverse Holo')||false,s.printRules?.masterBall===true,s.setCode);
 }
+{ // the one other mirror kind of a set: "Reverse Holo" rows, opt-in
+  const rules={masterBall:true,reverseHolo:'monster-ball-mirror'},open={...sv,parallels:[...sv.parallels,'Reverse Holo'],printRules:rules};
+  assert.deepEqual(run(three,pika,open).sort(),[['c','Base'],['mb','Master Ball Reverse Holo'],['pb','Reverse Holo']]);
+  assert.deepEqual(run(three,pika,{...open,printRules:{masterBall:true}}).sort(),[['c','Base'],['mb','Master Ball Reverse Holo']],'off by default');
+  assert.deepEqual(run([three[2]],pika.slice(0,2),open),[],'a reverse holo row never becomes another print');
+  assert(eligibleCard(pika[2],open)&&!eligibleCard(pika[2],sv));
+}
+{ // "-Reverse Foil" on a Base row is the mirror, opt-in
+  const s={setCode:'S8A',denominator:28,printRules:{reverseFoil:true}},own=[card('n','ピカチュウ [S8a 001/028]','Pikachu [S8a 001/028]'),card('m','ピカチュウ :ミラー [S8a 001/028]','Pikachu :Mirror [S8a 001/028]')];
+  const rows=[row('001','Pikachu-Holo'),row('001','Pikachu-Reverse Foil')],pairs=m=>resolve(rows,context,m,Object.fromEntries(m.map(c=>[c.id,{englishName:c.english}])),{contextProof:'p',...s}).mappings.map(x=>[x.cardId,JSON.parse(x.key)[4]]).sort();
+  assert.deepEqual(pairs(own),[['m','Pikachu-Reverse Foil'],['n','Pikachu-Holo']]);
+  assert.deepEqual(run(rows,own,{...s,printRules:{}}),[['n','Base']],'off by default');
+  assert.deepEqual(run([rows[1]],[own[0]],s),[]);assert.deepEqual(run([rows[0]],[own[1]],s),[]);
+}
+{ // Amazing Rare: domestic "AR" inside the set size, provider "Base"
+  const s={setCode:'S3A',denominator:76,printRules:{amazingRare:true}},c=card('a','ジラーチ AR[S3a 056/076]','Jirachi A[S3a 056/076]');
+  assert.deepEqual(run([row('056','Jirachi-Holo')],[c],s),[['a','Base']]);assert.deepEqual(run([row('056','Jirachi-Holo')],[c],{...s,printRules:{}}),[]);
+  assert.deepEqual(run([row('080','Jirachi')],[card('b','ジラーチ AR[S3a 080/076]','Jirachi AR[S3a 080/076]')],s),[],'an art rare above the set size is not an Amazing Rare');
+}
+{ // the card mark comes from the Japanese name only when the English label lacks it
+  const s={setCode:'SV10',denominator:98,parallels:['Base','Special Art Rare'],printRules:{nameSuffix:true}},c=card('t','ロケット団のミュウツーex SAR [SV10 130/098]',"Team Rocket's Mewtwo SAR [SV10 130/098]"),r=row('130',"Team Rocket's Mewtwo EX",'Special Art Rare');
+  assert.deepEqual(run([r],[c],s),[['t','Special Art Rare']]);assert.deepEqual(run([r],[c],{...s,printRules:{}}),[]);
+  assert.deepEqual(run([{...r,Name:"Team Rocket's Mewtwo"}],[c],s),[],'the plain name is another card');
+}
+{ // Hyper Rare as a print label, and reviewed label differences of one number
+  const s={setCode:'S12',denominator:98,parallels:['Base','Hyper Rare'],printRules:{}},c=card('h','ルギアVSTAR HR[S12 118/098]','Lugia VSTAR HR[S12 118/098]'),r=row('118','Full Art/Lugia Vstar','Hyper Rare');
+  assert.deepEqual(run([r],[c],s),[['h','Hyper Rare']]);assert.deepEqual(run([r],[card('h','ルギアVSTAR SR[S12 118/098]','Lugia VSTAR SR[S12 118/098]')],s),[]);
+  const names=[{number:101,source:'Marshadow & Machamp GX',english:'Marshadow & Kairiky GX',evidence:['a','b']}],m={setCode:'SM10',denominator:95,printRules:{secretBase:'full-art',names}};
+  const k=card('k','マーシャドー&カイリキーGX SR[SM10 101/095]','Marshadow & Kairiky GX SR[SM10 101/095]'),kr=row('101','Full Art/Marshadow & Machamp GX');
+  assert.deepEqual(run([kr],[k],m),[['k','Base']]);
+  for(const bad of [{...names[0],evidence:['a']},{...names[0],number:102}])assert.deepEqual(run([kr],[k],{...m,printRules:{secretBase:'full-art',names:[bad]}}),[]);
+}
+{ // reviewed promo prints: exactly the one campaign label per number
+  const label='Pokemon Center Kanazawa Opening',c=card('p','カナザワのピカチュウ: プロモ[S-P 144](プロモーションカード「S-P」)','Pikachu: PROMO[S-P 144](S-P Promotional cards)'),plain=card('q','ピカチュウ P [S-P 145](カードファイルセット)','Pikachu P [S-P 145](Card file set)');
+  const promo=(prints,numbers=[144,145])=>({setCode:'S-P',denominator:null,parallels:[label,'Other'],promoCampaign:{domesticMarker:'プロモーションカード',parallels:[label,'Other'],numbers,prints}});
+  const both=promo({144:label,145:label}),r=row('144','Pikachu',label),q=row('145','Pikachu',label);
+  assert.deepEqual(run([r,q],[c,plain],both).sort(),[['p',label],['q',label]],'a reviewed number does not depend on the domestic product text');
+  assert.deepEqual(run([{...r,Parallel:'Other'}],[c],both),[],'another campaign at that number');
+  assert.deepEqual(run([q],[plain],promo({144:label})),[],'a number without a reviewed print keeps the marker rule');
+  assert.deepEqual(run([r],[c,{...c,id:'p2',identityKey:'p2'}],both),[],'two domestic cards at one number');
+  assert.deepEqual(run([r],[{...c,name:c.name.replace('プロモ[','エラー/プロモ[')}],both),[],'error prints');
+  assert.throws(()=>run([r],[c],promo({144:'Unlisted'})));assert.throws(()=>run([r],[c],promo({999:label})));
+  // every registered print names one listed number, and no reviewed print is a flawed one
+  const {sets}=require('./gemrate-reviewed-sets.json');for(const s of sets){const p=s.promoCampaign;if(!p?.prints)continue;
+    for(const [n,l] of Object.entries(p.prints))assert(p.numbers.includes(Number(n))&&p.parallels.includes(l)&&!/Missing|Error|Corrected/.test(l),s.setCode+' '+n);
+    assert.deepEqual(p.parallels,s.automaticReference.parallels);}
+  for(const s of sets)for(const n of [...(s.promoCampaign?.names||[]),...(s.printRules?.names||[])])assert(n.evidence.length>=2&&n.evidence.every(u=>/^https:\/\//.test(u))&&n.note,s.setCode+' '+n.number);
+  for(const s of sets)assert.equal(s.automaticReference?.parallels.includes('Reverse Holo')||false,Boolean(s.printRules?.reverseHolo),s.setCode);
+}
 assert.equal(links.RULE,'exact-reviewed-set-v1');
 console.log('PASS GemRate print rules: off by default, one card and one row per number, mirrors never mixed with ordinary prints');

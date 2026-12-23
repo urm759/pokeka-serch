@@ -49,7 +49,9 @@ const reference={version:2,source:'GemRate',grader:'PSA',cards:{}};
 assert.deepEqual(C.groups({version:1,sets:[plain,manual]},reference).map(s=>s.setCode),['SM11']);
 const registry=require('./gemrate-reviewed-sets.json'),config=require('../data/gemrate-collector-config.json');
 const hidden=registry.sets.filter(s=>s.collect===false);
-assert(hidden.length>0&&hidden.every(s=>matcher.promoScope(s)));
+// only yearly promo pages, and pages whose name the collector cannot open ("Pokemon Go Japanese")
+assert(hidden.length>0&&hidden.every(s=>matcher.promoScope(s)||!s.set.startsWith('Pokemon Japanese ')));
+assert(registry.sets.every(s=>s.set.startsWith('Pokemon Japanese ')||s.collect===false));
 assert(config.targets.every(t=>!hidden.some(s=>s.set===t.set&&s.year===t.year)));
 
 // The collector's own yearly page never falls into the manual registration.
