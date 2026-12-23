@@ -1,5 +1,6 @@
 // Daily buying digest: a few KB summary of the formal search URLs for a phone page and later
 // notifications. Reads the profile audit that finalize just wrote; no source requests, no AI.
+const { cardLabel } = require('./card_label');
 const fs = require('node:fs'), path = require('node:path');
 const decisionModel = require('../decision-model');
 const challengeConfig = require('../data/challenge-tier-config.json');
@@ -126,7 +127,7 @@ function card(row) {
   const stockWatch = row.stockWatch === true;
   const {shopPrice, buy} = digestPurchase(row);
   const roi = row.roi ?? m.efficiency?.roi;
-  return { id: row.id, name: String(row.name || '').replace(/\s*\(.*$/, '').slice(0, 60),
+  return { id: row.id, name: cardLabel(row.name).slice(0, 60),
     buy,
     store: shopPrice ? p.source || null : null, url: shopPrice ? p.url || null : null,
     fresh: shopPrice && p.fresh === true, priceAt: shopPrice ? p.priceObservedAt || null : null,
@@ -467,7 +468,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
           const recent = recentById.get(id);
           const causes = recent?.causes || departureCauses(entryDetails.get(`${p.id}|${id}`) || cardDepartures.get(id));
           const narrow = recent ? recent.narrow === true : profitNarrow(reasons.map(String), causes);
-          return { ...(shortReasons.length && {shortReasons}), id, name: String(name).replace(/\s*\(.*$/, '').slice(0, 60), reasons: reasons.slice(0, 3).map(String),
+          return { ...(shortReasons.length && {shortReasons}), id, name: cardLabel(name).slice(0, 60), reasons: reasons.slice(0, 3).map(String),
             ...(causes.length && {causes}), ...(narrow && {narrow: true}) };
         }),
         candidates: personal.some(u => u.id === p.id) ? p.candidates : p.candidates.slice(0, 30),

@@ -1,3 +1,4 @@
+const { cardLabel } = require('./card_label');
 const fs = require('node:fs');
 const path = require('node:path');
 const { capPsa9SalePrice } = require('../decision-model');
@@ -67,7 +68,7 @@ function write(root, personal, auditAt, sell) {
   const catalog = JSON.parse(fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8'));
   const searchIds = new Set(plans.flatMap(plan => plan.search));
   const search = catalog.filter(card => searchIds.has(card.id))
-    .map(card => [card.id, card.name.replace(/\s*\(.*$/, ''), card.model || card.cardNumber || '']);
+    .map(card => [card.id, cardLabel(card.name), card.model || card.cardNumber || '']);
   fs.writeFileSync(path.join(root, 'data/holdings-card-index.json'), JSON.stringify({version: 1, cards: search}));
   fs.writeFileSync(path.join(root, 'data/holdings-economics.json'), JSON.stringify({version: 1, auditAt,
     fees: plans.map(plan => plan.fee), reasons, sets, cards, ...(sell && {sell})}));

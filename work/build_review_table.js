@@ -1,3 +1,4 @@
+const { cardLabel } = require('./card_label');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -48,7 +49,7 @@ function measure(saved, wanted, appSource) {
       const best = facts.buyback.filter(row => row.adoptable).sort((a, b) => b.price - a.price)[0];
       const profit = facts.efficiency.profit;
       measures.set(`${profile}/${card.id}`, {
-        name: card.name.replace(/\s*\(.*$/, ''),
+        name: cardLabel(card.name),
         psa10: { value: positive(facts.psa10), at: facts.psa10ObservedAt, clockScope: facts.psa10ClockScope },
         raw: { value: positive(card.torecaPrice), at: card.priceObservedAt ?? null },
         buyback: { value: best?.price ?? null, at: best?.observedAt || best?.priceDate || null, shop: best?.shopId ?? null },
