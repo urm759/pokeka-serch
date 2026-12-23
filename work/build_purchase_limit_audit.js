@@ -12,7 +12,9 @@ const model = require("../decision-model.js");
 const psaPlanModel = require("../psa-plan-model.js");
 // Verification replays the audit's original instant, not a later freshness boundary.
 // Current data/model are still loaded and fully compared; live freshness has its own checks.
-const recordedAudit = process.argv?.includes('--verify') ? read('data/purchase-limit-model-audit.json',{}) : {};
+// --replay rewrites the audit at the instant it already records: new reference data, same prices and same clock.
+const replayRecorded = Boolean(process.argv?.includes('--verify') || process.argv?.includes('--replay'));
+const recordedAudit = replayRecorded ? read('data/purchase-limit-model-audit.json',{}) : {};
 const evaluationAt = recordedAudit.evaluationAt || process.env.PURCHASE_AUDIT_AT || new Date().toISOString();
 if (!Number.isFinite(Date.parse(evaluationAt))) throw new Error('Invalid purchase audit evaluation time');
 const NativeDate=Date;
@@ -22,7 +24,7 @@ class AuditEvaluationDate extends NativeDate {
 }
 // Modules loaded with require() (decision-model and the other models) read the global clock, not the vm context.
 // In --verify the whole process replays the recorded instant, so a later 48-hour freshness boundary cannot flip a verdict.
-if (process.argv?.includes("--verify") || process.env.PURCHASE_AUDIT_AT) globalThis.Date = AuditEvaluationDate;
+if (replayRecorded || process.env.PURCHASE_AUDIT_AT) globalThis.Date = AuditEvaluationDate;
 const candidateDailyAudit = require("../candidate-daily-audit.js");
 const candidateAvailabilityAudit = require("../candidate-availability-audit.js");
 const meta = read("data/pokemon-cards-meta.json", {});
