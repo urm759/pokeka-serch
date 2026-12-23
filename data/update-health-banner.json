@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T22:13:20.981Z",
+  "generatedAt": "2026-12-23T22:22:57.799Z",
   "sourceLastSuccessAt": "2026-12-23T20:11:01.881Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-23T21:34:48.915Z",
-    "lastSuccessAt": "2026-12-23T21:34:48.915Z",
-    "runId": "51442520233",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/51442520233"
+    "lastAttemptAt": "2026-12-23T22:22:57.785Z",
+    "lastSuccessAt": "2026-12-23T22:22:57.785Z",
+    "runId": "51451387965",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/51451387965"
   },
   "dailyOutcomes": [
     {
@@ -34,8 +34,14 @@
     {
       "key": "safe:yuyutei:manual-action-required:GitHub ActionsからHTTP #。正規アクセス確認待ち",
       "category": "アクセス・手動対応待ち",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51178376345",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51445874936",
       "reason": "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち"
+    },
+    {
+      "key": "safe:priceEvidence:stalled:#回連続でチェックポイント進捗なし",
+      "category": "鮮度未達・進捗停滞",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51445874936",
+      "reason": "状態A価格確認: 2回連続でチェックポイント進捗なし"
     },
     {
       "key": "source:cardrush:manual-wait",
@@ -126,6 +132,7 @@
   ],
   "reasons": [
     "遊々亭: GitHub ActionsからHTTP 403。正規アクセス確認待ち",
+    "状態A価格確認: 2回連続でチェックポイント進捗なし",
     "カードラッシュ: pk-73737: HTTP 403",
     "カードラッシュ: 更新期限超過（カード別鮮度 0%）",
     "遊々亭: HTTP 403",
