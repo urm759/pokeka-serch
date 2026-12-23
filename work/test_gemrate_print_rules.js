@@ -38,6 +38,11 @@ assert.deepEqual(run([row('095','Full Art/M Rayquaza EX','1st Edition')],[ray],{
 assert.deepEqual(printed('ピカチュウ [XY-20th 018/072](スターターパック)'),{set:'xy20th',number:18,denominator:72});
 assert.deepEqual(printed('カード [XY-BEST 001/171]'),{set:'xybest',number:1,denominator:171});
 assert.deepEqual(printed('カメックス: プロモ[S8a-P 003/025]'),{set:'s8ap',number:3,denominator:null});
+// A promo number may come before its code; other labels stay unread
+assert.deepEqual(printed('ピカチュウ: プロモ[323 S-P](プロモーションカード)'),{set:'sp',number:323,denominator:null});
+assert.deepEqual(printed('リザードンEX PROMO [030/XY-P] (2014年)'),{set:'xyp',number:30,denominator:null});
+assert.deepEqual(printed('ポンチョを着たピカチュウ: プロモ[XY-P 203/XY-P]'),{set:'xyp',number:203,denominator:null});
+for(const label of ['わるいリザードン [PMCG4 No.006]','ミュウ [10th]','ピカチュウV-UNION RRR[s8a 025-028/028]','カード [001/100]'])assert.equal(printed(label),null);
 // trainer suffix
 const sm={setCode:'SM11B',denominator:49,printRules:{trainerSuffix:true}},lillie=card('l','ソルガレオ&ルナアーラGX (リーリエ) RR[SM11b 020/049]','Solgaleo & Lunala GX (Lillie) RR[SM11b 020/049]'),lr=row('020','Solgaleo & Lunala GX');
 assert.deepEqual(run([lr],[lillie],sm),[['l','Base']]);assert.deepEqual(run([lr],[lillie],{...sm,printRules:null}),[]);
@@ -66,6 +71,16 @@ assert.equal(printed('_のピカチュウ プロモ [S8a-P I 007/025]'),null,'fo
   assert.deepEqual(pairs(own),[['m','Pikachu-Reverse Foil'],['n','Pikachu-Holo']]);
   assert.deepEqual(run(rows,own,{...s,printRules:{}}),[['n','Base']],'off by default');
   assert.deepEqual(run([rows[1]],[own[0]],s),[]);assert.deepEqual(run([rows[0]],[own[1]],s),[]);
+}
+{ // 1st Edition-Ultra Rare: only the 1ED card of UR rarity, never the unlimited UR or a plain 1ED card
+  const s={setCode:'XY2',denominator:80,parallels:['Base','Ultra Rare','1st Edition','1st Edition-Ultra Rare'],printRules:{firstEdition:true}};
+  const f=card('f','MリザードンEX UR :1ED [XY2 088/080]','M Charizard EX UR :1ED [XY2 088/080]'),u=card('u','MリザードンEX UR [XY2 088/080]','M Charizard EX UR [XY2 088/080]');
+  const rows=[row('088','M Charizard EX','1st Edition-Ultra Rare'),row('088','M Charizard EX','Ultra Rare')];
+  assert.deepEqual(run(rows,[f,u],s).sort(),[['f','1st Edition-Ultra Rare'],['u','Ultra Rare']]);
+  assert.deepEqual(run([rows[0]],[u],s),[],'not the unlimited card');assert.deepEqual(run([rows[1]],[f],s),[],'not the 1ED card');
+  assert.deepEqual(run(rows,[f,u],{...s,printRules:{}}),[['u','Ultra Rare']],'off by default');
+  assert.deepEqual(run([rows[0]],[f],{...s,parallels:['Base','1st Edition']}),[],'the label has to be registered');
+  assert.deepEqual(run([rows[0]],[card('r','MリザードンEX RR :1ED [XY2 088/080]','M Charizard EX RR :1ED [XY2 088/080]')],s),[],'rarity must agree');
 }
 { // Amazing Rare: domestic "AR" inside the set size, provider "Base"
   const s={setCode:'S3A',denominator:76,printRules:{amazingRare:true}},c=card('a','ジラーチ AR[S3a 056/076]','Jirachi A[S3a 056/076]');

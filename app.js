@@ -5937,18 +5937,18 @@ const overseasSearchRequests = new Map();
 let overseasSearchObserver;
 
 function overseasSearchLinks(name, set, number) {
-  const terms = 'Pokemon Japanese ' + name + ' ' + set + ' ' + number;
+  if (set === undefined) return [['PokeDATA（素体・PSA10・PSA9）', 'https://www.pokedata.io/card/' + name]];
+  // eBay needs every word in the listing title, so the set name is used only when the number alone cannot identify the card.
+  const title = name.replace(/\s*:\s*/g, ' ').replace(/\bMaster Ball Mirror\b/i, 'Master Ball').replace(/\bMonster Ball Mirror\b/i, 'Poke Ball')
+    .replace(/\bMirror\b/i, 'Reverse').replace(/\bOld Back\b/i, '');
+  const terms = ['Pokemon Japanese', title, /\d+\/\d+|-P\b/i.test(number) ? '' : set, number].join(' ').replace(/\s+/g, ' ');
   const sold = grade => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({
     _nkw: terms + ' ' + grade, _sacat: '183454', LH_Sold: '1', LH_Complete: '1'
   });
-  const priceChartingNumber = number.replace(/\/\d+$/, '').replace(/(\S+)$/, '#$1');
-  const priceChartingTerms = 'Pokemon Japanese ' + set + ' ' + name + ' ' + priceChartingNumber;
   return [
     ['eBay 落札済み・PSA 10', sold('PSA 10')],
-    ['eBay 落札済み・素体', sold('-psa -bgs -cgc -sgc -graded -slab')],
-    ['PriceCharting 検索', 'https://www.pricecharting.com/search-products?' + new URLSearchParams({
-      type: 'prices', q: priceChartingTerms
-    })]
+    ['PSA 9', sold('PSA 9')],
+    ['素体', sold('-psa -bgs -cgc -sgc -graded -slab')]
   ];
 }
 
@@ -5960,7 +5960,7 @@ async function loadOverseasSearchLinks(row) {
   const shard = overseasGlanceShard(card.id);
   try {
     if (!overseasSearchRequests.has(shard)) {
-      const request = fetch('./assets/overseas-search/' + shard + '.json?v=20261130').then(async response => {
+      const request = fetch('./assets/overseas-search/' + shard + '.json?v=20261223').then(async response => {
         if (!response.ok) throw Error('Search names unavailable');
         const data = await response.json();
         if (data?.version !== 1 || !data.cards) throw Error('Search names format unavailable');
@@ -5975,7 +5975,8 @@ async function loadOverseasSearchLinks(row) {
     if (!target.isConnected) return;
     target.dataset.overseasSearchLinks = 'loaded';
     const name = Object.hasOwn(names, card.id) && names[card.id];
-    if (!Array.isArray(name) || name[0] !== card.identityKey || name.length !== 4
+    if (!Array.isArray(name) || name[0] !== card.identityKey || ![2, 4].includes(name.length)
+      || name.length === 2 && !/^[^\/\s]+\/[^\/\s]+$/.test(name[1])
       || name.slice(1).some(value => typeof value !== 'string' || !value.trim())) {
       target.textContent = '海外リンクなし（英語名未登録）';
       return;
@@ -9533,7 +9534,7 @@ function renderContent() {
             <summary>詳しい分析</summary>
             <div class="card-details-body">
               ${detailsOpen ? `
-              ${rawMode ? "" : marketLinks}
+              ${rawMode ? "" : marketLinks}${overseasLinks}
               ${cardSection("相場の推移（7・30・75・200日）", `
                 <div class="card-period-spark" data-look-spark="${escapeHtml(card.id)}">${lookSparkline(card)}</div>
                 <div data-psa10-period-detail="${escapeHtml(card.id)}">${psa10PeriodPanel(card, chosenProfit)}${pairedPriceTrendMarkup(psa10PeriodDetails.get(card.id)?.trend, card.id)}</div>
@@ -9541,7 +9542,7 @@ function renderContent() {
               `)}
               ${cardSection("店の価格と在庫", `
                 ${cardStoreEvidence(card, offer, now)}${storeOffersShell(card)}${stockPanel}${candidateSoldOutHtml(soldBasis, offer)}
-                ${overseasPrices}${overseasLinks}
+                ${overseasPrices}
               `)}
               ${cardSection("買取店", buybackPanel + buybackContinuityHtml(card, new Set(buybackPanel ? buybackShops.map(shop => shop.shopId) : []))
                 + postingCoverageHtml(card) + cardSection("買取倍率と照合根拠", buybackSupportHtml(card, true)))}
