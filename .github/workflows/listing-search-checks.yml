@@ -2,6 +2,9 @@ name: Listing and Ratio Search Checks
 on:
   pull_request:
     paths:
+      - 'gemrate-pop-model.js'
+      - 'decision-model.js'
+      - 'work/test_recent_grade_rate.js'
       - 'app.js'
       - 'work/test_psa10_trade30_display.js'
       - 'work/effective_price_cadence.js'
@@ -143,6 +146,7 @@ jobs:
           node work/test_yuyutei_product_isolation.js
           node work/test_saved_yuyutei_products.js
           node work/test_card_efficiency.js
+          node work/test_recent_grade_rate.js
           node work/test_profile_report_names.js
           node work/test_recovery_latency.js
           node work/test_previous_qualified_reference.js
