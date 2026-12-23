@@ -120,6 +120,8 @@ for (const full of ["期待資金効率（年換算）", "耐えられる下落"
 assert.match(visible, /テストカード.*条件外.*期待利益.*今の最安.*仕入れ上限 — 条件に合う買値なし.*差額 — 上限超え.*根拠.*素体買値.*鑑定費.*PSA10率.*PSA10手取り.*PSA9手取り.*拘束日数 68.3日/);
 assert.match(html, /class="state-a-purchase-link" href="https:\/\/hareruya2.com\/products\/test-card-1000"[^>]*>晴れる屋2 ¥7,700/);
 assert.match(html, /href="https:\/\/www.cardrush-pokemon.jp\/product\/1000"/);
+// The large profit is at the calculation price, unlike the digest, so the price must be stated beside it.
+assert.match(html, /<\/dl><p class="comparison-basis">期待利益は ¥[\d,]+（[^）]+）で買った場合<\/p>/);
 assert.match(html, /data-snk-link/);
 assert.match(html, /<nav class="card-source-links"[^>]*>\s*<a href="https:\/\/toreca-souba.com\/cards\/fixture-card"[^>]*>トレカ相場<\/a>/);
 assert.match(visible, /相場の推移（7・30・75・200日）.*店の価格と在庫.*買取店.*PSA10の枚数・取得率.*上限の内訳.*資金効率の内訳.*データの確かさ/);
