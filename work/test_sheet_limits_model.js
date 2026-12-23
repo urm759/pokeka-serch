@@ -88,7 +88,7 @@ context.window = {};
 assert.equal(line(card), null, 'a missing model shows no number instead of the higher one');
 
 // Every place that shows ギリギリライン uses the shared line.
-assert.match(app, /cardComparisonHtml\(card, view, efficiency\.annual, rate, sheetStressLine\(card\), tolerance\)/);
+assert.match(app, /cardComparisonHtml\(card, view, efficiency\.annual, rate, sheetStressLine\(card\), tolerance, efficiency\.reason\)/);
 assert.match(app, /<dt>ギリギリ<\/dt><dd>\$\{lookMoney\(sheetStressLine\(card\), "買値なし"\)\}/);
 assert.doesNotMatch(app, /threeLineLimits\(card\)\.stress/);
 assert.doesNotMatch(app, /上のギリギリライン/);

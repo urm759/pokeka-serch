@@ -202,3 +202,20 @@ context.sourceAgeDays=()=>2;
 assert.equal(display({id:'id',identityKey:'ident',official},asOf),'公式 10-30まで 30日 増加');
 assert.doesNotMatch(growth,/再取得待ち/);
 assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示は計算経路で呼ばない');
+
+// A dash for 期待利益 comes with one plain line saying what is missing (owner question 2026-12-24).
+{
+  const check = require('node:assert/strict');
+  const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
+  const gap = build({ singleShopBuy: false });
+  check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '店の新しい値段がない（48時間以内）');
+  for (const [reason, shown] of [
+    ['新鮮な独立2店舗の中央値根拠不足／新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない', '新しい値段の店が2店ない'],
+    ['中央値の価格対立・仕様照合保留', '店どうしの値段の食い違い・カードの確認待ち'],
+    ['買取出口データ不足・フリマへの自動切替なし／PSA9価格自体が未取得・推定だけでは計算しない', '買取店の値段が足りない・PSA9の値段がない'],
+    ['買取出口データ不足・フリマへの自動切替なし／PSA9価格が古い・日時不正', '買取店の値段が足りない・PSA9の値段が古い'],
+    ['中央値の採用価格に古値・日時不明あり', '店の値段が古い'],
+    ['知らない理由／ほか', '知らない理由'], [null, '計算の材料が足りない'],
+  ]) check.equal(gap(reason), shown);
+}

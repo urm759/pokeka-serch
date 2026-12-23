@@ -1849,10 +1849,24 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance);
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason);
 }
 
-function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
+// Why 期待利益 is a dash, in plain words. The full reason stays in the detail section.
+function profitGapText(reason) {
+  const text = String(reason || "");
+  const found = [
+    [/価格対立|照合保留/, "店どうしの値段の食い違い・カードの確認待ち"],
+    [/独立2店舗|1元以下/, state.singleShopBuy ? "店の新しい値段がない（48時間以内）" : "新しい値段の店が2店ない"],
+    [/古値・日時不明/, "店の値段が古い"],
+    [/買取出口データ不足/, "買取店の値段が足りない"],
+    [/PSA9価格自体が未取得/, "PSA9の値段がない"],
+    [/PSA9価格が古い/, "PSA9の値段が古い"],
+  ].filter(([pattern]) => pattern.test(text)).slice(0, 2).map(([, label]) => label);
+  return found.length ? found.join("・") : text.split("／")[0] || "計算の材料が足りない";
+}
+
+function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
   const profit = signedExpectedMoney(view?.economics?.expectedProfit);
   const roi = view?.economics?.expectedRoi;
@@ -1870,7 +1884,8 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
   ];
   // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
   const basis = profit.className !== "value-unavailable" && view.purchasePrice > 0
-    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>` : "";
+    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>`
+    : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
     `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}`;
 }
@@ -4429,7 +4444,7 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
       || scope === "analysis" && entry.status === "分析可能";
     return statusMatch;
   };
-  if (!query) return state.catalogIndex.filter(statusMatches);
+  if (!query) return state.catalogIndex.filter((entry) => statusMatches(entry) && !isForeignEdition(entry));
   if (lookup && !compactSearch(query)) {
     state.searchRankById = new Map();
     return [];
@@ -4438,15 +4453,24 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
   if (searchIndexModel && state.searchIndex.length) {
     const catalogById = new Map(state.catalogIndex.map((entry) => [String(entry.id), entry]));
     const matches = searchIndexModel.search(state.searchIndex, query, { limit: lookup ? Infinity : 250 })
-      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c });
+      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c })
+      .filter((entry) => !isForeignEdition(entry));
     state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
     // Count all matches without increasing the existing shard requests.
     return lookup ? matches.slice(0, 250) : matches;
   }
   const queryKey = compactSearch(query);
-  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey));
+  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey) && !isForeignEdition(entry));
   state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
   return matches;
+}
+
+// Owner 2026-12-24: 英語版 and other foreign editions are left out of search and lists. Their data stays, and a
+// direct link to one still opens. Two 台湾版 rows are stored as Japanese, so the name is read as well. 【日本語版】
+// must not match. 54 rows numbered like [236/204•JA•14] are Disney Lorcana, not Pokemon, and are left out too.
+function isForeignEdition(card) {
+  const name = card?.name || "";
+  return Boolean(card?.language && card.language !== "ja") || /【[^】]*(?:台湾版|海外版|(?<!日本)語版)[^】]*】/.test(name) || /•[A-Z]{2}•\d/.test(name);
 }
 
 async function loadCatalogEntries(entries, { query = false } = {}) {
@@ -8496,7 +8520,7 @@ function siteLookupMatches(cards) {
   const query = compactSearch(state.q);
   if (!query) return [];
   if (state.catalogIndex.length) return cards.filter(card => state.searchRankById.has(String(card.id)));
-  return cards.filter(card => compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
+  return cards.filter(card => !isForeignEdition(card) && compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
 }
 
 function visibleSearchCards(enriched, calculated, individualId) {
@@ -8537,6 +8561,7 @@ function render() {
   finally { renderMemo = previous; efficiencyRenderPass=previousEfficiency; }
 }
 function candidateListView(calculated, entryView, normalizedQuery) {
+  if (calculated.some(isForeignEdition)) calculated = calculated.filter(card => !isForeignEdition(card));
   const compareResults = resultSorter();
   const activeChallenge = challengeMode();
   const challengeRows = new Map();

@@ -10,15 +10,22 @@ permissions:
   contents: write
 
 concurrency:
-  group: deep-card-link-resolution
+  # One data job at a time, in arrival order. In its own group this run overlapped the price refresh and
+  # stopped at publication with conflicting files (5 of 16 runs, found 2026-12-24).
+  group: all-site-data-refresh
+  queue: max
   cancel-in-progress: false
 
 jobs:
   resolve:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    # Usual runs take 8-20 minutes. A stuck run must not hold the price refresh in the queue for hours.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Start from the data published while this run waited, not from the commit that queued it.
+          ref: main
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
