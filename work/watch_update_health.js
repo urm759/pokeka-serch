@@ -228,6 +228,8 @@ async function main() {
   catch(error){watchIssues.push({key:'payload-budget:check-error',reason:'起動時JSONの容量の事前確認を実行できず：'+error.message,url:null});}
   try{watchIssues.push(...require('./shop_price_sanity').issues(Object.fromEntries(['hareruya2','torecacamp'].map(id=>[id,read('data/'+id+'-stock-summary.json',{})])),clockAt));}
   catch(error){watchIssues.push({key:'shop-price:check-error',reason:'店の値段の読み違いの点検を実行できず：'+error.message,url:null});}
+  try{watchIssues.push(...require('./buyback_mirror_names').issues(read('data/pokemon-cards.json',[]),read('data/shop-buyback-summary.json',{}),clockAt));}
+  catch(error){watchIssues.push({key:'buyback-mirror:check-error',reason:'買取のミラーの点検を実行できず：'+error.message,url:null});}
   try{const since=new Date(clockAt-25*3600000).toISOString().slice(0,19)+'Z';let runs=[];
     for(let page=1;page<=3;page++){const body=await api(`${API}/actions/runs?per_page=100&page=${page}&created=%3E${since}`);runs.push(...(body.workflow_runs||[]));if(runs.length>=(body.total_count||0)||!(body.workflow_runs||[]).length)break;}
     watchIssues.push(...require('./silent_stop_checks').acquisitionGapIssues(runs,clockAt));}

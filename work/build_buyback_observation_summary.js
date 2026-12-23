@@ -41,6 +41,8 @@ function savedPrintEvidence(item) {
     japanese:(!item.language || item.language==='ja') && identity.extractLanguage(title)==='ja'};
 }
 function resolveSavedItem(item,cards,byNumber) {
+  const mirrorNames=require('./buyback_mirror_names');
+  if(mirrorNames.SHORT.test(item.name||''))item={...item,name:mirrorNames.fullName(item.name).replace(/\s+/g,' ').trim()};
   const {resolve:resolver,number}=require('./cardshop151');
   const identity=require('./card_identity'),proof=savedPrintEvidence(item);
   const held=reason=>({status:'確認待ち',reason});
