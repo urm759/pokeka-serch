@@ -120,7 +120,9 @@ async function run() {
   assert.equal(lookup.ui.result().phase, 'ready');
   assert.deepEqual(Array.from(lookup.ui.result().ids), candidates.map(card => card.id));
 
-  assert.match(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), /<option value="express">エクスプレス<\/option>/);
+  // The plan list is filled from the PSA plan data, so the page itself names no plan.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), /<option value="(?:express|priority|value)">/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8'), /els\.psaPlanInput\.innerHTML = \[\.\.\.missing, \.\.\.plans\]/);
   for (const [id, psaPlan] of [['user-priority','priority'], ['user-value','value']]) {
     const profile = profiles.find(profile => profile.id === id);
     const plan = fixture(profile.url);

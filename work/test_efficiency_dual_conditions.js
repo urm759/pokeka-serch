@@ -23,6 +23,6 @@ for(let i=0;i<after.length;i++){
 }
 assert(comparable>0);
 const app=fs.readFileSync('app.js','utf8');
-assert(app.includes('PSA8以下・失敗の確率/売価は未評価'));
+assert(app.includes('PSA8以下は未評価'));
 assert(rows.some(row=>row.warnings.some(warning=>warning.includes('非10の残り確率をPSA9価格で仮置き'))));
 console.log(JSON.stringify({test:'search/judgment efficiency separation',cards:before.length,comparable,settingsChangedInProduction:false}));
