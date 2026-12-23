@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const shopPriceLows = require("./shop_price_lows");
 
 const root = path.join(__dirname, "..");
 const read = (file, fallback = null) => {
@@ -12,7 +13,9 @@ const model = require("../decision-model.js");
 const psaPlanModel = require("../psa-plan-model.js");
 // Verification replays the audit's original instant, not a later freshness boundary.
 // Current data/model are still loaded and fully compared; live freshness has its own checks.
-const recordedAudit = process.argv?.includes('--verify') ? read('data/purchase-limit-model-audit.json',{}) : {};
+// --replay rewrites the audit at the instant it already records: new reference data, same prices and same clock.
+const replayRecorded = Boolean(process.argv?.includes('--verify') || process.argv?.includes('--replay'));
+const recordedAudit = replayRecorded ? read('data/purchase-limit-model-audit.json',{}) : {};
 const evaluationAt = recordedAudit.evaluationAt || process.env.PURCHASE_AUDIT_AT || new Date().toISOString();
 if (!Number.isFinite(Date.parse(evaluationAt))) throw new Error('Invalid purchase audit evaluation time');
 const NativeDate=Date;
@@ -22,7 +25,7 @@ class AuditEvaluationDate extends NativeDate {
 }
 // Modules loaded with require() (decision-model and the other models) read the global clock, not the vm context.
 // In --verify the whole process replays the recorded instant, so a later 48-hour freshness boundary cannot flip a verdict.
-if (process.argv?.includes("--verify") || process.env.PURCHASE_AUDIT_AT) globalThis.Date = AuditEvaluationDate;
+if (replayRecorded || process.env.PURCHASE_AUDIT_AT) globalThis.Date = AuditEvaluationDate;
 const candidateDailyAudit = require("../candidate-daily-audit.js");
 const candidateAvailabilityAudit = require("../candidate-availability-audit.js");
 const meta = read("data/pokemon-cards-meta.json", {});
@@ -282,9 +285,11 @@ if (process.argv.includes("--verify")) {
 } else {
   write('work/purchase-price-targets.json', { generatedAt:freshPriceAudit.generatedAt, profile:'公開監査の既定費用・売却先（ユーザー設定は変更しない）', rows:priceTargets });
   write('data/purchase-price-freshness-audit.json', freshPriceAudit);
+  const priceRows = Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null,
+    ...(card.catalogCompletion?.s === '分析可能' && card.currentStoreOffer?.value > 0 && card.currentStoreOffer.url && {url:card.currentStoreOffer.url})}]));
   write('work/purchase-price-observation-snapshot.json', { at:freshPriceAudit.generatedAt,
     analyzed:calculated.filter(card => card.catalogCompletion?.s === '分析可能').length,
-    rows:Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null}])) });
+    rows:priceRows, lows:shopPriceLows.update(shopPriceLows.load(root).lows, freshPriceAudit.generatedAt, priceRows) });
   const cohortBaseline = read("work/acquisition-audit-baseline.json", null);
   const cohortIds = new Set(Object.keys(cohortBaseline?.availability?.rows || {}));
   if (cohortIds.size) {

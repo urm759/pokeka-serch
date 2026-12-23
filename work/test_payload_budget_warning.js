@@ -29,6 +29,10 @@ const limits = { maximum: { initialBytes: 24000000, startupBytes: 24000000 } };
 const flat = { records: [{ generatedAt: at(100), startupBytes: 22100000 }, { generatedAt: at(1), startupBytes: 22100000 }] };
 assert.deepEqual(w.issues({ startupBytes: 22100000 }, flat, limits, now), [], 'below 95% and not growing: no warning');
 assert.deepEqual(w.issues({ startupBytes: 22800000 }, flat, limits, now).map(i => i.key), ['payload-budget:near-limit'], '95% warns');
+// The daily update stops at the limit with the holdings files included, so the warning counts them too.
+assert.deepEqual(w.issues({ startupBytes: 22100000 }, flat, limits, now, 900000).map(i => i.key), ['payload-budget:near-limit']);
+assert.match(w.issues({ startupBytes: 22100000 }, flat, limits, now, 900000)[0].reason, /＋手持ち用.*23,000,000/);
+assert.deepEqual(w.issues({}, flat, limits, now, 900000).map(i => i.key), ['payload-budget:unmeasured']);
 const growing = { records: [{ generatedAt: at(48), startupBytes: 22000000 }, { generatedAt: at(0), startupBytes: 22600000 }] };
 const projected = w.issues({ startupBytes: 22600000 }, growing, limits, now);
 assert.deepEqual(projected.map(i => i.key), ['payload-budget:projected-7d'], '300,000/day reaches the limit within 7 days');
@@ -47,6 +51,6 @@ assert.deepEqual(w.issues({ startupBytes: 22800000 }, flat, limits, now), w.issu
 
 // The watcher reads published files only, isolated so a failure is reported.
 const watch = fs.readFileSync(path.join(__dirname, 'watch_update_health.js'), 'utf8');
-assert.match(watch, /require\('\.\/payload_budget_warning'\)\.issues\(read\('data\/performance-guard\.json'\),read\('data\/performance-history\.json'\),read\('data\/performance-budgets\.json'\),clockAt\)/);
+assert.match(watch, /require\('\.\/payload_budget_warning'\)\.issues\(read\('data\/performance-guard\.json'\),read\('data\/performance-history\.json'\),read\('data\/performance-budgets\.json'\),clockAt,\s*\['data\/holdings-economics\.json','data\/holdings-card-index\.json'\]\.reduce\(/);
 assert.match(watch, /key:'payload-budget:check-error'/);
 console.log('PASS startup scope with all glance shards, same 24,000,000 budget, 95% and 7-day warnings once, no request');

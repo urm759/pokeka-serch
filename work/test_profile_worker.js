@@ -17,4 +17,25 @@ const cycle=require('node:fs').readFileSync(require('node:path').join(__dirname,
 assert(cycle.includes('isolatedEvaluation(p,at,')&&cycle.includes('isolatedEvaluation(p,now,'),'before and after cycle audits release caches between profiles');
 assert(cycle.includes('collectAvailability:false'),'cycle qualification must not repeat unrelated four-period diagnostics before acquisition');
 assert(!cycle.includes('const calculationCache=new Map()'));
-console.log('PASS bounded sequential profile workers; no partial publication or identity substitution');
+// Two at a time, in the given order, each result still checked like a single worker.
+const {isolatedPairs}=require('./build_priority_search_targets'),{runAll}=require('./parallel_workers');
+const second={...input,profile:{id:'second',url:'https://example.test/'}};
+const secondOutput={urlOnly:{id:'second'},knownSavedConditions:{id:'second'}};
+const ok=value=>({status:0,stdout:JSON.stringify(value),stderr:''});
+assert.deepEqual(isolatedPairs([input,second],jobs=>{
+  assert.deepEqual(jobs.map(job=>JSON.parse(job.input)),[input,second]);
+  assert(jobs.every(job=>job.args.includes('--max-old-space-size=2048')&&job.timeout===180000));
+  return [ok(output),ok(secondOutput)];
+}),[output,secondOutput]);
+assert.throws(()=>isolatedPairs([input,second],()=>[ok(secondOutput),ok(output)]),/identity mismatch/);
+assert.throws(()=>isolatedPairs([input,second],()=>[ok(output),{status:null,stderr:'',error:{message:'worker exceeded 180000 ms'}}]),/second failed.*exceeded/);
+const job=(code,extra={})=>({args:['-e',code],cwd:__dirname,input:'入力',maxBuffer:1000,timeout:20000,...extra});
+const echo=(name,wait)=>job(`const a=Date.now(),t=require('fs').readFileSync(0,'utf8');setTimeout(()=>console.log(JSON.stringify([${JSON.stringify(name)},t,a,Date.now()])),${wait})`);
+const [slow,quick]=runAll([echo('slow',900),echo('quick',300)],{concurrency:2}).map(r=>JSON.parse(r.stdout));
+assert.deepEqual([slow.slice(0,2),quick.slice(0,2)],[['slow','入力'],['quick','入力']]);
+assert(slow[2]<quick[3]&&quick[2]<slow[3],'workers must overlap');
+const [died,tooLong,tooLarge]=runAll([job("console.error('boom');process.exit(3)"),job('setTimeout(()=>{},20000)',{timeout:400}),job("console.log('x'.repeat(5000))")]);
+assert.equal(died.status,3);assert.match(died.stderr,/boom/);
+assert.match(tooLong.error.message,/exceeded 400 ms/);assert.match(tooLarge.error.message,/too large/);
+assert.deepEqual(runAll([]),[]);
+console.log('PASS bounded parallel profile workers; no partial publication or identity substitution');

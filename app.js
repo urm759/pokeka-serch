@@ -647,6 +647,19 @@ function isSiteLookupUrl(value) {
   return Boolean(value) && [...new URL(value).searchParams.keys()].every(key => key === 'q');
 }
 let siteLookupMode = isSiteLookupUrl(initialSearchUrl);
+// One-shop purchase price: on by default when the search is simply opened (owner decision 2026-12-24). A link that
+// carries conditions still means what it says, so the formal conditions stay at two shops. Only the owner's own
+// switch is remembered; the value saved while a condition link was open is not a choice.
+let singleShopChoice = null;
+function singleShopSetting(url, saved = null) {
+  if (url.searchParams.has('oneShopBuy')) return url.searchParams.get('oneShopBuy') === '1';
+  if (![...url.searchParams.keys()].every(key => ['q', 'card', 'catalog'].includes(key))) return false;
+  return singleShopChoice ?? (typeof saved?.singleShopBuyChosen === 'boolean' ? saved.singleShopBuyChosen : true);
+}
+function savedSingleShopChoice() {
+  if (urlOnlySearch()) return null;
+  try { return JSON.parse(localStorage.getItem(QUICK_FILTER_STORAGE_KEY) || '{}'); } catch { return null; }
+}
 function urlOnlySearch() { return new URL(window.location.href).searchParams.get('savedFilters') === 'ignore'; }
 function searchResultStatus(phase, error = null) {
   searchRuntime.phase = phase;
@@ -1849,10 +1862,24 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance);
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason);
 }
 
-function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
+// Why 期待利益 is a dash, in plain words. The full reason stays in the detail section.
+function profitGapText(reason) {
+  const text = String(reason || "");
+  const found = [
+    [/価格対立|照合保留/, "店どうしの値段の食い違い・カードの確認待ち"],
+    [/独立2店舗|1元以下/, state.singleShopBuy ? "店の新しい値段がない（48時間以内）" : "新しい値段の店が2店ない"],
+    [/古値・日時不明/, "店の値段が古い"],
+    [/買取出口データ不足/, "買取店の値段が足りない"],
+    [/PSA9価格自体が未取得/, "PSA9の値段がない"],
+    [/PSA9価格が古い/, "PSA9の値段が古い"],
+  ].filter(([pattern]) => pattern.test(text)).slice(0, 2).map(([, label]) => label);
+  return found.length ? found.join("・") : text.split("／")[0] || "計算の材料が足りない";
+}
+
+function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
   const profit = signedExpectedMoney(view?.economics?.expectedProfit);
   const roi = view?.economics?.expectedRoi;
@@ -1870,7 +1897,8 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
   ];
   // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
   const basis = profit.className !== "value-unavailable" && view.purchasePrice > 0
-    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>` : "";
+    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>`
+    : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
     `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}`;
 }
@@ -4083,7 +4111,7 @@ function restoreQuickFilters(sourceUrl = new URL(window.location.href), migrate 
     if (!url.searchParams.has("psa9Cost5") && typeof saved.psa9CostWithin5 === "boolean") document.getElementById("psa9CostWithin5Input").checked = saved.psa9CostWithin5;
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;
-    if (!url.searchParams.has("oneShopBuy") && typeof saved.singleShopBuy === "boolean" && document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = saved.singleShopBuy;
+    if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = singleShopSetting(sourceUrl, saved);
     if (!url.searchParams.has("stockWatch") && typeof saved.stockWatchReference === "boolean" && document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = saved.stockWatchReference;
     if (!url.searchParams.has("candidateBoundary") && typeof saved.candidateBoundary === "boolean" && document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = saved.candidateBoundary;
     if (!url.searchParams.has("psa9AboveGuide") && typeof saved.psa9AboveGuide === "boolean") document.getElementById("psa9AboveGuideInput").checked = saved.psa9AboveGuide;
@@ -4165,6 +4193,7 @@ function saveQuickFilters(share = true) {
       currentMarketCapMin: state.currentMarketCapMin, currentMarketManualPrice: state.currentMarketManualPrice,
       calculationBuyMode:state.calculationBuyMode,legacyBuyComparisonMode:state.legacyBuyComparisonMode,profitSearchBasis: state.profitSearchBasis, includePeriodReference: state.includePeriodReference,
       purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, storeNearCap: state.storeNearCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,singleShopBuy:state.singleShopBuy,
+      ...(singleShopChoice === null ? {} : {singleShopBuyChosen: singleShopChoice}),
       stockWatchReference: state.stockWatchReference,
       candidateBoundary: state.candidateBoundary,
       dropGuard: state.dropGuard,
@@ -4429,7 +4458,7 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
       || scope === "analysis" && entry.status === "分析可能";
     return statusMatch;
   };
-  if (!query) return state.catalogIndex.filter(statusMatches);
+  if (!query) return state.catalogIndex.filter((entry) => statusMatches(entry) && !isForeignEdition(entry));
   if (lookup && !compactSearch(query)) {
     state.searchRankById = new Map();
     return [];
@@ -4438,15 +4467,24 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
   if (searchIndexModel && state.searchIndex.length) {
     const catalogById = new Map(state.catalogIndex.map((entry) => [String(entry.id), entry]));
     const matches = searchIndexModel.search(state.searchIndex, query, { limit: lookup ? Infinity : 250 })
-      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c });
+      .map((entry) => catalogById.get(String(entry.id)) || { id: entry.id, chunk: entry.c })
+      .filter((entry) => !isForeignEdition(entry));
     state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
     // Count all matches without increasing the existing shard requests.
     return lookup ? matches.slice(0, 250) : matches;
   }
   const queryKey = compactSearch(query);
-  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey));
+  const matches = state.catalogIndex.filter((entry) => compactSearch(`${entry.name || ""} ${entry.model || ""} ${entry.setCode || ""} ${entry.cardNumber || ""} ${entry.id || ""}`).includes(queryKey) && !isForeignEdition(entry));
   state.searchRankById = new Map(matches.map((entry, index) => [String(entry.id), index]));
   return matches;
+}
+
+// Owner 2026-12-24: 英語版 and other foreign editions are left out of search and lists. Their data stays, and a
+// direct link to one still opens. Two 台湾版 rows are stored as Japanese, so the name is read as well. 【日本語版】
+// must not match. 54 rows numbered like [236/204•JA•14] are Disney Lorcana, not Pokemon, and are left out too.
+function isForeignEdition(card) {
+  const name = card?.name || "";
+  return Boolean(card?.language && card.language !== "ja") || /【[^】]*(?:台湾版|海外版|(?<!日本)語版)[^】]*】/.test(name) || /•[A-Z]{2}•\d/.test(name);
 }
 
 async function loadCatalogEntries(entries, { query = false } = {}) {
@@ -4549,6 +4587,7 @@ function migrateQuickSearchMode(url) {
 }
 function readUrl() {
   const filterUrl = new URL(window.location.href);
+  const singleShop = singleShopSetting(filterUrl, savedSingleShopChoice());
   const dropGuardInput = document.getElementById("dropGuardInput");
   if (dropGuardInput && filterUrl.searchParams.has("dropGuard")) dropGuardInput.value = dropGuardMode(filterUrl.searchParams.get("dropGuard"));
   capturePageBuyBasisOverrides(filterUrl.searchParams);
@@ -4581,7 +4620,7 @@ function readUrl() {
   if(filterUrl.searchParams.has("psa9Cost5")) document.getElementById("psa9CostWithin5Input").checked=filterUrl.searchParams.get("psa9Cost5")==="1";
   if(filterUrl.searchParams.has("bbRatioRef")) document.getElementById("buybackRatioReferenceInput").checked=filterUrl.searchParams.get("bbRatioRef")==="1";
   if(document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked=filterUrl.searchParams.get("fleaFallback")==="1";
-  if(document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked=filterUrl.searchParams.get("oneShopBuy")==="1";
+  if(document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked=singleShop;
   const stockWatchInput = document.getElementById("stockWatchReferenceInput");
   if (stockWatchInput && filterUrl.searchParams.has("stockWatch")) stockWatchInput.checked = filterUrl.searchParams.get("stockWatch") === "1";
   const candidateBoundaryInput = document.getElementById("candidateBoundaryInput");
@@ -7508,8 +7547,8 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
 // Display-only GemRate observations. Never connected to official history or the calculation cache.
 let gemRateReferenceRevision=null,gemRateReferencePayload=null,gemRateReferenceRequest=null,gemRateReferenceFailed=false;
 function gemRateReferenceValue(card,row,now=Date.now()) {
-  if(!Array.isArray(row)||row.length!==5||row[0]!==card.identityKey||card.identityReviewRequired)return null;
-  const [identityKey,ten,total,date,url]=row,at=Date.parse(date+'T00:00:00Z');
+  if(!Array.isArray(row)||row.length!==5||!window.GemRatePopModel?.sameIdentity(row[0],card.identityKey)||card.identityReviewRequired)return null;
+  const [,ten,total,date,url]=row,at=Date.parse(date+'T00:00:00Z');
   if(!Number.isSafeInteger(ten)||!Number.isSafeInteger(total)||total<=0||ten<0||ten>total
     ||!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==date||at>now)return null;
   let source;try{source=new URL(url);}catch{return null;}
@@ -8496,7 +8535,7 @@ function siteLookupMatches(cards) {
   const query = compactSearch(state.q);
   if (!query) return [];
   if (state.catalogIndex.length) return cards.filter(card => state.searchRankById.has(String(card.id)));
-  return cards.filter(card => compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
+  return cards.filter(card => !isForeignEdition(card) && compactSearch([card.name, card.model, card.setCode, card.cardNumber, card.setName].filter(Boolean).join(" ")).includes(query));
 }
 
 function visibleSearchCards(enriched, calculated, individualId) {
@@ -8537,6 +8576,7 @@ function render() {
   finally { renderMemo = previous; efficiencyRenderPass=previousEfficiency; }
 }
 function candidateListView(calculated, entryView, normalizedQuery) {
+  if (calculated.some(isForeignEdition)) calculated = calculated.filter(card => !isForeignEdition(card));
   const compareResults = resultSorter();
   const activeChallenge = challengeMode();
   const challengeRows = new Map();
@@ -10333,7 +10373,7 @@ els.resetFiltersBtn.addEventListener("click", () => {
   document.getElementById("currentMarketManualPriceInput").value = "";
   document.getElementById("buybackRatioReferenceInput").checked = false;
   if (document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = false;
-  if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = false;
+  if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = singleShopChoice = true;
   if (document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = false;
   if (document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = false;
   els.psa9RatioMinInput.value = "";
@@ -10474,7 +10514,7 @@ document.getElementById("psa9AboveGuideInput")?.addEventListener("change",syncFr
 document.getElementById("psa9CostWithin5Input")?.addEventListener("change",syncFromUI);
 document.getElementById("buybackRatioReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("marketplaceFallbackInput")?.addEventListener("change",syncFromUI);
-document.getElementById("singleShopBuyInput")?.addEventListener("change",syncFromUI);
+document.getElementById("singleShopBuyInput")?.addEventListener("change",event=>{singleShopChoice=event.target.checked;syncFromUI(event);});
 document.getElementById("stockWatchReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("candidateBoundaryInput")?.addEventListener("change",syncFromUI);
 for (const [,field] of explorationFields) document.getElementById(field+'Input')?.addEventListener('input',syncFromUI);

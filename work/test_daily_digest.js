@@ -594,7 +594,7 @@ const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', st
   buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597, stressProfit:13979, stressRoi:62.6}]};
 const zygardeHtml = helpers.storeSheetHtml({rows:[zygarde]}, []).match(/<li id="sheet-pk-78744".*?<\/li>/)[0];
 const [zygardeVisible, zygardeDetails] = zygardeHtml.split('<details class="sheet-facts">');
-assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ギリギリライン超え）<\/div>/);
+assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ライン超え）<\/div>/);
 assert.match(zygardeVisible, /¥16,500<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*期待利益 <b>¥13,979<\/b>（<b>62\.6%<\/b>）/);
 assert.doesNotMatch(zygardeVisible, /60\.5%|で買うと/);
 assert.match(zygardeDetails, /^<summary>.*詳しく<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);

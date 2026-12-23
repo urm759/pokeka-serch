@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { productMatchesCard, stateFromTitle, parseProductPage: parseHareruya } = require("./update_hareruya2_stock.js");
 const { parseProductPage: parseCardrush } = require("./update_cardrush_stock.js");
+const condition = require("./hareruya2_condition.js");
 const { updateRun, appendRunHistory } = require("./source_observability.js");
 const { fairBatch, build: buildFocus } = require("./focus_monitor.js");
 const priceQueue = require("./priority_price_queue.js");
@@ -67,12 +68,13 @@ function exactIdentity(card, product) {
 
 function shopifyQuote(product, html, url) {
   // Shopify Ajax /products/*.js uses cents, unlike /products.json collection prices.
-  const variants = (product.variants || []).filter((row) => stateFromTitle(row.title || "") === "A");
+  const variants = condition.stateAVariants(product).filter((row) => stateFromTitle(row.title || "") === "A");
   const prices = variants.map((row) => Number(row.price) / 100).filter((value) => Number.isFinite(value) && value > 0);
   if (!prices.length) return null;
   const available = variants.some((row) => row.available === true);
   const page = html ? parseHareruya(html, url) : null;
-  return { price: Math.min(...prices), stock: available ? page?.stock ?? null : 0, available };
+  const stock = condition.pageShowsStateA(product) ? page?.shownStock ?? page?.stock ?? null : null;
+  return { price: Math.min(...prices), stock: available ? stock : 0, available };
 }
 
 function provenanceOnly() {
@@ -107,6 +109,10 @@ async function main() {
   deadlines.sources ||= {};
   const sourceJobs = deadlines.sources[sourceId] ||= { jobs: {} };
   const httpCache = read("work/priority-price-http-cache.json", {});
+  const repaired = sourceId === "hareruya2" ? condition.repairSaved(catalog, summary, httpCache) : [];
+  if (repaired.length) console.log(JSON.stringify({ stateAPriceRepaired: repaired.length, httpRequests: 0, sample: repaired.slice(0, 5) }));
+  const cleared = sourceId === "hareruya2" ? condition.clearSearchPrices(catalog, summary, read("work/hareruya2_collection_progress.json", {}).searchAttemptedCards) : [];
+  if (cleared.length) console.log(JSON.stringify({ hundredfoldPriceCleared: cleared.length, httpRequests: 0, sample: cleared.slice(0, 5) }));
   const planned = priceQueue.load(sourceId);
   const manualWait = checkpoint.manualWait || {};
   const priorityIds = String(process.env.COMPLETION_PRIORITY_IDS || "").split(",").filter(Boolean);
@@ -203,7 +209,7 @@ async function main() {
         const product = await (await request(`${url}.js`)).json();
         name = product.title;
         if (!exactIdentity(card, product)) throw new Error("同一カード・番号・セット・レアリティ・仕様の一致を確認できない");
-        const available = product.variants?.some((row) => row.available === true);
+        const available = condition.stateAVariants(product).some((row) => row.available === true);
         const stockHtml = available ? html||await (await request(url)).text() : null;
         quote = shopifyQuote(product, stockHtml, url);
         }

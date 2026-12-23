@@ -80,7 +80,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 #holdings form{display:grid;gap:6px;margin:10px 0}#holdings :is(input,select,textarea,button){font:inherit;max-width:100%}
 #holdings :is(input[type=search],select,textarea){width:100%}#holdings input[type=number]{width:8em}
 #holdings textarea{display:block;min-height:5em;margin:4px 0}#holdings .row{align-items:center}
-.chip.muted{background:var(--line);color:var(--muted);font-weight:400}.store-sheet .sheet-stress{white-space:nowrap}.chip.store-only{background:none;color:var(--text);outline:1px solid var(--text);outline-offset:-1px}
+.chip.muted{background:var(--line);color:var(--muted);font-weight:400}.store-sheet .sheet-stress{white-space:nowrap}.store-sheet .shop-link{display:inline-block;padding:3px 0}.store-sheet .sheet-low30{color:var(--muted);font-size:13px}.chip.store-only{background:none;color:var(--text);outline:1px solid var(--text);outline-offset:-1px}
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase,.market-quick .chip.phase{margin:0}
@@ -158,7 +158,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
-.sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}.sheet-min{color:var(--muted);font-size:12px;white-space:nowrap}.sheet-economics,.sheet-psa10{white-space:nowrap}
+.sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
+/* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
+.store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
+.sheet-min{color:var(--muted);font-size:12px;white-space:nowrap}.sheet-economics,.sheet-psa10{white-space:nowrap}
 @media (max-width:480px){
   /* The arrow sits above its number: side by side the table is wider than a phone and the whole page sways. */
   .grade-table td .t{display:block;width:17px;margin:0 0 1px}
@@ -265,8 +268,25 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   }
   function jumpToCheck(id){
     const target=checkTarget(id);if(!target)return;
+    showSheetRow(target);
     for(let e=target.parentElement;e;e=e.parentElement){if(e.tagName==='DETAILS')e.open=true;}
     target.scrollIntoView({block:'center'});
+  }
+  // A row hidden by the sheet's buttons or search box is shown before jumping to it.
+  function showSheetRow(target){
+    var mode=pressedSheetMode();
+    if(mode)document.getElementById(mode).click();
+    if(target.hidden){
+      var input=document.getElementById('storeSheetFilter');
+      input.value='';
+      input.dispatchEvent(new Event('input'));
+    }
+  }
+  function jumpToList(id){
+    const row=document.getElementById('checked-'+id);if(!row)return;
+    row.closest('details').open=true;
+    for(const other of row.parentElement.children)other.classList.toggle('check-here',other===row);
+    row.scrollIntoView({block:'center'});
   }
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
   // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
@@ -283,7 +303,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     if(!CHECK_ID.test(card.id))return '';
     const on=checkState.cards[card.id]?.on===true;
     return '<button type="button" class="check-toggle" data-check-id="'+esc(card.id)+'" data-check-name="'+esc(card.name||card.id)+'"'+
-      (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>';
+      (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>'+
+      '<a class="check-back" href="#checked-'+esc(card.id)+'" data-check-back="'+esc(card.id)+'"'+(on?'':' hidden')+'>↑ 一覧へ</a>';
   }
   function paintChecks(){
     const list=document.getElementById('checked-list');
@@ -292,12 +313,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       const on=checkState.cards[button.dataset.checkId]?.on===true;
       button.setAttribute('aria-pressed',String(on));
       button.textContent=checkLabel(on);
+      const back=button.nextElementSibling;
+      if(back?.dataset?.checkBack)back.hidden=!on;
     });
     const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
       .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
     list.replaceChildren(...checked.map(function([id,card]){
       const row=document.createElement('li'),date=document.createElement('span');
+      row.id='checked-'+id;
       const name=card.name||id;
       const target=checkTarget(id);
       const label=document.createElement(target?'a':'span');label.textContent=checkName(name);label.title=name;
@@ -1221,21 +1245,33 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
         (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
     }
-    function planLines(p,limits,label,planLabel,store,showFloor){
+    function planLines(p,limits,label,planLabel,store,showFloor,shopNow,fresh){
       var range=p.minimumBuy>1?' <span class="sheet-min" title="対象買値の下限。これより安い買値は条件の対象外">下限 '+yen(p.minimumBuy)+'</span>':'';
       var online=Number.isFinite(limits.online)?'<span class="sheet-online">通販の上限 <strong>'+yen(limits.online)+'</strong></span>':'';
       store=p.store||store;
       if(p.storeOnly)store=p.storeOnly.source;
       var nowPrice=p.storeOnly?p.storeOnly.price:p.buy;
+      // The online cap can be empty while a shop has the card in stock: say that price too (12-23: 14 of 36 rows did not).
+      if(nowPrice==null&&shopNow){nowPrice=shopNow.price;store=shopNow.store;}
       var price=Number.isFinite(nowPrice)?(p.storeOnly?.soldOut?'通販は売り切れ・参考 ':'今の最安 ')+yen(nowPrice)+(store?' '+esc(String(store).replace(/状態A$/,'')):''):'';
+      // At home the next step is the shop's page, so the shop's name opens it.
+      var shopUrl=price&&shopNow&&shopNow.store===store&&shopNow.price===nowPrice?safeUrl(shopNow.url):null;
+      var priceHtml=shopUrl?price.replace(/ [^ ]*$/,function(name){return ' <a class="shop-link" href="'+esc(shopUrl)+'" target="_blank" rel="noopener">'+name.slice(1)+'</a>';}):price;
       var economics=currentEconomics(p,price);
       var overLine=price&&Number.isFinite(limits.stress)&&nowPrice>limits.stress;
-      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+price+(overLine?'（ギリギリライン超え）':'')+'</div>':'';
+      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+priceHtml+(overLine?'（ライン超え）':fresh?'・<b>新しくライン以下</b>':'')+'</div>':'';
       return {
         visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span>'+range+(atProfitFloor(p)&&!showFloor?'':stressProfitHtml(p))+'</div>'+now+
           (online?'<div class="sheet-lines">'+online+'</div>':''),
         folded:economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
       };
+    }
+    // Only for cards that cannot be bought at the line now: wait for a restock, or look for a sale at a real shop?
+    function low30Html(x){
+      var e=x.low30;if(!e)return '';
+      var day=function(d){return Number(d.slice(5,7))+'/'+Number(d.slice(8,10));};
+      return '<div class="sheet-lines sheet-low30" title="在庫があった日の通販の最安を、今のギリギリライン '+yen(e.line)+' と比べたもの">'+(x.shopNow?'':'在庫なし・')+
+        (e.days?'30日の最安 '+yen(e.price)+(e.shop===x.shopNow?.store?'':' '+esc(String(e.shop).replace(/状態A$/,'')))+(e.hitDays?'・ライン以下 '+e.hitDays+'日（〜'+day(e.lastHit)+'）':'・ライン以下なし'):'30日とも通販に在庫なし')+'</div>';
     }
     function singleSourceChip(e){
       if(!e)return '';
@@ -1300,9 +1336,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var planDisplay=(plans.length?plans:[x]).map(function(p){
         var planLabel=labels.get(p.plan)||'';
         var label=multi?'<strong class="chip '+planClass(p)+'">'+planLabel+'</strong> '+storeOnlyChip(p.storeOnly)+[overDeclared(p),singleSourceChip(p.singleSource)].filter(Boolean).map(function(h){return plainMark(h)+' ';}).join(''):'';
-        return planLines(p,p.limits||limits,label,planLabel,x.store,showFloor);
+        return planLines(p,p.limits||limits,label,planLabel,x.store,showFloor,x.shopNow,x.buyNow?.fresh&&x.buyNow.plans.includes(p.plan));
       });
-      var lines=planDisplay.map(function(p){return p.visible;}).join('');
+      var lines=planDisplay.map(function(p){return p.visible;}).join('')+low30Html(x);
       var foldedEconomics=planDisplay.map(function(p){return p.folded;}).join('');
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
@@ -1316,7 +1352,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
-      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+(plans.some(function(p){return p.storeOnly;})?' data-store-only':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
+      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+(plans.some(function(p){return p.storeOnly;})?' data-store-only':'')+(x.buyNow?' data-buy-now':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
         '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+'</div>'+few.notes+lowAskHtml(x.id)+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+(details?'・詳しく':'')+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
@@ -1326,7 +1362,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     }
     var near=[],far=[],farRisk=0;
     s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
-    var storeOnly=s.rows.filter(function(x){return x.storeOnly;}).length;
+    var storeOnly=s.rows.filter(function(x){return x.storeOnly;}).length,buyNow=s.rows.filter(function(x){return x.buyNow;}).length;
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+(near.length-storeOnly)+'枚'+(storeOnly?'＋店で安ければ '+storeOnly+'枚':'')+'）</h2>'+backToToc()+
       '<p class="reason">期待利益（率）はギリギリラインで買ったときの数字。ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
@@ -1335,47 +1371,47 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<p>通販は通販基準の上限です。PSA10率には、このカードの累計に最近の鑑定を混ぜた率などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
+      (buyNow?'<button id="storeSheetNow" type="button" aria-pressed="false">いま通販で買えるものだけ（'+buyNow+'枚）</button> ':'')+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
       (s.rows.some(function(x){return (x.plans||[]).some(function(p){return p.storeOnly;});})?' <button id="storeSheetShop" type="button" aria-pressed="false">店で安ければ買えるものだけ</button>':'')+
       '<ul id="storeSheetList">'+near.join('')+'</ul>'+
       (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip check">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></section>';
   }
+  // The buttons above the sheet: at most one is on, and each shows the rows that carry its attribute.
+  var SHEET_MODES=[['storeSheetNow','data-buy-now'],['storeSheetNew','data-gained'],['storeSheetShop','data-store-only']];
+  function pressedSheetMode(){
+    return SHEET_MODES.map(function(m){return m[0];}).find(function(id){return document.getElementById(id)?.getAttribute('aria-pressed')==='true';})||null;
+  }
   function bindStoreSheet(previous){
     var input=document.getElementById('storeSheetFilter');if(!input)return;
-    var toggle=document.getElementById('storeSheetNew'),far=document.getElementById('storeSheetFar');
-    var shop=document.getElementById('storeSheetShop'),shopOnly=false;
-    var newOnly=false,farWasOpen;
+    var far=document.getElementById('storeSheetFar'),mode=null,farWasOpen;
+    var buttons=SHEET_MODES.map(function(m){return {attribute:m[1],element:document.getElementById(m[0])};}).filter(function(b){return b.element;});
     function filter(){
       var q=input.value.trim().normalize('NFKC').toLowerCase(),shown=0,farHit=0;
       document.querySelectorAll('.store-sheet li[data-name]').forEach(function(li){
-        var hit=(!newOnly||li.hasAttribute('data-gained'))&&(!shopOnly||li.hasAttribute('data-store-only'))&&(!q||li.getAttribute('data-name').indexOf(q)>=0);
+        var hit=(!mode||li.hasAttribute(mode.attribute))&&(!q||li.getAttribute('data-name').indexOf(q)>=0);
         li.hidden=!hit;
         if(hit){shown++;if(li.parentNode.id==='storeSheetFarList')farHit++;}
       });
-      if(far&&(q||newOnly||shopOnly))far.open=farHit>0;
+      if(far&&(q||mode))far.open=farHit>0;
       document.getElementById('storeSheetNone').hidden=shown>0;
     }
     input.addEventListener('input',filter);
-    shop?.addEventListener('click',function(){
-      shopOnly=!shopOnly;
-      shop.setAttribute('aria-pressed',String(shopOnly));
-      if(shopOnly&&newOnly)toggle.click();else filter();
-    });
-    toggle.addEventListener('click',function(){
-      if(!newOnly&&shopOnly){shopOnly=false;shop.setAttribute('aria-pressed','false');}
-      if(!newOnly)farWasOpen=far?.open;
-      newOnly=!newOnly;
-      toggle.setAttribute('aria-pressed',String(newOnly));
-      if(!newOnly&&far)far.open=farWasOpen;
-      filter();
+    buttons.forEach(function(button){
+      button.element.addEventListener('click',function(){
+        if(!mode)farWasOpen=far?.open;
+        mode=mode===button?null:button;
+        buttons.forEach(function(b){b.element.setAttribute('aria-pressed',String(b===mode));});
+        if(!mode&&far)far.open=farWasOpen;
+        filter();
+      });
     });
     if(previous){
       input.value=previous.query;
       if(far)far.open=previous.farOpen;
-      if(previous.newOnly)toggle.click();
-      else if(previous.shopOnly&&shop)shop.click();
-      else filter();
+      var pressed=previous.mode&&document.getElementById(previous.mode);
+      if(pressed)pressed.click();else filter();
     }
   }
   var BOTTOM_SIGNALS=['下げ止まり','出品減','取引が続く','PSA10の増え鈍化','素体も下げ止まり'];
@@ -1948,8 +1984,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     if(list.innerHTML){
       previous={planningOpen:!!document.querySelector?.('#planning > details')?.open,query:document.getElementById('storeSheetFilter')?.value||'',
         farOpen:!!document.getElementById('storeSheetFar')?.open,
-        newOnly:document.getElementById('storeSheetNew')?.getAttribute('aria-pressed')==='true',
-      shopOnly:document.getElementById('storeSheetShop')?.getAttribute('aria-pressed')==='true'};
+        mode:pressedSheetMode()};
     }
     list.innerHTML=toc+notices+front.map(function(s){return s[2];}).join('')+
       '<details class="digest-background"><summary>背景（毎日見なくてよい）</summary>'+
@@ -1965,8 +2000,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     bindFunds(profiles);bindStoreSheet(previous);
     renderHoldings();queueHoldings();
     list.onclick=function(event){
-      var link=event.target.closest('#digest-toc a, a.back-toc, a.sheet-jump');
+      var link=event.target.closest('#digest-toc a, a.back-toc, a.sheet-jump, a.check-back');
       if(!link)return;
+      if(link.dataset?.checkBack){event.preventDefault();jumpToList(link.dataset.checkBack);return;}
       var target=document.getElementById(link.hash.slice(1));
       if(!target)return;
       event.preventDefault();
@@ -1975,15 +2011,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(target.id==='planning'||target.id==='holdings')target.querySelector('details').open=true;
       if(target.id==='ceiling-watch'&&target.querySelector('details'))target.querySelector('details').open=true;
       if(link.classList?.contains('sheet-jump')){
-        var toggle=document.getElementById('storeSheetNew');
-        if(toggle.getAttribute('aria-pressed')==='true')toggle.click();
-        var shopToggle=document.getElementById('storeSheetShop');
-        if(target.hidden&&shopToggle?.getAttribute('aria-pressed')==='true')shopToggle.click();
-        if(target.hidden){
-          var input=document.getElementById('storeSheetFilter');
-          input.value='';
-          input.dispatchEvent(new Event('input'));
-        }
+        showSheetRow(target);
         var group=target.closest('#storeSheetFar');
         if(group)group.open=true;
         target.animate?.([{backgroundColor:'var(--key-bg)'},{backgroundColor:'transparent'}],2000);

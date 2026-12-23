@@ -51,11 +51,36 @@
     }
     return { start, runs };
   }
-  function encode(value, {version=1, repeats=false, dateRuns=false} = {}) {
+  // Daily rows [{date, ...}, ...] whose other values stay the same on the following
+  // days are stored as (first row, days) runs. When only the last row carries more
+  // values, those follow the runs. Decoding rebuilds every daily row.
+  function rowRuns(v) {
+    if (!Array.isArray(v) || v.length < 2) return null;
+    const runs = [];
+    let previous, key, before, extra = null;
+    for (const [index, row] of v.entries()) {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return null;
+      const time = Date.parse(row.date + 'T00:00:00Z');
+      if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== row.date) return null;
+      const rest = JSON.stringify({ ...row, date: '' });
+      if (rest === key && time - previous === DAY_MS) runs[runs.length - 1]++;
+      else {
+        const keys = index && index === v.length - 1 && time - previous === DAY_MS ? Object.keys(row) : [], shared = keys.length ? Object.keys(before).length : 0;
+        if (shared && keys.length > shared && JSON.stringify({ ...Object.fromEntries(keys.slice(0, shared).map(k => [k, row[k]])), date: '' }) === key) {
+          runs[runs.length - 1]++;
+          extra = Object.fromEntries(keys.slice(shared).map(k => [k, row[k]]));
+        } else runs.push(row, 1);
+      }
+      previous = time; key = rest; before = row;
+    }
+    return runs.length / 2 < v.length ? extra ? [...runs, extra] : runs : null;
+  }
+  function encode(value, {version=1, repeats=false, dateRuns=false, dailyRows=false} = {}) {
     if(![1,2].includes(version))throw new Error('Unsupported UI data codec version');
     if(repeats&&version!==2)throw new Error('Repeated rows require UI data codec version 2');
     if(dateRuns&&version!==2)throw new Error('Date runs require UI data codec version 2');
-    let usedDateRuns = false;
+    if(dailyRows&&version!==2)throw new Error('Daily rows require UI data codec version 2');
+    let usedDateRuns = false, usedDailyRows = false;
     const schemas = [], schemaIds = new Map(), counts = new Map();
     const count = v => {
       if (typeof v === 'string') counts.set(v, (counts.get(v) || 0) + 1);
@@ -71,6 +96,8 @@
       if (Array.isArray(v)) {
         const series = dateRuns ? dateSeries(v) : null;
         if (series) { usedDateRuns = true; return [-4, visit(series.start), ...series.runs]; }
+        const daily = dailyRows ? rowRuns(v) : null;
+        if (daily) { usedDailyRows = true; return [-5, ...daily.map((item, i) => i % 2 ? item : visit(item))]; }
         return [-1, ...v.map(visit)];
       }
       if (!v || typeof v !== 'object') return v;
@@ -82,6 +109,7 @@
     const payload = { codec: 'ui-schema-v'+version, schemas, strings, data };
     // An older decoder rejects references and runs instead of showing partial history.
     if (usedDateRuns) payload.dateRuns = true;
+    if (usedDailyRows) payload.dailyRows = true;
     return repeats ? Object.assign(payload, storeRepeats(data)) : payload;
   }
   function reader(payload) {
@@ -117,6 +145,22 @@
         if (!rows.length || rows[0][0] !== start) throw new Error('Invalid UI date run');
         return rows;
       }
+      if (v[0] === -5) {
+        const rows = [];
+        if (v.length < 3) throw new Error('Invalid UI daily rows');
+        for (let i = 1; i + 1 < v.length; i += 2) {
+          const days = v[i + 1], first = visit(v[i], limit);
+          if (!Number.isInteger(days) || days < 1 || !first || typeof first.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(first.date) || dayAt(first.date, 0) !== first.date) throw new Error('Invalid UI daily rows');
+          rows.push(first);
+          for (let n = 1; n < days; n++) rows.push({ ...visit(v[i], limit), date: dayAt(first.date, n) });
+        }
+        if (v.length % 2 === 0) {
+          const extra = visit(v.at(-1), limit);
+          if (!extra || typeof extra !== 'object' || Array.isArray(extra) || 'date' in extra) throw new Error('Invalid UI daily rows');
+          Object.assign(rows.at(-1), extra);
+        }
+        return rows;
+      }
       if (v[0] === -1) return v.slice(1).map(item => visit(item, limit));
       const keys = payload.schemas[v[0]];
       if (!keys || keys.length !== v.length - 1) throw new Error('Invalid UI data schema');
@@ -136,7 +180,7 @@
     if (!['ui-schema-v1','ui-schema-v2'].includes(payload?.codec)) return payload;
     const visit = reader(payload);
     async function object(v, depth = 0) {
-      if (!Array.isArray(v) || v[0] === -2 || v[0] === -3 || v[0] === -4 || depth > 1) return visit(v);
+      if (!Array.isArray(v) || v[0] === -2 || v[0] === -3 || v[0] === -4 || v[0] === -5 || depth > 1) return visit(v);
       const array = v[0] === -1;
       const keys = array ? Array.from({length:v.length-1},(_,i)=>i) : payload.schemas[v[0]], result = array ? [] : {};
       let yieldedAt = Date.now();

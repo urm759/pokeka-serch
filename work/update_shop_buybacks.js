@@ -1,4 +1,5 @@
 const { readHistory } = require('./history_partitions');
+const mirrorNames = require('./buyback_mirror_names');
 const fs = require("fs");
 const path = require("path");
 const decisionModel = require("../decision-model.js");
@@ -453,10 +454,11 @@ function buildMatcher(cards) {
     byNumber.get(entry.no).push(entry);
   }
   return (item) => {
-    const no = normalizeNumber(item.name);
-    const set = setCode(item.name);
-    const core = coreName(item.name);
-    const itemVariant = variant(item.name);
+    const name = mirrorNames.fullName(item.name);
+    const no = normalizeNumber(name);
+    const set = setCode(name);
+    const core = coreName(name);
+    const itemVariant = variant(name);
     let candidates = no ? byNumber.get(no) || [] : [];
     const sameSet = set ? candidates.filter((entry) => !entry.set || entry.set === set) : [];
     if (sameSet.length) candidates = sameSet;
@@ -693,6 +695,8 @@ async function main({ rebuildSaved = false } = {}) {
     }
   }
   const matchCard = buildMatcher(cards);
+  const mirrorMoved = mirrorNames.repairSaved({ catalog: previousCatalog, history, itemMatches, matchCard });
+  if (mirrorMoved.length) console.log(JSON.stringify({ status: 'buyback-mirror-names-repaired', moved: mirrorMoved }));
   const results = [];
   const adapterTiming=require('./priority_price_queue').timingConfig(ROOT);
   for (const shop of SHOPS) {
@@ -1137,4 +1141,4 @@ function sourceErrorState(result, failure, previous = {}, permission = {}) {
     return {error: null, acquisitionNote, errorSource: null, metadataCorrection: {previousError: previous.error, reason: 'Public-page policy description was copied into the error field; no acquisition or hold was cleared'}};
   return {error: previous.error || (permission.status !== 'public-page' ? acquisitionNote : null), acquisitionNote, errorSource: previous.error ? 'saved-failure' : permission.status !== 'public-page' && acquisitionNote ? 'access-policy' : null};
 }
-module.exports = { main, SHOPS, fetchText, PAGE_WAIT_MS, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedHistory };
+module.exports = { main, SHOPS, buildMatcher, fetchText, PAGE_WAIT_MS, savedMatchConfidence, freshUsablePrice, parseTorecaBankItems, validateListingCount, preserveFailedResponses,adapterRefreshDue,sourceErrorState,updatePausedHistory };

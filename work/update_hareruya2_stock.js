@@ -1,4 +1,5 @@
 const fs = require("fs");
+const condition = require("./hareruya2_condition.js");
 const path = require("path");
 
 const SHOP_ORIGIN = "https://www.hareruya2.com";
@@ -146,12 +147,12 @@ function productMatchesCard(card, product) {
 }
 
 function productPrice(product) {
-  const values = (product?.variants || []).map((variant) => Number(variant.price)).filter((value) => Number.isFinite(value) && value > 0);
+  const values = condition.stateAVariants(product).map((variant) => Number(variant.price)).filter((value) => Number.isFinite(value) && value > 0);
   return values.length ? Math.min(...values) : null;
 }
 
 function isAvailable(product) {
-  return (product?.variants || []).some((variant) => variant.available === true);
+  return condition.stateAVariants(product).some((variant) => variant.available === true);
 }
 
 function productUrl(product) {
@@ -304,7 +305,7 @@ async function fetchSearchProducts(card) {
   )].slice(0, 8);
   return mapLimit(handles, 3, async (handle) => {
     try {
-      return await fetchJson(`${SHOP_ORIGIN}/products/${encodeURIComponent(handle)}.js`);
+      return condition.inYen(await fetchJson(`${SHOP_ORIGIN}/products/${encodeURIComponent(handle)}.js`));
     } catch {
       return null;
     }
@@ -330,6 +331,12 @@ function parseProductPage(markdown, fallbackUrl) {
   const price = Number(String(priceLabel || (priceJson ? Math.round(Number(priceJson) / 100) : "")).replace(/,/g, ""));
   const stockMatch = text.match(/(?:id="Inventory-[^"]+"[\s\S]{0,160}?>\s*)?在庫\s*([0-9,]+)/i);
   const stock = stockMatch ? Number(stockMatch[1].replace(/,/g, "")) : /SOLD OUT|売り切れ/i.test(text) ? 0 : null;
+  const page = condition.stateAFromHtml(text);
+  if (page.mixed) {
+    const own = page.stateA;
+    return { valid: state === "A" && Boolean(own), state, mixed: true, price: own?.price ?? null, shownStock: stock,
+      stock: !own ? null : !own.available ? 0 : page.showsStateA ? stock : null, url: fallbackUrl };
+  }
   return {
     valid: state === "A" && (Number.isFinite(stock) || Number.isFinite(price)),
     state,
@@ -563,6 +570,7 @@ async function main() {
       detailUrl: productUrl(match),
       handle: match.handle,
       state: "A",
+      priceUnit: "yen",
       price: productPrice(match),
       stock: null,
       available: isAvailable(match),
@@ -615,7 +623,7 @@ async function main() {
       const handle = String(card.hareruya2Url || "");
       const productHandle = encodeURIComponent(handle.split("/").pop());
       let page = parseProductPage(await fetchText(`${SHOP_ORIGIN}/products/${productHandle}`), card.hareruya2Url);
-      if (!Number.isFinite(page.stock)) {
+      if (!Number.isFinite(page.stock) && !page.mixed) {
         page = parseProductPage(await fetchText(`${READER_ORIGIN}/products/${productHandle}`), card.hareruya2Url);
       }
       return { card, page };

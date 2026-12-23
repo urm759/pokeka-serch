@@ -35,12 +35,19 @@ function project(name, input, rises = null) {
     for (const row of Object.values(value.cards)) delete row.i;
     delete value.unlistedIds; delete value.duplicateIds;
   }
+  if (name === 'gemrate-reference-summary') {
+    const {identityMark} = require('../gemrate-pop-model');
+    for (const row of Object.values(value.cards || {})) row[0] = identityMark(row[0]);
+  }
   if (name === 'operational-limit-history') {
+    // The page smooths today's cap with earlier days only: it never reads days before comparableFrom
+    // (operationalHistory in app.js) or the current day itself. The original file keeps them all.
+    for (const card of Object.values(value.cards)) for (const key of Object.keys(card))
+      card[key] = card[key].filter(row => row.date < value.currentDataDate && (!value.comparableFrom || row.date >= value.comparableFrom));
     for (const card of Object.values(value.cards)) for (const rows of Object.values(card)) {
       // All caps/dates remain for smoothing. Only the latest prior day's signals
       // affect limit-change checks; full older signals remain in the detail file.
-      const previous = rows.filter(r => r.date < value.currentDataDate).at(-1);
-      for (const row of rows) if (row !== previous && row !== rows.at(-1)) delete row.signals;
+      for (const row of rows) if (row !== rows.at(-1)) delete row.signals;
     }
   }
   if (name === 'market-research-summary') delete value.comparisons;
@@ -90,6 +97,8 @@ const REPEATED_ROWS = new Set([
 ]);
 // Daily buyback ratios repeat the same value for many days; store them as runs.
 const DATE_RUNS = new Set(['buyback-observation-summary']);
+// About nine in ten daily caps equal the day before; store them as runs of whole rows.
+const DAILY_ROWS = new Set(['operational-limit-history']);
 function build(root = ROOT) {
   const gemrateRegistry=path.join(root,'work/gemrate-confirmed-reference-registry.json');
   if(fs.existsSync(gemrateRegistry))require('./gemrate_confirmed_links').validatePublic(root,JSON.parse(fs.readFileSync(path.join(root,'data/gemrate-reference-summary.json'))),JSON.parse(fs.readFileSync(gemrateRegistry)));
@@ -115,7 +124,7 @@ function build(root = ROOT) {
     const rises = name === 'psa10-period-summary' && fs.existsSync(historyFile)
       ? weeklyPsa10Rises(input.asOf, JSON.parse(fs.readFileSync(path.join(root, 'data/pokemon-cards.json'), 'utf8')),
         readHistory(root, 'work/market_stability_history.json')) : null;
-    const packed = JSON.stringify(codec.encode(project(name, input, rises),{version:2,repeats:REPEATED_ROWS.has(name),dateRuns:DATE_RUNS.has(name)}));
+    const packed = JSON.stringify(codec.encode(project(name, input, rises),{version:2,repeats:REPEATED_ROWS.has(name),dateRuns:DATE_RUNS.has(name),dailyRows:DAILY_ROWS.has(name)}));
     write(file, packed); aliases[original] = file;
     bytes[original] = { original: Buffer.byteLength(text), summary: Buffer.byteLength(packed) };
   }

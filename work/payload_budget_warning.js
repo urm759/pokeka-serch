@@ -11,11 +11,13 @@ function growthPerDay(records = [], now = Date.now()) {
   const days = (Date.parse(rows.at(-1).generatedAt) - Date.parse(rows[0].generatedAt)) / DAY_MS;
   return days >= 1 ? (rows.at(-1)[key] - rows[0][key]) / days : null;
 }
-function issues(guard, history, budgets, now = Date.now()) {
+// heldBytes: the holdings files. The daily update's check counts them against the same limit
+// (test_digest_holdings.js), so without them the warning came about 0.9MB too late (2026-12-24).
+function issues(guard, history, budgets, now = Date.now(), heldBytes = 0) {
   const limit = budgets?.maximum?.startupBytes ?? budgets?.maximum?.initialBytes;
-  const current = bytesOf(guard);
+  const measured = bytesOf(guard), current = Number.isFinite(measured) ? measured + heldBytes : null;
   if (!Number.isFinite(limit) || !Number.isFinite(current)) return [{ key: 'payload-budget:unmeasured', reason: '起動時JSONの容量を読めない。性能検査の記録を確認', url: null }];
-  const out = [], scope = Number.isFinite(guard.startupBytes) ? '起動時に読む全部' : '計算用30本';
+  const out = [], scope = (Number.isFinite(guard.startupBytes) ? '起動時に読む全部' : '計算用30本') + (heldBytes ? '＋手持ち用' : '');
   if (current >= limit * NEAR_RATIO) out.push({ key: 'payload-budget:near-limit',
     reason: `初期JSON（${scope}）${current.toLocaleString('en-US')}バイト＝基準${limit.toLocaleString('en-US')}の${(current / limit * 100).toFixed(1)}%。95%以上。超えると公開前の検証で止まる`, url: null });
   const slope = growthPerDay(history?.records || [], now);
