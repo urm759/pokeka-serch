@@ -84,6 +84,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
     'checks-connect', 'checks-forget', 'check-status', 'checked-cards', 'checked-list', 'checked-count',
     'holdings-list', 'holdings-market', 'holdings-retry'].map(id => [id, element()]));
   elements['checks-claim'].disabled = elements['checks-connect'].disabled = true;
+  element('details').append(elements['checked-list']);
   let buttons = [], time = now, timerId = 0, remote = {}, workerStatus, putResponse;
   let shownDigest = initialDigest;
   const reportRows = new Map();
@@ -131,7 +132,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
     throw new Error('Unexpected selector: ' + selector);
   };
   const addEventListener = (event, callback) => events.set(event, [...events.get(event) || [], callback]);
-  const document = { addEventListener, getElementById: id => elements[id] || reportRows.get(id), createElement: element, visibilityState: 'visible' };
+  const document = { addEventListener, getElementById: id => elements[id] || reportRows.get(id) || elements['checked-list'].children.find(row => row.id === id), createElement: element, visibilityState: 'visible' };
   const location = { hash, pathname: '/digest.html', search: '?test=1' };
   const navigator = { onLine: online };
   const fetch = async (target, options) => {
@@ -223,6 +224,20 @@ async function run() {
   assert.equal(singleRow.children[0].textContent, 'マリィ（マリィの練習） プロモ S-P 140');
   assert.equal(singleRow.children[0].href, '#sheet-' + candidate);
   assert.equal(singleRow.children.find(child => child.className === 'check-line').textContent.trim(), 'ギリギリライン ¥7,000');
+  // Owner 12-24: a ticked row on the sheet leads back to its line in the ticked list, and only a ticked one.
+  assert.equal((markup.match(/<a class="check-back"[^>]* hidden>/g)||[]).length, buttons.length, 'no way back before a tick');
+  const redrawn = page({ storage: new Map([[stateStorage, first.storage.get(stateStorage)]]) });
+  await settle();
+  const back = redrawn.elements.list.innerHTML.match(/<a class="check-back" href="#([^"]+)" data-check-back="([^"]+)">/);
+  assert.deepEqual([back[1], back[2]], ['checked-' + candidate, candidate]);
+  const listed = redrawn.elements['checked-list'].children[0];
+  assert.equal(listed.id, back[1]);
+  assert.equal(listed.closest('details').open, false);
+  let stopped = false;
+  redrawn.elements.list.onclick({ target: { closest: () => ({ dataset: { checkBack: candidate }, hash: '#' + back[1] }) },
+    preventDefault() { stopped = true; } });
+  assert.ok(stopped && listed.closest('details').open && listed.classList.contains('check-here'));
+  assert.equal(listed.scrollOptions?.block, 'center');
   await first.advance(999);
   assert.equal(first.requests.length, 1);
   await first.advance(1);

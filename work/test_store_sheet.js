@@ -325,7 +325,7 @@ function checkPublishedSheet({storeSheet, profiles}) {
     assert.equal(new Set(chips).size, chips.length, row.id+' unique labels');
     assert.deepEqual([...item.matchAll(/<span class="sheet-min"[^>]*>下限 (¥[\d,]+)<\/span>/g)].map(m=>m[1]),
       row.plans.filter(p=>p.minimumBuy>1).map(p=>yen(p.minimumBuy)));
-    const analysis = item.match(/<div class="name">(?:<button.*?<\/button>)?<span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
+    const analysis = item.match(/<div class="name">(?:<button.*?<\/button>(?:<a class="check-back"[^>]*>[^<]*<\/a>)?)?<span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
     assert.ok(analysis, row.id);
     const url = new URL(analysis[1].replace(/&amp;/g, '&'));
     assert.equal(url.searchParams.get('card'), row.id);
