@@ -283,7 +283,8 @@ if (process.argv.includes("--verify")) {
 } else {
   write('work/purchase-price-targets.json', { generatedAt:freshPriceAudit.generatedAt, profile:'公開監査の既定費用・売却先（ユーザー設定は変更しない）', rows:priceTargets });
   write('data/purchase-price-freshness-audit.json', freshPriceAudit);
-  const priceRows = Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null}]));
+  const priceRows = Object.fromEntries(calculated.map(card => [card.id,{analyzable:card.catalogCompletion?.s === '分析可能',status:card.purchasePriceStatus?.code,price:card.currentStoreOffer?.value ?? null,source:card.currentStoreOffer?.source || null,at:card.currentStoreOffer?.updatedAt || null,
+    ...(card.catalogCompletion?.s === '分析可能' && card.currentStoreOffer?.value > 0 && card.currentStoreOffer.url && {url:card.currentStoreOffer.url})}]));
   write('work/purchase-price-observation-snapshot.json', { at:freshPriceAudit.generatedAt,
     analyzed:calculated.filter(card => card.catalogCompletion?.s === '分析可能').length,
     rows:priceRows, lows:shopPriceLows.update(shopPriceLows.load(root).lows, freshPriceAudit.generatedAt, priceRows) });
