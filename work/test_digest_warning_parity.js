@@ -93,18 +93,31 @@ const dataLists = {
   challengeBaseline:null, // Plan sections used to compare challenge counts.
   'challengeBaseline[].challenge.candidates':null, // Saved IDs for tomorrow's comparison.
 };
-function checkCardArrays(value, location = '') {
+function checkCardArrays(value, location = '', unknown = null) {
   if (Array.isArray(value)) {
     if (value.some(row => row && typeof row.id === 'string')) {
+      if (unknown && !Object.hasOwn(dataLists,location)) return unknown.push(location);
       assert.ok(Object.hasOwn(dataLists,location), 'classify the new digest card array: ' + location);
       for (const list of [dataLists[location]].flat().filter(Boolean)) assert.ok(Object.hasOwn(parity.lists,list), list);
     }
-    value.forEach(row => checkCardArrays(row,location + '[]'));
+    value.forEach(row => checkCardArrays(row,location + '[]',unknown));
   } else if (value && typeof value === 'object') {
-    for (const [key,child] of Object.entries(value)) checkCardArrays(child,location ? location + '.' + key : key);
+    for (const [key,child] of Object.entries(value)) checkCardArrays(child,location ? location + '.' + key : key,unknown);
   }
 }
-checkCardArrays(require('../data/daily-digest.json'));
+// A list can receive its first card from today's data. A pull request must then classify it, but a scheduled
+// update only reports it: prices must not stop being published because of a display list (12-24).
+function checkPublished(digest, env = process.env, log = console.log) {
+  const unknown = env.GITHUB_ACTIONS && env.GITHUB_EVENT_NAME !== 'pull_request' ? [] : null;
+  checkCardArrays(digest, '', unknown);
+  for (const location of unknown || []) log('::warning::classify the new digest card array: ' + location);
+  return unknown;
+}
+checkPublished(require('../data/daily-digest.json'));
+const newList = {storeSheet:{rows:[{id:'pk-1'}], brandNew:[{id:'pk-1'}]}};
+assert.throws(() => checkPublished(newList,{}), /storeSheet\.brandNew/);
+assert.throws(() => checkPublished(newList,{GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME:'pull_request'}), /storeSheet\.brandNew/);
+assert.deepEqual(checkPublished(newList,{GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME:'schedule'}, () => {}), ['storeSheet.brandNew']);
 
 // A new row template must use cardRowAttrs or deliberately identify its non-card output here.
 // The fixture independently checks which actual rows use each marker.

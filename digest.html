@@ -158,7 +158,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
-.sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}.sheet-min{color:var(--muted);font-size:12px;white-space:nowrap}.sheet-economics,.sheet-psa10{white-space:nowrap}
+.sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
+/* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
+.store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
+.sheet-min{color:var(--muted);font-size:12px;white-space:nowrap}.sheet-economics,.sheet-psa10{white-space:nowrap}
 @media (max-width:480px){
   /* The arrow sits above its number: side by side the table is wider than a phone and the whole page sways. */
   .grade-table td .t{display:block;width:17px;margin:0 0 1px}
@@ -265,8 +268,25 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   }
   function jumpToCheck(id){
     const target=checkTarget(id);if(!target)return;
+    showSheetRow(target);
     for(let e=target.parentElement;e;e=e.parentElement){if(e.tagName==='DETAILS')e.open=true;}
     target.scrollIntoView({block:'center'});
+  }
+  // A row hidden by the sheet's buttons or search box is shown before jumping to it.
+  function showSheetRow(target){
+    var mode=pressedSheetMode();
+    if(mode)document.getElementById(mode).click();
+    if(target.hidden){
+      var input=document.getElementById('storeSheetFilter');
+      input.value='';
+      input.dispatchEvent(new Event('input'));
+    }
+  }
+  function jumpToList(id){
+    const row=document.getElementById('checked-'+id);if(!row)return;
+    row.closest('details').open=true;
+    for(const other of row.parentElement.children)other.classList.toggle('check-here',other===row);
+    row.scrollIntoView({block:'center'});
   }
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
   // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
@@ -283,7 +303,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     if(!CHECK_ID.test(card.id))return '';
     const on=checkState.cards[card.id]?.on===true;
     return '<button type="button" class="check-toggle" data-check-id="'+esc(card.id)+'" data-check-name="'+esc(card.name||card.id)+'"'+
-      (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>';
+      (plan?' data-check-plan="'+esc(plan)+'"':'')+' aria-pressed="'+on+'">'+checkLabel(on)+'</button>'+
+      '<a class="check-back" href="#checked-'+esc(card.id)+'" data-check-back="'+esc(card.id)+'"'+(on?'':' hidden')+'>↑ 一覧へ</a>';
   }
   function paintChecks(){
     const list=document.getElementById('checked-list');
@@ -292,12 +313,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       const on=checkState.cards[button.dataset.checkId]?.on===true;
       button.setAttribute('aria-pressed',String(on));
       button.textContent=checkLabel(on);
+      const back=button.nextElementSibling;
+      if(back?.dataset?.checkBack)back.hidden=!on;
     });
     const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
       .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
     list.replaceChildren(...checked.map(function([id,card]){
       const row=document.createElement('li'),date=document.createElement('span');
+      row.id='checked-'+id;
       const name=card.name||id;
       const target=checkTarget(id);
       const label=document.createElement(target?'a':'span');label.textContent=checkName(name);label.title=name;
@@ -1976,8 +2000,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     bindFunds(profiles);bindStoreSheet(previous);
     renderHoldings();queueHoldings();
     list.onclick=function(event){
-      var link=event.target.closest('#digest-toc a, a.back-toc, a.sheet-jump');
+      var link=event.target.closest('#digest-toc a, a.back-toc, a.sheet-jump, a.check-back');
       if(!link)return;
+      if(link.dataset?.checkBack){event.preventDefault();jumpToList(link.dataset.checkBack);return;}
       var target=document.getElementById(link.hash.slice(1));
       if(!target)return;
       event.preventDefault();
@@ -1986,13 +2011,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(target.id==='planning'||target.id==='holdings')target.querySelector('details').open=true;
       if(target.id==='ceiling-watch'&&target.querySelector('details'))target.querySelector('details').open=true;
       if(link.classList?.contains('sheet-jump')){
-        var mode=pressedSheetMode();
-        if(mode)document.getElementById(mode).click();
-        if(target.hidden){
-          var input=document.getElementById('storeSheetFilter');
-          input.value='';
-          input.dispatchEvent(new Event('input'));
-        }
+        showSheetRow(target);
         var group=target.closest('#storeSheetFar');
         if(group)group.open=true;
         target.animate?.([{backgroundColor:'var(--key-bg)'},{backgroundColor:'transparent'}],2000);

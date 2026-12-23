@@ -24,14 +24,20 @@ function evaluatePair(input) {
   return {urlOnly:evaluate(input.profile,input.at,{},input.inspectIds,cache,{storeSheet:input.storeSheet,...input.options}),
     knownSavedConditions:evaluate(input.profile,input.at,input.overlay,[],cache,input.options)};
 }
+const WORKER={args:['--max-old-space-size=2048',__filename,'--evaluate-worker'],cwd:ROOT,maxBuffer:32*1024*1024,timeout:180000};
 function isolatedPair(input,execute=require('node:child_process').spawnSync) {
   // VM/model caches retain large card graphs. Release them at each profile boundary.
-  const child=execute(process.execPath,['--max-old-space-size=2048',__filename,'--evaluate-worker'],{
-    cwd:ROOT,input:JSON.stringify(input),encoding:'utf8',maxBuffer:32*1024*1024,timeout:180000});
+  const {args,...limits}=WORKER;
+  const child=execute(process.execPath,args,{...limits,input:JSON.stringify(input),encoding:'utf8'});
   if(child.error || child.status!==0)throw Error(`Fixed profile ${input.profile.id} failed; previous outputs retained: ${String(child.error?.message||child.stderr||child.status).slice(-1200)}`);
   const result=JSON.parse(child.stdout);
   if(result.urlOnly?.id!==input.profile.id || !input.single&&result.knownSavedConditions?.id!==input.profile.id)throw Error('Profile worker identity mismatch');
   return result;
+}
+// The same workers and the same checks, two at a time.
+function isolatedPairs(inputs,run=require('./parallel_workers').runAll) {
+  const results=run(inputs.map(input=>({...WORKER,input:JSON.stringify(input)})),{cwd:ROOT});
+  return inputs.map((input,index)=>isolatedPair(input,()=>results[index]));
 }
 function isolatedEvaluation(profile,at,inspectIds=[],options={}) {
   return isolatedPair({profile,at,inspectIds,single:true,options}).urlOnly;
@@ -159,8 +165,8 @@ function build(root=ROOT,at=new Date().toISOString()) {
   const definitions=require('./search_profile_variants').searchModeProfiles(config);
   require('./search_profile_variants').saveMedianProfiles(root,config);
   const codeHash=departures.codeHash(root);
-  const profiles=definitions.map(p=>isolatedPair({profile:p,at,inspectIds:inspectFor(p),overlay:config.knownSavedOverlay,storeSheet:true,
-    options:{candidatePolicy:true}}));
+  const profiles=isolatedPairs(definitions.map(p=>({profile:p,at,inspectIds:inspectFor(p),overlay:config.knownSavedOverlay,storeSheet:true,
+    options:{candidatePolicy:true}})));
   const entries=new Map();
   for(const {urlOnly} of profiles) {
     const old=previous.profiles.find(p=>p.id===urlOnly.id);
@@ -310,4 +316,4 @@ if(require.main===module) {
   if(process.argv.includes('--evaluate-worker'))process.stdout.write(JSON.stringify(evaluatePair(JSON.parse(fs.readFileSync(0,'utf8')))));
   else build();
 }
-module.exports={applyReferenceComparison,build,evaluate,evaluatePair,isolatedPair,isolatedEvaluation,routeNeededFields,efficiencySummaryKey};
+module.exports={applyReferenceComparison,build,evaluate,evaluatePair,isolatedPair,isolatedPairs,isolatedEvaluation,routeNeededFields,efficiencySummaryKey};
