@@ -165,8 +165,8 @@ function markShinsokuPsa9(root, digest, now, prices = shopPsa9Prices(root, now))
   }
   // Keep the prior row fields for saved consumers. The page uses the registry quote at each displayed buy.
   for (const row of digest.storeSheet?.rows || []) {
-    if (!row.singleSource) continue;
-    const probe = {id: row.id, buy: Math.max(0, ...row.plans.filter(p => p.singleSource).map(p => p.limits?.stress || 0))};
+    if (!row.singleSource && !row.storeOnly) continue;
+    const probe = {id: row.id, buy: Math.max(0, ...row.plans.filter(p => p.singleSource || p.storeOnly).map(p => p.limits?.stress || 0))};
     mark(probe);
     if (probe.shinsokuPsa9) row.shinsokuPsa9 = probe.shinsokuPsa9;
   }

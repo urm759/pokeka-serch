@@ -41,7 +41,9 @@ const prefers = (source, previous) =>
 function compareRows(a, b) {
   const flagged = row => row.risks.some(risk => risk === 'サイト判定は見送り' || risk === '条件から外れかけ（境目）');
   const roi = row => row.plans[0]?.stressRoi ?? -Infinity;
-  return Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
+  // Cards that need a shop discount come after everything that can be bought now, smallest discount first.
+  return Number(!!a.storeOnly) - Number(!!b.storeOnly) || (a.storeOnly && a.storeOnly.offPct - b.storeOnly.offPct) ||
+    Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
@@ -70,7 +72,7 @@ function addPopSurges(rows, gemrate, date, cards) {
   }
 
   // Keep the ordinary sheet's warning threshold when single-shop rows are added.
-  const ordinary = row => row.plans.some(plan => !plan.singleSource);
+  const ordinary = row => row.plans.some(plan => !plan.singleSource && !plan.storeOnly);
   const ordinarySurges = candidates.filter(({row}) => ordinary(row));
   const maxMarked = Math.floor(rows.filter(ordinary).length / 5);
   let thresholdPct = POP_SURGE_MIN_PCT;
@@ -116,7 +118,8 @@ function build(root, digest, owners, previousSheet, previousDate) {
     }
     const candidateIds = new Set((p.candidates || []).concat(p.challenge?.candidates || []).map(c => c.id));
     const singleSources = p.id === owner?.id ? (owner.storeSheetSingleSources || []).filter(c => !candidateIds.has(c.id)) : [];
-    return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}}), singleSources};
+    const storeOnlys = p.id === owner?.id ? (owner.storeSheetStoreOnlys || []).filter(c => !candidateIds.has(c.id)) : [];
+    return {...p, candidates: checked(p.candidates), ...(p.challenge && {challenge: {...p.challenge, candidates: checked(p.challenge.candidates, true)}}), singleSources, storeOnlys};
   });
   const result = assemble(root, {...digest, profiles}, profileLimits, previousSheet, previousDate);
   if (!result) return result;
@@ -201,13 +204,13 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
   }
   for (const profile of digest.profiles) {
     const plan = submissionPlan(profile);
-    for (const {id, name, limits, singleSource, verdict} of profile.singleSources || []) {
+    for (const {id, name, limits, singleSource, storeOnly, verdict} of [...(profile.singleSources || []), ...(profile.storeOnlys || [])]) {
       const plans = plansById.get(id) || new Map();
       if (plans.has(plan)) continue;
       const source = {plan, own: true, cap: null, buy: null, profit: null, roi: null,
         stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null,
         limits: {store: amount(limits.store), online: amount(limits.online), stress: amount(limits.stress)},
-        minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, singleSource};
+        minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, ...(singleSource && {singleSource}), ...(storeOnly && {storeOnly})};
       plans.set(plan, {source, from: new Set(['マイ条件'])});
       plansById.set(id, plans);
       if (!byId.has(id)) {
@@ -248,6 +251,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
       stressProfit: source.stressProfit, stressRoi: source.stressRoi,
       ...(source.singleSource && {singleSource: source.singleSource}),
+      ...(source.storeOnly && {storeOnly: source.storeOnly}),
     }));
     const flag = flags.get(r.id);
     const risks = [];
@@ -265,6 +269,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
       ...(singleSourcePlans.length && {singleSource: singleSourcePlans[0].singleSource}),
       ...(singleSourceAdded && {singleSourceAdded: true}),
+      ...(plans.every(p => p.storeOnly) && {storeOnly: plans.map(p => p.storeOnly).sort((a, b) => a.offPct - b.offPct)[0]}),
       ...warnings,
       ...((warnings.psa9ToPsa10Pct != null || warnings.previousPsa9 != null) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
@@ -278,7 +283,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
       // Within reach: online price at most REACH_PCT over the highest ギリギリライン of the card's plans (owner 12-13:
       // at a shop the owner looks for that line), or over the cap when no line exists, or no online price at all.
-      reach: r.buy == null || r.buy <= (Math.max(0, ...plans.filter(p => !p.singleSource).map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
+      reach: r.buy == null || r.buy <= (Math.max(0, ...plans.filter(p => !p.singleSource && !p.storeOnly).map(p => p.limits?.stress || 0)) || r.cap) * (1 + REACH_PCT / 100) };
   }).sort(compareRows);
   const popSurgeRule = addPopSurges(rows, gemrate, digest.date, cards);
   return { count: rows.length, reachPct: REACH_PCT, reachCount: rows.filter(r => r.reach).length, cautionRatio: CAUTION_RATIO, rows, popSurgeRule,

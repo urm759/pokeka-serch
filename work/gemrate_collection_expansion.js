@@ -89,7 +89,7 @@ function candidateQueue(root, targets) {
 function digestCandidates(digest) {
   const candidates = digest.profiles?.filter(p => ['user-priority', 'user-value'].includes(p.id))
     .flatMap(p => p.candidates ?? []) ?? [];
-  return new Map([...candidates, ...(digest.storeSheet?.rows ?? [])].map(card => [card.id, card]));
+  return new Map([...candidates, ...(digest.storeSheet?.rows ?? []).filter(row => !row.storeOnly)].map(card => [card.id, card]));
 }
 
 function candidateSetCode(card) {
