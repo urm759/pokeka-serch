@@ -223,7 +223,8 @@ async function main() {
   try{watchIssues.push(...require('./silent_stop_checks').buybackObservationIssues(readHistory(ROOT, 'work/buyback-price-observations.json'),buybackSummary,clockAt));}
   catch(error){watchIssues.push({key:'buyback-observation:check-error',reason:'買取観測の停止確認を実行できず：'+error.message,url:null});}
   try{const read=file=>JSON.parse(fs.readFileSync(path.join(ROOT,file),'utf8'));
-    watchIssues.push(...require('./payload_budget_warning').issues(read('data/performance-guard.json'),read('data/performance-history.json'),read('data/performance-budgets.json'),clockAt));}
+    watchIssues.push(...require('./payload_budget_warning').issues(read('data/performance-guard.json'),read('data/performance-history.json'),read('data/performance-budgets.json'),clockAt,
+  ['data/holdings-economics.json','data/holdings-card-index.json'].reduce((sum,file)=>sum+fs.statSync(path.join(ROOT,file)).size,0)));}
   catch(error){watchIssues.push({key:'payload-budget:check-error',reason:'起動時JSONの容量の事前確認を実行できず：'+error.message,url:null});}
   try{watchIssues.push(...require('./shop_price_sanity').issues(Object.fromEntries(['hareruya2','torecacamp'].map(id=>[id,read('data/'+id+'-stock-summary.json',{})])),clockAt));}
   catch(error){watchIssues.push({key:'shop-price:check-error',reason:'店の値段の読み違いの点検を実行できず：'+error.message,url:null});}

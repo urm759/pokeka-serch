@@ -10,6 +10,32 @@ const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
 for (const v of [null, 0, -5, ['test', 'test'], { a: [], b: null, c: 0, d: -4, e: '取得不能', f: '取得不能' }]) {
   assert.deepEqual(codec.decode(codec.encode(v)), v, 'lossless codec including null/negative/zero');
 }
+{
+  // Daily rows: equal following days are stored once and come back as the same separate rows, in the same order.
+  const day = (date, a, extra) => ({date, a, ...extra});
+  const options = {version:2, repeats:true, dailyRows:true};
+  const flat = {cards:{x:{clean:Array.from({length:28}, (_, i) => day('2026-02-' + String(i + 1).padStart(2, '0'), 5))}}};
+  const packed = codec.encode(flat, options);
+  assert.equal(packed.dailyRows, true);
+  assert.deepEqual(codec.decode(JSON.parse(JSON.stringify(packed))), flat);
+  assert.equal(JSON.stringify(codec.decode(packed)), JSON.stringify(flat), 'key order is kept');
+  assert(JSON.stringify(packed).length < JSON.stringify(codec.encode(flat, {version:2, repeats:true})).length / 4);
+  const back = codec.decode(packed).cards.x.clean;
+  back[0].a = 9; assert.equal(back[1].a, 5, 'rows are separate objects');
+  for (const rows of [
+    [day('2026-02-27', 1), day('2026-02-28', 1), day('2026-03-01', 1), day('2026-03-03', 1), day('2026-03-04', 2), day('2026-03-05', 2, {s:{p:1}})],
+    [day('2026-03-01', 1), day('2026-03-02', 1, {s:{p:1}})], [day('2026-03-01', 1), day('2026-03-02', 1), day('2026-03-03', 1, {s:null, t:[1]})],
+    [day('2026-03-01', 1), day('2026-03-02', 2, {s:1})], [day('2026-03-01', 1), day('2026-03-03', 1, {s:1})], [day('2026-03-01', 1, {s:1}), day('2026-03-02', 1)],
+    [day('2026-03-01', 1), day('2026-03-02', 1, {s:1}), day('2026-03-03', 1, {s:1})], [{date:'2026-03-01', a:1}, {date:'2026-03-02', s:1, a:1}],
+    [day('2026-03-02', 1), day('2026-03-01', 1)], [day('2026-03-01', 1), day('2026-03-01', 1)],
+    [day('2026-02-30', 1), day('2026-02-31', 1)], [day('2026-03-01', null), day('2026-03-02', null)], [{a:1}, {a:1}], [day('2026-03-01', 1), null], [day('2026-03-01', 1)], [],
+  ]) assert.equal(JSON.stringify(codec.decode(JSON.parse(JSON.stringify(codec.encode({rows}, options))))), JSON.stringify({rows}));
+  assert.throws(() => codec.encode(flat, {dailyRows:true}), /version 2/);
+  const broken = structuredClone(codec.encode({rows:flat.cards.x.clean}, {version:2, dailyRows:true}));
+  broken.data[1][2] = 0; assert.throws(() => codec.decode(broken), /Invalid UI daily rows/);
+  codec.decodeAsync(packed).then(v => assert.deepEqual(v, flat));
+  codec.decodeAsync(codec.encode(flat.cards.x, options)).then(v => assert.deepEqual(v, flat.cards.x));
+}
 const manifest = read('data/ui/manifest.json');
 for (const [file, hash] of Object.entries(manifest.hashes)) {
   const text = fs.readFileSync(path.join(root, file),'utf8');
@@ -37,10 +63,10 @@ for (const [id, card] of Object.entries(history.cards)) for (const [condition, r
   const row = (date, operational) => ({date, operational, theoretical:operational, signals:{marketPrice:1}});
   const sample = {currentDataDate:'2026-12-24', comparableFrom:'2026-12-22', cards:{a:{clean:[row('2026-12-20',1),row('2026-12-22',2),row('2026-12-23',3),row('2026-12-24',4)]}}};
   const page = project('operational-limit-history', sample).cards.a.clean;
-  assert.deepEqual(page.map(r => [r.date, r.operational, Boolean(r.signals)]), [['2026-12-22',2,false],['2026-12-23',3,true],['2026-12-24',4,true]]);
+  assert.deepEqual(page.map(r => [r.date, r.operational, Boolean(r.signals)]), [['2026-12-22',2,false],['2026-12-23',3,true]]);
   assert.equal(sample.cards.a.clean.length, 4);
   delete sample.comparableFrom;
-  assert.equal(project('operational-limit-history', sample).cards.a.clean.length, 4);
+  assert.equal(project('operational-limit-history', sample).cards.a.clean.length, 3);
 }
 {
   const {identityMark, sameIdentity} = require('../gemrate-pop-model');
@@ -74,7 +100,9 @@ for (const field of ['candidate-daily-audit', 'candidate-availability-audit', 'm
 assert(fs.readFileSync(path.join(__dirname, 'finalize_update_status.js'), 'utf8').includes("require('./build_ui_data.js').build(ROOT)"));
 const historyFile = manifest.aliases['data/operational-limit-history.json'];
 let snapshot = manifest;
-if (!Array.isArray(read(historyFile).repeats)) {
+// Whether any daily rows can be joined depends on the day, so ask the encoder instead of assuming it.
+const rowsJoin = Boolean(codec.encode(slim, {version:2, dailyRows:true}).dailyRows);
+if (!Array.isArray(read(historyFile).repeats) || Boolean(read(historyFile).dailyRows) !== rowsJoin) {
   // A code-only change, or a run started on older code, leaves the history in
   // the plain v2 form. The next build may re-encode that one file and nothing else.
   snapshot = require('./build_ui_data.js').build(root);
