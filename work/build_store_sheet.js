@@ -6,6 +6,7 @@ const { readHistory } = require('./history_partitions');
 const fs = require('node:fs'), path = require('node:path');
 const popModel = require('../gemrate-pop-model');
 const {digestPurchase} = require('./build_daily_digest');
+const shopPriceLows = require('./shop_price_lows');
 
 const CAUTION_RATIO = 0.7; // a price under 70% of the cap is shown as "check why it is cheap" (reference only)
 // Shop sales are mostly 10-20% off, so cards priced online up to 20% over the cap are the ones a sale can bring
@@ -229,6 +230,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     cards.set(card.id, card);
     if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
   }
+  const shopPrices = shopPriceLows.load(root);
   const rows = [...byId.values()].map(r => {
     const last = history[r.id]?.at(-1), own = gemrate?.cards?.[r.id], ref = rateRef && lookup(rateRef, r.id);
     // PSA10 change over about a week, from the same daily history (display only).
@@ -266,7 +268,12 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       singleSourcePlans.some(p => !previous?.plans?.some(old => old.plan === p.plan)) ||
       previousDate === digest.date && previous?.singleSourceAdded);
     const warnings = psa9MarketWarnings(psa9, psa10, previous);
-    return { ...r, limits: primary.limits, plans, risks, psa9, psa10,
+    // Owner 12-23 ("where else could it be cheap"): the cheapest shop in stock now, also when the online cap is empty,
+    // and how often the last 30 days reached today's highest ギリギリライン. Display only.
+    const offer = shopPrices.rows?.[r.id], line = Math.max(0, ...plans.map(p => p.limits?.stress || 0));
+    const shopNow = offer?.price > 0 ? {price: offer.price, store: offer.source, at: offer.at} : null;
+    const low30 = shopPrices.rows && !(shopNow?.price <= line) ? shopPriceLows.summary(shopPrices.lows, r.id, line, digest.date) : null;
+    return { ...r, ...(shopPrices.rows && {shopNow}), ...(low30 && {low30}), limits: primary.limits, plans, risks, psa9, psa10,
       ...(singleSourcePlans.length && {singleSource: singleSourcePlans[0].singleSource}),
       ...(singleSourceAdded && {singleSourceAdded: true}),
       ...(plans.every(p => p.storeOnly) && {storeOnly: plans.map(p => p.storeOnly).sort((a, b) => a.offPct - b.offPct)[0]}),

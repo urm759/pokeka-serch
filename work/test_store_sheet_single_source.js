@@ -120,7 +120,7 @@ try {
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
   const singleSourceRow = near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[0];
   assert.match(singleSourceRow, /class="check-toggle" data-check-id="pk-1"/);
-  assert.doesNotMatch(singleSourceRow, /今の最安|ギリギリライン超え|で買うと/);
+  assert.doesNotMatch(singleSourceRow, /今の最安|ライン超え|で買うと/);
   assert.match(singleSourceRow, /title="ギリギリラインで買ったとき.*期待利益 <b>¥5,500<\/b>（<b>32\.0%<\/b>）/);
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
   assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
@@ -139,7 +139,7 @@ try {
   assert.match(shopRow, /^[^>]* data-store-only>/);
   assert.match(shopRow, /バリュー<\/span><span class="chip store-only"[^>]*>店で安ければ・あと3%引き<\/span>/);
   assert.match(shopRow, /ギリギリライン <strong>¥10,000<\/strong>/);
-  assert.match(shopRow, /sheet-over-line">今の最安 ¥11,400 カードラッシュ（ギリギリライン超え）/);
+  assert.match(shopRow, /sheet-over-line">今の最安 ¥11,400 カードラッシュ（ライン超え）/);
   assert.match(shopRow, /data-card-warning="psa9Loss"/, 'loss risks stay in view');
   const soldOut = {...withShop, rows: withShop.rows.map(row => row.id !== 'near3' ? row : {...row,
     plans: row.plans.map(p => ({...p, storeOnly: {price: 9500, source: null, soldOut: true, offPct: 0}}))})};
