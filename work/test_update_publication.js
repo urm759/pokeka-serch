@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{inspect,preserve,historicalPublication}=require('./verify_update_publication'),{hash}=require('./scheduled_cycle_evidence');
+const assert=require('node:assert/strict'),{inspect,preserve,historicalPublication,accepted}=require('./verify_update_publication'),{hash}=require('./scheduled_cycle_evidence');
 const at=Date.parse('2026-10-28T00:10Z'),text='{"price":100,"observedAt":"2026-10-28T00:00Z"}';
 const receipt={runId:1,pipeline:'priority',hashes:{'data/stock.json':hash(text)}};
 const run={id:1,event:'schedule',conclusion:'success',head_branch:'main',head_repository:{full_name:'urm759/pokeka-serch'},created_at:'2026-10-28T00:00Z'};
@@ -13,6 +13,15 @@ async function test(){let reads=0;const getJson=async url=>url.includes('receipt
  assert.equal(manual.pipelines.priority.confirmed,false);assert.equal(manual.confirmed,0,'real manual publication is not scheduled proof');
  const manualBad=await inspect({getJson:async u=>u.endsWith('/runs/1')?{...run,event:'workflow_dispatch'}:getJson(u),getText:async()=>'{"price":101}',at,targetRunId:1});
  assert.equal(manualBad.targetStatus,'pending');assert(!manualBad.pipelines.priority.publicationConfirmed,'manual checks retain all price/version hashes');
+ // 12-23: the external timer starts updates as workflow_dispatch. A correct newest publication is enough without a target.
+ const timer=async(priorityText,ids={priority:1,safe:0})=>inspect({getJson:async u=>u.includes('receipts.json')?{pipelines:{priority:{...receipt,runId:ids.priority},safe:{...receipt,runId:ids.safe,pipeline:'safe',hashes:{'data/old.json':'superseded'}}}}
+   :u.endsWith('/jobs')?jobs:/\/runs\/\d+$/.test(u)?{...run,id:Number(u.split('/').at(-1)),event:'workflow_dispatch'}:getJson(u),getText:async u=>u.includes('old.json')?'{}':priorityText,at});
+ const timerGood=await timer(text,{priority:2,safe:1});assert.equal(timerGood.confirmed,0,'timer runs are still not natural-schedule proof');
+ assert.equal(timerGood.pipelines.priority.publicationConfirmed,true);assert.equal(timerGood.pipelines.safe.publicationConfirmed,false);
+ assert(accepted(timerGood,null),'an older superseded receipt does not fail a correct newest publication');
+ assert(!accepted(await timer(text,{priority:1,safe:2}),null),'the newest receipt itself must match');
+ assert(!accepted(await timer('{"price":101}',{priority:2,safe:1}),null),'a different public price is still refused');
+ assert(!accepted(timerGood,2),'a named target keeps its own rule');assert(accepted(good,1));assert(accepted(manual,1));assert(!accepted(manualBad,1));assert(!accepted(null,null));
  const scheduledSaved={pipelines:{priority:good.pipelines.priority}};preserve(scheduledSaved,'priority',manual.pipelines.priority);
  assert.equal(scheduledSaved.pipelines.priority.confirmed,true);assert.equal(scheduledSaved.nonScheduledChecks.priority.event,'workflow_dispatch');
  const oldVerified={...manual.pipelines.priority,runAttempt:1,receiptHashes:{'data/stock.json':'one'},publicVerifiedAt:'2026-10-28T00:10:00Z'};

@@ -134,6 +134,10 @@ try{
   assert(!inspectedForRun(root,{id:997,run_attempt:1,head_sha:'abc'}),'legacy wrong-base holds require one trusted checkout review');
   write('work/recovery-applied-997.json',{restored:[],baseReviewComplete:true});
   assert.throws(()=>retainSourceHold(root,heldRun,{},Error('Recovery hash mismatch')),/hash mismatch/,'digest/format/security failures are never softened');
+  const {alertingSourceHolds}=require('./recover_failed_price_run'),heldAt=Date.parse(hold.checkedAt),day=86400000;
+  assert.equal(alertingSourceHolds(root,heldAt+13*day).length,1,'a recent hold still asks for attention');
+  assert.equal(alertingSourceHolds(root,heldAt+14*day).length,0,'an old hold stops alerting');assert.equal(activeSourceHolds(root).length,1,'but its record is kept');
+  write('work/recovery-inspected-998.json',{...hold,checkedAt:undefined});assert.equal(alertingSourceHolds(root,heldAt+99*day).length,1,'an unknown date is never hidden');
   write('work/recovery-applied-998.json',{restored:['data/pokemon-cards.json']});assert.equal(activeSourceHolds(root).length,0,'only a real applied receipt resolves the hold');
   assert(health.includes('source-merge-holds-${{ github.run_id }}-${{ github.run_attempt }}')&&health.includes('retention-days: 30'),'held originals have a separate retained artifact, never published as prices');
   write('data/pokemon-cards.json',[{id:'one',price:100,observedAt:'2026-10-24T00:00:00Z'}]);

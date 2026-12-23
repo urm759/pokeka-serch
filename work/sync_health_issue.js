@@ -40,6 +40,14 @@ function pagesIssues(runs) {
   return [{key:'pages:release-verification', reason:'公開後の版・改ざん防止・manifest・独立検査の確認に失敗しました。実行ログで対象を確認してください。', url:latest.html_url}];
 }
 
+// The watchdog ends as "failure" on purpose when it finds a new alert, after saving it. That alert is already
+// listed in this issue by name, so the failed run itself must not add a second, vaguer line.
+const ALERT_STEP = 'Report newly detected alerts';
+const onlyReportedAlerts = jobs => jobs.length > 0 && jobs.every(job => {
+  const steps = (job.steps || []).filter(step => ['failure', 'timed_out', 'cancelled'].includes(step.conclusion));
+  return job.conclusion === 'failure' && steps.length > 0 && steps.every(step => step.name === ALERT_STEP);
+});
+
 function watchdogIssues(runs, readJobs) {
   const failed = conclusion => ['failure', 'timed_out'].includes(conclusion);
   const latest = runs.filter(r => Number.isSafeInteger(r.id) && r.head_branch === 'main'
@@ -50,8 +58,9 @@ function watchdogIssues(runs, readJobs) {
 
   let names = [];
   try {
-    names = [...new Set(readJobs(latest.id).filter(job => failed(job.conclusion) && job.name)
-      .map(job => job.name))].sort();
+    const jobs = readJobs(latest.id).filter(job => failed(job.conclusion));
+    if (onlyReportedAlerts(jobs)) return [];
+    names = [...new Set(jobs.filter(job => job.name).map(job => job.name))].sort();
   } catch { /* The run conclusion still warrants an alert when its jobs cannot be read. */ }
   const detail = names.length
     ? `失敗したジョブは ${names.join('、')} です。`
