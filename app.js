@@ -54,7 +54,7 @@ let renderMemo = null;
 let searchMemoCache = null;
 let cardMarkupCache = null;
 function searchMemoFor(cards) {
-  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort'].includes(key));
+  const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort','snkrObserver'].includes(key));
   const key = JSON.stringify([entries.filter(([,value]) => value == null || typeof value !== 'object'),
     [...state.favorites],state.gradeObservations,state.actualResults]);
   const refs = entries.filter(([,value]) => value != null && typeof value === 'object').map(([,value]) => value);
@@ -105,8 +105,9 @@ function computationKey() {
     state.purchaseMode === 'specified' ? 'combined' : state.purchaseMode === "current-market" ? "normal" : state.purchaseMode,state.sourceUpdates,state.gradeObservations]);
 }
 function freshnessDeadline(cards, now) {
-  // Refresh at exact known expiries as well as day boundaries used by older models.
-  let deadline = Math.min(now + 60000, Math.floor(now / 86400000 + 1) * 86400000,
+  // Refresh at exact known expiries as well as day boundaries used by older models. Between them no result
+  // changes (15 times over a day, all cards, both plans, 2026-12-23), so the extra refresh is only a safety net.
+  let deadline = Math.min(now + 600000, Math.floor(now / 86400000 + 1) * 86400000,
     Math.floor((now + 9 * 3600000) / 86400000 + 1) * 86400000 - 9 * 3600000);
   const consider = (date, hours) => {
     const expiry = decisionModel.observationTime(date) + hours * 3600000 + 1;
@@ -4429,7 +4430,7 @@ async function loadCatalogEntries(entries, { query = false } = {}) {
 }
 
 let catalogQueryTimer = null;
-function scheduleCatalogQueryLoad() {
+function scheduleCatalogQueryLoad({ redraw = true } = {}) {
   clearTimeout(catalogQueryTimer);
   const requestId = ++state.searchRequestId;
   searchRuntime.queryError = null;
@@ -4439,7 +4440,7 @@ function scheduleCatalogQueryLoad() {
   const scope = state.catalogScope;
   if (!query || !state.catalogIndex.length && !siteLookupMode) {
     state.searchRankById = new Map();
-    render();
+    if (redraw) render();
     return;
   }
   searchRuntime.queryPending = true;
@@ -7570,10 +7571,9 @@ function psa10RateRefPanel(card) {
     <small>${escapeHtml(r.label)}：中央値 <b>${pct(r.median)}</b>（GemRate ${fmt.format(r.cards)}枚・全体の率 ${pct(r.pooled)}）${r.low?' <b class="price-stale">⚠ PSA10取得率が低い種類</b>':''}</small>
     <small>保存済みのGemRate集計（基準日 ${escapeHtml(psa10RateRefAsOf)}）から。上限・GO・正式条件への適用なし。</small></span></div>`;
 }
-async function ensurePsa10RateRef(cards) {
+function loadPsa10RateRef() {
   const revision=uiDataManifest?.revision||'legacy';
   if(psa10RateRefRevision!==revision){psa10RateRefRevision=revision;psa10RateRefIndex=null;psa10RateRefRequest=null;}
-  if(!cards.length)return;
   if(!psa10RateRefRequest)psa10RateRefRequest=fetchJsonMaybe('./data/psa10-rate-reference.json',{affectsCalculation:false}).then(data=>{
     if(!data||data.version!==1||!data.groups||!Array.isArray(data.groupKeys)||!data.cards||!(data.lowMedian>0))return;
     const index=new Map();
@@ -7586,7 +7586,12 @@ async function ensurePsa10RateRef(cards) {
     }
     if(psa10RateRefRevision===revision){psa10RateRefIndex=index;psa10RateRefAsOf=String(data.asOf||'');}
   }).catch(()=>{});
-  await psa10RateRefRequest;if(psa10RateRefRevision!==revision)return;
+  return psa10RateRefRequest;
+}
+async function ensurePsa10RateRef(cards) {
+  if(!cards.length)return;
+  const revision=uiDataManifest?.revision||'legacy';
+  await loadPsa10RateRef();if(psa10RateRefRevision!==revision)return;
   let refreshCardWarnings = false;
   for (const list of document.querySelectorAll("[data-look-warnings]")) {
     const reference = psa10RateRefIndex?.get(list.dataset.lookWarnings);
@@ -9755,7 +9760,8 @@ function syncFromUI(event, { savePreferences = true, share = true } = {}) {
   state.year2020Only = els.year2020Input.checked;
   state.includeUnknownYear = els.includeUnknownYearInput.checked;
   state.diagnosticSearch = Boolean(els.diagnosticSearchInput?.checked && state.q);
-  scheduleCatalogQueryLoad();
+  // The capital, fee and exit settings are read below; render() at the end draws once with all of them.
+  scheduleCatalogQueryLoad({ redraw: false });
   state.psaCapital = Number(els.psaCapitalInput.value || 0);
   state.lockedCapital = Number(els.lockedCapitalInput.value || 0);
   state.lockDays = parseOptionalNumber(els.lockDaysInput.value) ?? psaPlanLockDays(selectedPsaPlan());
@@ -9838,6 +9844,7 @@ function assertCalculationDependencies() {
   if(missing.length){const error=new Error('計算モジュールの読込失敗・版不一致：'+missing.join('／')+'。再読み込みしてください。');error.code='CALCULATION_DEPENDENCY_UNAVAILABLE';throw error;}
   currentMarketModel.assertDependencies();
 }
+const STARTUP_PARALLEL_READS = 12;
 async function init() {
   if (document.body) document.body.dataset.siteSearch = siteLookupMode ? "lookup" : "candidates";
   const applySavedView = initializeLook();
@@ -9902,10 +9909,16 @@ async function init() {
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
-    for (let i = 0; i < initialFiles.length; i += 4) {
-      await Promise.all(initialFiles.slice(i, i + 4).map(name => fetchJsonMaybe(`./data/${name}.json`)));
-      if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
+    const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
+    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
+    // A listing-count filter needs this file before any result can be shown.
+    if (verifiedListingFields.some(key => parseOptionalNumber(document.getElementById(key + 'Input')?.value) != null)) {
+      startupReads.push(() => ensureVerifiedListingReferences([], true));
     }
+    await Promise.all(Array.from({ length: STARTUP_PARALLEL_READS }, async () => {
+      while (startupReads.length && !uiDataInvalid) await startupReads.shift()();
+    }));
+    if (uiDataInvalid) throw uiDataError || new Error("公開データの版が一致しません。再読み込みしてください。");
     state.updateStatus = await fetchJsonMaybe("./data/update-status.json");
     state.psa10PeriodSummary = await fetchJsonMaybe("./data/psa10-period-summary.json");
     state.buybackPostingCoverage = await fetchJsonMaybe('./data/buyback-posting-coverage.json');
