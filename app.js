@@ -1849,10 +1849,24 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance);
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason);
 }
 
-function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
+// Why 期待利益 is a dash, in plain words. The full reason stays in the detail section.
+function profitGapText(reason) {
+  const text = String(reason || "");
+  const found = [
+    [/価格対立|照合保留/, "店どうしの値段の食い違い・カードの確認待ち"],
+    [/独立2店舗|1元以下/, "新しい値段の店が2店ない"],
+    [/古値・日時不明/, "店の値段が古い"],
+    [/買取出口データ不足/, "買取店の値段が足りない"],
+    [/PSA9価格自体が未取得/, "PSA9の値段がない"],
+    [/PSA9価格が古い/, "PSA9の値段が古い"],
+  ].filter(([pattern]) => pattern.test(text)).slice(0, 2).map(([, label]) => label);
+  return found.length ? found.join("・") : text.split("／")[0] || "計算の材料が足りない";
+}
+
+function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
   const profit = signedExpectedMoney(view?.economics?.expectedProfit);
   const roi = view?.economics?.expectedRoi;
@@ -1870,7 +1884,8 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
   ];
   // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
   const basis = profit.className !== "value-unavailable" && view.purchasePrice > 0
-    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>` : "";
+    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>`
+    : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
     `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}`;
 }

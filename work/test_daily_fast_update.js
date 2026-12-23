@@ -34,6 +34,11 @@ assert(backfillWorkflow.includes('run_pokedata_backfill.js'));
 assert(fs.readFileSync('work/run_pokedata_backfill.js', 'utf8').includes('update_pokedata_batch.js'));
 assert(safeBackfillWorkflow.includes('0 17 * * *') && safeBackfillWorkflow.includes('run_safe_backfill.js'), "02:00が店舗巡回を担当");
 assert(!deepResolveWorkflow.includes('update_yuyutei_torecacamp.js'), "09:00に店舗を重複巡回しない");
+// It writes the same store files as the price refresh, so it takes its turn in the same queue and starts
+// from the data published while it waited (2026-12-24: 5 of 16 runs had stopped on conflicting files).
+assert.match(deepResolveWorkflow, /concurrency:\s+(?:#.*\s+)*group: all-site-data-refresh\s+queue: max\s+cancel-in-progress: false/);
+assert.match(deepResolveWorkflow, /uses: actions\/checkout@v\d+\s+with:\s+(?:#.*\s+)*ref: main\s/);
+assert(Number(deepResolveWorkflow.match(/timeout-minutes: (\d+)/)[1]) <= 45, "止まった照合が価格の更新を長く待たせない");
 assert(!fullWorkflow.includes('schedule:'), "巨大な全件更新は日次スケジュールから外す");
 assert(!/openai|anthropic|gemini|llm/i.test(fastWorkflow), "高速更新にLLMを含めない");
 
