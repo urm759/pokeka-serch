@@ -42,7 +42,13 @@ const now=Date.now(),expiry=now+15000;
 assert.equal(api.freshnessDeadline([{currentStoreOffer:{updatedAt:new Date(expiry-48*3600000-1).toISOString()}}],now),expiry);
 assert.equal(api.freshnessDeadline([{currentStoreOffer:{updatedAt:new Date(now).toISOString(),inventoryAt:new Date(expiry-48*3600000-1).toISOString()}}],now),expiry,'inventory expires independently');
 priorCache=api.calculatedCardsForSearch(state.cards,{now});
-assert.notStrictEqual(api.calculatedCardsForSearch(state.cards,{now:now+61000}),priorCache,'freshness expiration invalidates');
+assert.notStrictEqual(api.calculatedCardsForSearch(state.cards,{now:now+601000}),priorCache,'freshness expiration invalidates');
+// An open page keeps its results until the next known expiry; with none listed it refreshes after ten minutes.
+const noon=Date.parse('2026-12-23T03:00:00Z');
+{const kept=['updateStatus','sourceUpdates'].map(k=>[k,state[k]]);state.updateStatus=null;state.sourceUpdates={};
+assert.equal(api.freshnessDeadline([],noon),noon+600000);
+assert.equal(api.freshnessDeadline([],Date.parse('2026-12-23T14:55:00Z')),Date.parse('2026-12-23T15:00:00Z'),'the Japanese day change is still exact');
+for(const [k,v] of kept)state[k]=v;}
 const result={generatedAt:new Date().toISOString(),cards:state.cards.length,timingEnvironment:'Node.js production model; not browser paint',times,financialValuesAndCandidateIdsUnchanged:true};
 if(process.env.SEARCH_BENCHMARK)write('data/search-performance-audit.json',result);
 console.log(JSON.stringify(result));
