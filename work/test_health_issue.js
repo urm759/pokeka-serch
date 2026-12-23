@@ -61,6 +61,16 @@ assert.deepEqual(watchdogIssues([cancelledRun], unexpectedJobs), []);
 assert.deepEqual(watchdogIssues([failedRun, recoveredRun, cancelledRun], unexpectedJobs), []);
 assert.deepEqual(watchdogIssues([failedRun, {...cancelledRun, conclusion: 'neutral'}], unexpectedJobs), []);
 
+// 12-23: a run that failed only to announce a saved alert is not listed a second time.
+const step = (name, conclusion) => ({name, conclusion});
+const announced = {name: 'watch', conclusion: 'failure', steps: [step('Publish independent validated monitor state', 'success'), step('Report newly detected alerts', 'failure')]};
+assert.deepEqual(watchdogIssues([failedRun], () => [announced, {name: 'catchup', conclusion: 'success'}]), []);
+assert.equal(watchdogIssues([failedRun], () => [announced, publicationFailure])[0].key, 'watchdog:publication_check,watch');
+assert.equal(watchdogIssues([failedRun], () => [{...announced, steps: [...announced.steps, step('Report current publication verification failure separately', 'failure')]}])[0].key, 'watchdog:watch');
+assert.equal(watchdogIssues([failedRun], () => [{name: 'watch', conclusion: 'failure'}])[0].key, 'watchdog:watch', 'unknown steps still alert');
+assert.equal(watchdogIssues([watchRun(24, 'timed_out')], () => [{...announced, conclusion: 'timed_out'}])[0].key, 'watchdog:watch');
+assert.match(fs.readFileSync(path.join(__dirname, '../.github/workflows/watch-data-health.yml'), 'utf8'), /- name: Report newly detected alerts\r?\n/, 'the step name must match the workflow');
+
 const timedOut = watchdogIssues([watchRun(23, 'timed_out')], () => [
   publicationFailure,
   {name: 'catchup', conclusion: 'timed_out'},

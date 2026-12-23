@@ -91,6 +91,12 @@ function activeSourceHolds(root=ROOT){
     return r.status==='source-merge-review-required'&&!fs.existsSync(path.join(work,'recovery-applied-'+r.runId+'.json'))?[r]:[];
   });
 }
+// A hold older than this cannot be merged any more: later acquisitions replaced every price in it and the
+// saved originals are close to their 30-day limit. The record stays; it only stops asking for attention.
+const HOLD_ALERT_MS=14*86400000;
+function alertingSourceHolds(root=ROOT,now=Date.now()){
+  return activeSourceHolds(root).filter(r=>!(now-Date.parse(r.checkedAt)>=HOLD_ALERT_MS));
+}
 function recoveryArchiveName(runId,artifactId){
   if(!/^\d+$/.test(String(runId))||!/^\d+$/.test(String(artifactId)))throw Error('Exact recovery run/artifact identity required');
   return 'work/recovery-'+runId+'-'+artifactId+'.zip';
@@ -253,14 +259,15 @@ async function main({root=ROOT,env=process.env,args=process.argv,request=fetch,e
       fs.writeFileSync(path.join(root,'work/recovery-applied-'+id+'.json'),JSON.stringify(result));}
     return result;
   }catch(error){
-    // 12-17: a Daily checkpoint the safe ZIP reader refuses can never be restored. Record it once
-    // (nothing applied, archive and original failure kept) so later scheduled scans do not stop on it.
-    if(dailyScan&&UNREADABLE_ARCHIVE.test(error.message)){
-      const result={status:'daily-source-checkpoint-unreadable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
+    // 12-17: a checkpoint the safe ZIP reader refuses can never be restored. Record it once (nothing applied,
+    // archive and original failure kept) so later scans do not stop on it. 12-23: the same for Priority and
+    // monitor runs; their full failure dump now unpacks to 1.5 GB, above the reader's 1 GB safety limit.
+    if(!safe&&UNREADABLE_ARCHIVE.test(error.message)){
+      const result={status:dailyScan?'daily-source-checkpoint-unreadable':'source-checkpoint-unreadable',runId:id,runAttempt:run.run_attempt,headSha:run.head_sha,
         checkedAt:new Date().toISOString(),artifactId:artifact.id,artifactBytes:artifact.size_in_bytes,reason:error.message,
         archive:recoveryArchiveName(id,artifact.id),originalRetained:true,recoveryApplied:false,normalUpdatesMayContinue:true,sourceRequests:0};
       require('./acquisition_retry').atomicWrite(path.join(root,'work/recovery-inspected-'+id+'.json'),result,0);
-      console.warn('::warning::Daily の未公開原票 '+id+' は安全な読み取りの範囲外（'+error.message+'）。戻さずに記録し、定時の補完を続けます。');
+      console.warn('::warning::'+run.name+' の未公開原票 '+id+' は安全な読み取りの範囲外（'+error.message+'）。戻さずに記録し、定時の補完を続けます。');
       return result;
     }
     return retainSourceHold(root,{...run,acquisitionCheckoutCommit:acquisitionBase},artifact,error);
@@ -279,4 +286,4 @@ if(require.main===module){
     console.log(JSON.stringify(r));
   }).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
-module.exports={main,trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};
+module.exports={main,trusted,trustedMonitor,trustedSafe,trustedDaily,latestDaily,latestMonitor,monitorRecoveryNeeded,monitorPublicationCompleted,selectRecoveryArtifacts,priorityCheckpointJob,recoveryArchiveName,inspectedForRun,lastSuccessfulAcquisition,ensureTrustedBase,activeSourceHolds,alertingSourceHolds,retainSourceHold,METADATA_TIMEOUT_MS,ARCHIVE_TIMEOUT_MS,monitorCheckpointOrigin,trustedMonitorCheckpoint,monitorFailedBeforeAcquisition};

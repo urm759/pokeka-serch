@@ -37,13 +37,13 @@ async function runFixture(mode,problem){
     git('add','data');
     git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','base');
     const head=git('rev-parse','HEAD');
-    const monitor=mode==='monitor';
+    const monitor=mode==='monitor',priority=mode==='priority';
     const repository={full_name:'urm759/pokeka-serch'};
-    const run={id:123,run_attempt:2,name:monitor?'Data Update Health Watchdog':'Daily Fast Update',
+    const run={id:123,run_attempt:2,name:monitor?'Data Update Health Watchdog':priority?'Priority Purchase Price Refresh':'Daily Fast Update',
       event:monitor?'workflow_run':'schedule',conclusion:'failure',path:monitor?'.github/workflows/watch-data-health.yml':'.github/workflows/daily-fast-update.yml',
       head_branch:'main',repository,head_repository:repository,head_sha:head,updated_at:new Date().toISOString()};
     const started='2026-12-01T00:00:00Z',completed='2026-12-01T00:00:10Z';
-    const job={id:789,run_id:run.id,name:monitor?'catchup':'update',status:'completed',conclusion:'failure',steps:[
+    const job={id:789,run_id:run.id,name:monitor?'catchup':priority?'refresh':'update',status:'completed',conclusion:'failure',steps:[
       {name:'Run actions/checkout@v7',conclusion:'success',started_at:started,completed_at:completed},
       ...(monitor ? [
         {name:'Fill missed price intervals with shared cooldown and access budgets',conclusion:'success'},
@@ -66,7 +66,7 @@ async function runFixture(mode,problem){
       [prefix+file]:incoming,
       ...(problem==='unsafe'?{[prefix+'bad name.json']:'{}'}:{})
     });
-    const artifact={id:456,name:(monitor?'monitor':'daily')+'-prevalidation-123-2',digest:'sha256:'+sha(bytes),
+    const artifact={id:456,name:(priority?'priority-price-recovery':(monitor?'monitor':'daily')+'-prevalidation')+'-123-2',digest:'sha256:'+sha(bytes),
       size_in_bytes:bytes.length,archive_download_url:'https://api.github.com/fixture.zip'};
     const responses=new Map([
       ['/repos/urm759/pokeka-serch/actions/workflows/'+(monitor?'watch-data-health.yml':'daily-fast-update.yml')+'/runs',{workflow_runs:[run]}],
@@ -77,7 +77,7 @@ async function runFixture(mode,problem){
       ['/fixture.zip',bytes]
     ]);
     const requested=[];
-    const args=['--latest-'+mode];
+    const args=priority?[]:['--latest-'+mode];
     const request=async url=>{
       const endpoint=new URL(url).pathname;
       assert(responses.has(endpoint),endpoint);
@@ -95,7 +95,7 @@ async function runFixture(mode,problem){
       assert.equal(argv[0],'cat-file','successful fixtures never fetch a remote');
       return cp.spawnSync(command,argv,options);
     };
-    const recover=()=>main({root,env:{GITHUB_TOKEN:'fixture',GITHUB_RUN_ID:'432'},args,request,execute});
+    const recover=()=>main({root,env:{GITHUB_TOKEN:'fixture',GITHUB_RUN_ID:'432',...(priority?{FAILED_PRICE_RUN_ID:'123'}:{})},args,request,execute});
     const archive=path.join(root,'work/recovery-123-456.zip');
     const receipt=path.join(root,'work/recovery-applied-123.json');
     if(problem==='checkout'){
@@ -105,7 +105,8 @@ async function runFixture(mode,problem){
     }else{
       const result=await recover();
       assert.equal(result.sourceRequests,0);
-      assert(workflow.indexOf(args[0])>=0&&workflow.indexOf(args[0])<planStep);
+      const call=priority?'FAILED_PRICE_RUN_ID:':args[0];
+      assert(workflow.indexOf(call)>=0&&workflow.indexOf(call)<planStep);
       assert.equal(decide(root).mode,'rebuild','existing planner runs on fixture data');
       if(problem==='stage'){
         assert.equal(result.status,'monitor-checkpoint-evidence-incomplete');
@@ -116,12 +117,12 @@ async function runFixture(mode,problem){
         assert.equal((await recover()).status,'no-unpublished-monitor-checkpoint');
         assert(!requested.some(endpoint=>endpoint.endsWith('/artifacts')));
       }else if(problem==='unsafe'){
-        assert.equal(result.status,'daily-source-checkpoint-unreadable');
+        assert.equal(result.status,(mode==='daily'?'daily-':'')+'source-checkpoint-unreadable');
         assert.equal(result.reason,'Unsafe/unsupported ZIP entry');
         assert.equal(result.recoveryApplied,false);
         assert.deepEqual(fs.readFileSync(archive),bytes,'the refused archive is kept');
         assert(inspectedForRun(root,run),'the same run is not scanned again');
-        assert.equal((await recover()).status,'no-unpublished-daily-checkpoint');
+        assert.equal((await recover()).status,priority?'source-checkpoint-unreadable':'no-unpublished-'+mode+'-checkpoint');
       }else if(problem==='fetch'){
         assert.equal(result.status,'daily-trusted-source-base-unavailable');
         assert.equal(result.runId,'123');
@@ -160,8 +161,8 @@ async function runFixture(mode,problem){
 }
 
 (async()=>{
-  for(const [mode,problem] of [['monitor','stage'],['monitor'],['daily','fetch'],['daily','unsafe'],['daily'],['daily','checkout']]){
+  for(const [mode,problem] of [['monitor','stage'],['monitor'],['daily','fetch'],['daily','unsafe'],['priority','unsafe'],['monitor','unsafe'],['daily'],['daily','checkout']]){
     await runFixture(mode,problem);
   }
-  console.log('PASS recovery continuation: 6 fixtures, sourceRequests 0');
+  console.log('PASS recovery continuation: 8 fixtures, sourceRequests 0');
 })().catch(error=>{console.error(error);process.exitCode=1;});

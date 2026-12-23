@@ -133,6 +133,15 @@ async function inspect({getJson,getText,at=Date.now(),targetRunId=null,onVerifie
   }
   return cycles;
 }
+// Without a target run, the newest receipt is the one readers see. The external timer starts most updates
+// as workflow_dispatch, so a correct publication may have no natural-schedule proof ("confirmed") at all.
+// Its run, stages and every hash must still match; the natural-schedule count itself is unchanged.
+function accepted(result,targetRunId){
+  if(!result)return false;
+  if(targetRunId)return ['confirmed','non-scheduled-publication-confirmed','no-acquisition-required'].includes(result.targetStatus);
+  const newest=Object.values(result.pipelines||{}).sort((a,b)=>Number(b.runId)-Number(a.runId))[0];
+  return result.confirmed>0||newest?.publicationConfirmed===true;
+}
 async function main(){
   const headers={'User-Agent':'pokeka-non-ai-publication-verifier',Accept:'application/vnd.github+json'};
   if(process.env.GITHUB_TOKEN)headers.Authorization='Bearer '+process.env.GITHUB_TOKEN;
@@ -152,10 +161,10 @@ async function main(){
     console.log(JSON.stringify({attempt:attempts.at(-1),sourceRequests:0}));
     if(result?.targetObservation?.terminal)throw Error('Upstream failed before publication; original failure and source recovery requirement retained without repeated publication polling');
     if(terminal)throw Error('Publication verification held; access/schema error retained without automatic retry');
-    if(result&&(!targetRunId&&result.confirmed>0||['confirmed','non-scheduled-publication-confirmed','no-acquisition-required'].includes(result.targetStatus)))return proof;
+    if(accepted(result,targetRunId))return proof;
     if(Date.now()-started>=240000)throw Error('Publication confirmation pending; saved proof retained, no source reacquisition');
     await new Promise(r=>setTimeout(r,Math.min(retryAfterMs,60000)));
   }while(true);
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={inspect,preserve,historicalPublication,readSlimRelease};
+module.exports={inspect,preserve,historicalPublication,readSlimRelease,accepted};
