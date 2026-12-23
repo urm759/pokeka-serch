@@ -141,11 +141,15 @@ function main() {
     const bankMeta = source === 'shopBuyback' && !ready ? read('data/shop-buyback-summary.json').shops?.torecabank : null;
     const bankOnly = source === 'shopBuyback' && !ready && require('./torecabank_slots').due(bankMeta, now)
       && require('./buyback_hold_review').canAttempt(bankMeta, now, false, 'torecabank');
+    const avereelMeta = source === 'shopBuyback' && !ready ? read('data/shop-buyback-summary.json').shops?.['avereel-mail'] : null;
+    const avereelOnly = source === 'shopBuyback' && !ready && require('./avereel').due(avereelMeta, now)
+      && require('./buyback_hold_review').canAttempt(avereelMeta, now, false, 'avereel-mail');
     if (ready) run(script,args,{...env,...calendarRequest},'source');
     // A store-only run keeps the shared buyback batch's success and retry clocks intact.
     if (bankOnly) run('work/update_shop_buybacks.js',[],{...env,SHOP_BUYBACK_SOURCE_ONLY:'torecabank'},'source');
+    if (avereelOnly) run('work/update_shop_buybacks.js',[],{...env,SHOP_BUYBACK_SOURCE_ONLY:'avereel-mail'},'source');
     const evidenceAfter=require('./efficiency_evidence_queue').pending(read('data/pokemon-cards.json',[]),read('data/shop-buyback-summary.json'));
-    runs.push({source,field:key,status:ready||bankOnly?'補完ルート実処理後の監査':'確認期限・再試行間隔待ち',formalEvidenceDue,pendingBefore:evidenceBefore[key].length,pendingAfter:evidenceAfter[key].length,
+    runs.push({source,field:key,status:ready||bankOnly||avereelOnly?'補完ルート実処理後の監査':'確認期限・再試行間隔待ち',formalEvidenceDue,pendingBefore:evidenceBefore[key].length,pendingAfter:evidenceAfter[key].length,
       recovered:evidenceBefore[key].filter(id=>!evidenceAfter[key].includes(id)).length,
       reason:'一括取得で価格と確認日時を保存。集計確認を実成約取得として数えない。出現しない値は未取得のまま',llmCalls:0,codexCalls:0});
     save();

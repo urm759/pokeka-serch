@@ -8,6 +8,8 @@ const BOT = /captcha|cf-chl|challenge-platform|Just a moment|アクセスが集�
 // shopping and mypage. 151 returned 404 for robots.txt. No discovery or redirects.
 function pages(id) {
   if (id === 'cardshop151-store') return ['https://cardshop151.com/api/items'];
+  // Checked 2026-12-23: robots.txt is 404 and the page states no restriction. One public page, read only.
+  if (id === 'avereel-mail') return [require('./avereel').URL];
   if (id === 'cardlabo') {
     const groups = [2727,1685,2342,2309,1504,1686,2855,2376,2375,1775,2200,1776,2264];
     const url = group => 'https://www.c-labo-online.jp/product-group/' + group + '/0/photo?num=120&available=1&sort=price-desc&Submit=1';
@@ -30,7 +32,7 @@ async function claim(id, now, env = process.env, request = fetch) {
 
 async function readPages(id, consume, {fetchImpl = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = Date.now} = {}) {
-  const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1}[id];
+  const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1, 'avereel-mail':1}[id];
   if (urls.length > limit) throw Error('ページ上限超過');
   const startDay = day(now());
   for (const [i, url] of urls.entries()) {
@@ -46,11 +48,15 @@ async function readPages(id, consume, {fetchImpl = fetch, wait = ms => new Promi
   return urls.length;
 }
 
-async function readApi(url, options) {
-  if (url !== pages('cardshop151-store')[0]) throw Error('未承認のAPI');
-  let json;
-  await readPages('cardshop151-store', body => { json = body; }, options);
-  return json;
+async function readPage(id, options) {
+  let text;
+  await readPages(id, body => { text = body; }, options);
+  return text;
 }
 
-module.exports = {day, due, pages, claim, readPages, readApi};
+async function readApi(url, options) {
+  if (url !== pages('cardshop151-store')[0]) throw Error('未承認のAPI');
+  return readPage('cardshop151-store', options);
+}
+
+module.exports = {day, due, pages, claim, readPages, readPage, readApi};
