@@ -1,9 +1,10 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v8';
+const VERSION='exact-set-number-name-rarity-parallel-v9';
 // Saved CSVs are matched again when this or the registration of their own set changes. Raise it only for a change that
 // can affect a set whose registration stays the same: matching every saved CSV again takes longer than one hourly run.
 // v7 and v8 added opt-in rules only, so just the sets that switched one on are matched again.
+// v9 reads two more ways of writing a promo number; a promo page only takes the numbers listed in its registration.
 const RECHECK='exact-set-number-name-rarity-parallel-v6';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
@@ -36,8 +37,11 @@ function printed(name) {
   const label=String(name||'');
   // A few codes have a hyphen, such as XY-20th and XY-BEST. "-P" stays a promo number.
   const m=label.match(/\[\s*([a-z0-9]+(?:-(?!P\s)[a-z0-9]+)?\+?)\s+(\d+)\s*\/\s*(\d+)\s*\]/i);
-  const promo=label.match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*(?:\/\s*\d+\s*)?\]/i);
-  return m?{set:normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}:null;
+  const promo=label.match(/\[\s*([a-z0-9]+-P)\s+(\d+)\s*(?:\/\s*(?:\d+|\1)\s*)?\]/i);
+  // The same promo number written the other way round: [323 S-P], [030/XY-P].
+  const turned=!m&&!promo?label.match(/\[\s*(\d+)\s*[\/ ]\s*([a-z0-9]+-P)\s*\]/i):null;
+  return m?{set:normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}
+    :turned?{set:normalizedSetCode(turned[2]),number:Number(turned[1]),denominator:null}:null;
 }
 // These provider labels describe specific prints. Apply them only to the
 // exact reviewed rows, never as a blanket expansion of automatic scope.
