@@ -255,7 +255,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
   const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
   assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
-  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥7,800<\/b>（<b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ギリギリライン超え）<\/div>/);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥7,800<\/b>（<b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ライン超え）<\/div>/);
   assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2<\/div>/);
   assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
@@ -306,8 +306,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
 }
 
 // Check every published price against its own plan, including rows with more than one plan.
-{
-  const {storeSheet, profiles} = require('../data/daily-digest.json');
+function checkPublishedSheet({storeSheet, profiles}) {
   const rendered = storeSheetHtml(storeSheet, profiles);
   const items = new Map(Array.from(rendered.matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
@@ -332,9 +331,10 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     assert.equal(url.searchParams.get('card'), row.id);
     assert.equal(url.searchParams.get('psaPlan'), row.plans[0].plan);
     url.searchParams.delete('card');
-    if (row.plans[0].singleSource) {
+    // Both are reference rows: on the sheet, but not among the candidates of their own plan.
+    if (row.plans[0].singleSource || row.plans[0].storeOnly) {
       assert.ok(profiles.some(p => /^user-/.test(p.id) && p.url && new URL(p.url).href === url.href &&
-        !p.candidates.some(c => c.id === row.id)), row.id+' single-source analysis profile');
+        !p.candidates.some(c => c.id === row.id)), row.id+' reference row analysis profile');
       continue;
     }
     assert.ok(profiles.some(p => {
@@ -342,6 +342,21 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
       return source?.url && new URL(source.url).href === url.href && source.candidates.some(c => c.id === row.id);
     }), row.id+' analysis profile');
   }
+}
+checkPublishedSheet(require('../data/daily-digest.json'));
+// Every kind of row in one sheet: today's data may not hold one of them until the day it does (12-24).
+{
+  const limits = {store:9000, online:8500, stress:10000};
+  const sheetRow = (id, extra) => ({id, name:id + ' SR', buy:null, cap:null, store:null, from:['マイ条件'], limits, psa10:50000, rate:0.8, risks:[], reach:true,
+    plans:[{plan:'value', label:'バリュー', from:['マイ条件'], minimumBuy:5000, cap:null, limits, buy:null, profit:null, roi:null, stressProfit:3000, stressRoi:30, ...extra}], ...extra});
+  const single = {singleSource:{source:'店', price:9500, observedAt:'2026-12-24T00:00:00.000Z', soldOut:false, psa9Loss:null}};
+  const shop = {storeOnly:{price:11000, source:'店', offPct:10, psa9Loss:null}};
+  const url = challenge => 'https://example.test/?psaPlan=value' + (challenge ? '&challenge=1' : '');
+  const digest = {storeSheet:{rows:[sheetRow('own',{cap:9000,buy:8000}), sheetRow('tier',{}), sheetRow('single',single), sheetRow('shop',shop)]},
+    profiles:[{id:'user-value', url:url(), candidates:[row('own',9000)], challenge:{url:url(true), candidates:[row('tier',null)]}}]};
+  checkPublishedSheet(digest);
+  digest.profiles[0].candidates.push(row('shop',9000));
+  assert.throws(() => checkPublishedSheet(digest), /shop reference row analysis profile/);
 }
 
 assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
