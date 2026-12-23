@@ -226,6 +226,8 @@ async function main() {
     watchIssues.push(...require('./payload_budget_warning').issues(read('data/performance-guard.json'),read('data/performance-history.json'),read('data/performance-budgets.json'),clockAt,
   ['data/holdings-economics.json','data/holdings-card-index.json'].reduce((sum,file)=>sum+fs.statSync(path.join(ROOT,file)).size,0)));}
   catch(error){watchIssues.push({key:'payload-budget:check-error',reason:'起動時JSONの容量の事前確認を実行できず：'+error.message,url:null});}
+  try{watchIssues.push(...require('./shop_price_sanity').issues(Object.fromEntries(['hareruya2','torecacamp'].map(id=>[id,read('data/'+id+'-stock-summary.json',{})])),clockAt));}
+  catch(error){watchIssues.push({key:'shop-price:check-error',reason:'店の値段の読み違いの点検を実行できず：'+error.message,url:null});}
   try{const since=new Date(clockAt-25*3600000).toISOString().slice(0,19)+'Z';let runs=[];
     for(let page=1;page<=3;page++){const body=await api(`${API}/actions/runs?per_page=100&page=${page}&created=%3E${since}`);runs.push(...(body.workflow_runs||[]));if(runs.length>=(body.total_count||0)||!(body.workflow_runs||[]).length)break;}
     watchIssues.push(...require('./silent_stop_checks').acquisitionGapIssues(runs,clockAt));}
