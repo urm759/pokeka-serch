@@ -100,6 +100,13 @@ const SHOPS = [
       try { return JSON.parse(body); } catch { throw Error('CardShop151: API形式変更'); }
     }, readJson(path.join(ROOT, 'data/pokemon-cards.json'), [])),
   },
+  {
+    id: 'avereel-mail', name: 'アヴィリール郵送', fulfilment: 'mail', dailyOnly: true, open: require('./avereel').open,
+    url: require('./avereel').URL, acceptanceUrl: require('./avereel').URL,
+    conditions: '郵送のみ・毎日19時まで。当日中に追跡番号つきで発送した分だけ掲載額。買取表の画像の金額が優先・到着後査定',
+    fetchItems: async () => require('./avereel').parse(await require('./daily_shop_access').readPage('avereel-mail'),
+      readJson(path.join(ROOT, 'data/pokemon-cards.json'), [])),
+  },
 ];
 const HISTORY_DAYS = 365;
 const DAY_MS = 86400000;
@@ -709,6 +716,11 @@ async function main({ rebuildSaved = false } = {}) {
     const review=previousSummary.shops?.[shop.id];
     if (shop.dailyOnly && (process.env.NEW_SHOPS_DAILY !== '1' || permission?.status !== 'public-page')) continue;
     const now = Date.now();
+    // Outside reception hours the list may be gone, so the one daily request is kept for a later run.
+    if (shop.open && !shop.open(now)) {
+      console.log(JSON.stringify({shopId:shop.id,status:'outside-reception-hours',attempted:0}));
+      continue;
+    }
     const slot = shop.slotsJst && bankSlots.slotAt(now);
     if (shop.slotsJst && !adapterRefreshDue(shop,review,now,adapterTiming)) {
       console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,
