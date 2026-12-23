@@ -45,6 +45,13 @@ assert.ok(fs.statSync(path.join(ROOT, "work/card-completion-queue.json")).size <
 const normal = canonicalIdentity({ name: "ピカチュウ C [SV2a 025/165](ポケモンカード151)" });
 const master = canonicalIdentity({ name: "ピカチュウ C: マスターボールミラー [SV2a 025/165](ポケモンカード151)" });
 assert.notEqual(normal.key, master.key, "normal and mirror cards must remain separate");
+// 名前の一部の「ミラー」「エラー」を、ミラー版・エラー版と読まない
+for (const [plain, mirrored, word] of [["ドーミラー", "ドーミラー C: ミラー", "mirror"], ["カポエラー", "カポエラー C: エラー", "error"]]) {
+  const normalCard = canonicalIdentity({ name: `${plain} C [SV2a 025/165](ポケモンカード151)` });
+  const variantCard = canonicalIdentity({ name: `${mirrored} [SV2a 025/165](ポケモンカード151)` });
+  assert.ok(!normalCard.key.includes(word), plain);
+  assert.ok(variantCard.key.includes(word), mirrored);
+}
 const promoA = canonicalIdentity({ name: "ピカチュウ P [XY-P 064](マクドナルド配布)" });
 const promoB = canonicalIdentity({ name: "ピカチュウ P [XY-P 064](ポケモンパン配布)" });
 assert.notEqual(promoA.key, promoB.key, "different promo distributions must not be collapsed");
