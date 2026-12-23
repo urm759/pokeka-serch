@@ -53,6 +53,29 @@ let lastSearchTiming = null;
 let renderMemo = null;
 let searchMemoCache = null;
 let cardMarkupCache = null;
+// While one pass goes over all cards nothing changes the settings, so what depends only on them is worked out
+// once. Outside a pass, or when a trial has put in another fee, period or buying mode, it is worked out each time.
+let settingsPass = null;
+const settingsIds = new Map();
+// finishedCards: the cards are complete, so their own part of the cache keys can be kept for the pass as well.
+function withSettingsPass(run, {finishedCards=false} = {}) {
+  const previous = settingsPass;
+  settingsPass = {shared:new Map(), cards:finishedCards ? new WeakMap() : null, fee:state.fee, lockDays:state.lockDays, buyMode:state.calculationBuyMode};
+  try { return run(); } finally { settingsPass = previous; }
+}
+function oncePerPass(name, make) {
+  if (!settingsPass || settingsPass.fee !== state.fee || settingsPass.lockDays !== state.lockDays || settingsPass.buyMode !== state.calculationBuyMode) return make();
+  if (!settingsPass.shared.has(name)) settingsPass.shared.set(name, make());
+  return settingsPass.shared.get(name);
+}
+// A short number that stands for exactly this list of settings.
+function settingsId(name, values) {
+  return oncePerPass(name, () => {
+    const text = JSON.stringify([name, values()]);
+    if (!settingsIds.has(text)) settingsIds.set(text, settingsIds.size + 1);
+    return settingsIds.get(text);
+  });
+}
 function searchMemoFor(cards) {
   const entries = Object.entries(state).filter(([key]) => !['cardById','openCardDetails','visibleLimit','sort','snkrObserver'].includes(key));
   const key = JSON.stringify([entries.filter(([,value]) => value == null || typeof value !== 'object'),
@@ -152,7 +175,7 @@ function calculatedCardsForSearch(cards, {force=false,now=Date.now(),lookupOnly=
       return value;
     }
   }
-  const value = prepareCalculatedCards(cards);
+  const value = withSettingsPass(() => prepareCalculatedCards(cards));
   calculatedCardCache = {cards,length:cards.length,key,sources,value,expires:freshnessDeadline(value,now)};
   return value;
 }
@@ -4160,6 +4183,9 @@ function operationalSettings() {
 }
 
 function sharedOperationalSettingsMatch() {
+  return oncePerPass('shared-limit-settings', compareSharedOperationalSettings);
+}
+function compareSharedOperationalSettings() {
   const shared = state.operationalLimitHistory;
   const current = operationalSettings();
   const previousSettings = { buybackStoreMode: "mail", selectedBuybackStores: "", storeTravelCost: 0, ...shared?.settings };
@@ -5053,8 +5079,16 @@ function marketplaceFallbackState(card, exit = card?.buyLimits?.clean?.buybackEx
   if (market > lowest * MARKETPLACE_FALLBACK_MAX_MARKET_TO_LOWEST) return { active: false, reason: "フリマ代替・PSA10相場が最安出品より5%超高い" };
   return { active: true, reason: null };
 }
+function efficiencyDataText(card) {
+  const saved = settingsPass?.cards?.get(card);
+  if (saved !== undefined) return saved;
+  const text = JSON.stringify(efficiencyDataKey(card));
+  settingsPass?.cards?.set(card, text);
+  return text;
+}
 function currentMarketView(card, reference = false) {
-  const key = JSON.stringify([reference,efficiencyDataKey(card),state.currentMarketManualPrice,state.marketplaceFallback,computationFields.map(name=>state[name]),state.sourceUpdates,state.updateStatus?.sources?.toreca]);
+  const settings = settingsId('market-view', () => [state.currentMarketManualPrice,state.marketplaceFallback,computationFields.map(name=>state[name]),state.sourceUpdates,state.updateStatus?.sources?.toreca]);
+  const key = `${reference}|${settings}|${efficiencyDataText(card)}`;
   const cache = reference ? efficiencyViewCache : currentMarketViewCache;
   const cached = cache.get(card);
   if (cached?.key === key && Date.now() < cached.expires) return cached.value;
@@ -5462,7 +5496,7 @@ let explicitResultSort = null;
 
 function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedScenario=state.efficiencyScenario, selectedBuy) {
   if(selectedBuy===undefined)selectedBuy=['store','median'].includes(state.calculationBuyMode)?state.calculationBuyMode:state.efficiencyBuy;
-  const passKey=JSON.stringify([mode,selectedScenario,selectedBuy]);
+  const passKey=`${mode}|${selectedScenario}|${selectedBuy}`;
   const passEntry=efficiencyRenderPass?.get(card)?.get(passKey);
   if(passEntry && now<passEntry.expires)return passEntry.value;
   const remember=entry=>{
@@ -5470,11 +5504,13 @@ function cardEfficiency(card, now=Date.now(), mode=state.purchaseMode, selectedS
     return entry.value;
   };
   const observationDays = /^obs(7|30|75|200)$/.test(selectedScenario) ? Number(selectedScenario.slice(3)) : null;
-  const key = JSON.stringify([mode,state.marketplaceFallback,state.singleShopBuy,candidateStockPolicy(),state.calculationBuyMode,efficiencyDataKey(card),state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,selectedBuy,state.efficiencyScenario,
-    ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
-    selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
+  const settings = settingsId('efficiency', () => [state.marketplaceFallback,state.singleShopBuy,candidateStockPolicy(),state.calculationBuyMode,state.guideMode,state.profitSearchBasis,state.currentMarketManualPrice,state.efficiencyScenario,
     efficiencyFields.map(([,f])=>f === 'efficiencyMin' ? null : state[f]),state.fee,state.saleExtraCost,state.storeTravelCost,state.lockDays,state.exitPolicy,
     state.saleFeeRate,state.buybackDeductionRate,state.buybackStoreMode,state.selectedBuybackStores,state.sourceUpdates]);
+  const key = `${passKey}|${settings}|${efficiencyDataText(card)}` + JSON.stringify([
+    ['median','median-percent','reference-min'].includes(selectedBuy) && [card.priceAggregation?.value,card.priceAggregation?.included,card.priceAggregation?.comparison,card.identityReviewRequired,card.priceIntegrity?.disputed],selectedBuy==='reference-min' && [state.minExpectedProfit,state.minExpectedRoi,state.psaPlan],
+    selectedScenario,observationDays && [state.psa10PeriodSummary?.asOf,state.psa10PeriodSummary?.version,state.psa10PeriodSummary?.periods,state.psa10PeriodSummary?.observationEvidenceIndices,state.psa10PeriodSummary?.cards?.[card.id],state.psa10PeriodSummary?.minimumObservationDays,state.psa10PeriodSummary?.staleObservationDays,state.buybackObservationSummary?.asOf,state.buybackObservationSummary?.shops,state.buybackObservationSummary?.cards?.[card.id],state.buybackObservationSummary?.captureHolds?.[card.id],state.buybackObservationSummary?.historyIdentityHolds?.[card.id]],
+    ]);
   const variantKey=selectedBuy+':'+selectedScenario;
   const periodCache = observationDays || selectedBuy!==state.efficiencyBuy ? observationEfficiencyCache.get(card) || new Map() : null;
   const cached = periodCache ? periodCache.get(variantKey) : efficiencyCache.get(card);
@@ -6236,7 +6272,7 @@ function buildSearchAudit(cards, {includePresets=true} = {}) {
 }
 function computeSearchAudit(cards, {includePresets=true} = {}) {
   const modes = {combined:"サイト基準で厳選",specified:"指定条件で検索"};
-  const evaluations = cards.map(card => ({card, flags:presetQualifications(card), reasons:cardSearchExclusions(card)}));
+  const evaluations = withSettingsPass(() => cards.map(card => ({card, flags:presetQualifications(card), reasons:cardSearchExclusions(card)})), {finishedCards:true});
   const modeKey = state.purchaseMode === "low-risk" ? "lowRisk" : state.purchaseMode;
   const base = evaluations.filter(row => state.purchaseMode === 'specified' ? row.flags.catalogReady : state.purchaseMode === "normal" || (state.purchaseMode === "snkr-raw" ? row.card.snkrRawFlip?.tier && row.card.snkrRawFlip.tier !== "none" : row.flags[modeKey]));
   const overlap = {}, sequential = {};
@@ -6806,12 +6842,17 @@ function verifiedListingViews(card,now=Date.now()) {
   return explorationMetrics.listingCounts.providerViews(state.verifiedListingReferences,card,{catalogHash:uiDataManifest?.hashes?.['data/pokemon-cards.json'] || state.verifiedListingCatalogHash,now});
 }
 function verifiedListingView(card,now=Date.now()){return verifiedListingViews(card,now).psa10;}
+function verifiedListingSettings() {
+  if(!verifiedListingFields.some(key=>Number.isFinite(state[key])&&state[key]>=0))return null;
+  return {psa10:{...state,label:'みんトレ掲載PSA10出品数'},raw:{listingCurrentMin:state.rawListingCurrentMin,listingCurrentMax:state.rawListingCurrentMax,listingMeanMin:state.rawListingMeanMin,listingMeanMax:state.rawListingMeanMax,listingMean75Min:state.rawListingMean75Min,listingMean75Max:state.rawListingMean75Max,listingMean200Min:state.rawListingMean200Min,listingMean200Max:state.rawListingMean200Max,label:'みんトレ掲載美品出品数'}};
+}
 function verifiedListingExclusions(card) {
-  if(!verifiedListingFields.some(key=>Number.isFinite(state[key])&&state[key]>=0))return [];
+  const settings=oncePerPass('listing-filter',verifiedListingSettings);
+  if(!settings)return [];
   if(!explorationMetrics.listingCounts?.providerViews)return ['みんトレ出品数・計算モジュール読込不成立'];
   if(state.verifiedListingStatus!=='ready')return ['みんトレ出品数・'+(state.verifiedListingStatus==='failed'?'読込失敗':'読込待ち')];
   const views=verifiedListingViews(card),model=explorationMetrics.listingCounts;
-  return [...model.reasons(views.psa10,{...state,label:'みんトレ掲載PSA10出品数'}),...model.reasons(views.raw,{listingCurrentMin:state.rawListingCurrentMin,listingCurrentMax:state.rawListingCurrentMax,listingMeanMin:state.rawListingMeanMin,listingMeanMax:state.rawListingMeanMax,listingMean75Min:state.rawListingMean75Min,listingMean75Max:state.rawListingMean75Max,listingMean200Min:state.rawListingMean200Min,listingMean200Max:state.rawListingMean200Max,label:'みんトレ掲載美品出品数'})];
+  return [...model.reasons(views.psa10,settings.psa10),...model.reasons(views.raw,settings.raw)];
 }
 function verifiedListingPanel(card,compact=false) {
   const views=verifiedListingViews(card),m=explorationMetrics.listingCounts,status=state.verifiedListingStatus;

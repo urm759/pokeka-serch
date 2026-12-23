@@ -62,6 +62,7 @@ on:
       - '.github/workflows/yuyutei-product-evidence.yml'
       - 'work/search_runtime_probe.js'
       - 'work/test_search_runtime_state.js'
+      - 'work/test_settings_pass.js'
       - 'work/test_post_publication_recovery.js'
       - 'work/watch_update_health.js'
       - 'index.html'
@@ -153,6 +154,7 @@ jobs:
           node work/test_update_publication.js
           node work/test_daily_finalize_once.js
           node work/test_search_runtime_state.js
+          node work/test_settings_pass.js
           node work/test_observation75_migration.js
           node work/test_psa10_listing_counts.js
           node work/test_mintore_listing_observations.js
