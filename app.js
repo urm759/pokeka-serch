@@ -4466,9 +4466,11 @@ function catalogIndexMatches(scope, query = "", lookup = false) {
 }
 
 // Owner 2026-12-24: 英語版 and other foreign editions are left out of search and lists. Their data stays, and a
-// direct link to one still opens. Two 台湾版 rows are stored as Japanese, so the name is read as well.
+// direct link to one still opens. Two 台湾版 rows are stored as Japanese, so the name is read as well. 【日本語版】
+// must not match. 54 rows numbered like [236/204•JA•14] are Disney Lorcana, not Pokemon, and are left out too.
 function isForeignEdition(card) {
-  return Boolean(card?.language && card.language !== "ja") || /【[^】]*(?:語版|台湾版|海外版)[^】]*】/.test(card?.name || "");
+  const name = card?.name || "";
+  return Boolean(card?.language && card.language !== "ja") || /【[^】]*(?:台湾版|海外版|(?<!日本)語版)[^】]*】/.test(name) || /•[A-Z]{2}•\d/.test(name);
 }
 
 async function loadCatalogEntries(entries, { query = false } = {}) {
