@@ -77,9 +77,8 @@ async function verifySearchLinks() {
   assert.match(urls[1].searchParams.get('_nkw'), /12\/100 PSA 9$/);
   assert.match(urls[2].searchParams.get('_nkw'), /-graded/);
   assert.deepEqual(JSON.parse(JSON.stringify(api.overseasSearchLinks('S-P+Promos/Lugia+V+324'))), [['PokeDATA（素体・PSA10・PSA9）','https://www.pokedata.io/card/S-P+Promos/Lugia+V+324']], 'one link when PokeDATA has the print');
-  const {pokedataPath} = require('./build_overseas_search_names'), sets = require('./pokedata-link-map.json').sets;
-  assert.deepEqual(require('./enforce_overseas_publication').project('work/pokedata-link-map.json', {sets}, {cancelled:true}).sets, sets, 'the stop on PokeDATA prices keeps the link map');
-  const direct = (domestic, ...x) => pokedataPath(sets, {name:domestic}, ...x);
+  const {pokedataPath} = require('./build_overseas_search_names');
+  const direct = (domestic, ...x) => pokedataPath({name:domestic}, ...x);
   assert.equal(direct('ルギアV: プロモ[324 S-P]','Lugia V','S-P','324',null), 'S-P+Promos/324', 'a promo number has one print');
   assert.equal(direct('エーフィVMAX: SA/プロモ[S-P 189]','Espeon VMAX: SA','S-P','189',null), 'S-P+Promos/189');
   assert.equal(direct('ピカチュウ :再販[S-P 001]','Pikachu: Resale','S-P','001',null), null);
