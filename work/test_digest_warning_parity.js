@@ -84,6 +84,8 @@ const dataLists = {
   'profiles[].lost':'lost',
   'profiles[].entry.recentDepartures':'recent',
   'storeSheet.rows':['store-near','store-far'],
+  // The headline only explains why these candidates are not on the sheet; their own candidate rows carry the warnings.
+  'storeSheet.missing':null,
   'aiPicks.picks':'ai-picks',
   'aiPicks.waits':'ai-picks', // Waits are only shown if the sheet cap puts them in recommendations.
   'bottomWatch.cards':'bottom-watch',
@@ -189,7 +191,8 @@ function fixture(variant) {
     ],
     challengeBaseline:[{id:'user-value',challenge:{candidates:[{id,name}]}},{id:'user-priority',challenge:{candidates:[]}}],
     marketCandidateHistory:stock ? [{date:'2026-12-18',ids:{'user-value':[id]}}] : [],
-    storeSheet:{rows:[{...row, buy:stock||oneShop?null:12000, cap:noLimit||oneShop?null:20000, psa10:100000, reach:!far,
+    storeSheet:{missing:[{id, name, profile:'user-value', line:5500, minimumBuy:5934, reason:'below-minimum'}],
+      rows:[{...row, buy:stock||oneShop?null:12000, cap:noLimit||oneShop?null:20000, psa10:100000, reach:!far,
       caution:far?0:14000, limits:plan.limits, plans:[plan], singleSource:evidence,
       risks:['サイト判定は見送り','条件から外れかけ（境目）']}]},
     aiPicks:{picks:[{...row, plan:'value', group:'up', groupLabel:'値上がり後', rate:0.6}]},
