@@ -142,6 +142,16 @@ function missingCandidates(profiles, profileLimits, rows) {
   });
 }
 
+// In stock at a shop now, between a plan's lowest buy price and its ギリギリライン. `since` is the first digest that said so
+// (unknown for rows without an earlier digest to compare), so the page can point out what became buyable in the last day.
+function buyableNow(shopNow, plans, risks, previous, at) {
+  const fits = shopNow && !risks.includes('サイト判定は見送り') ?
+    plans.filter(p => p.limits?.stress > 0 && shopNow.price <= p.limits.stress && shopNow.price >= (p.minimumBuy || 0)) : [];
+  if (!fits.length) return null;
+  const since = previous?.buyNow ? previous.buyNow.since : previous && Object.hasOwn(previous, 'shopNow') ? at || null : null;
+  return {plans: fits.map(p => p.plan), since: since || null, ...(since && at && Date.parse(at) - Date.parse(since) < DAY && {fresh: true})};
+}
+
 function assemble(root, digest, profileLimits = new Map(), previousSheet, previousDate) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
@@ -271,9 +281,10 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     // Owner 12-23 ("where else could it be cheap"): the cheapest shop in stock now, also when the online cap is empty,
     // and how often the last 30 days reached today's highest ギリギリライン. Display only.
     const offer = shopPrices.rows?.[r.id], line = Math.max(0, ...plans.map(p => p.limits?.stress || 0));
-    const shopNow = offer?.price > 0 ? {price: offer.price, store: offer.source, at: offer.at} : null;
+    const shopNow = offer?.price > 0 ? {price: offer.price, store: offer.source, at: offer.at, ...(offer.url && {url: offer.url})} : null;
+    const buyNow = buyableNow(shopNow, plans, risks, previousRows.get(r.id), digest.generatedAt);
     const low30 = shopPrices.rows && !(shopNow?.price <= line) ? shopPriceLows.summary(shopPrices.lows, r.id, line, digest.date) : null;
-    return { ...r, ...(shopPrices.rows && {shopNow}), ...(low30 && {low30}), limits: primary.limits, plans, risks, psa9, psa10,
+    return { ...r, ...(shopPrices.rows && {shopNow}), ...(buyNow && {buyNow}), ...(low30 && {low30}), limits: primary.limits, plans, risks, psa9, psa10,
       ...(singleSourcePlans.length && {singleSource: singleSourcePlans[0].singleSource}),
       ...(singleSourceAdded && {singleSourceAdded: true}),
       ...(plans.every(p => p.storeOnly) && {storeOnly: plans.map(p => p.storeOnly).sort((a, b) => a.offPct - b.offPct)[0]}),
@@ -298,4 +309,4 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, assemble, missingCandidates, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };
+module.exports = { build, assemble, buyableNow, missingCandidates, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };
