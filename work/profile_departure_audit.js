@@ -165,6 +165,10 @@ const HISTORY_STORAGE_ADAPTERS = {
   ],
   "work/build_psa10_period_statistics.js": [
     [
+      "const parseDayTime = value => {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value))) return NaN;\n  const stamp = Date.parse(value + 'T00:00:00Z');\n  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === value ? stamp : NaN;\n};\nconst dayStamps = new Map(); // the same few hundred days are asked millions of times\nconst dayTime = value => {\n  let stamp = dayStamps.get(value);\n  if (stamp === undefined) dayStamps.set(value, stamp = parseDayTime(value));\n  return stamp;\n};\n",
+      "const dayTime = value => {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value))) return NaN;\n  const stamp = Date.parse(value + 'T00:00:00Z');\n  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === value ? stamp : NaN;\n};\n"
+    ],
+    [
       "const { readHistory } = require('./history_partitions');\n",
       ""
     ],

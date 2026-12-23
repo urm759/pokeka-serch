@@ -19,7 +19,13 @@ const RULE = {
 };
 const GROUP_LABEL = { down: '30日で大きく下げた後', flat: '30日の動きが小さい', up: '30日で大きく上げた後' };
 
-const day = d => Math.floor(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') / 864e5);
+const dayNumbers = new Map();
+const day = d => {
+  const key = String(d).slice(0, 10);
+  let value = dayNumbers.get(key);
+  if (value === undefined) dayNumbers.set(key, value = Math.floor(Date.parse(key + 'T00:00:00Z') / 864e5));
+  return value;
+};
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 function rowAt(rows, t, tolerance) { let best = null; for (const r of rows) { const d = day(r[0]); if (d <= t && d >= t - tolerance) best = r; } return best; }
 function group(change) { if (change == null || !Number.isFinite(change)) return null; return change <= -RULE.bigMovePct / 100 ? 'down' : change >= RULE.bigMovePct / 100 ? 'up' : 'flat'; }

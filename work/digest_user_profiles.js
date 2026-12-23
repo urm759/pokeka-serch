@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 const { load } = require('./audit_search_profit_consistency');
 const { cardFacts } = require('./profile_candidate_evidence');
 const listings = require('../psa10-listing-counts');
@@ -202,11 +201,14 @@ function refreshTarget(reasons) {
 function build(root, at, baseline, reportPrices) {
   // Release each search's card graph before loading the next plan.
   const {profiles: definitions} = readInputs(root);
-  return definitions.map(profile => JSON.parse(execFileSync(process.execPath, [__filename], {
-    cwd: root, encoding: 'utf8', input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
+  const results = require('./parallel_workers').runAll(definitions.map(profile => ({args: [__filename], cwd: root,
+    input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
       reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan')), includeHoldings: true}),
-    maxBuffer: 16 * 1024 * 1024, timeout: 180000
-  })));
+    maxBuffer: 16 * 1024 * 1024, timeout: 180000})), {cwd: root});
+  return results.map((result, index) => {
+    if (result.error || result.status !== 0) throw Error(`Digest profile ${definitions[index].id} failed: ${String(result.error?.message || result.stderr || result.status).slice(-1200)}`);
+    return JSON.parse(result.stdout);
+  });
 }
 
 if (require.main === module) {
