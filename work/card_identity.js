@@ -41,11 +41,11 @@ function extractVariant(value, explicit = "") {
   if (/マスターボールミラー|マスボ(?:ミラー)?/i.test(text)) return "master-ball-mirror";
   if (/モンスターボールミラー|モンボ(?:ミラー)?/i.test(text)) return "monster-ball-mirror";
   if (/SAR\s*仕様/i.test(text)) return "sar-style";
-  if (/ミラー/i.test(text)) return "mirror";
+  if (/(?<!ドー)ミラー/i.test(text)) return "mirror"; // not the Pokémon ドーミラー
   if (/旧裏/i.test(text)) return "old-back";
   if (/アンリミ/i.test(text)) return "unlimited";
   if (/未開封/i.test(text)) return "sealed";
-  if (/エラー/i.test(text)) return /修正版/i.test(text) ? "error-corrected" : "error";
+  if (/(?<!カポ)エラー/i.test(text)) return /修正版/i.test(text) ? "error-corrected" : "error";
   if (/メタルカード/i.test(text)) return "metal";
   if (/(?:^|[^A-Z0-9])1ED(?:[^A-Z0-9]|$)/i.test(text)) return "first-edition";
   if (/プロモ|PROMO|(?:^|\s)[A-Z0-9-]+-P(?:\s|\]|$)/i.test(text)) return "promo";
@@ -68,7 +68,7 @@ function extractCardName(value) {
     const rarityPattern = new RegExp(`(?:[\\s:：])${rarity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[\\s:：]|$)`, "i");
     text = text.replace(rarityPattern, " ");
   }
-  return normalizeToken(text.replace(/(?:マスター|モンスター)ボールミラー|ミラー|1ED|旧裏|アンリミ|プロモ/gi, ""));
+  return normalizeToken(text.replace(/(?:マスター|モンスター)ボールミラー|(?<!ドー)ミラー|1ED|旧裏|アンリミ|プロモ/gi, ""));
 }
 
 function canonicalIdentity(card) {
@@ -122,7 +122,7 @@ function variantFrom(value) {
   const variants = [];
   if (/マスターボール|master\s*ball/.test(source)) variants.push("masterball");
   else if (/モンスターボール|monster\s*ball|poke\s*ball/.test(source)) variants.push("monsterball");
-  else if (/ミラー|mirror/.test(source)) variants.push("mirror");
+  else if (/(?<!ドー)ミラー|mirror/.test(source)) variants.push("mirror");
   if (/(?:^|[^a-z])sa(?:[^a-z]|$)|スペシャルアート/.test(source)) variants.push("sa");
   if (/1\s*ed|1st/.test(source)) variants.push("1ed");
   if (/プロモ|promo|[a-z0-9]+-p/.test(source)) variants.push("promo");
@@ -140,7 +140,7 @@ function extractIdentity(input) {
   const rarity = rarityFrom(input?.rarity || source);
   const variant = variantFrom(`${input?.variant || ""} ${source}`);
   const setTitle = normalizeText((source.match(/[（(](?:拡張パック|強化拡張パック|ハイクラスパック|プロモーションカード|スターター|構築済み)[「"]?([^」")]+)[」"]?[）)]/) || [])[1]);
-  const baseName = normalizeText(source.replace(/\[[^\]]+\]/g, " ").replace(/[<{][^>}]+[>}]?/g, " ").replace(/[（(].*?[）)]/g, " ").replace(/(?:MUR|SAR|CSR|CHR|UR|HR|SR|AR|RRR|RR|PROMO|H|S|R|U|C)(?=\s|:|$)/gi, " ").replace(/(?:1\s*ED|1ST|マスターボールミラー|ミラー|エラー修正版|エラー版)/gi, " "));
+  const baseName = normalizeText(source.replace(/\[[^\]]+\]/g, " ").replace(/[<{][^>}]+[>}]?/g, " ").replace(/[（(].*?[）)]/g, " ").replace(/(?:MUR|SAR|CSR|CHR|UR|HR|SR|AR|RRR|RR|PROMO|H|S|R|U|C)(?=\s|:|$)/gi, " ").replace(/(?:1\s*ED|1ST|マスターボールミラー|(?<!ドー)ミラー|エラー修正版|エラー版)/gi, " "));
   const strictKey = setCode && cardNumber ? [setCode, cardNumber, rarity, variant].join("|") : "";
   return { setCode, cardNumber, baseName, rarity, setTitle, variant, strictKey };
 }
