@@ -971,6 +971,11 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   function staysSingleSource(row,p){return !!row?.plans?.some(function(plan){return plan.singleSource&&'user-'+plan.plan===p.id;});}
   function lastListed(date){return '（'+date.slice(5).split('-').map(Number).join('/')+'まで載っていた）';}
   // The front-page lines: market, the owner's plans, new cards and warnings, each with a word, not color alone.
+  function missingReason(c){
+    return c.reason==='below-minimum'?'ギリギリライン '+yen(c.line)+' が買値の下限 '+yen(c.minimumBuy)+' より低い':
+      c.reason==='no-line'?'ギリギリラインが出せない':
+      c.reason==='conditions'?'ギリギリラインで買っても条件に届かない':'ギリギリラインを確かめられない';
+  }
   function headlineHtml(d,own,gained,sheetRows,sourceNote,held,plansByCard){
     var m=d.market,lines=[],sign=function(n){return n>0?'+'+n:String(n);};
     var headName=function(c,p,list){
@@ -998,7 +1003,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var diff=p.previousCount==null?null:p.count-p.previousCount;
       var label={'user-priority':'P','user-value':'V'}[p.id]||planName(p);
       return esc(label)+' '+p.count+(diff?'（'+sign(diff)+'）':'');
-    }).join(' ／ ')+'</li>');
+    }).join(' ／ ')+changeLine((d.storeSheet?.missing||[]).map(function(c){
+      var p=own.find(function(x){return x.id===c.profile;});
+      return nameHtml(c,p)+(p?' <small>'+esc(planName(p))+'</small>':'')+'（'+missingReason(c)+'）';
+    }),'候補だが早見表に無い','info')+'</li>');
     var added=[],back=[],returned=new Set();
     if(gained.size){
       gained.forEach(function(plans){

@@ -102,8 +102,11 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       holdings.cards[c.id] = holdingsModel.cardEconomics(api, c, reasons);
       if (c.psa10 >= 10000) holdings.search.push(c.id);
     }
-    if (!reasons.length || challenge.has(c) || checkedReportPrice)
-      storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+    if (!reasons.length || challenge.has(c) || checkedReportPrice) {
+      const lines = storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+      // Without a buy line the card leaves the sheet; keep the unchecked line so the digest can say why.
+      if (!(lines.stress > 0)) lines.uncheckedStress = api.threeLineLimits(c).stress ?? null;
+    }
     if (reasons.length && /^user-/.test(profile.id)) {
       const entry = storeSheetSingleSource(api, c, searchReasons, listingReasons, atPrice, options.now);
       if (entry) storeSheetSingleSources.push(entry);
