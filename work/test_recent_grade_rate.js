@@ -80,6 +80,10 @@ const data = { source: 'GemRate', grader: 'PSA', cards: { [id]: r, 'only-gemrate
 }
 { // The page applies it right after loading, before the first search.
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert(!/old\.rate\.toFixed/.test(app), 'the old official rate is shown as saved, not mixed');
+  assert(app.includes('(old.savedRate??old.rate).toFixed(1)'));
+  assert.match(fs.readFileSync(path.join(__dirname, 'build_market_backtest.js'), 'utf8'),
+    /gemRateModel\.applyGradeRates\(officialData\.cards \|\| \{\}, gemRate\);/, 'the daily prediction record uses the same rate');
   assert.match(app, /state\.gemrateSupply = gemRateSupplyWindows\(gemrateData\);\r?\n\s*applyRecentGradeRates\(state\.psaPopulation, gemrateData\);/);
 }
 console.log('PASS recent PSA10 rate: mix, guards, display values and daily-job parity');

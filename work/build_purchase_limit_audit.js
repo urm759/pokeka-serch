@@ -96,10 +96,11 @@ state.snkrRawFlipMeta = sourceFiles.snkrRaw;
 state.psaPopulation = sourceFiles.psa.cards || {};
 // Historical app revisions may predate the GemRate window calculation.
 const gemRateSupplyWindows = vm.runInContext("typeof gemRateSupplyWindows === 'function' ? gemRateSupplyWindows : null", context);
-if (gemRateSupplyWindows) state.gemrateSupply = gemRateSupplyWindows(read("data/gemrate-reference-summary.json"));
+const gemrateData = gemRateSupplyWindows ? read("data/gemrate-reference-summary.json") : null;
+if (gemRateSupplyWindows) state.gemrateSupply = gemRateSupplyWindows(gemrateData);
 // The same PSA10 rate as the page. Historical app revisions before 2026-12-23 use the saved official rate.
 const applyRecentGradeRates = vm.runInContext("typeof applyRecentGradeRates === 'function' ? applyRecentGradeRates : null", context);
-if (applyRecentGradeRates) applyRecentGradeRates(state.psaPopulation, read("data/gemrate-reference-summary.json"));
+if (applyRecentGradeRates) applyRecentGradeRates(state.psaPopulation, gemrateData);
 state.marketResearch = read("data/market-research-summary.json");
 state.returnCalibration = read("data/return-horizon-calibration.json");
 state.floorCalibration = !process.argv?.includes("--verify") || recordedAudit.settings?.floorModelVersion

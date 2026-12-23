@@ -317,6 +317,8 @@ function main({ deferLimitForecasts = false } = {}) {
   const settings = standardSettings(services, Date.parse(updatedAt + 'T23:59:59+09:00'));
   const { calibration, temperature } = buildFloorCalibration(cards, updatedAt, services, isHistoryExcluded, marketHistory);
   const gemRate = readJson(path.join(ROOT, "data", "gemrate-reference-summary.json"), {});
+  // New snapshots record the same PSA10 rate as the profits (recent cards mixed in, 2026-12-23).
+  gemRateModel.applyGradeRates(officialData.cards || {}, gemRate);
 
   let history = readJson(HISTORY_PATH, {});
   if (history.version !== HISTORY_VERSION || !history.cards || typeof history.cards !== "object") history = { version: HISTORY_VERSION, schema: HISTORY_SCHEMA, cards: {} };
