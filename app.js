@@ -647,6 +647,19 @@ function isSiteLookupUrl(value) {
   return Boolean(value) && [...new URL(value).searchParams.keys()].every(key => key === 'q');
 }
 let siteLookupMode = isSiteLookupUrl(initialSearchUrl);
+// One-shop purchase price: on by default when the search is simply opened (owner decision 2026-12-24). A link that
+// carries conditions still means what it says, so the formal conditions stay at two shops. Only the owner's own
+// switch is remembered; the value saved while a condition link was open is not a choice.
+let singleShopChoice = null;
+function singleShopSetting(url, saved = null) {
+  if (url.searchParams.has('oneShopBuy')) return url.searchParams.get('oneShopBuy') === '1';
+  if (![...url.searchParams.keys()].every(key => ['q', 'card', 'catalog'].includes(key))) return false;
+  return singleShopChoice ?? (typeof saved?.singleShopBuyChosen === 'boolean' ? saved.singleShopBuyChosen : true);
+}
+function savedSingleShopChoice() {
+  if (urlOnlySearch()) return null;
+  try { return JSON.parse(localStorage.getItem(QUICK_FILTER_STORAGE_KEY) || '{}'); } catch { return null; }
+}
 function urlOnlySearch() { return new URL(window.location.href).searchParams.get('savedFilters') === 'ignore'; }
 function searchResultStatus(phase, error = null) {
   searchRuntime.phase = phase;
@@ -4098,7 +4111,7 @@ function restoreQuickFilters(sourceUrl = new URL(window.location.href), migrate 
     if (!url.searchParams.has("psa9Cost5") && typeof saved.psa9CostWithin5 === "boolean") document.getElementById("psa9CostWithin5Input").checked = saved.psa9CostWithin5;
     if (!url.searchParams.has("bbRatioRef") && typeof saved.buybackRatioReference === "boolean") document.getElementById("buybackRatioReferenceInput").checked = saved.buybackRatioReference;
     if (!url.searchParams.has("fleaFallback") && typeof saved.marketplaceFallback === "boolean" && document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = saved.marketplaceFallback;
-    if (!url.searchParams.has("oneShopBuy") && typeof saved.singleShopBuy === "boolean" && document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = saved.singleShopBuy;
+    if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = singleShopSetting(sourceUrl, saved);
     if (!url.searchParams.has("stockWatch") && typeof saved.stockWatchReference === "boolean" && document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = saved.stockWatchReference;
     if (!url.searchParams.has("candidateBoundary") && typeof saved.candidateBoundary === "boolean" && document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = saved.candidateBoundary;
     if (!url.searchParams.has("psa9AboveGuide") && typeof saved.psa9AboveGuide === "boolean") document.getElementById("psa9AboveGuideInput").checked = saved.psa9AboveGuide;
@@ -4180,6 +4193,7 @@ function saveQuickFilters(share = true) {
       currentMarketCapMin: state.currentMarketCapMin, currentMarketManualPrice: state.currentMarketManualPrice,
       calculationBuyMode:state.calculationBuyMode,legacyBuyComparisonMode:state.legacyBuyComparisonMode,profitSearchBasis: state.profitSearchBasis, includePeriodReference: state.includePeriodReference,
       purchaseBelowCurrentCap: state.purchaseBelowCurrentCap, storeNearCap: state.storeNearCap, psa9AboveGuide:state.psa9AboveGuide,psa9CostWithin5:state.psa9CostWithin5,buybackRatioReference:state.buybackRatioReference,marketplaceFallback:state.marketplaceFallback,singleShopBuy:state.singleShopBuy,
+      ...(singleShopChoice === null ? {} : {singleShopBuyChosen: singleShopChoice}),
       stockWatchReference: state.stockWatchReference,
       candidateBoundary: state.candidateBoundary,
       dropGuard: state.dropGuard,
@@ -4573,6 +4587,7 @@ function migrateQuickSearchMode(url) {
 }
 function readUrl() {
   const filterUrl = new URL(window.location.href);
+  const singleShop = singleShopSetting(filterUrl, savedSingleShopChoice());
   const dropGuardInput = document.getElementById("dropGuardInput");
   if (dropGuardInput && filterUrl.searchParams.has("dropGuard")) dropGuardInput.value = dropGuardMode(filterUrl.searchParams.get("dropGuard"));
   capturePageBuyBasisOverrides(filterUrl.searchParams);
@@ -4605,7 +4620,7 @@ function readUrl() {
   if(filterUrl.searchParams.has("psa9Cost5")) document.getElementById("psa9CostWithin5Input").checked=filterUrl.searchParams.get("psa9Cost5")==="1";
   if(filterUrl.searchParams.has("bbRatioRef")) document.getElementById("buybackRatioReferenceInput").checked=filterUrl.searchParams.get("bbRatioRef")==="1";
   if(document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked=filterUrl.searchParams.get("fleaFallback")==="1";
-  if(document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked=filterUrl.searchParams.get("oneShopBuy")==="1";
+  if(document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked=singleShop;
   const stockWatchInput = document.getElementById("stockWatchReferenceInput");
   if (stockWatchInput && filterUrl.searchParams.has("stockWatch")) stockWatchInput.checked = filterUrl.searchParams.get("stockWatch") === "1";
   const candidateBoundaryInput = document.getElementById("candidateBoundaryInput");
@@ -10358,7 +10373,7 @@ els.resetFiltersBtn.addEventListener("click", () => {
   document.getElementById("currentMarketManualPriceInput").value = "";
   document.getElementById("buybackRatioReferenceInput").checked = false;
   if (document.getElementById("marketplaceFallbackInput")) document.getElementById("marketplaceFallbackInput").checked = false;
-  if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = false;
+  if (document.getElementById("singleShopBuyInput")) document.getElementById("singleShopBuyInput").checked = singleShopChoice = true;
   if (document.getElementById("stockWatchReferenceInput")) document.getElementById("stockWatchReferenceInput").checked = false;
   if (document.getElementById("candidateBoundaryInput")) document.getElementById("candidateBoundaryInput").checked = false;
   els.psa9RatioMinInput.value = "";
@@ -10499,7 +10514,7 @@ document.getElementById("psa9AboveGuideInput")?.addEventListener("change",syncFr
 document.getElementById("psa9CostWithin5Input")?.addEventListener("change",syncFromUI);
 document.getElementById("buybackRatioReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("marketplaceFallbackInput")?.addEventListener("change",syncFromUI);
-document.getElementById("singleShopBuyInput")?.addEventListener("change",syncFromUI);
+document.getElementById("singleShopBuyInput")?.addEventListener("change",event=>{singleShopChoice=event.target.checked;syncFromUI(event);});
 document.getElementById("stockWatchReferenceInput")?.addEventListener("change",syncFromUI);
 document.getElementById("candidateBoundaryInput")?.addEventListener("change",syncFromUI);
 for (const [,field] of explorationFields) document.getElementById(field+'Input')?.addEventListener('input',syncFromUI);
