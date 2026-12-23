@@ -220,7 +220,7 @@ async function run() {
   assert.equal(first.elements['checked-count'].textContent, '（1枚）');
   const singleRow = first.elements['checked-list'].children[0];
   assert.equal(singleRow.children[0].tagName, 'A');
-  assert.equal(singleRow.children[0].textContent, 'マリィ（マリィの練習） S-P 140');
+  assert.equal(singleRow.children[0].textContent, 'マリィ（マリィの練習） プロモ S-P 140');
   assert.equal(singleRow.children[0].href, '#sheet-' + candidate);
   assert.equal(singleRow.children.find(child => child.className === 'check-line').textContent.trim(), 'ギリギリライン ¥7,000');
   await first.advance(999);
@@ -314,7 +314,7 @@ async function run() {
   await disabled.toggle(disabled.buttons(multiPlan)[0]);
   const multiRow = disabled.elements['checked-list'].children.find(row => row.children[0].href === '#sheet-' + multiPlan);
   assert.ok(multiRow);
-  assert.equal(multiRow.children[0].textContent, 'ムサシとコジロウ 062/054');
+  assert.equal(multiRow.children[0].textContent, 'ムサシとコジロウ SR 062/054');
   assert.equal(multiRow.children.find(child => child.className === 'check-line').textContent.trim(),
     'ギリギリライン プライオリティ ¥32,400 ／ バリュー ¥30,000');
   await disabled.toggle(disabled.buttons(multiPlan)[0]);
@@ -362,15 +362,22 @@ async function run() {
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
 
-// Owner 12-21: the ticked list shows only the card name and its number.
+// Owner 12-21: the ticked list shows only the card name and its number. Owner 12-23: and its rarity.
 {
   const assertName = require('node:assert/strict');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'digest.html'), 'utf8');
   const checkName = new Function(html.match(/function checkName\(full\)\{[\s\S]*?\n  \}/)[0] + ';return checkName;')();
-  assertName.equal(checkName('ニンフィアVMAX CSR[S8b 232/184]'), 'ニンフィアVMAX 232/184');
-  assertName.equal(checkName('マリィ（マリィの練習）: プロモ[S-P 140]'), 'マリィ（マリィの練習） S-P 140');
-  assertName.equal(checkName('ビクティニ P [SV-P 288](プロモーションカード「とても長い説明」)'), 'ビクティニ SV-P 288');
-  assertName.equal(checkName('ミュウV SR: SA[S8 106/100]'), 'ミュウV 106/100');
-  assertName.equal(checkName('別端末のカード'), '別端末のカード');
+  for (const [full, shown] of [
+    ['ニンフィアVMAX CSR[S8b 232/184]', 'ニンフィアVMAX CSR 232/184'],
+    ['ゼクロムex BWR [SV11B 174/086](拡張パック「ブラックボルト」)', 'ゼクロムex BWR 174/086'],
+    ['ミュウV SR: SA[S8 106/100]', 'ミュウV SR SA 106/100'],
+    ['マリィ（マリィの練習）: プロモ[S-P 140]', 'マリィ（マリィの練習） プロモ S-P 140'],
+    ['ビクティニ P [SV-P 288](プロモーションカード「とても長い説明」)', 'ビクティニ プロモ SV-P 288'],
+    ['カナザワのピカチュウ: プロモ (マークなし) [S-P 147]', 'カナザワのピカチュウ プロモ S-P 147'],
+    ['レックウザ: プロモ[XY-P 232/XY-P](プロモーションカード「XY-P」)', 'レックウザ プロモ 232/XY-P'],
+    ['チャンピオンズフェスティバル 2015: プロモ[XY-P](プロモーションカード「XY-P」)', 'チャンピオンズフェスティバル 2015 プロモ'],
+    ['マリィのプライド[SI 419/414]', 'マリィのプライド 419/414'],
+    ['別端末のカード', '別端末のカード'],
+  ]) assertName.equal(checkName(full), shown);
   console.log('PASS ticked list short names');
 }

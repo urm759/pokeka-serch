@@ -152,7 +152,7 @@ summary{cursor:pointer}
 .store-sheet li:has(> .sheet-body > .name > .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--key-bg);border-radius:8px;padding-left:8px;padding-right:8px}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
-.check-outside,.sheet-over-line{color:#626262}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
+.check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
@@ -262,10 +262,13 @@ summary{cursor:pointer}
     target.scrollIntoView({block:'center'});
   }
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
+  // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
   function checkName(full){
     const s=String(full||'');const m=s.match(/\[([^\]\s]+)\s+([^\]]+)\]/);
-    let name=(m?s.slice(0,m.index):s).replace(/[:：].*$/,'').trim();
-    name=name.replace(/\s+(?:C|U|R|RR|RRR|SR|SSR|SAR|AR|UR|HR|CSR|CHR|MUR|ACE|K|PR|P|TR|S|A|H)$/,'').trim();
+    const [card,...kinds]=(m?s.slice(0,m.index):s.replace(/\s*\[.*$/,'')).split(/[:：]/);
+    const kind=kinds.join(' ').replace(/[（(][^）)]*[）)]/g,'').replace(/プロモ\s+P(?=\s|$)/,'プロモ').trim();
+    let name=(card.trim()+' '+kind).replace(/\s+/g,' ').trim();
+    if(m&&/-P$/.test(m[1])&&!/プロモ/.test(kind))name=name.replace(/ PR?$/,' プロモ');
     if(!m)return name;
     return name+' '+(/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim());
   }
