@@ -2,6 +2,16 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.GemRatePopModel=api;})(typeof window!=='undefined'?window:this,function(){
   const DAYS=[7,30,75,200],DAY=86400000;
   function day(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
+  // Short stand-in for a card's long identity text in the page's own copy of the data (53-bit, cyrb53).
+  // It only has to notice that a saved row belongs to another print; the full text stays in the original file.
+  function identityMark(text){
+    let a=0xdeadbeef,b=0x41c6ce57;
+    for(const c of String(text)){const n=c.codePointAt(0);a=Math.imul(a^n,2654435761);b=Math.imul(b^n,1597334677);}
+    a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);
+    b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+    return '#'+(4294967296*(2097151&b)+(a>>>0)).toString(36);
+  }
+  function sameIdentity(saved,identityKey){return Boolean(identityKey)&&(saved===identityKey||saved===identityMark(identityKey));}
   function counts(ten,total){return Number.isSafeInteger(ten)&&Number.isSafeInteger(total)&&ten>=0&&total>0&&ten<=total;}
   function valid(row,summary){
     if(!Array.isArray(row)||row.length!==5||!counts(row[1],row[2])||day(row[3])===null)return false;
@@ -87,5 +97,5 @@
     word:rate>=high?'多め':rate<=low?'少なめ':'普通'};
   },{rateOf,baseline:{cards:rates.length,low,median,high}});
  }
- return {DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison,gradeRate,applyGradeRates};
+ return {identityMark,sameIdentity,DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison,gradeRate,applyGradeRates};
 });

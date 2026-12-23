@@ -35,7 +35,14 @@ function project(name, input, rises = null) {
     for (const row of Object.values(value.cards)) delete row.i;
     delete value.unlistedIds; delete value.duplicateIds;
   }
+  if (name === 'gemrate-reference-summary') {
+    const {identityMark} = require('../gemrate-pop-model');
+    for (const row of Object.values(value.cards || {})) row[0] = identityMark(row[0]);
+  }
   if (name === 'operational-limit-history') {
+    // The page never reads days before comparableFrom (operationalHistory in app.js); the original file keeps them.
+    if (value.comparableFrom) for (const card of Object.values(value.cards)) for (const key of Object.keys(card))
+      card[key] = card[key].filter(row => row.date >= value.comparableFrom);
     for (const card of Object.values(value.cards)) for (const rows of Object.values(card)) {
       // All caps/dates remain for smoothing. Only the latest prior day's signals
       // affect limit-change checks; full older signals remain in the detail file.

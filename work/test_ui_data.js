@@ -27,10 +27,31 @@ for (const name of SUMMARY) {
 const history = read('data/operational-limit-history.json');
 const slim = project('operational-limit-history', history);
 for (const [id, card] of Object.entries(history.cards)) for (const [condition, rows] of Object.entries(card)) {
-  const original = rows.filter(r => r.date < history.currentDataDate);
+  const original = rows.filter(r => r.date < history.currentDataDate && (!history.comparableFrom || r.date >= history.comparableFrom));
   const compact = slim.cards[id][condition].filter(r => r.date < history.currentDataDate);
   assert.deepEqual(compact.at(-1), original.at(-1), 'previous-day signals remain for quarantine checks');
   assert.deepEqual(compact.map(r=>[r.date,r.operational,r.theoretical,r.calculationVersion]), original.map(r=>[r.date,r.operational,r.theoretical,r.calculationVersion]));
+}
+{
+  // Only days the page would skip anyway are left out, and only from the page's copy.
+  const row = (date, operational) => ({date, operational, theoretical:operational, signals:{marketPrice:1}});
+  const sample = {currentDataDate:'2026-12-24', comparableFrom:'2026-12-22', cards:{a:{clean:[row('2026-12-20',1),row('2026-12-22',2),row('2026-12-23',3),row('2026-12-24',4)]}}};
+  const page = project('operational-limit-history', sample).cards.a.clean;
+  assert.deepEqual(page.map(r => [r.date, r.operational, Boolean(r.signals)]), [['2026-12-22',2,false],['2026-12-23',3,true],['2026-12-24',4,true]]);
+  assert.equal(sample.cards.a.clean.length, 4);
+  delete sample.comparableFrom;
+  assert.equal(project('operational-limit-history', sample).cards.a.clean.length, 4);
+}
+{
+  const {identityMark, sameIdentity} = require('../gemrate-pop-model');
+  const full = read('data/gemrate-reference-summary.json').cards, page = project('gemrate-reference-summary', {cards:full}).cards;
+  for (const [id, row] of Object.entries(full)) {
+    assert.deepEqual(page[id].slice(1), row.slice(1), id + ' keeps every count, date and link');
+    assert(sameIdentity(page[id][0], row[0]) && sameIdentity(row[0], row[0]), id);
+  }
+  assert.equal(new Set(Object.values(full).map(row => identityMark(row[0]))).size, new Set(Object.values(full).map(row => row[0])).size, 'no two prints share a mark');
+  assert(!sameIdentity(identityMark('M2|110|A'), 'M2|110|B'));
+  assert(!sameIdentity(undefined, undefined) && !sameIdentity('', ''));
 }
 const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const pop=read('data/psa-population-summary.json'),compactPop=project('psa-population-summary',pop);
