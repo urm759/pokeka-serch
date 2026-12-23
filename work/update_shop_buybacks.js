@@ -101,7 +101,7 @@ const SHOPS = [
     }, readJson(path.join(ROOT, 'data/pokemon-cards.json'), [])),
   },
   {
-    id: 'avereel-mail', name: 'アヴィリール郵送', fulfilment: 'mail', dailyOnly: true, open: require('./avereel').open,
+    id: 'avereel-mail', name: 'アヴィリール郵送', fulfilment: 'mail', dailyOnly: true, due: require('./avereel').due,
     url: require('./avereel').URL, acceptanceUrl: require('./avereel').URL,
     conditions: '郵送のみ・毎日19時まで。当日中に追跡番号つきで発送した分だけ掲載額。買取表の画像の金額が優先・到着後査定',
     fetchItems: async () => require('./avereel').parse(await require('./daily_shop_access').readPage('avereel-mail'),
@@ -714,11 +714,11 @@ async function main({ rebuildSaved = false } = {}) {
       continue;
     }
     const review=previousSummary.shops?.[shop.id];
-    if (shop.dailyOnly && (process.env.NEW_SHOPS_DAILY !== '1' || permission?.status !== 'public-page')) continue;
+    // A shop with its own clock may be read by whichever scheduled run comes first in its hours.
+    if (shop.dailyOnly && ((!shop.due && process.env.NEW_SHOPS_DAILY !== '1') || permission?.status !== 'public-page')) continue;
     const now = Date.now();
-    // Outside reception hours the list may be gone, so the one daily request is kept for a later run.
-    if (shop.open && !shop.open(now)) {
-      console.log(JSON.stringify({shopId:shop.id,status:'outside-reception-hours',attempted:0}));
+    if (shop.due && !shop.due(review, now)) {
+      console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,reason:'受付時間外、または本日取得済み'}));
       continue;
     }
     const slot = shop.slotsJst && bankSlots.slotAt(now);
@@ -738,7 +738,7 @@ async function main({ rebuildSaved = false } = {}) {
       console.log(JSON.stringify({shopId:shop.id,status:'adapter-recheck-not-due',lastSuccess:review?.lastSuccess||null,attempted:0,reason:shop.dailyOnly ? '日本時間で本日取得試行済み' : '既存の期限前更新と2時間再試行間隔。日付だけで終日skipしない'}));
       continue;
     }
-    if (shop.dailyOnly) {
+    if (shop.dailyOnly && !shop.due) {
       try {
         if (!await require('./daily_shop_access').claim(shop.id, Date.now())) continue;
       } catch (error) {
@@ -1119,6 +1119,7 @@ if (require.main === module) main({rebuildSaved:process.argv.includes('--rebuild
 });
 function adapterRefreshDue(shop,review,now=Date.now(),config={}){
   if (shop.slotsJst) return bankSlots.due(review,now);
+  if (shop.due) return shop.due(review, now);
   if (shop.dailyOnly) return require('./daily_shop_access').due(review?.lastAttempt, now);
   if(!shop.adapterVersion||shop.adapterVersion!==review?.adapterVersion)return true;
   const success=Date.parse(review.lastSuccess),attempt=Date.parse(review.lastAttempt);

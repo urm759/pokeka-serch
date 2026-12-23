@@ -43,12 +43,18 @@ test('a closed, empty or changed page stops before replacing saved prices', () =
   assert.throws(() => avereel.parse(page([row('BOX', {kind:'BOX'})]), cards), e => e.emptyListing === true);
 });
 
-test('one request a day, only while reception is open', async () => {
-  for (const [time, open] of [['05:12',false], ['10:59',false], ['11:00',true], ['17:40',true], ['18:29',true], ['18:30',false], ['19:05',false]])
-    assert.equal(shop.open(jst(time)), open, time);
-  assert.equal(shop.dailyOnly, true);
-  assert(!adapterRefreshDue(shop, {lastAttempt:new Date(jst('11:30')).toISOString()}, jst('17:40')));
-  assert(adapterRefreshDue(shop, {lastAttempt:new Date(jst('17:40')).toISOString()}, jst('11:30', '24')));
+test('one good reading a day from 13:30, and a second try only after a failure', async () => {
+  const iso = (...a) => new Date(jst(...a)).toISOString();
+  for (const [time, open] of [['05:12',false], ['13:29',false], ['13:30',true], ['17:40',true], ['18:29',true], ['18:30',false], ['19:05',false]])
+    assert.equal(adapterRefreshDue(shop, undefined, jst(time)), open, time);
+  const good = {lastAttempt:iso('14:05'), lastSuccess:iso('14:05')};
+  assert(!adapterRefreshDue(shop, good, jst('17:40')));
+  assert(adapterRefreshDue(shop, good, jst('13:40', '24')));
+  const failed = {lastAttempt:iso('14:05'), lastSuccess:iso('14:05', '22')};
+  assert(!adapterRefreshDue(shop, failed, jst('16:20')));
+  assert(adapterRefreshDue(shop, failed, jst('17:40')));
+  const priority = require('node:fs').readFileSync(require('node:path').join(__dirname, 'run_priority_price_refresh.js'), 'utf8');
+  assert.match(priority, /if \(avereelOnly\) run\('work\/update_shop_buybacks\.js',\[\],\{\.\.\.env,SHOP_BUYBACK_SOURCE_ONLY:'avereel-mail'\},'source'\)/);
   let calls = 0;
   const now = () => jst('17:40');
   const fetchImpl = async (url, options) => { calls++; assert.equal(url, avereel.URL); assert.equal(options.redirect, 'manual'); assert(!options.method); return new Response(page([row('ミュウex（205/165）')])); };

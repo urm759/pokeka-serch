@@ -2,12 +2,18 @@
 const {resolve} = require('./cardshop151');
 
 const URL = 'https://script.google.com/macros/s/AKfycbzxJ8Cr4pFk2wCVvhCZ31iAVi3NSu_ZBq6m1oqCh_D6DpZSZ8-X8-WomyuLE7Tg-n1T/exec';
-// Owner 2026-12-23: the list may disappear. Reception ends at 19:00 JST and stays closed until the next day's list.
-const HOURS_JST = [11, 18.5];
-const open = now => {
-  const jst = new Date(now + 9 * 3600000), hour = jst.getUTCHours() + jst.getUTCMinutes() / 60;
-  return hour >= HOURS_JST[0] && hour < HOURS_JST[1];
-};
+// Owner 2026-12-23: the day's list is up from a little after noon (announced after 13:00) and may disappear once
+// reception ends at 19:00 JST. Read it early, while more cards are still accepted.
+const HOURS_JST = [13.5, 18.5], RETRY_MS = 3 * 3600000;
+const jst = at => new Date(at + 9 * 3600000);
+// One good reading a day. Only a day whose reading failed gets a second try, three hours later.
+function due(review, now) {
+  const hour = jst(now).getUTCHours() + jst(now).getUTCMinutes() / 60;
+  const success = Date.parse(review?.lastSuccess), attempt = Date.parse(review?.lastAttempt);
+  return hour >= HOURS_JST[0] && hour < HOURS_JST[1]
+    && !(jst(success || 0).toISOString().slice(0, 10) >= jst(now).toISOString().slice(0, 10))
+    && !(now - attempt < RETRY_MS);
+}
 const broken = reason => Error('形式変更: アヴィリール ' + reason + '。過去データを保持');
 
 // Apps Script delivers the page as a JavaScript string holding JSON, whose userHtml is the real page.
@@ -59,4 +65,4 @@ function parse(body, cards, observedAt = new Date().toISOString()) {
     pagination:'公開ページ1枚に全件。ページ送りなし'};
 }
 
-module.exports = {URL, HOURS_JST, open, pageHtml, parse};
+module.exports = {URL, HOURS_JST, due, pageHtml, parse};
