@@ -1,10 +1,11 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v9';
+const VERSION='exact-set-number-name-rarity-parallel-v10';
 // Saved CSVs are matched again when this or the registration of their own set changes. Raise it only for a change that
 // can affect a set whose registration stays the same: matching every saved CSV again takes longer than one hourly run.
 // v7 and v8 added opt-in rules only, so just the sets that switched one on are matched again.
 // v9 reads two more ways of writing a promo number; a promo page only takes the numbers listed in its registration.
+// v10 reads "1st Edition-Ultra Rare"; only a set registered with that label and firstEdition uses it.
 const RECHECK='exact-set-number-name-rarity-parallel-v6';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
@@ -94,12 +95,13 @@ function eligibleCard(card,scope){const variant=require('./card_identity').canon
 // reverseFoil: older sets write the mirror as "Name-Reverse Foil" on a Base row.
 // amazingRare: the domestic "AR" (or "A") numbered inside the set size is an Amazing Rare; the provider only says Base.
 // firstEdition: the provider's "1st Edition" row is the domestic 1ED card and its Base row the unlimited one; they never mix.
+//   "1st Edition-Ultra Rare" is the 1ED card of UR rarity, next to "Ultra Rare" for the unlimited one.
 // nameSuffix: the domestic English label dropped the ex/GX/V mark that the Japanese name has.
 // names: reviewed label differences of single numbers, with evidence. Set, number and print must still agree.
 // trainerSuffix: a domestic label such as "(Lillie)" may be missing at the provider if that number has one card.
-const MASTER='master-ball-mirror',MASTER_ROW='Master Ball Reverse Holo',POKE='monster-ball-mirror',MIRROR='mirror',FIRST='first-edition',FIRST_ROW='1st Edition';
+const MASTER='master-ball-mirror',MASTER_ROW='Master Ball Reverse Holo',POKE='monster-ball-mirror',MIRROR='mirror',FIRST='first-edition',FIRST_ROW='1st Edition',FIRST_UR='1st Edition-Ultra Rare';
 const FOIL=/-Reverse Foil$/i;
-const rowMirror=(row,rules)=>row.Parallel===MASTER_ROW?MASTER:row.Parallel===FIRST_ROW?rules.firstEdition?FIRST:'unreviewed':row.Parallel==='Reverse Holo'?rules.reverseHolo||'unreviewed':rules.reverseFoil&&row.Parallel==='Base'&&FOIL.test(row.Name)?MIRROR:'';
+const rowMirror=(row,rules)=>row.Parallel===MASTER_ROW?MASTER:[FIRST_ROW,FIRST_UR].includes(row.Parallel)?rules.firstEdition?FIRST:'unreviewed':row.Parallel==='Reverse Holo'?rules.reverseHolo||'unreviewed':rules.reverseFoil&&row.Parallel==='Base'&&FOIL.test(row.Name)?MIRROR:'';
 const cardMirror=variant=>[MASTER,POKE,MIRROR,FIRST].includes(variant)?variant:'';
 function nameMark(card){return normalizeWidth(card.name).split('[')[0].match(/(VSTAR|VMAX|GX|EX|V)(?=[\s:]|$)/i)?.[1]||null;}
 function catalogNames(card,label,variant,rules,sole){
@@ -160,7 +162,7 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
     const parallelRarity={'Art Rare':'AR','Special Art Rare':'SAR','Super Rare':'SR','Ssr':'SSR','S':'S','BW Rare':'BWR','Mega Ultra Rare':'MUR','Hyper Rare':'HR'};
     if(!reason&&!print&&!secret&&!(amazing&&exactRarity==='AR')&&(parallelRarity[row.Parallel]&&parallelRarity[row.Parallel]!==exactRarity
       ||(first||row.Parallel==='Base')&&['AR','SAR','SSR','S','BWR','MUR'].includes(exactRarity)))reason='rarity-or-finish-mismatch';
-    if(!reason && !print && ((/Hyper$/i.test(row.Name)||row.Parallel==='Hyper Rare')!==(rarity==='HR') || !secret&&(row.Parallel==='Ultra Rare')!==(rarity==='UR')))reason='rarity-or-finish-mismatch';
+    if(!reason && !print && ((/Hyper$/i.test(row.Name)||row.Parallel==='Hyper Rare')!==(rarity==='HR') || !secret&&['Ultra Rare',FIRST_UR].includes(row.Parallel)!==(rarity==='UR')))reason='rarity-or-finish-mismatch';
     if(reason){review.push({key:identity,number:row['Card #'],name:row.Name,parallel:row.Parallel,candidateIds:candidates.map(x=>x.card.id),reason});continue;}
     mappings.push({key:identity,cardId:card.id,identityKey:card.identityKey,hold:holds.has(identity),
       specEvidence:JSON.stringify({contextProof,setCode,number,denominator,...(promo?{promoCampaign}:{}),parallel:row.Parallel,...(printRules?{printRules}:{}),

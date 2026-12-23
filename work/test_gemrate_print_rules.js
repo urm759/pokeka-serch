@@ -72,6 +72,16 @@ assert.equal(printed('_のピカチュウ プロモ [S8a-P I 007/025]'),null,'fo
   assert.deepEqual(run(rows,own,{...s,printRules:{}}),[['n','Base']],'off by default');
   assert.deepEqual(run([rows[1]],[own[0]],s),[]);assert.deepEqual(run([rows[0]],[own[1]],s),[]);
 }
+{ // 1st Edition-Ultra Rare: only the 1ED card of UR rarity, never the unlimited UR or a plain 1ED card
+  const s={setCode:'XY2',denominator:80,parallels:['Base','Ultra Rare','1st Edition','1st Edition-Ultra Rare'],printRules:{firstEdition:true}};
+  const f=card('f','MリザードンEX UR :1ED [XY2 088/080]','M Charizard EX UR :1ED [XY2 088/080]'),u=card('u','MリザードンEX UR [XY2 088/080]','M Charizard EX UR [XY2 088/080]');
+  const rows=[row('088','M Charizard EX','1st Edition-Ultra Rare'),row('088','M Charizard EX','Ultra Rare')];
+  assert.deepEqual(run(rows,[f,u],s).sort(),[['f','1st Edition-Ultra Rare'],['u','Ultra Rare']]);
+  assert.deepEqual(run([rows[0]],[u],s),[],'not the unlimited card');assert.deepEqual(run([rows[1]],[f],s),[],'not the 1ED card');
+  assert.deepEqual(run(rows,[f,u],{...s,printRules:{}}),[['u','Ultra Rare']],'off by default');
+  assert.deepEqual(run([rows[0]],[f],{...s,parallels:['Base','1st Edition']}),[],'the label has to be registered');
+  assert.deepEqual(run([rows[0]],[card('r','MリザードンEX RR :1ED [XY2 088/080]','M Charizard EX RR :1ED [XY2 088/080]')],s),[],'rarity must agree');
+}
 { // Amazing Rare: domestic "AR" inside the set size, provider "Base"
   const s={setCode:'S3A',denominator:76,printRules:{amazingRare:true}},c=card('a','ジラーチ AR[S3a 056/076]','Jirachi A[S3a 056/076]');
   assert.deepEqual(run([row('056','Jirachi-Holo')],[c],s),[['a','Base']]);assert.deepEqual(run([row('056','Jirachi-Holo')],[c],{...s,printRules:{}}),[]);
