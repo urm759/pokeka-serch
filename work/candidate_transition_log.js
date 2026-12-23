@@ -1,3 +1,4 @@
+const { cardLabel } = require('./card_label');
 // Durable, compact log of formal-search candidates entering and leaving (U16 / 4-J O2-1).
 // It only records what the profile evaluator already decided; it never changes candidates, limits or GO.
 // Kept inside work/search-profile-targets.json so the existing publication merge keeps it.
@@ -25,7 +26,7 @@ function events({ at, transitions = [], profiles = [], previousProfiles = [] }) 
     for (const id of t.gained || []) out.push({ at, profile: t.id, id, e: 'in', origin: 'natural', first: first.has(id), ...(t.firstPasses?.[id] && {firstPassAt:t.firstPasses[id]}), ...facts(rows.get(id)?.metrics) });
     for (const r of t.lostReasons || []) {
       const a = r.departureAudit || {};
-      out.push({ at, profile: t.id, id: r.id, e: 'out', origin: 'natural', name: r.name ? String(r.name).replace(/\s*\(.*$/, '').slice(0, 60) : null,
+      out.push({ at, profile: t.id, id: r.id, e: 'out', origin: 'natural', name: r.name ? cardLabel(r.name).slice(0, 60) : null,
         ...(r.after?.exclusions?.length && {reasons:r.after.exclusions.slice(0, 3)}),
         roots: (a.roots || []).map(x => x.code).filter(Boolean).slice(0, 6),
         prices: (a.changedPrices || []).slice(0, MAX_PRICES).map(x => [x.field, num(x.before), num(x.after)]),
