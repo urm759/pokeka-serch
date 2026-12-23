@@ -43,7 +43,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .headline{border-width:2px}.headline h2{font-size:17px}.lead li{padding:6px 0 6px 8px;border-left:4px solid var(--line);margin:4px 0;border-top:0}
 .lead li.good{border-left-color:var(--up);background:var(--good-bg)}.lead li.warn{border-left-color:var(--loss);background:var(--warn-bg)}.lead li.check{border-left-color:var(--down);background:var(--caution-bg)}
 .lead li.key{border-left-color:var(--accent);background:var(--key-bg)}
-.lead li{overflow-wrap:anywhere}.lead .change-line{padding:3px 6px;margin-top:3px}.change-line.good{background:var(--good-bg)}.change-line.info{background:var(--line)}
+.lead li{overflow-wrap:anywhere}.lead .change-line{padding:3px 6px;margin-top:3px}.change-line.good{background:var(--good-bg)}.change-line.info{background:var(--line)}.change-row{display:block;padding:3px 0}.change-row+.change-row{border-top:1px solid var(--card)}
 .key-num{display:inline-block;background:var(--key-bg);border-radius:5px;padding:0 5px}.row .key-num b{font-size:15px}
 .chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin:2px 6px 0 0}
 .chip.warn{background:var(--warn-bg);color:var(--loss)}.chip.good{background:var(--good-bg);color:var(--up)}
@@ -104,11 +104,11 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 [id]{scroll-margin-top:16px}
 section:has(>.back-toc){position:relative}
 section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right:52px}
-.back-toc{position:absolute;right:10px;top:9px;font-size:12px;padding:2px 0}
+.back-toc{position:absolute;right:10px;top:2px;font-size:12px;padding:9px 0}
 .sheet-conditions table{width:100%;border-collapse:collapse;margin:4px 0;font-variant-numeric:tabular-nums}
 .sheet-conditions :is(th,td){border-bottom:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;font-weight:400}.sheet-conditions td{color:var(--text)}
 .report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
-summary{cursor:pointer}
+summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .market .market-quick{margin:8px 0 2px}
 :root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
 .grade-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 4px}.grade-table th,.grade-table td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.grade-table thead th{color:var(--muted);font-weight:600;font-size:12px}.grade-table .t{display:inline-block;min-width:17px;height:17px;line-height:17px;margin-right:2px;border-radius:4px;text-align:center;font-weight:700;font-size:12px}.grade-table td.up{color:var(--up)}.grade-table td.down{color:var(--down)}.grade-table td.flat{color:var(--muted)}.grade-table td.up,.grade-table td.down{font-weight:600}.grade-table td.up .t{background:var(--up);color:var(--bg)}.grade-table td.down .t{background:var(--down);color:var(--bg)}.grade-table td.flat .t{background:var(--flat);color:var(--text)}.grade-table .wait{color:var(--muted);font-size:12px}.grade-table .prov{color:var(--muted);font-size:10px;margin-left:2px}.grade-table th small.now{display:block;font-weight:400;font-size:11px;color:var(--muted)}.grade-table .flow{padding-right:0}.grade-table .flow span{display:inline-flex;align-items:flex-end;gap:2px;height:24px}.grade-table .flow i{display:block;width:8px;border-radius:1px;background:var(--accent);opacity:.4}.grade-table .flow i.now{opacity:1}
@@ -120,7 +120,7 @@ summary{cursor:pointer}
 .store-sheet .sheet-lines,.sheet-facts{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .store-sheet .sheet-lines{margin:2px 0}
 .store-sheet .name .chip{margin:0 0 0 4px}
-.ai-reason{font-size:13px}.ai-reason summary small{color:var(--muted)}
+.ai-reason{font-size:13px}.ai-reason summary small{color:var(--muted);font-size:12px}
 .sheet-facts{color:var(--muted)}
 .sheet-facts summary{color:var(--text)}
 .chip.plan-value{background:#0f6b45;color:#fff}.chip.plan-priority{background:#0b5c8f;color:#fff}
@@ -135,6 +135,9 @@ summary{cursor:pointer}
 .sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#17608a}
 @media (prefers-color-scheme: dark){.sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#7dd3fc}}
 .sheet-stress strong{font-size:18px}
+/* Owner 2026-12-23: this is the price looked at when buying, so it stands out by weight and tint, without taking more room. */
+.store-sheet .sheet-stress{font-weight:700}
+.store-sheet .sheet-stress strong{font-weight:900;padding:0 5px;border-radius:4px;background:var(--key-bg);box-shadow:inset 0 -2px 0 currentColor}
 #offline-banner{padding:8px;background:var(--caution-bg);color:var(--down);font-weight:600}
 .digest-card .chip,.digest-card .badge{margin:0 0 0 4px;vertical-align:baseline}
 .digest-card .row{gap:1px 8px}
@@ -1007,7 +1010,7 @@ summary{cursor:pointer}
       });
     }
     function changeLine(names,label,tone){
-      return names.length?'<div class="change-line '+tone+'"><b>'+label+'</b> '+names.join('、')+'</div>':'';
+      return names.length?'<div class="change-line '+tone+'"><b>'+label+'</b> '+(names.length>1?names.map(function(name){return '<span class="change-row">'+name+'</span>';}).join(''):names[0])+'</div>':'';
     }
     var lost=new Map();
     own.forEach(function(p){
@@ -1893,7 +1896,7 @@ summary{cursor:pointer}
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
       // Owner 12-12: the market overview sits right above the store sheet, not in the background.
       ['market','全体相場',marketHtml(d.market,d.marketOutlook)],
-      ['store-sheet','店舗シート',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
+      ['store-sheet','早見表',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[
       ...own.map(function(p){return ['plan-'+p.id,planName(p)+' '+p.count+'枚',profileSection(p,challengeBefore.get(p.id))];}),
