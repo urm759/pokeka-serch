@@ -175,3 +175,20 @@ const settled = challenge.mergeRecords([purchase], {version: 1, records: [{...pu
 assert.equal(settled[0].result, false);
 assert.equal(challenge.mergeRecords(settled, {version: 1, records: [{...purchase, result: true}]}, maturity)[0].result, false);
 console.log('PASS challenge bands, eligibility, card economics, JST daily cohorts, exact maturity price and local record import');
+
+// 2026-12-24 owner decision: a plainly opened card search counts one fresh shop; links with conditions keep their own meaning.
+{
+  const check = require('node:assert/strict'), source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8').replace(/\r\n/g, '\n');
+  const body = source.match(/let singleShopChoice = null;\nfunction singleShopSetting[\s\S]*?\n\}/)[0];
+  const setting = (query, saved, choice) => new Function('url', 'saved', 'choice', body + ';if(choice!==undefined)singleShopChoice=choice;return singleShopSetting(url,saved)')(new URL('https://example.invalid/' + query), saved, choice);
+  for (const plain of ['', '?q=%E3%83%AA%E3%83%BC%E3%83%AA%E3%82%A8', '?card=pk-71719', '?card=pk-71719&catalog=all']) check.equal(setting(plain), true, 'plain: ' + plain);
+  check.equal(setting('', { singleShopBuy: false }), true, 'the old default saved on the device is not a choice');
+  check.equal(setting('', { singleShopBuyChosen: false }), false, "the owner's own switch is remembered");
+  check.equal(setting('', { singleShopBuyChosen: false }, true), true);
+  check.equal(setting('?card=pk-1&oneShopBuy=0'), false);
+  for (const profile of require('../data/daily-digest.json').profiles.filter(row => row.url)) {
+    const url = new URL(profile.url, 'https://example.invalid/');
+    check.equal(setting(url.search, { singleShopBuyChosen: true }, true), url.searchParams.get('oneShopBuy') === '1', profile.id);
+  }
+  check.equal(setting('?psaPlan=value&exitPolicy=both'), false, 'a condition link without the parameter needs two shops');
+}
