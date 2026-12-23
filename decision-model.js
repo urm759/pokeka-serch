@@ -544,7 +544,7 @@
       : fallbackLowerGrade;
     return {
       hitRate: clamp(baseRate * conditionFactor, 0.01, 0.98),
-      hitRateSource: hasOfficialRate ? "PSA公式取得率" : String(input.fallbackLabel || "設定取得率"),
+      hitRateSource: hasOfficialRate ? String(input.officialRateLabel || "PSA公式取得率") : String(input.fallbackLabel || "設定取得率"),
       lowerGradePrice: Math.max(0, lowerGradeBase * psa9ConditionFactor),
       ...(actualPsa9 > 0 && { psa9ConditionFactor }),
       lowerGradeSource: actualPsa9 > 0 ? String(input.psa9Source || "PSA9市場価格") : String(input.fallbackLowerGradeSource || "平均美品の75%推定"),

@@ -21,6 +21,23 @@ assert.deepEqual(run(three,pika,{...sv,printRules:null}),[['c','Base']]);
 assert.deepEqual(run([three[1]],[pika[0]],sv),[],'a master ball row never becomes the ordinary print');
 assert.deepEqual(run([three[0]],[pika[1]],sv),[],'an ordinary row never becomes the mirror');
 assert(eligibleCard(pika[1],sv)&&!eligibleCard(pika[1],{})&&!eligibleCard(pika[2],sv));
+// 1ED and unlimited prints share a number (XY era): each only takes its own row
+const xy={setCode:'XY7',denominator:81,parallels:['Base','1st Edition'],printRules:{firstEdition:true,secretBase:'any'}};
+const lugia=[card('f','ルギアEX SR :1ED [XY7 092/081]','Lugia EX SR :1ED [XY7 092/081]'),card('u','ルギアEX SR [XY7 092/081]','Lugia EX SR [XY7 092/081]')];
+const editions=[row('092','Full Art/Lugia EX','1st Edition'),row('092','Full Art/Lugia EX')];
+assert.deepEqual(run(editions,lugia,xy).sort(),[['f','1st Edition'],['u','Base']]);
+assert.deepEqual(run([editions[0]],[lugia[1]],xy),[],'a 1st Edition row never becomes the unlimited card');
+assert.deepEqual(run([editions[1]],[lugia[0]],xy),[],'an unlimited row never becomes the 1ED card');
+assert.deepEqual(run(editions,lugia,{...xy,printRules:{secretBase:'any'}}),[['u','Base']],'off by default');
+assert.deepEqual(run([row('092','Full Art/Lugia EX','1st Edition-Corrected')],lugia,xy),[],'corrected prints stay unlinked');
+assert.deepEqual(run([editions[0],editions[0]],[lugia[0]],xy),[],'two rows for one card');
+const ray=card('r','MレックウザEX UR :1ED [XY7 095/081]','M Rayquaza EX UR :1ED [XY7 095/081]');
+assert.deepEqual(run([row('095','Full Art/M Rayquaza EX','1st Edition')],[ray],xy),[['r','1st Edition']],'a UR above the set size');
+assert.deepEqual(run([row('095','Full Art/M Rayquaza EX','1st Edition')],[ray],{...xy,printRules:{firstEdition:true}}),[],'the UR needs the secret print rule');
+// Codes with a hyphen are set codes; "-P" is still a promo number
+assert.deepEqual(printed('ピカチュウ [XY-20th 018/072](スターターパック)'),{set:'xy20th',number:18,denominator:72});
+assert.deepEqual(printed('カード [XY-BEST 001/171]'),{set:'xybest',number:1,denominator:171});
+assert.deepEqual(printed('カメックス: プロモ[S8a-P 003/025]'),{set:'s8ap',number:3,denominator:null});
 // trainer suffix
 const sm={setCode:'SM11B',denominator:49,printRules:{trainerSuffix:true}},lillie=card('l','ソルガレオ&ルナアーラGX (リーリエ) RR[SM11b 020/049]','Solgaleo & Lunala GX (Lillie) RR[SM11b 020/049]'),lr=row('020','Solgaleo & Lunala GX');
 assert.deepEqual(run([lr],[lillie],sm),[['l','Base']]);assert.deepEqual(run([lr],[lillie],{...sm,printRules:null}),[]);

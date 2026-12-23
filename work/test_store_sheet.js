@@ -174,6 +174,11 @@ for (const cap of [9000, 5000]) {
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.611, hitRateSource: 'PSA公式取得率'}).low, false);
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.499, hitRateSource: 'PSA公式取得率'}).low, true);
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.5, hitRateSource: 'PSA公式取得率'}).low, false);
+  // The rate with recent cards mixed in (2026-12-23) is still this card's own record: same 50% line.
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.571, hitRateSource: '累計＋最近の鑑定'}).low, false);
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).low, true);
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).rateSource, 'このカードの累計＋最近の鑑定');
+  assert(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').includes('"累計＋最近の鑑定"'), 'the label the page gives the mixed rate');
   const fallback = reachOf(9000, {stress: 9000, hitRate: 0.8, hitRateSource: '自己実績約80%・利用者申告値（公式未取得の代用）'});
   assert.equal(fallback.rate, 0.8);
   assert.equal(fallback.rateSource, '自己実績約80%・利用者申告値（公式未取得の代用）');

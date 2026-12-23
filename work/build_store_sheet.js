@@ -20,7 +20,7 @@ const POP_SURGE_MIN_PCT = 4.9;
 const DAY = 86400000;
 // A card's own PSA official record under this share of PSA10 gets the "PSA10 rate is low" chip (display only;
 // the rate itself is already in the profit and limits). Owner 12-13: the rate shown follows the calculation.
-const OFFICIAL_SOURCE = 'このカードのPSA公式実績', OFFICIAL_LOW_RATE = 0.5;
+const OWN_SOURCES = new Map([['PSA公式取得率', 'このカードのPSA公式実績'], ['累計＋最近の鑑定', 'このカードの累計＋最近の鑑定']]), OFFICIAL_LOW_RATE = 0.5;
 const read = (root, file, fallback) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return fallback; } };
 const planLabels = new Map([['value', 'バリュー'], ['priority', 'プライオリティ']]);
 
@@ -219,7 +219,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     // 12-13: show the PSA10 rate the caps and profits were calculated with (e.g. this card's PSA population),
     // not a separate GemRate/group figure; 25 of 42 rows differed, some by 30 points.
     const used = Number.isFinite(primary.hitRate) ? primary.hitRate : null;
-    const usedSource = used == null ? null : primary.hitRateSource === 'PSA公式取得率' ? OFFICIAL_SOURCE : primary.hitRateSource || '計算の想定';
+    const usedSource = used == null ? null : OWN_SOURCES.get(primary.hitRateSource) || primary.hitRateSource || '計算の想定';
     const rate = used ?? (own && own[2] > 0 ? own[1] / own[2] : ref ? ref.median : null);
     const planGroups = plansById.get(r.id);
     // The existing headline takes precedence when a formal-only plan has a lower cap.
@@ -255,7 +255,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       rateSource: used != null ? usedSource : own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does. PSA official
       // records run lower than the GemRate-based group medians, so they get their own line (half or fewer PSA10).
-      low: used != null && usedSource === OFFICIAL_SOURCE ? rate < OFFICIAL_LOW_RATE
+      low: used != null && OWN_SOURCES.has(primary.hitRateSource) ? rate < OFFICIAL_LOW_RATE
         : used != null || (own && own[2] > 0) ? rate < (rateRef?.lowMedian ?? 0.75) : !!ref?.low, caution: r.cap == null ? null : Math.floor(r.cap * CAUTION_RATIO / 100) * 100,
       // Discount from the online price needed to reach the cap (0 when already at or under it).
       needOff: r.buy == null ? null : Math.max(0, Math.round((1 - r.cap / r.buy) * 1000) / 1000),
