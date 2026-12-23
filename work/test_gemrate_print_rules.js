@@ -38,6 +38,11 @@ assert.deepEqual(run([row('095','Full Art/M Rayquaza EX','1st Edition')],[ray],{
 assert.deepEqual(printed('ピカチュウ [XY-20th 018/072](スターターパック)'),{set:'xy20th',number:18,denominator:72});
 assert.deepEqual(printed('カード [XY-BEST 001/171]'),{set:'xybest',number:1,denominator:171});
 assert.deepEqual(printed('カメックス: プロモ[S8a-P 003/025]'),{set:'s8ap',number:3,denominator:null});
+// A promo number may come before its code; other labels stay unread
+assert.deepEqual(printed('ピカチュウ: プロモ[323 S-P](プロモーションカード)'),{set:'sp',number:323,denominator:null});
+assert.deepEqual(printed('リザードンEX PROMO [030/XY-P] (2014年)'),{set:'xyp',number:30,denominator:null});
+assert.deepEqual(printed('ポンチョを着たピカチュウ: プロモ[XY-P 203/XY-P]'),{set:'xyp',number:203,denominator:null});
+for(const label of ['わるいリザードン [PMCG4 No.006]','ミュウ [10th]','ピカチュウV-UNION RRR[s8a 025-028/028]','カード [001/100]'])assert.equal(printed(label),null);
 // trainer suffix
 const sm={setCode:'SM11B',denominator:49,printRules:{trainerSuffix:true}},lillie=card('l','ソルガレオ&ルナアーラGX (リーリエ) RR[SM11b 020/049]','Solgaleo & Lunala GX (Lillie) RR[SM11b 020/049]'),lr=row('020','Solgaleo & Lunala GX');
 assert.deepEqual(run([lr],[lillie],sm),[['l','Base']]);assert.deepEqual(run([lr],[lillie],{...sm,printRules:null}),[]);
