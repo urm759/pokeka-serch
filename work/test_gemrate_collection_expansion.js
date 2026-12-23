@@ -219,7 +219,10 @@ assert(core.hasBudget({ attempts: Array(25).fill({ at }) }, new Date(start + cor
 // T4a may suggest a case/spacing match from the already rendered options.
 // A hint never satisfies the exact, selected option gate for CSV export.
 {
-  const candidate = sample[0], hint = candidate.set.replace('CELEBRATION', 'Celebration');
+  // The plan now holds the real page name of M6A (seen 2026-12-23); the fixture keeps the old guess, which differs only in case.
+  const guess = { ...sample[0], set: sample[0].set.replace('Celebration', 'CELEBRATION') };
+  const candidate = { ...guess, url: core.url(guess) }, hint = sample[0].set;
+  assert.notEqual(candidate.set, hint);
   const validOption = { value: hint, selected: true };
   const fields = { grader: { value: 'psa' }, category: { value: 'tcg-cards' }, year: { value: candidate.year },
     set_name: { value: hint, options: [validOption, { value: 'Pokemon English Fixture' }, { value: '' }] }, csv_download: {} };

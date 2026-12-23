@@ -1,12 +1,13 @@
 // Offline identity resolution. No network, prices, official POP mutation or public records.
 const {key}=require('./gemrate_csv_import');
-const VERSION='exact-set-number-name-rarity-parallel-v11';
+const VERSION='exact-set-number-name-rarity-parallel-v12';
 // Saved CSVs are matched again when this or the registration of their own set changes. Raise it only for a change that
 // can affect a set whose registration stays the same: matching every saved CSV again takes longer than one hourly run.
 // v7 and v8 added opt-in rules only, so just the sets that switched one on are matched again.
 // v9 reads two more ways of writing a promo number; a promo page only takes the numbers listed in its registration.
 // v10 reads "1st Edition-Ultra Rare"; only a set registered with that label and firstEdition uses it.
 // v11 adds the opt-in rule 'pack' and the code of the Extra Regulation Box, which no set used before.
+// v12 adds the opt-in rule 'unnumbered' and the code of the BW Shiny Collection, which no set used before.
 const RECHECK='exact-set-number-name-rarity-parallel-v6';
 function decodeName(value){return String(value||'').replace(/&(#x[0-9a-f]+|#\d+|amp|apos|quot|lt|gt|nbsp);/gi,(all,key)=>{
   if(key[0]==='#'){const n=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):all;}
@@ -44,7 +45,11 @@ function printed(name) {
   const turned=!m&&!promo?label.match(/\[\s*(\d+)\s*[\/ ]\s*([a-z0-9]+-P)\s*\]/i):null;
   // The Extra Regulation Box numbers its 48 cards once, but labels some BW and some XY. The provider has one page for it.
   const box=m&&Number(m[3])===48&&/^(?:BW|XY)$/i.test(m[1])&&/エクストラレギュレーションBOX|Extra Regulation Box/i.test(label);
-  return m?{set:box?'exbox':normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}
+  // The BW Shiny Collection (20 cards) and a Sword & Shield starter set (21) share the code SC.
+  const shiny=m&&Number(m[3])===20&&/^SC$/i.test(m[1])&&/シャイニーコレクション|Shiny Collection/i.test(label);
+  // The film anniversary sheet prints no card numbers: 11 different Pokemon, each once.
+  if(/\[10th\]\s*\(/i.test(label))return {set:'10th',number:0,denominator:11};
+  return m?{set:box?'exbox':shiny?'scbw':normalizedSetCode(m[1]),number:Number(m[2]),denominator:Number(m[3])}:promo?{set:normalizedSetCode(promo[1]),number:Number(promo[2]),denominator:null}
     :turned?{set:normalizedSetCode(turned[2]),number:Number(turned[1]),denominator:null}:null;
 }
 // These provider labels describe specific prints. Apply them only to the
@@ -101,12 +106,15 @@ function eligibleCard(card,scope){const variant=require('./card_identity').canon
 // amazingRare: the domestic "AR" (or "A") numbered inside the set size is an Amazing Rare; the provider only says Base.
 // firstEdition: the provider's "1st Edition" row is the domestic 1ED card and its Base row the unlimited one; they never mix.
 //   "1st Edition-Ultra Rare" is the 1ED card of UR rarity, next to "Ultra Rare" for the unlimited one.
+// firstMirror: a "1st Edition" row named "Name-Reverse Foil" is the domestic card marked both mirror and 1ED.
+//   Both words are compared, so it never meets the plain 1ED card or the unlimited mirror. Needs reverseFoil and firstEdition.
 // nameSuffix: the domestic English label dropped the ex/GX/V mark that the Japanese name has.
 // names: reviewed label differences of single numbers, with evidence. Set, number and print must still agree.
+// unnumbered: a sheet without card numbers. Only a row with an empty number counts, and the name alone has to pick one card.
 // trainerSuffix: a domestic label such as "(Lillie)" may be missing at the provider if that number has one card.
 const MASTER='master-ball-mirror',MASTER_ROW='Master Ball Reverse Holo',POKE='monster-ball-mirror',MIRROR='mirror',FIRST='first-edition',FIRST_ROW='1st Edition',FIRST_UR='1st Edition-Ultra Rare';
 const FOIL=/-Reverse Foil$/i;
-const rowMirror=(row,rules)=>row.Parallel===MASTER_ROW?MASTER:[FIRST_ROW,FIRST_UR].includes(row.Parallel)?rules.firstEdition?FIRST:'unreviewed':row.Parallel==='Reverse Holo'?rules.reverseHolo||'unreviewed':rules.reverseFoil&&row.Parallel==='Base'&&FOIL.test(row.Name)?MIRROR:'';
+const rowMirror=(row,rules)=>rules.firstMirror===true&&row.Parallel===FIRST_ROW&&FOIL.test(row.Name)?MIRROR:row.Parallel===MASTER_ROW?MASTER:[FIRST_ROW,FIRST_UR].includes(row.Parallel)?rules.firstEdition?FIRST:'unreviewed':row.Parallel==='Reverse Holo'?rules.reverseHolo||'unreviewed':rules.reverseFoil&&row.Parallel==='Base'&&FOIL.test(row.Name)?MIRROR:'';
 const cardMirror=variant=>[MASTER,POKE,MIRROR,FIRST].includes(variant)?variant:'';
 function nameMark(card){return normalizeWidth(card.name).split('[')[0].match(/(VSTAR|VMAX|GX|EX|V)(?=[\s:]|$)/i)?.[1]||null;}
 function catalogNames(card,label,variant,rules,sole){
@@ -151,8 +159,9 @@ function resolve(rows,context,cards,english,{setCode,denominator,contextProof,he
     bucket.push({card:c,name,names:catalogNames(c,name,variant,rules,sole),variant,sole});byNumber.set(p.number,bucket);
   }
   for(const row of rows) {
-    const identity=key(row,context),number=/^\d+$/.test(row['Card #'])?Number(row['Card #']):null;
-    const sourceName=String(row.Name||'').replace(/^Full Art\//i,'').replace(/-Hyper$/i,'').replace(/-Holo$/i,'').replace(rules.reverseFoil?FOIL:/$^/,'');
+    const identity=key(row,context),number=/^\d+$/.test(row['Card #'])?Number(row['Card #']):rules.unnumbered===true&&row['Card #']===''?0:null;
+    const sourceName=String(row.Name||'').replace(/^Full Art\//i,'').replace(/-Hyper$/i,'').replace(/-Holo$/i,'')
+      .replace(rules.reverseFoil||rules.firstMirror?FOIL:/$^/,rules.firstMirror&&row.Parallel===FIRST_ROW?' 1ED':rules.reverseFoil?'':'$&');
     const mirror=rowMirror(row,rules),print=promo?promoPrint(promoCampaign,number):null;
     const candidates=(byNumber.get(number)||[]).filter(x=>(promo||cardMirror(x.variant)===mirror)&&(x.names.some(n=>equivalentName(x.card,n,sourceName))||reviewedName(rules,number,x.name,sourceName))||promo&&promoName(promoCampaign,number,x.name,sourceName));
     const amazing=rules.amazingRare===true&&row.Parallel==='Base'&&number<=denominator;
