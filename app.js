@@ -1857,17 +1857,19 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance) {
   const profit = signedExpectedMoney(view?.economics?.expectedProfit);
   const roi = view?.economics?.expectedRoi;
   const hasTrades = card.p10tv30 != null && card.p10tv30 !== "" && Number.isFinite(card.psaTx30d);
+  const hasStress = Number.isFinite(stress) && stress > 0;
+  // The first three decide a purchase, so they are drawn large; the rest supports them.
   const cells = [
-    ["期待利益", profit.className === "value-unavailable" ? null : profit.text, profit.className === "negative"],
-    ["期待利益率", percent(roi), roi < 0],
-    ["期待資金効率（年換算）", percent(annual), annual < 0],
-    ["PSA10率（計算に使う率）", percent(rate)],
-    ["ギリギリライン", Number.isFinite(stress) && stress > 0 ? `¥${fmt.format(stress)}` : "条件内の買値なし"],
-    ["耐えられる下落", tolerance === "—" ? null : tolerance],
-    ["PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
+    ["ギリギリライン", "ギリギリライン", hasStress ? `¥${fmt.format(stress)}` : "条件内の買値なし", false, hasStress ? "lead" : "lead lead-text"],
+    ["期待利益", "期待利益", profit.className === "value-unavailable" ? null : profit.text, profit.className === "negative", "lead"],
+    ["期待利益率", "期待利益率", percent(roi), roi < 0, "lead"],
+    ["資金効率/年", "期待資金効率（年換算）", percent(annual), annual < 0],
+    ["PSA10率", "PSA10率（計算に使う率）", percent(rate)],
+    ["耐える下落", "耐えられる下落", tolerance === "—" ? null : tolerance],
+    ["30日取引数", "PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
-  return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, value, loss]) =>
-    `<div><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>`;
+  return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
+    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>`;
 }
 
 function compactCardName(card) {
@@ -8147,9 +8149,11 @@ function cardCautionsMarkup(id, {buyWarnings, warnings, shortageReasons = [], ma
   if (psa10Loss) losses.push(psa10Loss);
   const entries = [...notices.values()].sort((a, b) => a.priority - b.priority || Number(a.tone === "info") - Number(b.tone === "info"));
   const list = entries.filter(entry => !entry.shown);
-  const chips = list.slice(0, 3).map(({label, key, tone, notes}) =>
+  // At most three coloured marks per card, losses first. The rest stays readable as one grey line.
+  const room = Math.max(0, 3 - losses.length), rest = list.slice(room);
+  const chips = list.slice(0, room).map(({label, key, tone, notes}) =>
     `<li class="${tone}" title="${escapeHtml([...notes].join("／"))}"><span${key ? ` data-buy-warning="${key}"` : ""}>${escapeHtml(label)}</span></li>`).join("");
-  const extra = list.length > 3 ? `<li class="card-caution-more"><button type="button" data-card-warning-more aria-label="ほか ${list.length - 3}件、データの確かさを開く">ほか ${list.length - 3}件</button></li>` : "";
+  const extra = rest.length ? `<li class="card-caution-more"><button type="button" data-card-warning-more aria-label="ほか ${rest.length}件、データの確かさを開く">ほか ${rest.length}件：${escapeHtml(rest.map(entry => entry.label).join("・"))}</button></li>` : "";
   const lossChips = losses.map(label => `<li class="loss" title="${escapeHtml(lossLine)}"><span>${escapeHtml(label)}</span></li>`).join("");
   const lossEvidence = losses.length ? lossLine.match(/（([^）]+)）/)?.[1] : null;
   const evidence = [...new Set(entries.flatMap(entry => [...entry.notes]))].map(note => `<li>${escapeHtml(note)}</li>`).join("")
