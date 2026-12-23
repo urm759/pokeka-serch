@@ -7508,8 +7508,8 @@ function cardLimitGuide(card, guide, limitDisplay, limits, offer, view, now) {
 // Display-only GemRate observations. Never connected to official history or the calculation cache.
 let gemRateReferenceRevision=null,gemRateReferencePayload=null,gemRateReferenceRequest=null,gemRateReferenceFailed=false;
 function gemRateReferenceValue(card,row,now=Date.now()) {
-  if(!Array.isArray(row)||row.length!==5||row[0]!==card.identityKey||card.identityReviewRequired)return null;
-  const [identityKey,ten,total,date,url]=row,at=Date.parse(date+'T00:00:00Z');
+  if(!Array.isArray(row)||row.length!==5||!window.GemRatePopModel?.sameIdentity(row[0],card.identityKey)||card.identityReviewRequired)return null;
+  const [,ten,total,date,url]=row,at=Date.parse(date+'T00:00:00Z');
   if(!Number.isSafeInteger(ten)||!Number.isSafeInteger(total)||total<=0||ten<0||ten>total
     ||!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==date||at>now)return null;
   let source;try{source=new URL(url);}catch{return null;}
