@@ -26,7 +26,9 @@ const sourceProgress = (source) => {
   }
   if (source === "priceEvidence") {
     const value = read(path.join(ROOT, "data", "state-a-price-audit.json"), {});
-    return { remaining: value.lastRun?.remaining ?? Math.max(0, Number(value.disputedCount || 0) - Number(value.inspectedSourcePages || 0)),
+    const rows = Object.values(read(path.join(ROOT, "data", "state-a-price-evidence.json"), {}).cards || {});
+    return { recorded: rows.filter((row) => row?.checkedAt).length, missing: rows.filter((row) => row?.status === "source-page-missing").length,
+      remaining: value.lastRun?.remaining ?? Math.max(0, Number(value.disputedCount || 0) - Number(value.inspectedSourcePages || 0)),
       inspected: value.inspectedSourcePages || 0, unavailable: value.unavailableSourcePages || 0,
       resumeCardId: value.lastRun?.resumeCardId || null,
       stopReason: value.lastRun?.stopReason || null };
@@ -71,6 +73,15 @@ const lastJsonLine = (output) => {
   }
   return null;
 };
+// 「調べた枚数」は、7日ごとの見直しで元ページが消えていると正常でも減る（12-25 に1枚減って一晩分を保存できなかった）。
+// 紛失は、減ることのない確認済みの記録そのものの件数で見る。
+const abruptDropped = (source, before, after) => source === "priceEvidence"
+  ? Number(after.recorded) < Number(before.recorded)
+  : ["yuyutei", "torecacamp"].includes(source) && Number(before.catalogCount) >= 20
+    && Number(after.catalogCount) < Math.floor(Number(before.catalogCount) * 0.7);
+// 一度に半分より多く消えたら取得元の異変。その店だけ止め、ほかの作業と保存は続ける。
+const pagesVanished = (source, before, after, attempted) => source === "priceEvidence" && Number(attempted) >= 4
+  && (Number(after.missing) - Number(before.missing)) * 2 > Number(attempted);
 const batchFailureCount = (output, source) => Number(output?.failed || 0) + Number(output?.[source]?.failed || 0);
 
 function run(options = {}) {
@@ -143,11 +154,10 @@ function run(options = {}) {
       else failures = 0;
       const accessBlocked = /HTTP (401|403)|external_access_blocked/i.test(`${output?.stopReason || ""} ${output?.yuyutei?.externalBlock?.message || ""} ${shopBatch.lastFailure?.httpStatus || ""} ${result.stderr || ""}`)
         || [401, 403].includes(Number(shopBatch.lastFailure?.httpStatus));
-      const abruptDrop = source === "priceEvidence" && Number(after.inspected) < Number(position.inspected)
-        || ["yuyutei", "torecacamp"].includes(source) && Number(position.catalogCount) >= 20
-          && Number(after.catalogCount) < Math.floor(Number(position.catalogCount) * 0.7);
+      const abruptDrop = abruptDropped(source, position, after);
+      const vanished = pagesVanished(source, position, after, output?.attempted);
       const localCampFailure = source === "torecacamp" && result.status === 0 && batchFailures > 0 && !after.sourceRetry;
-      const stopped = accessBlocked || abruptDrop || !localCampFailure && failures >= settings.maxFailures;
+      const stopped = accessBlocked || abruptDrop || vanished || !localCampFailure && failures >= settings.maxFailures;
       const attempted = Number(shopBatch.attempted || shopBatch.searched || output?.attempted || output?.searched
         || output?.processed || Math.max(1, Number(after.inspected || after.catalogCount || 0) - Number(position.inspected || position.catalogCount || 0)));
       const acquired = Math.max(0, Number(after.inspected || after.catalogCount || 0) - Number(position.inspected || position.catalogCount || 0));
@@ -177,17 +187,19 @@ function run(options = {}) {
       }
       state.sources[source] = {
         status: stopped ? accessBlocked ? "manual-action-required" : "stopped" : source === "psaLinkage" ? "queue-updated" : complete(source, after) ? source === "priceEvidence" && after.unavailable > 0 ? "reviewed-with-unavailable" : "completed" : "partial",
-        reason: accessBlocked ? "HTTP 401/403・認証またはアクセス制限" : abruptDrop ? "取得件数急減・監査待ち" : failure ? String(output?.stopReason || shopBatch.lastFailure?.error || after.lastFailure?.error || result.error?.message || result.stderr || `exit ${result.status}`).slice(0, 250) : null,
+        reason: accessBlocked ? "HTTP 401/403・認証またはアクセス制限" : abruptDrop ? "取得件数急減・監査待ち" : vanished ? "元ページが一度に多く消えた・取得元の確認待ち" : failure ? String(output?.stopReason || shopBatch.lastFailure?.error || after.lastFailure?.error || result.error?.message || result.stderr || `exit ${result.status}`).slice(0, 250) : null,
         position: after, checkedAt: now(), batches, failures,
-        retry: stopped && !abruptDrop ? retryPolicy.failure(previousRetry, { error: accessBlocked ? "HTTP 403" : String(shopBatch.lastFailure?.error || output?.stopReason || result.error?.message || result.stderr || "取得工程異常") }) : null,
+        retry: stopped && !abruptDrop ? retryPolicy.failure(previousRetry, { error: accessBlocked ? "HTTP 403" : vanished ? "元ページが一度に多く消えた" : String(shopBatch.lastFailure?.error || output?.stopReason || result.error?.message || result.stderr || "取得工程異常") }) : null,
       };
       save(state);
       console.log(JSON.stringify({ source, ...state.sources[source] }));
       if (stopped || complete(source, after) || source === "psaLinkage") break;
       const marker = JSON.stringify(after);
       if (marker === previousPosition) {
-        state.sources[source].status = "stalled";
-        state.sources[source].reason = "2回連続でチェックポイント進捗なし";
+        // 期限の来たページの見直しは合計を動かさない。実際に調べていれば止まってはいない。
+        const rechecked = source === "priceEvidence" && !failure && Number(output?.attempted) > 0;
+        state.sources[source].status = rechecked ? "partial" : "stalled";
+        state.sources[source].reason = rechecked ? null : "2回連続でチェックポイント進捗なし";
         save(state);
         break;
       }
@@ -212,4 +224,4 @@ if (require.main === module) {
   const release = require("./acquisition_retry.js").lock(path.join(__dirname, "safe-backfill.lock"));
   try { run(); } finally { release(); }
 }
-module.exports = { run, sourceProgress, command, complete, lastJsonLine, batchFailureCount };
+module.exports = { run, sourceProgress, command, complete, lastJsonLine, batchFailureCount, abruptDropped, pagesVanished };
