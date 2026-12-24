@@ -51,6 +51,10 @@ const under = {...api, state: {psa9RatioMin: 60}, purchasePsa9Ratio: () => ({psa
 assert.equal(storeSheetStoreOnly(under, offered(9800), ['利益条件'], [], atPrice), null, 'an offer under the minimum buy is not a target');
 assert.equal(shopEntry({...offered(11400), lines: {stress: 0}}), null, 'no line, no row');
 assert.equal(shopEntry(offered(11400), []), null, 'a candidate is not repeated');
+// Owner 12-24: the median price passes the search, and only the shop's own price is a little over the line.
+const failsOver = buy => ({...atPrice(buy), regularReasons: buy > 10000 ? ['購入判定の期待利益未達'] : []});
+assert.equal(storeSheetStoreOnly(api, offered(10100), [], [], failsOver).storeOnly.offPct, 1, 'one percent over the line stays on the sheet');
+assert.equal(storeSheetStoreOnly(api, offered(12001), [], [], failsOver), null);
 for (const reason of ['見送り非表示', '75日買取倍率・下限未達', '購入価格条件・期限超過・再確認待ち', 'プリセット条件'])
   assert.equal(shopEntry(offered(11400), ['利益条件', reason]), null, reason + ' is not a matter of price');
 assert.equal(shopEntry(offered(11400), ['利益条件'], ['みんトレ掲載PSA10出品数']), null);

@@ -308,7 +308,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
 // Check every published price against its own plan, including rows with more than one plan.
 function checkPublishedSheet({storeSheet, profiles}) {
   const rendered = storeSheetHtml(storeSheet, profiles);
-  const items = new Map(Array.from(rendered.matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
+  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft">')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
   assert.equal(items.size, storeSheet.rows.length);
@@ -361,32 +361,48 @@ checkPublishedSheet(require('../data/daily-digest.json'));
 
 assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
 assert.match(page,/classList\.contains\('sheet-img'\)/);
-// Owner 12-24: every card that leaves the table is named for a day, with the reason.
+// Owner 12-24: every card that leaves the table is named with the reason, and stays for the shops while its line holds.
 {
-  const {build: departures, KEEP_MS} = require('./sheet_departures');
-  const now = Date.parse('2026-12-23T20:33:00Z');
+  const departures = require('./sheet_departures'), {KEEP_DAYS, GRACE_DAYS} = departures, DAY = 86400000;
+  const now = Date.parse('2026-12-23T20:33:00Z'), ago = days => new Date(now - days * DAY).toISOString();
   const row = (id, extra = {}, plan = {}) => ({id, name: 'カード' + id, psa10: 50000, plans: [{plan: 'value', label: 'バリュー', limits: {stress: 21000}, ...plan}], ...extra});
-  const previous = {storeSheet: {rows: [
-    row('shop', {}, {storeOnly: {price: 24800, source: 'カードラボ'}}), row('stay'), row('empty'), row('line'), row('fall'), row('listed'), row('gone'), row('rise'),
-  ], left: [{id: 'stay', name: '戻った', at: new Date(now - 3600000).toISOString(), why: 'x'},
-    {id: 'kept', name: '少し前', at: new Date(now - KEEP_MS + 60000).toISOString(), why: '前の理由'}, {id: 'old', name: '昨日', at: new Date(now - KEEP_MS).toISOString(), why: 'x'}]}};
   const status = extra => ({line: 21000, minimumBuy: 17190, price: 30000, store: '晴れる屋2状態A', psa10: 50000, reasons: ['利益条件'], ...extra});
+  const closed = {line: null, blocked: ['検索ROI未達']};
+  const previous = {storeSheet: {rows: [
+    row('shop', {}, {storeOnly: {price: 24800, source: 'カードラボ'}}), row('stay'), row('empty'), row('line'), row('fall'), row('listed'), row('gone'), row('rise'), row('cheap'),
+  ], left: [{id: 'stay', name: '戻った', at: ago(1), why: 'x'}, {id: 'kept', name: '1か月前', at: ago(30), plan: 'value', label: 'バリュー', why: '前の理由', plans: [{plan: 'value', line: 1}], price: 1, closed: ago(3)},
+    {id: 'pause', name: '一時', at: ago(30), why: 'x', closed: ago(GRACE_DAYS - 1)}, {id: 'over', name: '終わり', at: ago(30), why: 'x', closed: ago(GRACE_DAYS)}, {id: 'old', name: '古い', at: ago(KEEP_DAYS), why: 'x'}]}};
+  const before = departures.earlier('/none', previous);
+  assert.equal(before, previous.storeSheet.left);
+  assert.deepEqual(departures.watched(previous, before).slice(-4), ['kept', 'pause', 'over', 'old'], 'cards that left earlier are worked out again');
   const statuses = new Map([['value', {
     shop: status(), empty: status({price: null, store: null, soldOut: true}), line: status({line: 19000, price: 20000}),
     fall: status({line: null, psa10: 40000, blocked: ['検索期待利益未達', '検索ROI未達']}), listed: status({reasons: ['利益条件', 'みんトレ掲載PSA10出品数 上限超え']}),
-    rise: status({line: null, psa10: 60000, blocked: ['下落に弱い（…）']}),
-  }]]);
-  const left = departures(previous, {rows: [{id: 'stay'}]}, statuses, now), of = id => left.find(x => x.id === id);
-  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'kept'], 'back on the table or older than a day: not listed');
-  assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: new Date(now).toISOString(), plan: 'value', label: 'バリュー',
-    why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', line: 21000, minimumBuy: 17190});
-  assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').line, 21000);
+    rise: status({line: null, psa10: 60000, blocked: ['下落に弱い（…）']}), cheap: status({price: 12000}),
+    kept: status({line: 18000, soldOut: true, psa9Loss: '損'}), pause: status(closed), over: status(closed), old: status(),
+  }], ['priority', {kept: status({line: 25000})}]]);
+  const left = departures.build(previous, {rows: [{id: 'stay'}]}, statuses, now, before), of = id => left.find(x => x.id === id);
+  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause'], 'back on the table, closed too long or too old: not listed');
+  assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: ago(0), plan: 'value', label: 'バリュー',
+    why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', plans: [{plan: 'value', label: 'バリュー', line: 21000, minimumBuy: 17190}], price: 30000, store: '晴れる屋2状態A'});
+  assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').price, undefined);
   assert.equal(of('line').why, 'ギリギリラインが下がった（¥21,000 → ¥19,000）');
+  assert.equal(of('cheap').why, '今の値段が対象買値の下限より安い（晴れる屋2 ¥12,000・下限 ¥17,190）');
   assert.equal(of('fall').why, '条件に届く買値がなくなった・利益が条件に届かない・PSA10 ¥50,000→¥40,000');
-  assert.equal(of('fall').line, undefined, 'no line means it is no longer a buying target');
-  assert.equal(of('listed').why, 'PSA10の出品が多すぎる'); assert.equal(of('listed').line, undefined, 'a reason of the card itself is not solved by a cheaper shop');
+  assert.deepEqual([of('fall').plans, of('fall').closed], [undefined, ago(0)], 'no line means it is no longer a buying target');
+  assert.equal(of('listed').why, 'PSA10の出品が多すぎる'); assert.equal(of('listed').plans, undefined, 'a reason of the card itself is not solved by a cheaper shop');
   assert.equal(of('rise').why, '条件に届く買値がなくなった・値下がりに弱い', 'a rise is not a reason');
-  assert.equal(of('gone').why, 'カードの一覧か、このプランの判定にない'); assert.equal(of('kept').why, '前の理由');
-  assert.deepEqual(departures(null, {rows: []}, new Map(), now), []);
+  assert.equal(of('gone').why, 'カードの一覧か、このプランの判定にない');
+  assert.deepEqual(of('kept'), {id: 'kept', name: '1か月前', at: ago(30), plan: 'value', label: 'バリュー', why: '前の理由', plans: [
+    {plan: 'priority', label: 'プライオリティ', line: 25000, minimumBuy: 17190}, {plan: 'value', label: 'バリュー', line: 18000, minimumBuy: 17190, psa9Loss: '損'}], price: 30000, store: '晴れる屋2状態A'},
+    'line, price and plans are today\'s, never the ones of the day it left');
+  assert.equal(of('pause').closed, ago(GRACE_DAYS - 1), 'the first day without a line is kept');
+  assert.deepEqual(departures.build(null, {rows: []}, new Map(), now), []);
+  const seedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-seed-'));
+  fs.mkdirSync(path.join(seedRoot, 'work')); fs.writeFileSync(path.join(seedRoot, 'work/sheet-departures-seed.json'), '[{"id":"seed"}]');
+  assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {rows: []}}), [{id: 'seed'}], 'the first run starts from the saved digests');
+  assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {left: []}}), [], 'and never again');
+  fs.rmSync(seedRoot, {recursive: true});
+  for (const entry of JSON.parse(fs.readFileSync(path.join(__dirname, 'sheet-departures-seed.json'), 'utf8'))) assert.ok(entry.id && entry.name && entry.why && Date.parse(entry.at) > 0);
 }
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');

@@ -38,11 +38,13 @@ function storeSheetSingleSource(api, card, reasons, listingReasons, atPrice, now
 // The line itself keeps every condition; it is listed on the sheet with its own mark and never counted as a candidate.
 const PRICE_ONLY = /^(利益条件|単体年換算資金効率条件|仕入れ余裕率条件|国内PSA9比率|現在買える状態A価格範囲|参考買値の価格範囲|下落に弱い)/;
 function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
-  if (listingReasons.length || !reasons.length || !reasons.every(reason => PRICE_ONLY.test(reason))) return null;
+  // No search reason at all means the median price passes and only the shop's own price is over the line (12-24:
+  // such cards dropped off the sheet at 1% over the line while others stayed up to storeNearCapPct).
+  if (listingReasons.length || !reasons.every(reason => PRICE_ONLY.test(reason))) return null;
   // Today's cheapest offer decides the distance; a card sold out online uses the price the search judged it at.
   const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
   const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
-  if (!(price > 0)) return null;
+  if (!(price > 0) || !reasons.length && !atPrice(price).regularReasons.length) return null;
   const limits = checkedSheetLimits(api, card, atPrice, false);
   if (!(limits.stress > 0) || price < limits.minimumBuy || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
   return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
@@ -57,6 +59,7 @@ function departureStatus(api, card, reasons, atPrice) {
   const blocked = line || !Number.isFinite(limits.minimumBuy) ? [] : atPrice(limits.minimumBuy).regularReasons;
   return {line, minimumBuy: limits.minimumBuy, price: price > 0 ? price : null, store: inStock && offer.source || null,
     ...(!inStock && {soldOut: true}), psa10: Number.isFinite(card.psa10) ? card.psa10 : null, reasons: reasons.map(String),
+    ...(line && {psa9Loss: api.psa9LossReference?.(card, line)?.line || null}),
     ...(blocked.length && {blocked: blocked.map(String)})};
 }
 function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false, sheetBefore = []) {
