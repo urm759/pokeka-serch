@@ -153,6 +153,29 @@ function publication(receipts, proof, now) {
   return results;
 }
 
+// Product pages that vanished. Hareruya2 replaced its pages in early December and 745 cards waited unseen for weeks.
+// Relinking runs by itself every night; these are the signs that it is not keeping up, or that another shop moved.
+const RELINK_DAYS = 21, DEAD_LINKS = 50, UNLISTED = 300;
+function deadShopLinks({ cards, waits, relink, camp }, now) {
+  if (!Array.isArray(cards) || !waits) return { status: 'unknown' };
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const count = source => Object.entries(waits[source]?.manualWait || {}).filter(([id, row]) =>
+    /\b404\b/.test(row.reason || '') && row.url && byId.get(id)?.[source + 'Url'] === row.url).length;
+  const cardrush = count('cardrush'), hareruya2 = count('hareruya2');
+  // The clock starts when automatic relinking began, not when the page died.
+  const since = [relink?.oldestWaitingAt, relink?.startedAt].filter(at => valid(at, now)).sort().at(-1);
+  const waiting = relink?.waiting || 0;
+  const times = (camp || []).filter(row => byId.get(row.cardId)?.torecacampUrl === row.detailUrl).map(row => Date.parse(row.observedAt)).filter(at => at <= now);
+  const newest = times.reduce((max, at) => Math.max(max, at), 0);
+  const unlisted = times.filter(at => newest - at > 14 * DAY).length;
+  return {
+    hareruya2: { status: !relink ? 'unknown' : waiting && since && age(since, now) >= RELINK_DAYS * DAY ? 'stopped' : 'ok',
+      dead: hareruya2, waiting, notListed: relink?.notListed ?? null, reason: waiting ? `つなぎ直し待ち${waiting}枚` : null },
+    cardrush: { status: cardrush >= DEAD_LINKS ? 'stopped' : 'ok', dead: cardrush, reason: cardrush ? `${cardrush}枚` : null },
+    torecacamp: { status: !times.length ? 'unknown' : unlisted >= UNLISTED ? 'stopped' : 'ok', unlisted, reason: unlisted ? `一覧に14日以上出てこない${unlisted}枚` : null },
+  };
+}
+
 function evaluate(input, now, initialGemrateAt) {
   const checkedAt = new Date(now).toISOString();
   const firstCheckedAt = valid(input.previous?.firstCheckedAt, now) || checkedAt;
@@ -171,6 +194,7 @@ function evaluate(input, now, initialGemrateAt) {
     sourcePayload: sourcePayload(input.source, now),
     dailyIndex: dailyIndex(input.trend),
     newCardLinks: newCardLinks(input.links || [], input.coverage, now),
+    deadShopLinks: deadShopLinks(input.shopLinks || {}, now),
     pagesPublication: publication(input.receipts, input.proof, now),
   } };
 }
@@ -182,6 +206,7 @@ const LABELS = {
   buyback: '買取価格：48時間以上、正常に受け取れていない',
   sourcePayload: 'みんトレ：48時間以上、中身が変わらないか確認できていない',
   dailyIndex: '日報の相場指数：比べられるのに出ていない',
+  deadShopLinks: '店の商品ページ：リンク切れが直らずたまっている',
 };
 // Every item judged "stopped" becomes an alert, including items added later without a label.
 // A shop that already has its own detailed hold alert is not listed twice.
@@ -219,6 +244,8 @@ function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGem
     source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
     proof: read('data/effective-price-cadence.json'),
+    shopLinks: { cards: read('data/pokemon-cards.json'), waits: read('work/candidate-shop-refresh.json')?.checkpoints,
+      relink: read('data/state-a-url-discovery.json')?.relink, camp: read('work/torecacamp_catalog.json') },
   }, now, initialGemrateAt);
 }
 

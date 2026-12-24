@@ -93,3 +93,24 @@ assert.equal(verify({...run,event:'workflow_dispatch'},jobs,{runId:100},{conclus
   assert.equal(refreshTarget(['利益条件','国内PSA9比率']),false,'calculable cards that fail conditions are not refreshed first');
 }
 console.log('PASS owner-condition refresh lane');
+
+// Fixed cards behind a queue longer than one run were never reached (2026-12-24: 111 cards, up to three weeks).
+{
+  const ids=['starved','formal','user-a','user-b','ordinary'];
+  const rows=ids.map(id=>({id,name:id,hareruya2Url:'https://example.test/'+id}));
+  const at=hours=>new Date(now-hours*3600000).toISOString();
+  const make=hours=>plan({cards:rows,sourceId:'hareruya2',now,jobs:{},manualWait:{},fixedIds:['starved'],
+    catalog:ids.map(cardId=>({cardId,observedAt:at(cardId==='starved'?hours:7)})),
+    candidateRows:{formal:{formalCandidate:true},'user-a':{userProfileCandidate:true},'user-b':{userProfileCandidate:true}}}).queue.map(r=>r.card.id);
+  assert.deepEqual(make(40).slice(0,2),['formal','starved'],'a price about to pass 48 hours goes right after formal candidates');
+  assert.equal(make(39).indexOf('starved'),3,'below 40 hours the order is unchanged');
+  assert.deepEqual([...make(40)].sort(),[...make(39)].sort(),'reordering only');
+}
+// A vanished page is looked at again once a month, inside the same budget; identity holds stay.
+{
+  const card={id:'gone',name:'gone',hareruya2Url:'https://example.test/gone'};
+  const queued=(days,reason='HTTP 404',jobs={})=>plan({cards:[card],sourceId:'hareruya2',now,jobs,catalog:[{cardId:'gone',observedAt:new Date(now-90*86400000).toISOString()}],
+    manualWait:{gone:{url:card.hareruya2Url,reason,checkedAt:new Date(now-days*86400000).toISOString()}}}).queue.length;
+  assert.deepEqual([queued(29),queued(30),queued(90,'同一カード・番号・セット・レアリティ・仕様の一致を確認できない'),queued(30,'HTTP 404',{gone:{url:card.hareruya2Url,failures:3}})],[0,1,0,0]);
+}
+console.log('PASS starved fixed cards are reached');
