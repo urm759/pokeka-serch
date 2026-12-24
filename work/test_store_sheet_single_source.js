@@ -120,12 +120,14 @@ try {
   assert.doesNotMatch(many(3), /change-more/);
   const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
-  assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
+  assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
   const singleSourceRow = near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[0];
   assert.match(singleSourceRow, /class="check-toggle" data-check-id="pk-1"/);
   assert.doesNotMatch(singleSourceRow, /今の最安|ライン超え|で買うと/);
-  assert.match(singleSourceRow, /title="ギリギリラインで買ったとき.*期待利益 <b>¥5,500<\/b>（<b>32\.0%<\/b>）/);
+  assert.match(singleSourceRow, /title="ギリギリラインで買ったとき.*期待利益 <b>¥5,500<\/b><\/span>/);
+  assert.doesNotMatch(singleSourceRow, /期待利益率|手がかりの店/);
+  assert.match(near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[1], /期待利益率 32\.0%.*手がかりの店 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）/);
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
   assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
 

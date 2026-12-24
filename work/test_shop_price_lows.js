@@ -61,9 +61,9 @@ const at = (day, hour = 3) => `2026-12-${String(day).padStart(2, '0')}T${String(
   const html = require('node:vm').runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) + 'return storeSheetHtml;})()', { URL })(sheet.assemble(root, digest, limits), digest.profiles);
   const text = id => html.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   assert.match(text('under'), /今の最安 ¥900 カードラボ/); assert.doesNotMatch(text('under'), /30日の最安|ライン超え/);
-  assert.match(text('over'), /今の最安 ¥1,300 晴れる屋2（ライン超え）.*30日の最安 ¥980・ライン以下 5日（〜12\/5）/);
-  assert.match(text('sold'), /在庫なし・30日の最安 ¥1,200 晴れる屋2・ライン以下なし/);
-  assert.match(text('never'), /在庫なし・30日とも通販に在庫なし/);
+  assert.match(text('over'), /今の最安 ¥1,300 晴れる屋2（ライン超え）.*30日でライン以下 5日（最安 ¥980）.*PSA10.*30日の最安 ¥980 晴れる屋2・最後にライン以下 12\/5/);
+  assert.match(text('sold'), /通販に在庫なし.*PSA10.*30日の最安 ¥1,200 晴れる屋2・ライン以下なし/);
+  assert.match(text('never'), /通販に在庫なし.*PSA10.*30日とも通販に在庫なし/);
 
   write(lows.SNAPSHOT, { rows: { sold: offer(null, null) }, lows: { version: 1, shops: ['A店'], cards: { sold: [['2026-12-20', '2026-12-20', 700, 0]] } } });
   assert.equal(build().sold.low30.hitDays, 1, 'the running record replaces the seed');
