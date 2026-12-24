@@ -42,9 +42,11 @@ const prefers = (source, previous) =>
 function compareRows(a, b) {
   const flagged = row => row.risks.some(risk => risk === 'サイト判定は見送り' || risk === '条件から外れかけ（境目）');
   const roi = row => row.plans[0]?.stressRoi ?? -Infinity;
-  // Cards that need a shop discount come after everything that can be bought now, smallest discount first.
-  return Number(!!a.storeOnly) - Number(!!b.storeOnly) || (a.storeOnly && a.storeOnly.offPct - b.storeOnly.offPct) ||
-    Number(flagged(a)) - Number(flagged(b)) || roi(b) - roi(a) ||
+  // Owner 12-24: the best use of the money first, by the capital efficiency at the line (the better plan of the card).
+  const annual = row => Math.max(-1e9, ...row.plans.map(plan => plan.stressAnnual ?? -1e9));
+  // Cards that need a shop discount still come after everything that can be bought now.
+  return Number(!!a.storeOnly) - Number(!!b.storeOnly) || Number(flagged(a)) - Number(flagged(b)) || annual(b) - annual(a) ||
+    (a.storeOnly && a.storeOnly.offPct - b.storeOnly.offPct) || (roi(a) === roi(b) ? 0 : roi(b) - roi(a)) ||
     String(a.name).localeCompare(String(b.name), 'ja');
 }
 
@@ -190,7 +192,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
         stressProfit: Number.isFinite(limits?.stressProfit) ? limits.stressProfit : null,
-        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null,
+        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null, stressAnnual: limits?.stressAnnual,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
         minimumBuy: limits?.minimumBuy,
         hitRate: Number.isFinite(limits?.hitRate) ? limits.hitRate : null, hitRateSource: limits?.hitRateSource || null,
@@ -219,7 +221,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       const plans = plansById.get(id) || new Map();
       if (plans.has(plan)) continue;
       const source = {plan, own: true, cap: null, buy: null, profit: null, roi: null,
-        stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null,
+        stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null, stressAnnual: limits.stressAnnual,
         limits: {store: amount(limits.store), online: amount(limits.online), stress: amount(limits.stress)},
         minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, ...(singleSource && {singleSource}), ...(storeOnly && {storeOnly})};
       plans.set(plan, {source, from: new Set(['マイ条件'])});
@@ -262,6 +264,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       ...(source.minimumBuy > 0 && {minimumBuy:source.minimumBuy}),
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
       stressProfit: source.stressProfit, stressRoi: source.stressRoi,
+      ...(Number.isFinite(source.stressAnnual) && {stressAnnual: Math.round(source.stressAnnual * 10) / 10}),
       ...(source.singleSource && {singleSource: source.singleSource}),
       ...(source.storeOnly && {storeOnly: source.storeOnly}),
     }));

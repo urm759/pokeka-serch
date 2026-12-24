@@ -315,11 +315,16 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         size:Math.min(Math.max(1,IMAGE.sharp/width),Math.sqrt(IMAGE.most/width/height))};
     }
   }
-  function checkImageCards(){
+  // Owner 12-24: the list and the picture put the best use of the money first (capital efficiency at the line). A card
+  // without that number comes next, a card without a line today last; the newest tick decides between equals.
+  function checkedCards(){
+    const rank=function(id){const lines=checkLines?.get(id)||[];return lines.length?Math.max(-1e6,...lines.map(function(l){return l.annual??-1e6;})):-1e7;};
     return Object.entries(checkState.cards).filter(function(e){return e[1].on;})
-      .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);})
-      .map(function([id,card]){return {id:id,...checkParts(card.name||id),lines:checkLines?.get(id)||[],photo:checkPhotos?.get(id)||id};})
-      .sort(function(a,b){return Number(!a.lines.length)-Number(!b.lines.length);});
+      .sort(function(a,b){return rank(b[0])-rank(a[0])||Date.parse(b[1].at)-Date.parse(a[1].at);});
+  }
+  function checkImageCards(){
+    return checkedCards()
+      .map(function([id,card]){return {id:id,...checkParts(card.name||id),lines:checkLines?.get(id)||[],photo:checkPhotos?.get(id)||id};});
   }
   function wrapText(measure,text,width,max){
     const lines=[''];
@@ -361,7 +366,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     const measure=function(text){return c.measureText(text).width;};
     c.scale(size,size);c.fillStyle='#fff';c.fillRect(0,0,width,height);
     c.textBaseline='top';c.fillStyle='#111';font(36*zoom,true);c.fillText(title,pad,20*zoom);
-    font(22*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('青字がギリギリライン　'+stamp,width-pad,32*zoom);c.textAlign='left';
+    font(20*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('青字がギリギリライン・資金効率が高い順　'+stamp,width-pad,32*zoom);c.textAlign='left';
     cards.forEach(function(card,i){
       const x=pad+(i%columns)*(cell+pad),y=head+Math.floor(i/columns)*row,left=x+pw+10,room=cell-pw-10,image=photos.get(card.id);
       if(image){
@@ -370,18 +375,24 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       }else{
         c.fillStyle='#eee';c.fillRect(x,y,pw,ph);c.fillStyle='#777';font(20);c.fillText('画像なし',x+22,y+76);
       }
+      // Red only for a loss: a PSA9 costs half the price or more, so the condition has to be looked at closely.
+      if(card.lines.some(function(l){return l.loss;})){c.fillStyle='#c62828';c.fillRect(x,y+ph-30,pw,30);c.fillStyle='#fff';font(21,true);c.fillText('PSA9 注意',x+14,y+ph-25);}
       let top=y;
       c.fillStyle='#111';font(24,true);
       wrapText(measure,card.name,room,card.lines.length>1?2:3).forEach(function(line){c.fillText(line,left,top);top+=28;});
       c.fillStyle='#444';font(21);
       if(card.number)wrapText(measure,card.number,room,1).forEach(function(line){c.fillText(line,left,top+1);});
       if(!card.lines.length){c.fillStyle='#777';font(24,true);c.fillText('今日は対象外',left,y+ph-30);return;}
-      const several=card.lines.length>1,step=several?43:50;
+      const several=card.lines.length>1,step=several?41:50;
       let price=y+ph-step*card.lines.length;
       card.lines.slice().sort(function(a,b){return Number(b.label==='プライオリティ')-Number(a.label==='プライオリティ');}).forEach(function(line){
         const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
-        c.fillStyle='#0b4fc4';font(several?38:46,true);c.fillText(text,left,price,several?room-26:room);
-        if(several){const after=left+Math.min(measure(text),room-26)+6;c.fillStyle='#555';font(22,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+13);}
+        c.fillStyle='#0b4fc4';font(several?33:46,true);c.fillText(text,left,price,several?room-72:room);
+        const gain=Number.isFinite(line.profit)?(line.profit<0?'−':'+')+(Math.floor(Math.abs(line.profit)/1000)/10).toFixed(1)+'万':'';
+        if(several){
+          const after=left+Math.min(measure(text),room-72)+5;c.fillStyle='#555';font(20,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);
+          font(18);c.textAlign='right';c.fillText(gain,left+room,price+13);c.textAlign='left';
+        }else if(gain){c.fillStyle='#333';font(20);c.fillText('期待利益 '+gain,left,price-22);}
         price+=step;
       });
     });
@@ -446,8 +457,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       const back=button.nextElementSibling;
       if(back?.dataset?.checkBack)back.hidden=!on;
     });
-    const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
-      .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
+    const checked=checkedCards();
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
     list.replaceChildren(...checked.map(function([id,card]){
       const row=document.createElement('li'),date=document.createElement('span');
@@ -1523,7 +1533,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+(near.length-storeOnly)+'枚'+(storeOnly?'＋店で安ければ '+storeOnly+'枚':'')+'）</h2>'+backToToc()+
       '<p class="reason">期待利益（率）はギリギリラインで買ったときの数字。ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
-      '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）'+(storeOnly?'。そのあとに「店で安ければ」を、必要な値引きが小さい順':'')+'</p>'+
+      '<p class="reason">並び：ギリギリラインで買ったときの資金効率が高い順（見送り・境目は最後）'+(storeOnly?'。そのあとに「店で安ければ」を、同じく資金効率が高い順':'')+'</p>'+
       (storeOnly?'<p class="reason">店で安ければ：通販の値段で判定すると条件に届かないだけで、ほかの条件は満たすカード。通販の最安（売り切れなら参考の値段）がギリギリラインの+'+esc(s.reachPct||20)+'%以内のものだけ。候補の枚数には数えません。ギリギリライン以下で買えるときだけ仕入れ対象です。</p>':'')+
       '<p>通販は通販基準の上限です。PSA10率には、このカードの累計に最近の鑑定を混ぜた率などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
@@ -2154,11 +2164,12 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       checkStamp=d.generatedAt;
       checkPhotos=new Map((d.storeSheet?.rows||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
       checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
-        var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress};}):[{label:'',stress:x.limits?.stress}];
+        var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress,profit:p.stressProfit,annual:p.stressAnnual,
+          loss:largeLoss({psa9LossWarning:p.psa9LossWarning,psa9Loss:(p.singleSource||p.storeOnly)?.psa9Loss})};}):[{label:'',stress:x.limits?.stress}];
         return [x.id,ps.filter(function(l){return l.stress>0;})];
       }));
       (d.storeSheet?.left||[]).forEach(function(x){
-        if(x.plans&&!checkLines.has(x.id))checkLines.set(x.id,x.plans.map(function(p){return {label:p.label,stress:p.line};}));
+        if(x.plans&&!checkLines.has(x.id))checkLines.set(x.id,x.plans.map(function(p){return {label:p.label,stress:p.line,profit:p.profit,annual:p.annual,loss:largeLoss({psa9Loss:p.psa9Loss})};}));
       });
       paintChecks();
     }

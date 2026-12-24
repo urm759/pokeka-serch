@@ -67,6 +67,7 @@ function stillOpen(id, statuses) {
   if (!found.length) return {};
   const {price, store, soldOut} = found[0].status;
   return {plans: found.map(({plan, status}) => ({plan, label: PLANS[plan] || plan, line: status.line, minimumBuy: status.minimumBuy,
+    ...(Number.isFinite(status.profit) && {profit: status.profit}), ...(Number.isFinite(status.annual) && {annual: status.annual}),
     ...(status.psa9Loss && {psa9Loss: status.psa9Loss})})), ...(price > 0 && {price, ...(soldOut ? {soldOut: true} : store && {store})})};
 }
 
