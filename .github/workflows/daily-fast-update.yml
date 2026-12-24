@@ -130,6 +130,14 @@ jobs:
           if ! node work/update_psa10_cross_source.js; then
             echo "::warning::PSA10 cross-source snapshot failed"
           fi
+      - name: Record pokecha PSA10 prices behind the scenes
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! node work/update_pokecha_psa10.js; then
+            echo "::warning::pokecha PSA10 record failed"
+          fi
       - name: Rebuild catalog and shared purchase-limit audit
         run: |
           node work/build_card_completion.js
@@ -171,6 +179,7 @@ jobs:
             node work/test_daily_purchase_shops.js
             node work/test_avereel.js
             node work/test_psa10_cross_source.js
+            node work/test_pokecha_psa10.js
             node work/test_digest_holdings.js
             node work/test_store_sheet_single_source.js
             node work/test_digest_warning_parity.js
@@ -341,6 +350,7 @@ jobs:
           git add work/shinsoku-psa9-history.json
           git add work/homura-public-checkpoints
           git add work/psa10-trade-observations.json
+          git add work/pokecha-psa10.json work/pokecha-psa10-comparison.json
           git add work/priority-price-checkpoint.json work/priority-price-http-cache.json
           git add work/purchase-price-targets.json work/purchase-price-observation-snapshot.json work/purchase-price-recovery-baseline.json work/purchase-price-recovery-history.json
           git add work/candidate-search-last.json work/candidate-search-history work/candidate-recovery-targets.json
