@@ -246,7 +246,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
   assert.doesNotMatch(li,/今の値段なし|下げの見通し|±0/);
   assert.doesNotMatch(two, /（下げの見通しなら ±0）/);
-  assert.match(two, /<details class="report-explanation"><summary>説明<\/summary>.*?店頭では対象買値.*?並び：ギリギリライン.*?<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します<\/p>/);
+  assert.doesNotMatch(two, /report-explanation|店頭では対象買値|並び：/);
   assert.doesNotMatch(two, /±0/);
   const [visible] = li.split('<details');
   assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);

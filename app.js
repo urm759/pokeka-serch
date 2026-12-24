@@ -1685,9 +1685,8 @@ function renderReturnReference(card) {
   return `<details class="return-reference-panel"><summary>返却${state.lockDays}日・固定基準日の価格推移（参考）</summary>
     <p>${escapeHtml(selected.status || '期間履歴を蓄積中')}。以下は基準仕入値 ${money(card.price)}／鑑定費等 ${money(state.fee)}・現在設定の出口と費用を固定し、期間だけを比較した参考試算。プラン別の費用と入力買値はお気に入りのプラン選択で確認してください。</p>
     <div class="table-scroll"><table><thead><tr><th>期間</th><th>中央 / ストレス</th><th>入力価格での期待利益</th><th>独立開始日 / 状態</th></tr></thead><tbody>${[42,91,119,147].map(days=>{const p=buildReturnPeriodTrial(card,days);return `<tr><th>${days}日</th><td>${money(p.centralPrice)} / ${money(p.stressPrice)}</td><td>中央 ${money(p.centralProfit)}<br>ストレス ${money(p.stressProfit)}</td><td>${p.evidence?.originDates??0}日 / ${escapeHtml(p.status||'算出不可')}</td></tr>`}).join('')}</tbody></table></div>
-    <small>同期間の国内集計値で価格帯別に比較。1カード1票。開始日が1日だけの好結果では本判定へ適用しません。供給補正は参考試算のストレス経路で1回だけ適用。海外価格・季節性は不使用。</small>
-    <p>固定基準日 ${escapeHtml(market?.baselineDate||'蓄積中')}＝100 / 固定${fmt.format(market?.cohortCount||0)}カード群。国内素体指数 ${index(last?.rawIndex)} / 国内PSA10指数 ${index(last?.psa10Index)}。観測：素体${fmt.format(last?.rawObserved||0)}／PSA10 ${fmt.format(last?.psa10Observed||0)}。欠損時は蓄積中で確定指数を出しません。</p>
-    <p>固定群の絶対騰落：素体30日 ${change(market?.marketReturns?.raw30)}／90日 ${change(market?.marketReturns?.raw90)}、PSA10 30日 ${change(market?.marketReturns?.psa1030)}／90日 ${change(market?.marketReturns?.psa1090)}</p><small>${escapeHtml(market?.method||'集計方法を取得中')}</small>
+    <p>固定基準日 ${escapeHtml(market?.baselineDate||'蓄積中')}＝100 / 固定${fmt.format(market?.cohortCount||0)}カード群。国内素体指数 ${index(last?.rawIndex)} / 国内PSA10指数 ${index(last?.psa10Index)}。観測：素体${fmt.format(last?.rawObserved||0)}／PSA10 ${fmt.format(last?.psa10Observed||0)}</p>
+    <p>固定群の絶対騰落：素体30日 ${change(market?.marketReturns?.raw30)}／90日 ${change(market?.marketReturns?.raw90)}、PSA10 30日 ${change(market?.marketReturns?.psa1030)}／90日 ${change(market?.marketReturns?.psa1090)}</p>
     <details class="fixed-reference-card" data-reference-id="${escapeHtml(card.id)}"><summary>個別の絶対下落・市場比・支持帯割れ履歴</summary><div class="reference-content">開くと該当JSONだけ読み込みます。</div></details>
     <a href="./data/fixed-price-reference-index.json">固定指数の対象・集計方法</a> / <a href="./data/return-horizon-calibration.json">期間別根拠</a> / <a href="./data/return-reference-audit.json">同一入力でのモデル変更・実取得変更の分離監査</a> / <a href="./data/scheduled-verification.json">直近定期実行の取得・保存工程</a></details>`;
 }
@@ -1703,7 +1702,7 @@ document.addEventListener('toggle', async (event) => {
     const payload = await state.referenceChunks.get(file), row = payload?.cards?.[id];
     if (!row) { content.textContent = 'このカードは固定基準日の価格履歴なし・蓄積中'; return; }
     const num=v=>v==null?'蓄積中':v.toFixed(1), pct=v=>v==null?'蓄積中':`${v.toFixed(1)}%`;
-    content.innerHTML = `<p>個別指数（基準日＝100）：素体 ${num(row.rawIndex)}／PSA10 ${num(row.psa10Index)}</p><p>絶対騰落率：素体30日 ${pct(row.raw30)}／90日 ${pct(row.raw90)}、PSA10 30日 ${pct(row.psa1030)}／90日 ${pct(row.psa1090)}</p><p>市場比30日 ${pct(row.relativePsa1030)}（ポイント差）。市場より強くても絶対下落・GO判断は別。</p><strong>${escapeHtml(row.floorReference)}</strong><ul>${row.supportEvents.map(e=>`<li>${escapeHtml(e.detectedAt)}に支持帯 ¥${fmt.format(e.low)}～¥${fmt.format(e.high)}割れを観測／${e.resolvedAt?`${escapeHtml(e.resolvedAt)}維持条件確認（参考）`:'警戒継続・帯の下方変更だけでは解除しない'}</li>`).join('') || '<li>保存開始後の確定支持帯割れ記録なし（過去の割れがなかった証明ではありません）</li>'}</ul><small>参考検証のみ。本判定・上限には反映していません。支持帯は将来売価の保証ではありません。</small>`;
+    content.innerHTML = `<p>個別指数（基準日＝100）：素体 ${num(row.rawIndex)}／PSA10 ${num(row.psa10Index)}</p><p>絶対騰落率：素体30日 ${pct(row.raw30)}／90日 ${pct(row.raw90)}、PSA10 30日 ${pct(row.psa1030)}／90日 ${pct(row.psa1090)}</p><p>市場比30日 ${pct(row.relativePsa1030)}（ポイント差）</p><strong>${escapeHtml(row.floorReference)}</strong><ul>${row.supportEvents.map(e=>`<li>${escapeHtml(e.detectedAt)}に支持帯 ¥${fmt.format(e.low)}～¥${fmt.format(e.high)}割れを観測／${e.resolvedAt?`${escapeHtml(e.resolvedAt)}維持条件確認（参考）`:'警戒継続・帯の下方変更だけでは解除しない'}</li>`).join('') || '<li>保存開始後の確定支持帯割れ記録なし（過去の割れがなかった証明ではありません）</li>'}</ul>`;
   } catch { state.referenceChunks.delete(file); content.textContent = '履歴読込失敗・閉じて再度開くと再試行'; }
 }, true);
 }
@@ -5533,13 +5532,11 @@ function psa9GuidePanel(card, priceInHeadline = false) {
   const stamp=p.confirmation?'確認 '+cardDate(p.confirmation):'確認日時未登録';
   const roi=Number.isFinite(v.roi)?(v.roi>0?'+':'')+v.roi.toFixed(1)+'%':'算出不可：'+(v.profitReasons[0]||'材料不足');
   const details=[
-    'みんトレの提供集計は算定方法・期間・成約母数・上流取得元が未確認です。直近成約平均とは呼び替えず、直接スニダンから取得した値として表示しません。',
     '鑑定費込み比較：PSA9価格／（仕入れ目安＋鑑定費） '+(Number.isFinite(v.costCoveragePct)?v.costCoveragePct.toFixed(1)+'%':'算出不可')+'。比較費用 '+money(v.comparisonCost)+'、条件は95%以上（手数料前）。',
     '旧比較（鑑定費なし）：PSA9価格／仕入れ目安 '+(Number.isFinite(v.priceRatio)?v.priceRatio.toFixed(1)+'%':'算出不可')+'。PSA10率を掛けた期待利益率・購入GOとは別です。',
     '総投資 '+money(v.investment)+'＝目安＋鑑定費 '+money(v.fee)+'＋設定済み諸費用 '+money(v.extraCost)+(v.repairCost?'＋リペア費 '+money(v.repairCost):'')+'。PSA9売却額 '+money(v.salePrice)+'、PSA提出判断の売却手数料 '+money(v.sellingFee)+'、損益 '+signedExpectedMoney(v.profit).text+'。',
-    'PSA10の売却先とは独立したフリマ売却の参考試算。素体流し用手数料・買取減額・店頭交通費は加えません。送料等は設定済み諸費用を1回だけ算入。現在の買取連携はPSA9買取非対応・PSA9の取得待ちにはしません。リペア費用未入力・PSA9取得保証・PSA8以下は未評価。',
+    'PSA8以下は未評価。',
     ...(p.sale?['最終成約 '+cardDate(p.sale)+'。確認日時とは別。']:[]),
-    ...(v.measurementType==='aggregate'?['提供元の集計値。個別成約日時・件数は未取得。スニダンへの直接取得ではありません。']:[]),
     ...(p.method?['推定方法：'+p.method+'。推定基準 '+(v.updatedAt?cardDate(v.updatedAt):'未取得')]:[]),
     ...v.profitReasons
   ];
@@ -5790,7 +5787,7 @@ function cardEfficiencyDetails(card, view, row, offer) {
       <tr><th scope="row">拘束の内訳</th><td>返却 ${cardDays(state.lockDays)}／売却 ${cardDays(state.efficiencySaleDays)}／入金 ${cardDays(state.efficiencyPayoutDays)}</td></tr>
       ${comparisons}
     </tbody></table>
-    <small>年換算＝期待利益 ÷ 総投下額 × 365 ÷ 拘束日数。総投下額は買値・鑑定費・諸費用・該当交通費。${row.capBasis ? "損益分岐上限で購入した場合の期待利益は、切下げ端数を除きほぼ0。" : ""}</small>
+    ${row.capBasis ? "<small>損益分岐上限で購入した場合の期待利益は、切下げ端数を除きほぼ0。</small>" : ""}
     ${o ? `<small>採用 ${o.days}日平均／${o.count ?? 0}観測日／最終 ${escapeHtml(cardDate(o.latest))}／根拠未確認${o.unverifiedDays ?? "—"}日${o.source ? `／${escapeHtml(o.source)}` : ""}${o.stores?.length ? `／${escapeHtml(o.stores.map(id => state.buybackShops[id]?.name || id).join("・"))}` : ""}</small>` : ""}
     ${notes.length ? `<p>${notes.map(escapeHtml).join("／")}</p>` : ""}
     ${evidence ? `<details data-median-evidence="${escapeHtml(card.id)}"><summary>中央値の採用元（${evidence.count ?? 0}元）</summary><div></div></details>` : ""}
@@ -5861,7 +5858,7 @@ function renderEfficiencyComparison(panel, card) {
     const annualText = scenario === 'current' && e.annual !== selected.annual ? `<small>年換算 ${cardPercent(e.annual)}</small>` : '';
     return `<tr><th>${escapeHtml(e.scenario)}</th><td>${escapeHtml(e.exitLabel)}</td><td>${same ? "上の期待利益率" : cardPercent(e.roi)}${annualText}</td><td>${escapeHtml(e.reason || (e.calculationState === 'reference' ? '参考・根拠不足' : '仮定'))}</td></tr>`;
   });
-  panel.querySelector('div').innerHTML = `<div class="table-scroll"><table><thead><tr><th>売価仮定</th><th>採用出口</th><th>期待利益率</th><th>状態</th></tr></thead><tbody>${rows.join('')}</tbody></table></div><small>両出口を選択した場合は期待手取りの低い側を採用。参考平均の検索採用には資金効率参考値と参考平均を両方ON。</small>`;
+  panel.querySelector('div').innerHTML = `<div class="table-scroll"><table><thead><tr><th>売価仮定</th><th>採用出口</th><th>期待利益率</th><th>状態</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 function purchaseBelowCurrentCapReason(card) {
   const status = card.purchasePriceStatus?.code;
@@ -5960,7 +5957,7 @@ function buybackSupportHtml(card, detailed = false) {
   const bandLabel = {under30k:'PSA10 3万円未満',from30kTo100k:'PSA10 3万～10万円未満',over100k:'PSA10 10万円以上'};
   const rows = value.rows.map(r=>`<tr><th>${escapeHtml(r.name)}<small>${fulfilmentLabel(r.fulfilment)}</small></th><td class="${r.valid?'':'reference-warning'}">${r.valid?buybackRatioMarkup(r.ratio):r.lastComparable?'直近参考 '+r.lastComparable.ratio.toFixed(3)+'倍（'+escapeHtml(r.lastComparable.date)+'）':'倍率根拠不足'}<small>照合対象：提示 ${cardYen(r.price)}／国内PSA10 ${cardYen(r.marketPrice)}</small><small>${timing(r)}</small>${!r.valid&&r.latestQuote?`<small>最新提示 ${cardYen(r.latestQuote.price)}／受付${r.latestQuote.active===false?"終了":r.latestQuote.active===true?"有効":"未確認"}／提示日 ${escapeHtml(cardDate(r.latestQuote.date))}／実確認 ${escapeHtml(cardDate(r.latestQuote.at))}</small>`:""}</td><td>${buybackRatioMarkup(r.standard)}<small>${r.samples}枚・${r.cohort==='common'?'複数店共通カード群':'同店の同価格帯'}・自身/別IDの同一カード除外・外れ値${r.excluded}枚・${escapeHtml(bandLabel[r.band] || '価格帯未確認')}${r.reference?'・標本不足/参考':''}</small></td><td>${pct(r.premium)}${r.reason ? `<small>${escapeHtml(r.reason)}</small>` : ""}</td><td>${[7,30].map(days=>{const p=r.premiumPeriods?.[days];return `${days}日 ${pct(p?.[0])} / ${p?.[1]??0}日${p?.[3]?'・参考':''}`;}).join('<br>')}</td></tr>`).join('');
   const file=state.buybackObservationSummary?.support?.detailFiles?.[card.id];
-  return `<section class="buyback-support-detail" data-buyback-support-detail="${escapeHtml(card.id)}"><strong>買取価格支持（点数・採算へ未反映）</strong><div class="buyback-support-compact">${highest?highestText:pendingText}${meanText}${referenceText}${historicalSearchText}${mean75Text}<small>${coverageText}。掲載確認${c.listed}店（倍率採用とは別）。</small></div><small>${c.rows.filter(r=>!r.comparable).map(r=>r.channels.map(ch=>escapeHtml(ch.name)+'：'+escapeHtml(ch.reason)).join('／')).join('；')}</small><strong>現在の最高提示と同じ受付の履歴</strong><div class="buyback-support-windows">${highestPeriods}</div><small>従来7・30日：店舗別保守側の日次中央値の平均</small><div class="buyback-support-windows">${windows}</div><small>検索用7・30・75日平均：日ごとに同一店の有効な最高提示を1件採用→店舗間単純平均→観測日の平均。同日・確認差6時間以内。欠測補完なし。対象店舗・受付の選択を反映。</small><p class="helper">1.000倍は同額、1.100倍は相場より10%高い減額前提示。色は0.98～1.02倍が中立、0.90未満／1.10以上を強調。取得不足・古値を未掲載と断定しません。全体平均はこのカードの選択店舗間の単純平均で、同一店は利用可能な最高提示1件。1店は参考。同店通常・日次中央値・採算用出口とは別です。標準は同日・同価格帯・対象自身/重複IDを除外した中央値。3枚未満は不可、10枚未満は参考。上位率は10枚以上の比較標本で同率を含む保守的順位（対象を含む順位/標本数+1）。未観測日は0にしません。最高提示を店舗別の保守集約や採算出口へ置換しません。</p>${state.buybackObservationSummary?.support?.compact && !buybackSupportDetails.has(card.id)?'<small>受付別の継続・比較根拠を読込中</small>':''}<div class="shop-rate-table-wrap"><table><thead><tr><th>店舗・観測日</th><th>相場に対して高いか</th><th>同店・他カードの通常倍率（中央値）</th><th>その店舗として高いか</th><th>上乗せ継続</th></tr></thead><tbody>${rows || '<tr><td colspan="5">同日・仕様・価格確認の根拠不足で算出不可</td></tr>'}</tbody></table></div>${file?`<a href="./${escapeHtml(file)}" target="_blank" rel="noreferrer">同日照合の原票・取得日時（必要時のみ読込）</a>`:''}<small>減額・手数料・交通費は実際の採算で別途適用。単独高値を消さず表示しますが、実需要・相場上昇・購入GOの保証ではありません。</small></section>`;
+  return `<section class="buyback-support-detail" data-buyback-support-detail="${escapeHtml(card.id)}"><strong>買取価格支持（点数・採算へ未反映）</strong><div class="buyback-support-compact">${highest?highestText:pendingText}${meanText}${referenceText}${historicalSearchText}${mean75Text}<small>${coverageText}。掲載確認${c.listed}店（倍率採用とは別）。</small></div><small>${c.rows.filter(r=>!r.comparable).map(r=>r.channels.map(ch=>escapeHtml(ch.name)+'：'+escapeHtml(ch.reason)).join('／')).join('；')}</small><strong>現在の最高提示と同じ受付の履歴</strong><div class="buyback-support-windows">${highestPeriods}</div><small>従来の7・30日平均</small><div class="buyback-support-windows">${windows}</div><small>検索用の7・30・75日平均</small>${state.buybackObservationSummary?.support?.compact && !buybackSupportDetails.has(card.id)?'<small>受付別の継続・比較根拠を読込中</small>':''}<div class="shop-rate-table-wrap"><table><thead><tr><th>店舗・観測日</th><th>相場に対して高いか</th><th>同店・他カードの通常倍率（中央値）</th><th>その店舗として高いか</th><th>上乗せ継続</th></tr></thead><tbody>${rows || '<tr><td colspan="5">同日・仕様・価格確認の根拠不足で算出不可</td></tr>'}</tbody></table></div>${file?`<a href="./${escapeHtml(file)}" target="_blank" rel="noreferrer">同日照合の原票・取得日時（必要時のみ読込）</a>`:''}</section>`;
 }
 function buybackHighestExclusion(card) {
   if (state.buybackHighestMin == null) return null;
@@ -6031,7 +6028,7 @@ function selectedLimitDisplay(card, base, trial) {
 }
 function postingCoverageHtml(card) {
   const c = postingCoverage(card), num = (n,unit='') => Number.isFinite(n) ? `${n.toFixed(1)}${unit}` : '未取得';
-  return `<details class="posting-coverage"><summary>PSA10買取掲載：確認${c.confirmedShops}/${c.totalShops}店舗・掲載 ${num(c.listedShops,'店舗')}／30日掲載率 ${num(c.rate30,'%')}</summary><p>現在掲載率 ${num(c.currentRate,'%')}（正常確認できた対象店舗のみ）。30日平均掲載 ${num(c.averageShops30,'店舗')}／正常観測 ${c.observedDays}/30日・取得カバー率 ${num(c.retrievalCoverage,'%')}。掲載店舗日 ${c.postedShopDays}／正常確認店舗日 ${c.observedShopDays}。対象は選択した売却先のみ。取得失敗・部分取得・過去の確認範囲不明は未掲載に数えません。買取掲載は実買取件数や値上がり保証ではありません。</p></details>`;
+  return `<details class="posting-coverage"><summary>PSA10買取掲載：確認${c.confirmedShops}/${c.totalShops}店舗・掲載 ${num(c.listedShops,'店舗')}／30日掲載率 ${num(c.rate30,'%')}</summary><p>現在掲載率 ${num(c.currentRate,'%')}（正常確認できた対象店舗のみ）。30日平均掲載 ${num(c.averageShops30,'店舗')}／正常観測 ${c.observedDays}/30日・取得カバー率 ${num(c.retrievalCoverage,'%')}。掲載店舗日 ${c.postedShopDays}／正常確認店舗日 ${c.observedShopDays}</p></details>`;
 }
 
 function medianPurchaseComparison(card) {
@@ -6052,7 +6049,7 @@ function storeOffersShell(card) {
 }
 function storeOffersMarkup(card, headlineOffer = null) {
   const c=storeOffersCoverage(card);
-  return '<strong>新鮮な価格・在庫確認 '+c.checked+'／紐付け'+c.linked+'店'+(c.checked<c.linked?'・全店の確認は未完了':'')+'</strong><small>同一仕様・状態・価格/在庫48時間以内の採用可能店から最安を選択。中央値の主計算とは別。停止中の経路と、保存された個別確認は区別します。</small><div class="price-audit-rows">'+c.rows.map(entry=>{
+  return '<strong>新鮮な価格・在庫確認 '+c.checked+'／紐付け'+c.linked+'店'+(c.checked<c.linked?'・全店の確認は未完了':'')+'</strong><div class="price-audit-rows">'+c.rows.map(entry=>{
     const direct=explorationMetrics.purchaseProductUrl(entry),chosen=entry.purchaseEligible&&card.currentStoreOffer?.source===entry.source;
     const sourceId=({'カードラッシュ':'cardrush','晴れる屋2':'hareruya2','遊々亭':'yuyutei','トレカキャンプ':'torecacamp'})[entry.source?.replace(/状態A$/,'')],issue=entry.sourceBlocked||state.updateStatus?.sources?.[sourceId]?.lastError;
     const knownNow=entry.fresh&&entry.inventoryKnown&&typeof entry.available==='boolean';
@@ -6240,7 +6237,7 @@ function tradeDemandReferenceHtml(card) {
   const rows=[7,30].map(days=>{const trade=explorationMetrics.tradeDemand(state.psa10PeriodSummary,card.id,days),p=trade.pop;
     return `<span>${days}日：国内取引 は相場の表を参照 / 世界POP ${p?`${p.delta>=0?'+':''}${fmt.format(p.delta)}枚（実測${cardDays(p.span)}）`:'日時根拠付き履歴不足'}<small>${p?escapeHtml(p.status):'旧日付記録や新紐付けを供給増へ代用しない'}${p?.ratio!=null?'・国内件数/世界POP純増 '+p.ratio.toFixed(2)+'倍':''}</small></span>`;}).join('');
   const support=cardBuybackSupport(card);
-  return `<details class="trade-pop-reference"><summary>POP警戒と取引・買取の支持を別確認（参考）</summary><div>${rows}</div><p>選択店舗の相場以上提示 ${support.above}/${support.count}店。取引は売りやすさ、POPは鑑定枚数増の警戒材料。国内取引と全世界POPは範囲が異なり、再売買も含み得ます。比率が1倍超でも新規供給吸収・安全・上昇・購入GOとは判定しません。</p><small>7/30件数はみんトレの直近期間集計（時刻境界未公表）。個別成約とは別。90/200日は全範囲の正規成約履歴待ち。重複する直近集計を合算しません。新指標は採算/点数/GOへ未反映。</small></details>`;
+  return `<details class="trade-pop-reference"><summary>POP警戒と取引・買取の支持を別確認（参考）</summary><div>${rows}</div><p>選択店舗の相場以上提示 ${support.above}/${support.count}店。取引は売りやすさ、POPは鑑定枚数増の警戒材料。国内取引と全世界POPは範囲が異なり、再売買も含み得ます。比率が1倍超でも新規供給吸収・安全・上昇・購入GOとは判定しません。</p></details>`;
 }
 function psa10Trade30Display(card, source, summary, identity, now = Date.now()) {
   const saved = Number(card.p10tv30);
@@ -7067,7 +7064,7 @@ function pairedPriceTrendMarkup(trend,id) {
   return '<details><summary>国内PSA10・素体の価格傾向</summary>'
     +['psa10','raw'].map(field=>[[30,75],[7,30],[75,200]].map(([short,long])=>
       windowTrendMarkup(field==='psa10'?'PSA10集計価格':'みんトレ美品参考価格',short,long,windowFor(field,short),windowFor(field,long))).join('')).join('')
-    +'<small>集計基準 '+escapeHtml(trend.asOf)+'。同一仕様・同日の両価格を確認できた観測日の平均。将来の価格や需要の判定には使いません。</small></details>';
+    +'<small>集計基準 '+escapeHtml(trend.asOf)+'</small></details>';
 }
 async function renderPsaVerifiedSpec(details) {
   const target = details.querySelector('[data-psa-verified-spec]');
@@ -7576,7 +7573,7 @@ function inventoryMovementMarkup(sources, now = Date.now()) {
           +(f.segments||[]).map(s=>'<small class="stock-flow-interval">'+escapeHtml(s.first)+'～'+escapeHtml(s.last)+'・'+s.pairs+'区間：履歴商品 '+escapeHtml(s.url)+'</small>').join('');
       }).join('')+'</div>';
   }).join('');
-  return '<div class="stock-trend">'+periods+'<details><summary>店舗・商品別の比較区間</summary><small>'+escapeHtml(view.rule)+'</small>'
+  return '<div class="stock-trend">'+periods+'<details><summary>店舗・商品別の比較区間</summary>'
     +(!view.sameStoreCohort?'<small>7日・30日の採用店舗が異なります。累計を同一母集団として比較できません。</small>':'')
     +(view.conflictSources.length?'<small>累計の矛盾で保留：'+escapeHtml(view.conflictSources.join('／'))+'</small>':'')+details+'</details></div>';
 }
@@ -7678,7 +7675,7 @@ function gemRateReferenceHeader(card) {
   if(gemRateReferenceRevision!==(uiDataManifest?.revision||'legacy'))return null;
   const v=gemRateReferenceValue(card,gemRateReferencePayload?.cards?.[card.id]);if(!v)return null;
   const old=card.official;
-  return `<span>PSA10取得率</span><small>GemRate集計・参考</small><strong>${v.rate.toFixed(1)}%</strong><small>PSA10 ${fmt.format(v.ten)}／総数 ${fmt.format(v.total)}枚・基準日 ${escapeHtml(v.date)} <a href="${escapeHtml(v.url)}" target="_blank" rel="noreferrer">出典</a></small><small class="price-stale">${v.stale?'古値・':''}${old?.recentGrades?'累計／計算は最近の鑑定を混ぜた率':'参考／計算採用率とは別'}</small><details><summary>旧公式値・根拠</summary><small>保存CSV由来の参考値。${state.psaSpecificationHeld?.[card.id]?'旧公式は名称・仕様照合保留を継続（GemRateの同仕様確認とは別）。':''}基準日はGemRateの取得・処理日（日精度）。PSA公式の直接確認日時・現在枚数ではありません。</small><small>旧公式 ${Number.isFinite(old?.rate)?(old.savedRate??old.rate).toFixed(1)+'%':'未取得'}／PSA10 ${Number.isFinite(old?.ten)?fmt.format(old.ten):'未取得'}／総数 ${Number.isFinite(old?.total)?fmt.format(old.total):'未取得'}／確認 ${escapeHtml(old?.f||'未取得')}。取得元間の差はPOP増減へ計上しません。</small></details>`;
+  return `<span>PSA10取得率</span><small>GemRate集計・参考</small><strong>${v.rate.toFixed(1)}%</strong><small>PSA10 ${fmt.format(v.ten)}／総数 ${fmt.format(v.total)}枚・基準日 ${escapeHtml(v.date)} <a href="${escapeHtml(v.url)}" target="_blank" rel="noreferrer">出典</a></small><small class="price-stale">${v.stale?'古値・':''}${old?.recentGrades?'累計／計算は最近の鑑定を混ぜた率':'参考／計算採用率とは別'}</small><details><summary>旧公式値・根拠</summary>${state.psaSpecificationHeld?.[card.id]?'<small>旧公式は名称・仕様照合保留を継続（GemRateの同仕様確認とは別）</small>':''}<small>旧公式 ${Number.isFinite(old?.rate)?(old.savedRate??old.rate).toFixed(1)+'%':'未取得'}／PSA10 ${Number.isFinite(old?.ten)?fmt.format(old.ten):'未取得'}／総数 ${Number.isFinite(old?.total)?fmt.format(old.total):'未取得'}／確認 ${escapeHtml(old?.f||'未取得')}。取得元間の差はPOP増減へ計上しません。</small></details>`;
 }
 function gemRateGrowthPanel(card, now = Date.now()) {
   const title = '<strong>PSA10枚数の増加ペース（GemRate・参考）</strong>';
@@ -7703,7 +7700,7 @@ function gemRateGrowthPanel(card, now = Date.now()) {
   }).join('');
   return `<div class="pop-glance" aria-label="PSA10枚数の増加ペース">
     <span class="pop-glance-note">${title}</span>${periods}
-    <small class="pop-glance-note${value.stale ? ' price-stale' : ''}">${value.stale ? '基準日から7日超。' : ''}最新基準日 ${escapeHtml(value.date)}。枚数差と日平均は実測区間の値です。PSA公式が古い場合、条件を満たす30日・7日枠を予測の供給圧力に使います。</small>
+    <small class="pop-glance-note${value.stale ? ' price-stale' : ''}">${value.stale ? '基準日から7日超。' : ''}最新基準日 ${escapeHtml(value.date)}</small>
   </div>`;
 }
 function gemRatePopGlance(card,detail=false,now=Date.now()) {
@@ -7717,7 +7714,7 @@ function gemRatePopGlance(card,detail=false,now=Date.now()) {
     if(!c.available)return `<span class="pop-unavailable">${days}日枠<b>${escapeHtml(c.reason)}</b></span>`;
     return `<span class="${c.stale||c.partial||c.correction?'pop-reference':'pop-change'}">${days}日枠・${escapeHtml(c.label)}<b>${c.delta>0?'+':''}${fmt.format(c.delta)}枚${c.rate===null?'／率算出不可':`（${c.rate>0?'+':''}${c.rate.toFixed(2)}%）`}</b><small>実測${c.observed}基準日・${escapeHtml(c.start)}〜${escapeHtml(c.end)}（${c.span}日間）${c.partial?'・参考／期間未充足':''}${c.correction?'・訂正／分類変更も確認、供給減とは未確定':''}</small></span>`;
   }).join('');
-  return `<div class="pop-glance" data-pop-source="gemrate" aria-label="PSA10 POP・GemRate集計"><span>PSA10 POP・GemRate集計<b>${fmt.format(value.ten)}枚</b><small>総数 ${fmt.format(value.total)}枚・基準日 ${escapeHtml(value.date)} <a href="${escapeHtml(value.url)}" target="_blank" rel="noreferrer">出典</a></small></span>${cells}<small class="pop-glance-note ${value.stale?'price-stale':''}">${value.stale?'古値・更新待ち／':''}参考・同一取得元の実測のみ。${summary?`実測${summary[0]}日・開始 ${escapeHtml(summary[1])}／${gap}。`:''}${detail?'重複する期間は独立した根拠に数えません。':''}PSA公式が古い場合、条件を満たす30日・7日枠を予測の供給圧力に使います。</small></div>`;
+  return `<div class="pop-glance" data-pop-source="gemrate" aria-label="PSA10 POP・GemRate集計"><span>PSA10 POP・GemRate集計<b>${fmt.format(value.ten)}枚</b><small>総数 ${fmt.format(value.total)}枚・基準日 ${escapeHtml(value.date)} <a href="${escapeHtml(value.url)}" target="_blank" rel="noreferrer">出典</a></small></span>${cells}<small class="pop-glance-note ${value.stale?'price-stale':''}">${value.stale?'古値・更新待ち／':''}${summary?`実測${summary[0]}日・開始 ${escapeHtml(summary[1])}／${gap}`:'参考'}</small></div>`;
 }
 function gemRatePopulationPanel(card) {
   const glance=gemRatePopGlance(card,true);if(!glance)return null;
@@ -9054,7 +9051,7 @@ function renderContent() {
       ? `
           <div class="stock-panel ${demandClass}">
             <div class="stock-title">
-              <div><span>ショップ状態A 合算在庫</span><strong>${Number.isFinite(stock?.stock) ? `${fmt.format(stock.stock)}枚` : "-"}</strong><small>在庫減少が速いほどPSA供給増による相場下落リスクを高く見て、赤く表示します。</small></div>
+              <div><span>ショップ状態A 合算在庫</span><strong>${Number.isFinite(stock?.stock) ? `${fmt.format(stock.stock)}枚` : "-"}</strong></div>
               ${demandBadge}
             </div>
             <div class="stock-shop-sources">${shopStockRows}</div>
@@ -9176,7 +9173,6 @@ function renderContent() {
     const rawPsa9Panel = `
       <section class="raw-psa9-gap-panel" aria-label="素体状態Aと国内PSA9の価格差試験">
         <div class="raw-psa9-gap-head"><strong>状態A素体と国内PSA9の価格差</strong><b>${escapeHtml(rawPsa9Gap.status || "検証不能")}</b></div>
-        <p>参考指標のみ。高低だけで割安・過熱とは判定せず、仕入れ上限・GO判定には使いません。</p>
         <div class="raw-psa9-gap-grid">
           <div><span>状態A・30日実成約中央値</span><strong>${Number.isFinite(rawPsa9Gap.raw?.median) ? `¥${fmt.format(rawPsa9Gap.raw.median)}` : "未確認"}</strong><small>${rawPsa9Gap.raw?.count == null ? "件数未取得" : `${fmt.format(rawPsa9Gap.raw.count)}件`} / 最終成約 ${escapeHtml(rawPsa9Gap.raw?.newestSaleAt?.slice(0, 10) || "未取得")} / 取得 ${escapeHtml(rawPsa9Gap.raw?.fetchedAt?.slice(0, 10) || "未取得")}</small></div>
           <div><span>国内PSA9・30日個別実成約</span><strong>${Number.isFinite(rawPsa9Gap.psa9?.median) && rawPsa9Gap.psa9.count >= 3 ? `¥${fmt.format(rawPsa9Gap.psa9.median)}` : "未取得・件数不足"}</strong><small>採用 ${fmt.format(rawPsa9Gap.psa9?.count || 0)}件 / 最終成約 ${escapeHtml(rawPsa9Gap.psa9?.latestSaleAt?.slice(0, 10) || "未取得")} / PSA9集計価格 ${Number.isFinite(rawPsa9Gap.psa9?.aggregateReference) ? `¥${fmt.format(rawPsa9Gap.psa9.aggregateReference)}` : "なし"}（比較に不採用）</small></div>
@@ -9321,7 +9317,7 @@ function renderContent() {
     const exitPolicy = buyLimits?.clean?.exitPolicy || null;
     const buybackExit = buyLimits?.clean?.buybackExit || null;
     const inspectionScenarios = inspectionRateWhatIf(card);
-    const inspectionScenarioHtml = inspectionScenarios?.length ? `<details class="inspection-scenarios"><summary>目視選別でPSA10率が高い場合の仮定試算（本番判定には不反映）</summary><div class="inspection-scenario-grid">${inspectionScenarios.map((row) => `<div><strong>公式比率＋${row.bonus}ポイント（仮定 ${(row.assumedRate).toFixed(1)}%）</strong><span>現在価格 ¥${fmt.format(row.currentPrice)}で購入</span><span>中央予測利益 ${signedMoney(row.centralProfit).text}</span><span>供給ストレス利益 ${signedMoney(row.stressProfit).text}</span><span>理論上限 ¥${fmt.format(row.theoreticalLimit)}（資金上限 ¥${fmt.format(row.capitalLimit)}）</span></div>`).join("")}</div><small>目視選別の成功率を実測した値ではありません。上限の平滑化・GO判定・お気に入りの買値には適用しません。</small></details>` : "";
+    const inspectionScenarioHtml = inspectionScenarios?.length ? `<details class="inspection-scenarios"><summary>目視選別でPSA10率が高い場合の仮定試算（本番判定には不反映）</summary><div class="inspection-scenario-grid">${inspectionScenarios.map((row) => `<div><strong>公式比率＋${row.bonus}ポイント（仮定 ${(row.assumedRate).toFixed(1)}%）</strong><span>現在価格 ¥${fmt.format(row.currentPrice)}で購入</span><span>中央予測利益 ${signedMoney(row.centralProfit).text}</span><span>供給ストレス利益 ${signedMoney(row.stressProfit).text}</span><span>理論上限 ¥${fmt.format(row.theoreticalLimit)}（資金上限 ¥${fmt.format(row.capitalLimit)}）</span></div>`).join("")}</div></details>` : "";
     const buybackScenario = (key) => buybackExit?.scenarios?.[key] || null;
     const buybackScenarioHtml = buybackExit?.usable ? [
       ["current", "現在PSA10相場"],
@@ -9363,9 +9359,7 @@ function renderContent() {
           </div>
         </div>
         <div class="supply-badges">${supplyBadgesHtml}</div>
-        <div class="buy-limit-foot">
-          <span>表示上限は現在価格ではなく「この価格以下なら仕入れ候補」の意味です。個別カードは1枚で判定。${state.purchaseMode === "low-risk" ? "低リスク設定では、供給ストレス時でも目標利益を残す超低リスク上限を使用します。" : "中央予測目標利益上限・供給ストレス時赤字回避上限・資金上限の最小値に平滑化を適用します。"}</span>
-        </div>
+        ${state.purchaseMode === "low-risk" ? `<div class="buy-limit-foot"><span>低リスク設定では、供給ストレス時でも目標利益を残す超低リスク上限を使用します。</span></div>` : ""}
       </section>
     ` : "";
     const favoriteActive = state.favorites.has(String(card.id));
@@ -9389,7 +9383,7 @@ function renderContent() {
     const psaDecisionPanel = `
       <div class="psa-decision ${decisionClass}">
         <details class="legacy-economics-comparison"><summary>安全判定の比較・旧基準買値 × ${card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS}日中央予測／仕入れ上限 × 供給ストレス</summary>
-          <small>通常の期待利益・検索順位とは別。購入GO・安全上限の内部計算は従来基準。</small>
+          
           <div class="psa-decision-metrics">
             <div><span>旧基準買値の中央予測期待利益</span><strong>${signedExpectedMoney(psaDecision?.expectedProfit).text}</strong><small>${escapeHtml(psaDecision?.calculationBasis || '旧基準買値 × 中央予測')}</small></div>
             <div><span>旧基準買値の中央予測期待利益率</span><strong>${Number.isFinite(psaDecision?.expectedRoi)?psaDecision.expectedRoi.toFixed(1)+'%':'算出不可'}</strong></div>
@@ -9399,7 +9393,7 @@ function renderContent() {
     `;
     const purchaseSummaryPanel = psaDecision && purchaseDecision ? `
       <section class="purchase-summary ${decisionClass}">
-        <div class="purchase-exclusion ${priceOnlyExclusion ? "price-only" : ""}"><strong>${escapeHtml(exclusionExplanation)}</strong><small>暫定運用上限は現在価格ではなく「この価格以下なら仕入れ候補」という買値の基準です。</small></div>
+        <div class="purchase-exclusion ${priceOnlyExclusion ? "price-only" : ""}"><strong>${escapeHtml(exclusionExplanation)}</strong></div>
         ${inspectionScenarioHtml}
         <div class="purchase-action ${purchaseAvailability.aggressive ? "aggressive" : purchaseAvailability.verifiedNow ? "verified" : purchaseAvailability.marketWithinLimit ? "market-range" : "waiting"}"><span>実店舗での仕入れ可否</span><strong>${escapeHtml(purchaseAvailability.label || "購入先未確認")}</strong><small>${escapeHtml(purchaseAvailability.reason || "新しい在庫情報を確認してください")}</small></div>
         ${aggressive.eligible ? `<div class="aggressive-economics"><div><span>中央予測利益</span><strong class="${aggressiveCentralProfit.className}">${aggressiveCentralProfit.text}</strong></div><div><span>供給ストレス期待利益</span><strong class="${aggressiveStressProfit.className}">${aggressiveStressProfit.text}</strong></div><div><span>PSA9時損益</span><strong class="${aggressivePsa9Profit.className}">${aggressivePsa9Profit.text}</strong></div><div><span>安定重視上限との差</span><strong>+¥${fmt.format(Math.max(0, aggressive.operationalGap || 0))}</strong></div><div><span>損益分岐上限まで</span><strong>¥${fmt.format(Math.max(0, aggressive.breakEvenRoom || 0))}</strong></div></div>` : ""}
@@ -9409,7 +9403,7 @@ function renderContent() {
         <div class="purchase-basis-note"><span>採用した売却出口</span><strong>${escapeHtml(exitPolicy?.label || "フリマ基準")}</strong></div>
         <div><span>フリマ基準上限</span><strong>¥${fmt.format(exitPolicy?.marketplaceTargetCap || 0)}</strong><small>販売手数料を反映</small></div>
         <div><span>両方で赤字を避ける上限</span><strong>${Number.isFinite(exitPolicy?.bothSafeCap) ? `¥${fmt.format(exitPolicy.bothSafeCap)}` : "買取データ不足"}</strong><small>買取・フリマの損益分岐上限の小さい方</small></div>
-        <details class="legacy-economics-comparison"><summary>別基準の比較：旧基準買値・実店舗価格・運用上限 × 現相場／${card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS}日予測</summary><small>通常の中央値買値の期待利益・資金効率とは別です。</small>
+        <details class="legacy-economics-comparison"><summary>別基準の比較：旧基準買値・実店舗価格・運用上限 × 現相場／${card.futurePriceForecast?.horizonDays ?? FORECAST_HORIZON_DAYS}日予測</summary>
         <div class="purchase-basis-note"><span>旧基準買値 ${cardPriceText}で購入</span><strong>売却価格シナリオ別</strong></div>
         <div><span>現在PSA10相場 ¥${fmt.format(card.psa10)}</span>${scenarioResult(currentScenarios.currentMarket)}</div>
         <div><span>中央予測 ¥${fmt.format(card.futurePriceForecast?.centralPrice || 0)}</span>${scenarioResult(currentScenarios.centralForecast)}</div>
@@ -9447,7 +9441,7 @@ function renderContent() {
           <div><span>供給成熟度</span><strong>${escapeHtml(forecast.maturityLabel)}</strong></div>
         </div>
         <p>${escapeHtml(forecastReasons)}</p>
-        <small>平均美品との価格差だけで決めず、発売後の経過年数・PSA10取得率・実際の供給増・取引量を反映します。${forecast.downtrendActive ? `底値候補へ戻す条件：${escapeHtml((forecast.bottomRecoveryConditions || []).join("／"))}` : "古いカードでも供給増が高い場合は警戒を優先します。"}</small>
+        ${forecast.downtrendActive ? `<small>底値候補へ戻す条件：${escapeHtml((forecast.bottomRecoveryConditions || []).join("／"))}</small>` : ""}
       </div>
     ` : "";
     const floor = card.marketStability;
@@ -9485,7 +9479,7 @@ function renderContent() {
         </div>
         <p><b>根拠：</b>${escapeHtml(floorEvidence)}</p>
         <p class="floor-caution"><b>注意：</b>${escapeHtml(floorCautions)}</p>
-        <small>${escapeHtml(historyWindowText)}。異なるサイトの取引数と在庫数は直接加算せず、在庫消化日数は店舗ごとの中央値だけを表示します。</small>
+        <small>${escapeHtml(historyWindowText)}</small>
       </div>
     `;
     const pressureRatioText = Number.isFinite(supply.pressureRatio) ? `${Number(supply.pressureRatio).toFixed(2)}倍` : "蓄積中";
@@ -9574,7 +9568,6 @@ function renderContent() {
         <div><span>銘柄品質</span><strong>${overall.grade}・${overall.label}</strong><b class="score-value">${overall.score}<small>/100</small></b></div>
         <div class="overall-components"><span><b>${overall.exitLiquidity}<small>/100</small></b>売りやすさ</span><span><b>${overall.supplyRisk}<small>/100</small></b>供給リスク耐性</span><span><b>${overall.futurePrice}<small>/100</small></b>将来価格</span></div>
         <p>${escapeHtml(overallReasons || "判定材料を蓄積中")}</p>
-        <small>銘柄品質は互換性のため既存配分（売りやすさ35%・従来価格安定25%・供給15%・将来25%）を維持します。新しい下値安定と店舗需要は独立指標です。</small>
       </div>
     ` : "";
     const official = card.official;
@@ -9750,7 +9743,6 @@ function renderContent() {
                   <li>参考試算・推移は購入GOに不使用。</li>
                   ${decisionReasons ? `<li>${escapeHtml(decisionReasons)}</li>` : ""}
                   ${dataQuality.confidence ? `<li>判定信頼度 ${escapeHtml(dataQuality.confidence)}</li>` : ""}
-                  <li>高回転候補の基準はPSA10の30日取引15件、素体全状態の30日取引20件、利用可能な買取掲載1店、売りやすさ70点以上。状態A限定取引は別集計。</li>
                 </ul>
                 ${catalogStatusHtml}${searchDiagnosticPanel}${dataQualityPanel}${priceAuditPanel}${gradingPriceAuditPanel}
                 <details data-raw-reference="${escapeHtml(card.id)}" ${openRawReferenceDetails.has(card.id) ? "open" : ""}><summary>美品・単品未開封の参考集計</summary><div></div></details>

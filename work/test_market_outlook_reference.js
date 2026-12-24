@@ -60,7 +60,7 @@ async function render(digest) {
   // The outside forecast and its supporting data both stay folded.
   const front = html.slice(html.indexOf('<section id="market"')).split('<details')[0];
   assert.doesNotMatch(front, /market-quick outlook|外のまとめ/);
-  assert.match(html, /<summary>説明<\/summary>(?:(?!<\/details>).)*market-quick outlook/);
+  assert.match(html, /<summary>内訳<\/summary>(?:(?!<\/details>).)*market-quick outlook/);
   assert.match(html, /<summary>くわしく<\/summary>(?:(?!<\/details>).)*外のまとめ/);
   // Without the reference the market section is unchanged.
   const plain = await render({ date: '2026-12-13', generatedAt: now.toISOString(), market, profiles });

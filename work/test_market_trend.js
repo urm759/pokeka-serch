@@ -242,7 +242,7 @@ async function test() {
   const shift = tenth(tenth(all.updatedMedianPct) - tenth(m.previous.periods[0].updatedMedianPct));
   const shiftText = shift === 0 ? '変わらず' : '<span class="' + (shift < 0 ? 'down' : 'up') + '">' + (shift > 0 ? '+' : '') + shift + 'pt</span>';
   const market=html.match(/<section id="market".*?<\/section>/)[0];
-  const [visible, explanation]=market.split('<summary>説明</summary>');
+  const [visible, explanation]=market.split('<summary>内訳</summary>');
   assert.doesNotMatch(visible, /11\/23比|から [^・]*pt|値動き＝/);
   assert.ok(explanation.includes('<p>7日（11/23比）（11/25から ' + shiftText + '）</p>'), shiftText);
   assert.doesNotMatch(html, /時点 <span/);
@@ -259,7 +259,7 @@ async function test() {
   assert.equal(await moveFor(-0.6, -0.74), '（11/25から +0.1pt）');
   assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
   assert.equal(await moveFor(-1.04, 0.3), '（11/25から -1.3pt）');
-  assert.match(html, /<p class="market-legend"><small>値動き＝真ん中の変化率。棒＝2%以上 下がった・横ばい・上がったカードの割合。/);
+  assert.doesNotMatch(html, /値動き＝|棒＝/, 'explained in guide.html');
   assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
   assert.match(html, new RegExp('<b>相場</b> <span class="flat">横ばい傾向</span>・7日の値動き <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>・'));
@@ -288,7 +288,7 @@ async function test() {
   assert.match(tradingHtml, /<strong>7日 値動き <span class="up">\+0\.9%<\/span><\/strong>/);
   assert.match(tradingHtml, /下がった 16%<\/span><span>横ばい 39%<\/span><span class="up">上がった 45%/);
   assert.match(tradingHtml, /（11\/25から <span class="down">-0\.3pt<\/span>）/);
-  assert.match(tradingHtml, /対象＝PSA10 1万円以上で30日に5件以上売れたカード（100枚）。/);
+  assert.match(tradingHtml, /対象＝PSA10 1万円以上で30日に5件以上売れたカード（100枚）/);
   delete trading.market.previous.periods[0].traded;
   assert.doesNotMatch(await render(trading), /<p>7日（[^）]*）（11\/25から/, 'no change is shown against a different set of cards');
   trading.market.periods[0].traded.compared = 99;
@@ -337,7 +337,8 @@ async function test() {
   assert.doesNotMatch(gradingFront, /色＝|値動き＝|参考：/);
   assert.match(gradingHtml, /参考：中期・長期で PSA10 の伸びが鈍化（底の印の材料）<\/p>/);
   assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
-  assert.match(gradingHtml, /短期 7日÷30日・中期 30日÷75日・長期 75日÷200日（仮＝30日÷10\/31〜11\/14）。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。/);
+  assert.match(gradingHtml, /長期は仮＝30日÷10\/31〜11\/14/);
+  assert.doesNotMatch(gradingHtml, /流れ＝左が古い|色＝/, 'explained in guide.html');
   assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
 // Owner 12-23: this table was wider than a phone, so the page moved sideways while scrolling.
 assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../digest.html'), 'utf8'),

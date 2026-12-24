@@ -175,7 +175,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 </head>
 <body>
 <main>
-<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html" aria-current="page">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a></nav>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html" aria-current="page">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a><a href="./guide.html">見方</a></nav>
 <header class="masthead"><h1>ポケカ日報</h1><div class="sub">今日の相場と仕入れ</div></header>
 <p id="offline-banner" role="status" hidden></p>
 <div class="meta" id="meta">読み込み中…</div>
@@ -631,7 +631,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     }
     paintChecks();
   }
-  function explanation(html,label){return '<details class="report-explanation"><summary>'+esc(label||'説明')+'</summary>'+html+'</details>';}
+  function explanation(html,label){return '<details class="report-explanation"><summary>'+esc(label||'内訳')+'</summary>'+html+'</details>';}
   function backToToc(){return '<a class="back-toc" href="#digest-toc">↑目次</a>';}
   function shortName(name){
     return String(name||'').replace(/\s*[（(](?:拡張|強化|プロモ|ハイクラス|構築|その他).*/, '')
@@ -731,7 +731,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<li><div class="name">'+esc(group.names.join('・'))+'</div><div class="row"><span>返却 <b>'+r.returned+'</b></span><span>売り出し <b>'+r.window+
         '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span>'+
         (r.outlook?'<span class="chip muted">外の見通し（仮）'+esc(r.outlook)+'</span>':'')+'</div></li>';
-    }).join('')+'</ul>'+explanation('<p class="legend">PSAは返却が遅れる場合があります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期です。季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前。</p>')+'</section>';
+    }).join('')+'</ul></section>';
   }
   // Owner 12-13: one overall word for the market (display only, from the existing 7-day and 30-day figures).
   // A period leans down when the moved-card median is -0.5% or lower and falls outnumber rises by 5 points or more
@@ -854,7 +854,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
     var verdict=marketVerdict(m);
     var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend='<p class="market-legend"><small>'+(tradedMove(m.periods[0])?'対象＝PSA10 1万円以上で30日に5件以上売れたカード（'+m.periods[0].traded.compared+'枚）。':'')+'値動き＝真ん中の変化率。棒＝2%以上 下がった・横ばい・上がったカードの割合。</small></p>';
+    var legend=tradedMove(m.periods[0])?'<p class="market-legend"><small>対象＝PSA10 1万円以上で30日に5件以上売れたカード（'+m.periods[0].traded.compared+'枚）</small></p>':'';
     var phase=m.phase?'<p>'+phaseChip(m.phase)+'<strong>（'+esc(day(m.phase.since))+'〜）</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
@@ -930,7 +930,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         row('PSA10','+'+count(gr.week),cell(short.psa10,gr.pacePct,'%',count(gr.week)+'枚 と 30日平均の1週 '+count(gr.monthWeek)+'枚'),'psa10')+
         (g?row('PSA10率',g.week+'%',cell(short.gemRate,Math.round((g.week-g.month)*10)/10,'pt',g.week+'% と 30日 '+g.month+'%'),'gemRate'):'')+
         '</tbody></table>'+(slowing?'<span class="chip info">PSA10の伸び鈍化（底の印の材料）</span>':'')+(read?'<p class="row">参考：'+read+'</p>':''),
-        note:(slowing?'<p class="row">参考：'+esc(gr.midRead)+'</p>':'')+'<p class="market-legend"><small>短期 7日÷30日・中期 30日÷75日・長期 75日÷200日'+(lg&&lg.provisional?'（仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'）':'')+'。±10%（率 ±2pt）を超えたら↑↓。色＝値段への向き（緑＝上げ要因・黄土＝下げ要因）。流れ＝左が古い。</small></p>'};
+        note:(slowing?'<p class="row">参考：'+esc(gr.midRead)+'</p>':'')+(lg&&lg.provisional?'<p class="market-legend"><small>長期は仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'</small></p>':'')};
     };
     var grading=gradingBlock(m.grading,m.previousGrading);
     // Owner 12-22: "+0.◯%" on one card says nothing without a yardstick, so the middle and the quarter lines sit here.
@@ -975,7 +975,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var other=outlookParts(outlook);
     // 利用者 12-17「全体相場を出たページで作ってグラフで推移を」→ 推移のページ（market.html）への入口。
     return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+grading.table+'<p class="market-quick"><a href="./market.html">推移のグラフを見る →</a></p>'+
-      explanation(legend+figures.map(function(f){return '<p>'+f.detail+'</p>';}).join('')+grading.note+(other?other.line:''))+
+      explanation(legend+figures.map(function(f){return '<p>'+f.detail+'</p>';}).join('')+grading.note+(other?other.line:''),'内訳')+
       explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
       '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
       '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
@@ -1245,7 +1245,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<span id="market-source-check" data-prefix="'+prefix+'">'+(marketCheck?esc(prefix+marketCheck):'')+'</span></li>');
     if(!lossWarns.length&&!checks.length)lines.push('<li id="no-warning-line"'+(marketCheck?' hidden':'')+'><b>注意</b> なし</li>');
     return '<section id="headline" class="headline"><h2>今日の見出し</h2>'+backToToc()+'<ul class="lead">'+lines.join('')+'</ul>'+
-      explanation('<p class="legend">青＝仕入れ判断の数字　緑（✓）＝良い知らせ　赤（⚠）＝赤字の注意　黄＝確認（PSA10 の増え方・増えすぎ）　灰＝情報</p><p>PSA10 の増え方＝PSA10の枚数が1か月で何%増えたか。<strong>高いほど売り物が増え、値下がりしやすい傾向</strong>です。低いほうが安心。</p><p>多め・普通・少なめは、取引のあるカードの中で上の4分の1・その間・下の4分の1。増えすぎは、1か月に100枚以上かつ取引の6倍以上、または月+16%以上。ゆるやか・横ばいは緑で表示します。</p><p>P＝プライオリティ、V＝バリュー。追加には戻ったカードも含みます。</p>')+'</section>';
+      '</section>';
   }
   // Bottom watch (4-J AE): reference only. Cards whose price stopped falling with other measured signals,
   // mostly outside today's candidates, with the reason and how far today's price is from the cap. No price forecast.
@@ -1297,8 +1297,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var plansByCard=candidatePlans(profiles);
     var picks=groups.picks.map(function(x){return aiPickHtml(x,profiles,plansByCard);}).join('');
     return '<section id="ai-picks" class="ai-picks"><h2>AIおすすめ（自動選定・参考） '+groups.picks.length+'枚</h2>'+backToToc()+
-      explanation('<p>正式条件と同じプランのマイ条件を満たす候補 '+(a.poolSize||0)+'枚から選んでいます。値動きの見込みには過去に同じ動きをしたカードの実績を使います。</p><p>'+esc(model)+'</p>'+
-        (a.note?'<p class="legend">'+esc(a.note)+'</p>':''))+
+      explanation('<p>候補 '+(a.poolSize||0)+'枚から。過去に同じ動きをしたカード：'+esc(model)+'</p>','過去の実績')+
       // Owner 12-12: just the recommendations; the "if it drops a little more" list is gone.
       (picks?'<ul>'+picks+'</ul>':'<p class="empty">今日は条件を満たすカードなし</p>')+'</section>';
   }
@@ -1356,8 +1355,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     if(challenges.length)ruleLine+='<p>挑戦枠 '+(challenges.length-eye)+'件 ・ 目利きしだい '+eye+'件</p>';
     if(!s?.rows?.length)return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表</h2>'+backToToc()+(ruleLine?explanation(ruleLine):'')+
       '<p class="empty">'+(s?'カードなし':'早見表のデータがありません')+'</p></section>';
-    var note=(s.note||'').replace(/上限の[\d.]+割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。/,'');
     var cautionNote=Number.isFinite(s.cautionRatio)?'<p>上限の'+esc(Number((s.cautionRatio*10).toFixed(6)))+'割より安いものは、傷・偽物・別の版などの理由がないか確かめる。</p>':'';
+    var conditions=sheetConditionsHtml(profiles)+ruleLine+cautionNote;
     var owners=new Map(),planOwners=new Map(),challengeOwners=new Map(),ownerProfiles=new Map();
     var plansByCard=candidatePlans(profiles);
     profiles.forEach(function(p){
@@ -1534,13 +1533,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var uses=s.rows.map(function(x){return Math.max.apply(null,(x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite));}).filter(Number.isFinite).sort(function(a,b){return a-b;});
     var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null;
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+(near.length-storeOnly)+'枚'+(storeOnly?'＋店で安ければ '+storeOnly+'枚':'')+'）</h2>'+backToToc()+
-      '<p class="reason">期待利益と資金効率は、ギリギリラインで買ったときの数字'+(middle==null?'':'。資金効率は1年あたりで、今日の真ん中は年'+middle+'%')+'</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
-      '<p class="reason">ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+
-      '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
-      '<p class="reason">並び：ギリギリラインで買ったときの資金効率が高い順（見送り・境目は最後）'+(storeOnly?'。そのあとに「店で安ければ」を、同じく資金効率が高い順':'')+'</p>'+
-      (storeOnly?'<p class="reason">店で安ければ：通販の値段で判定すると条件に届かないだけで、ほかの条件は満たすカード。通販の最安（売り切れなら参考の値段）がギリギリラインの+'+esc(s.reachPct||20)+'%以内のものだけ。候補の枚数には数えません。ギリギリライン以下で買えるときだけ仕入れ対象です。</p>':'')+
-      '<p>通販は通販基準の上限です。PSA10率には、このカードの累計に最近の鑑定を混ぜた率などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
-        '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
+      (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       (buyNow?'<button id="storeSheetNow" type="button" aria-pressed="false">いま通販で買えるものだけ（'+buyNow+'枚）</button> ':'')+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
@@ -1609,8 +1602,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         '<span class="key-num">'+(x.buy!=null?'購入':'参考買値')+' <b>'+yen(price)+'</b></span><span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>'+capChip+'</div>'+explanation('<div>'+chips+'</div>'+status,'印の内訳')+'</li>';
     }).join('');
     return '<section id="bottom-watch" class="bottom-watch"><h2>底値圏ウォッチ（参考） '+(n.listed||0)+'枚</h2>'+backToToc()+
-      '<ul>'+items+'</ul>'+explanation('<p>マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚のうち、値段が下げ止まり、ほかの印と合わせて3つ以上出ているカードです。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'</p>'+
-      '<p>何円まで上がるかは出しません。印の期間と幅は、30・60・91日後の答え合わせで調整します（'+esc(b.asOf)+' の相場）。</p>')+'</section>';
+      '<ul>'+items+'</ul>'+explanation('<p>マイ条件の価格帯にある段2（PSA10 1万円以上・出品あり）'+(n.eligible||0)+'枚から。'+(n.listed>cards.length?'印の多い順に'+cards.length+'枚を表示。':'')+'（'+esc(b.asOf)+' の相場）</p>','対象')+'</section>';
   }
   function ceilingWatchHtml(watch,profile,plansByCard){
     if(!watch?.cards?.length&&!watch?.frozenNote)return '';
@@ -2152,8 +2144,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var toc='<nav id="digest-toc" aria-label="目次">'+front.concat(background,[['holdings','手持ちの見直し',true],['notices','お知らせ',notices]]).filter(function(s){return s[2];}).map(function(s){
       return '<a href="#'+esc(s[0])+'">'+esc(s[1])+'</a>';
     }).join('')+'</nav>';
-    var notes='<p>「サイトで開く」でプランの候補を表示します。カード名や「分析を見る」から判定根拠を確認できます。</p>'+
-      (d.baseline?'<p>前日比は '+esc(d.baseline.date)+' の最後の状態と比較しています。</p>':
+    var notes=(d.baseline?'<p>前日比は '+esc(d.baseline.date)+' の最後の状態と比較しています。</p>':
         '<p>前日の記録がまだないので、増減は明日から表示します。</p>');
     var list=document.getElementById('list'),previous;
     if(list.innerHTML){
@@ -2163,7 +2154,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     }
     list.innerHTML=toc+notices+front.map(function(s){return s[2];}).join('')+
       '<details class="digest-background"><summary>背景（毎日見なくてよい）</summary>'+
-      background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
+      background.map(function(s){return s[2];}).join('')+notes+'</details>';
     if(document.getElementById('checked-list')){
       checkStamp=d.generatedAt;
       checkPhotos=new Map((d.storeSheet?.rows||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
