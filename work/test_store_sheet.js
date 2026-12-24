@@ -154,6 +154,16 @@ for (const cap of [9000, 5000]) {
   assert.equal(ordered.rows[0].plans[0].stressProfit, 3000);
   // Owner 12-13: reach is judged against the highest ギリギリライン (12,000 here), not the online cap.
   assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, true);
+  // Owner 12-24: the capital efficiency at the line decides the order, not the profit rate; the better plan counts.
+  const byUse = sheet.assemble(root, {profiles: [
+    {id: 'user-value', url: '/?psaPlan=value', candidates: ['slow', 'quick', 'both'].map(id => row(id, cap))},
+    {id: 'user-priority', url: '/?psaPlan=priority', candidates: [row('both', cap)]},
+  ]}, new Map([
+    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
+    ['user-priority', {both: {stress: 10000, stressProfit: 3000, stressRoi: 40, stressAnnual: 180}}],
+  ]));
+  assert.deepEqual(byUse.rows.map(r => r.id), ['both', 'quick', 'slow']);
+  assert.equal(byUse.rows[2].plans[0].stressAnnual, 150);
 }
 {
   // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.
@@ -206,7 +216,7 @@ assert.match(page, /<img class="sheet-img" src="'\+esc\(x\.img\)\+'" alt="" widt
 assert.match(page, /prefers-color-scheme: dark\)\{:root\{[^}]*--text:#ffffff;--muted:#ffffff;/);
 // Cards with two plans colour their three lines like single-plan cards (owner 2026-12-12: Victini had no colour).
 assert.doesNotMatch(page, /sheet-store|店舗基準の上限|limits\.store\)/, 'owner 12-13: no store-based cap in the sheet');
-assert.match(page, /<span class="sheet-online">通販の上限 <strong>'\+yen\(limits\.online\)/);
+assert.match(page, /<span class="sheet-online">通販の上限 <strong>'\+yen\(p\.limits\.online\)/);
 assert.match(page, /<span class="sheet-stress">ギリギリライン <strong>'\+yen\(limits\.stress\)/);
 // The folded group says why its cards are there (owner 2026-12-11: "その他" was unclear).
 assert.match(page, /<summary>上限から遠いカード '\+far\.length\+'枚'\+\(farRisk\?'<span class="chip check">うち注意つき '\+farRisk\+'枚<\/span>':''\)\+'（通販の最安がギリギリラインより'\+esc\(s\.reachPct\|\|20\)\+'%超高い/);
@@ -236,13 +246,13 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.equal((li.match(/>プライオリティ</g)||[]).length,1,'plan chip shown once');
   assert.doesNotMatch(li,/今の値段なし|下げの見通し|±0/);
   assert.doesNotMatch(two, /（下げの見通しなら ±0）/);
-  assert.match(two, /<details class="report-explanation"><summary>説明<\/summary>.*?店頭では対象買値.*?並び：ギリギリライン.*?<p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します<\/p>/);
+  assert.doesNotMatch(two, /report-explanation|店頭では対象買値|並び：/);
   assert.doesNotMatch(two, /±0/);
   const [visible] = li.split('<details');
   assert.match(visible,/プライオリティ<\/strong>.*¥39,000<\/strong><\/span>.*バリュー<\/strong>.*¥46,000<\/strong><\/span>/);
   assert.match(visible,/通販在庫なし/);
-  assert.match(visible,/¥46,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? <span class="sheet-economics" title="[^"]*">期待利益 <b>¥12,000<\/b>（<b>23\.5%<\/b>）/);
-  assert.match(visible,/¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? <span class="sheet-economics" title="[^"]*">期待利益 <b>¥7,800<\/b>（<b>20\.0%<\/b>）/,'a 20% plan stays in view beside a plan that shows its profit');
+  assert.match(visible,/¥46,000<\/strong><\/span> <span class="sheet-economics" title="[^"]*">期待利益 <b>¥12,000<\/b><\/span>/);
+  assert.match(visible,/¥39,000<\/strong><\/span> <span class="sheet-economics" title="[^"]*">期待利益 <b>¥7,800<\/b><\/span>/);
   const fold = li.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
   assert.doesNotMatch(fold,/¥7,800/,'nor the 20% one');
   assert.doesNotMatch(fold,/¥12,000/,'the profit in view is not repeated');
@@ -255,11 +265,11 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
   const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
   assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
-  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥7,800<\/b>（<b>20\.0%<\/b>）<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ライン超え）<\/div>/);
-  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2<\/div>/);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> .*¥7,800<\/b><\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ライン超え）<\/div>/);
+  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2（通販の上限 ¥35,500 超え）<\/div>/);
   assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
-  assert.match(pricedDetails, /^<summary>.*詳しく<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
+  assert.match(pricedDetails, /^<summary>.*<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
 }
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
 // the fold and the fold title counts such cards. Out of stock (no price to judge) stays in front.
@@ -308,7 +318,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
 // Check every published price against its own plan, including rows with more than one plan.
 function checkPublishedSheet({storeSheet, profiles}) {
   const rendered = storeSheetHtml(storeSheet, profiles);
-  const items = new Map(Array.from(rendered.matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
+  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft">')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
   assert.equal(items.size, storeSheet.rows.length);
@@ -323,7 +333,7 @@ function checkPublishedSheet({storeSheet, profiles}) {
     const head = item.match(/<div class="name">(.*?)<\/div>/)[1];
     const chips = Array.from(head.matchAll(/<span class="chip [^"]+"[^>]*>([^<]+)<\/span>/g), m => m[1]);
     assert.equal(new Set(chips).size, chips.length, row.id+' unique labels');
-    assert.deepEqual([...item.matchAll(/<span class="sheet-min"[^>]*>下限 (¥[\d,]+)<\/span>/g)].map(m=>m[1]),
+    assert.deepEqual([...item.matchAll(/<span title="対象買値の下限[^>]*>下限 (¥[\d,]+)<\/span>/g)].map(m=>m[1]),
       row.plans.filter(p=>p.minimumBuy>1).map(p=>yen(p.minimumBuy)));
     const analysis = item.match(/<div class="name">(?:<button.*?<\/button>(?:<a class="check-back"[^>]*>[^<]*<\/a>)?)?<span class="sheet-name"><a href="([^"]+)"[^>]*title="分析を見る"[^>]*>[^<]+<\/a>/);
     assert.ok(analysis, row.id);
@@ -361,4 +371,59 @@ checkPublishedSheet(require('../data/daily-digest.json'));
 
 assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
 assert.match(page,/classList\.contains\('sheet-img'\)/);
+// Owner 12-24: every card that leaves the table is named with the reason, and stays for the shops while its line holds.
+{
+  const departures = require('./sheet_departures'), {KEEP_DAYS, GRACE_DAYS} = departures, DAY = 86400000;
+  const now = Date.parse('2026-12-23T20:33:00Z'), ago = days => new Date(now - days * DAY).toISOString();
+  const row = (id, extra = {}, plan = {}) => ({id, name: 'カード' + id, psa10: 50000, plans: [{plan: 'value', label: 'バリュー', limits: {stress: 21000}, ...plan}], ...extra});
+  const status = extra => ({line: 21000, minimumBuy: 17190, price: 30000, store: '晴れる屋2状態A', psa10: 50000, reasons: ['利益条件'], ...extra});
+  const closed = {line: null, blocked: ['検索ROI未達']};
+  const previous = {storeSheet: {rows: [
+    row('shop', {}, {storeOnly: {price: 24800, source: 'カードラボ'}}), row('stay'), row('empty'), row('line'), row('fall'), row('listed'), row('gone'), row('rise'), row('cheap'),
+  ], left: [{id: 'stay', name: '戻った', at: ago(1), why: 'x'}, {id: 'kept', name: '1か月前', at: ago(30), plan: 'value', label: 'バリュー', why: '前の理由', plans: [{plan: 'value', line: 1}], price: 1, closed: ago(3)},
+    {id: 'pause', name: '一時', at: ago(30), why: 'x', closed: ago(GRACE_DAYS - 1)}, {id: 'over', name: '終わり', at: ago(30), why: 'x', closed: ago(GRACE_DAYS)}, {id: 'old', name: '古い', at: ago(KEEP_DAYS), why: 'x'}]}};
+  const before = departures.earlier('/none', previous);
+  assert.equal(before, previous.storeSheet.left);
+  assert.deepEqual(departures.watched(previous, before).slice(-4), ['kept', 'pause', 'over', 'old'], 'cards that left earlier are worked out again');
+  // Owner 12-24「カードの画像ないけど」: a departed row carries the picture of the card, renewed at every build.
+  {
+    const os = require('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'left-img-'));
+    fs.mkdirSync(path.join(dir, 'data'));
+    fs.writeFileSync(path.join(dir, 'data/pokemon-cards.json'), JSON.stringify([{id: 'a', img: 'https://pub-x.r2.dev/img_snk/a.webp'}, {id: 'b', img: 'https://example.com/b.webp'}]));
+    assert.deepEqual(require('./build_store_sheet').withImages(dir, [{id: 'a', name: 'A'}, {id: 'b', name: 'B', img: 'old'}]),
+      [{id: 'a', name: 'A', img: 'https://pub-x.r2.dev/img_snk/a.webp'}, {id: 'b', name: 'B'}]);
+    fs.rmSync(dir, {recursive: true, force: true});
+    const shown = storeSheetHtml({rows: [{id: 'z', name: 'Z', plans: [], limits: {stress: 1000}}], left: [{id: 'a', name: 'A', at: ago(1), img: 'https://pub-x.r2.dev/img_snk/a.webp', plans: [{plan: 'value', label: 'バリュー', line: 9000, minimumBuy: 5000}]}]}, []);
+    assert.match(shown, /id="sheet-a"[^>]*><img class="sheet-img" src="https:\/\/pub-x\.r2\.dev\/img_snk\/a\.webp"/);
+  }
+  const statuses = new Map([['value', {
+    shop: status(), empty: status({price: null, store: null, soldOut: true}), line: status({line: 19000, price: 20000}),
+    fall: status({line: null, psa10: 40000, blocked: ['検索期待利益未達', '検索ROI未達']}), listed: status({reasons: ['利益条件', 'みんトレ掲載PSA10出品数 上限超え']}),
+    rise: status({line: null, psa10: 60000, blocked: ['下落に弱い（…）']}), cheap: status({price: 12000}),
+    kept: status({line: 18000, soldOut: true, psa9Loss: '損'}), pause: status(closed), over: status(closed), old: status(),
+  }], ['priority', {kept: status({line: 25000})}]]);
+  const left = departures.build(previous, {rows: [{id: 'stay'}]}, statuses, now, before), of = id => left.find(x => x.id === id);
+  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause'], 'back on the table, closed too long or too old: not listed');
+  assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: ago(0), plan: 'value', label: 'バリュー',
+    why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', plans: [{plan: 'value', label: 'バリュー', line: 21000, minimumBuy: 17190}], price: 30000, store: '晴れる屋2状態A'});
+  assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').price, undefined);
+  assert.equal(of('line').why, 'ギリギリラインが下がった（¥21,000 → ¥19,000）');
+  assert.equal(of('cheap').why, '今の値段が対象買値の下限より安い（晴れる屋2 ¥12,000・下限 ¥17,190）');
+  assert.equal(of('fall').why, '条件に届く買値がなくなった・利益が条件に届かない・PSA10 ¥50,000→¥40,000');
+  assert.deepEqual([of('fall').plans, of('fall').closed], [undefined, ago(0)], 'no line means it is no longer a buying target');
+  assert.equal(of('listed').why, 'PSA10の出品が多すぎる'); assert.equal(of('listed').plans, undefined, 'a reason of the card itself is not solved by a cheaper shop');
+  assert.equal(of('rise').why, '条件に届く買値がなくなった・値下がりに弱い', 'a rise is not a reason');
+  assert.equal(of('gone').why, 'カードの一覧か、このプランの判定にない');
+  assert.deepEqual(of('kept'), {id: 'kept', name: '1か月前', at: ago(30), plan: 'value', label: 'バリュー', why: '前の理由', plans: [
+    {plan: 'priority', label: 'プライオリティ', line: 25000, minimumBuy: 17190}, {plan: 'value', label: 'バリュー', line: 18000, minimumBuy: 17190, psa9Loss: '損'}], price: 30000, store: '晴れる屋2状態A'},
+    'line, price and plans are today\'s, never the ones of the day it left');
+  assert.equal(of('pause').closed, ago(GRACE_DAYS - 1), 'the first day without a line is kept');
+  assert.deepEqual(departures.build(null, {rows: []}, new Map(), now), []);
+  const seedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-seed-'));
+  fs.mkdirSync(path.join(seedRoot, 'work')); fs.writeFileSync(path.join(seedRoot, 'work/sheet-departures-seed.json'), '[{"id":"seed"}]');
+  assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {rows: []}}), [{id: 'seed'}], 'the first run starts from the saved digests');
+  assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {left: []}}), [], 'and never again');
+  fs.rmSync(seedRoot, {recursive: true});
+  for (const entry of JSON.parse(fs.readFileSync(path.join(__dirname, 'sheet-departures-seed.json'), 'utf8'))) assert.ok(entry.id && entry.name && entry.why && Date.parse(entry.at) > 0);
+}
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');

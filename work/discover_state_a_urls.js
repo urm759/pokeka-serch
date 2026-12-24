@@ -2,6 +2,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const shop=require('./update_hareruya2_stock.js');
 const retry=require('./acquisition_retry.js');
+const relink=require('./hareruya2_relink.js');
 const crypto=require('node:crypto');
 const {needs}=require('./completion_routes.js');
 const root=path.join(__dirname,'..');
@@ -108,6 +109,8 @@ async function run() {
   const start=Date.now(),budget=Number(process.env.URL_DISCOVERY_TIME_MS||90000);
   const file='work/state-a-url-discovery-checkpoint.json',state=read(file,{cards:{},cache:{}});
   const cards=read('data/pokemon-cards.json',[]),queue=read('work/card-completion-queue.json',{});
+  const relinkStartedAt=state.lastRun?.relink?.startedAt||new Date(start).toISOString(); // state.lastRun は途中で上書きされる
+  const shopState=read('work/candidate-shop-refresh.json',{}),waits=shopState.checkpoints?.hareruya2?.manualWait||{};
   const audit={startedAt:new Date(start).toISOString(),attempted:0,newLinked:0,ambiguous:0,noCandidate:0,httpRequests:0,cacheHits:0,llmCalls:0,codexCalls:0,records:[]};
   if (!retry.eligible(state.sourceRetry,start)) {audit.stopReason=state.sourceRetry.error||state.sourceRetry.reason||'取得元の再試行・正規アクセス確認待ち';}
   else try {
@@ -140,8 +143,9 @@ async function run() {
       if(!groups.has(group.handle))groups.set(group.handle,[]);
       groups.get(group.handle).push(card);
     }
-    audit.queued=candidates.length;audit.collectionGroups=groups.size;
-    for(const [handle,targets] of groups) {
+    const order=relink.interleave(groups,relink.wantedLists(relink.deadLinks(cards,waits),collections,state.cache,start).lists);
+    audit.queued=candidates.length;audit.collectionGroups=order.length;
+    for(const {handle,targets,newerThan} of order) {
       if(Date.now()-start>budget-30000){audit.stopReason='時間予算で保存・次回継続';break;}
       if(!retry.eligible(state.collectionRetries?.[handle])) {
         audit.retryWaiting=(audit.retryWaiting||0)+targets.length;
@@ -151,7 +155,7 @@ async function run() {
       try {
         const previousHash=saved ? saved.fingerprint || sourceFingerprint(saved.rows) : null;
         const ttlDays=Math.min(7,...targets.map(card=>retryPolicy(card,queue.cards[card.id]).days));
-        if(saved && Date.now()-Date.parse(saved.fetchedAt)<ttlDays*86400000){products=saved.rows;audit.cacheHits++;}
+        if(saved && Date.now()-Date.parse(saved.fetchedAt)<ttlDays*86400000 && Date.parse(saved.fetchedAt)>newerThan){products=saved.rows;audit.cacheHits++;}
         else {await new Promise(r=>setTimeout(r,1200));products=await shop.fetchCollectionProducts(handle,collectionOptions);saved={rows:products,fetchedAt:new Date().toISOString()};state.cache[handle]=saved;}
         saved.fingerprint=sourceFingerprint(products);
         if(previousHash && previousHash!==saved.fingerprint) {
@@ -188,6 +192,18 @@ async function run() {
       }
     }
   } catch(error) {state.sourceRetry=retry.failure(state.sourceRetry,{error:error.message});audit.stopReason=error.message;}
+  // 保存済みの一覧だけで行う（通信なし）。上の探索が止まった日も、読めた分はつなぎ直す。
+  const dead=relink.deadLinks(cards,waits);
+  if(dead.size) {
+    const catalog=read('work/hareruya2_catalog.json',[]),found=relink.findReplacements(cards,dead,state.cache,strictMatch);
+    const records=relink.apply(dead,found,catalog,waits),returned=[...found.values()].filter(row=>row.status==='returned').length;
+    if(records.length){write('data/pokemon-cards.json',cards);write('work/hareruya2_catalog.json',catalog);audit.records.push(...records);}
+    if(records.length||returned)write('work/candidate-shop-refresh.json',shopState);
+    const left=relink.deadLinks(cards,waits);
+    audit.relink={dead:dead.size,returned,relinked:records.length,ambiguous:[...found.values()].filter(row=>row.status==='ambiguous').length,
+      ...relink.wantedLists(left,state.collections?.rows,state.cache).summary};
+  } else audit.relink={dead:0,returned:0,relinked:0,ambiguous:0,waiting:0,notListed:0,noList:0,oldestWaitingAt:null};
+  audit.relink.startedAt=relinkStartedAt;
   audit.endedAt=new Date().toISOString();audit.durationMs=Date.now()-start;
   audit.status=audit.stopReason || audit.failures?.length || audit.retryWaiting?'部分停止':audit.attempted?'部分探索':'対象なし・未完了';
   state.lastRun=audit;write(file,state);write('data/state-a-url-discovery.json',audit);

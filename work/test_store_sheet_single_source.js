@@ -51,6 +51,10 @@ const under = {...api, state: {psa9RatioMin: 60}, purchasePsa9Ratio: () => ({psa
 assert.equal(storeSheetStoreOnly(under, offered(9800), ['利益条件'], [], atPrice), null, 'an offer under the minimum buy is not a target');
 assert.equal(shopEntry({...offered(11400), lines: {stress: 0}}), null, 'no line, no row');
 assert.equal(shopEntry(offered(11400), []), null, 'a candidate is not repeated');
+// Owner 12-24: the median price passes the search, and only the shop's own price is a little over the line.
+const failsOver = buy => ({...atPrice(buy), regularReasons: buy > 10000 ? ['購入判定の期待利益未達'] : []});
+assert.equal(storeSheetStoreOnly(api, offered(10100), [], [], failsOver).storeOnly.offPct, 1, 'one percent over the line stays on the sheet');
+assert.equal(storeSheetStoreOnly(api, offered(12001), [], [], failsOver), null);
 for (const reason of ['見送り非表示', '75日買取倍率・下限未達', '購入価格条件・期限超過・再確認待ち', 'プリセット条件'])
   assert.equal(shopEntry(offered(11400), ['利益条件', reason]), null, reason + ' is not a matter of price');
 assert.equal(shopEntry(offered(11400), ['利益条件'], ['みんトレ掲載PSA10出品数']), null);
@@ -116,12 +120,14 @@ try {
   assert.doesNotMatch(many(3), /change-more/);
   const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
-  assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ ・ 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）<\/span>/);
+  assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
   const singleSourceRow = near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[0];
   assert.match(singleSourceRow, /class="check-toggle" data-check-id="pk-1"/);
   assert.doesNotMatch(singleSourceRow, /今の最安|ライン超え|で買うと/);
-  assert.match(singleSourceRow, /title="ギリギリラインで買ったとき.*期待利益 <b>¥5,500<\/b>（<b>32\.0%<\/b>）/);
+  assert.match(singleSourceRow, /title="ギリギリラインで買ったとき.*期待利益 <b>¥5,500<\/b><\/span>/);
+  assert.doesNotMatch(singleSourceRow, /期待利益率|手がかりの店/);
+  assert.match(near.match(/<li id="sheet-pk-1".*?<\/li>/)[0].split('<details')[1], /期待利益率 32\.0%.*手がかりの店 晴れる屋2 ¥10,800（12-19 11:00・売り切れ）/);
   // The PSA9 loss at the store line uses the same red chip as candidates (50% of the buy or more).
   assert.match(near, /<span class="chip warn" data-card-warning="psa9Loss"[^>]*>⚠ PSA9の損が大きい<\/span>/);
 
@@ -130,6 +136,9 @@ try {
   const withShop = sheet.build(root, digest, shopOwners);
   assert.deepEqual(withShop.rows.map(row => row.id), ['regular', 'near3', 'near15'], 'after the cards that can be bought now, smallest discount first');
   assert.deepEqual(withShop.rows[0], baseline.rows[0], 'a candidate row is not changed');
+  const used = (item, stressAnnual) => ({...item, limits: {...item.limits, stressAnnual}});
+  assert.deepEqual(sheet.build(root, digest, new Map([['value', {...owner, storeSheetSingleSources: [], storeSheetStoreOnlys: [used(near3, 90), used(near15, 120)]}]])).rows.map(row => row.id),
+    ['regular', 'near15', 'near3'], 'the best capital efficiency first, still after the cards that can be bought now');
   assert.equal(withShop.missing, undefined);
   assert.equal(withShop.rows[1].storeOnly.offPct, 3); assert.equal(withShop.rows[1].buy, null); assert.equal(withShop.rows[1].reach, true);
   const shopPage = renderSheet(withShop, [profile]);

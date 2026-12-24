@@ -58,7 +58,7 @@ h3{font-size:14px;margin:12px 0 2px}
 </head>
 <body>
 <main>
-<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html" aria-current="page">相場の推移</a><a href="./index.html">カード検索</a></nav>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html" aria-current="page">相場の推移</a><a href="./index.html">カード検索</a><a href="./guide.html">見方</a></nav>
 <h1>全体相場の推移</h1>
 <p class="sub"><a href="./digest.html">← 日報に戻る</a>　<span id="meta">読み込み中…</span></p>
 <p id="market-source-note" class="sub" role="status" hidden></p>
@@ -235,8 +235,7 @@ h3{font-size:14px;margin:12px 0 2px}
       var when=latest===days.length-1?'今':day(days[latest].date)+'時点';
       html+='<p class="now">'+when+' '+values[latest].toFixed(1)+'（最高 '+values[high].toFixed(1)+'・'+day(days[high].date)+' から '+(Number(drop)?'−':'')+drop+'%）</p>';
     }
-    return html+historyChart(days,[{label:'水準',color:'var(--accent)',values:values}],{label:title,decimals:1,maxGapDays:1})+
-      '<details class="note"><summary>説明</summary>水準＝毎日の値動きをつないだ目安。カードの入れ替わりで少しずれることがある。前日と比べられない日や、比較が200枚未満の日は線を切っています。</details>';
+    return html+historyChart(days,[{label:'水準',color:'var(--accent)',values:values}],{label:title,decimals:1,maxGapDays:1});
   }
 
   function comparisonChart(days){
@@ -247,23 +246,20 @@ h3{font-size:14px;margin:12px 0 2px}
     });
     return '<div class="chips" role="group" aria-label="値動きの比較対象">'+[['price','価格帯'],['age','発売時期']].map(function(pair){
       return '<button type="button" data-comparison="'+pair[0]+'" aria-pressed="'+(comparison===pair[0])+'">'+pair[1]+'</button>';
-    }).join('')+'</div>'+historyChart(days,series,{unit:'%',zero:true,label:comparison==='price'?'価格帯別の値動き':'発売時期別の値動き'})+
-      '<p class="note">各グループで価格が更新されたカードの、30日前からの変化率の中央値です。</p>';
+    }).join('')+'</div>'+historyChart(days,series,{unit:'%',zero:true,label:comparison==='price'?'価格帯別の値動き':'発売時期別の値動き'});
   }
 
   function dailyMovement(days){
     var series=[{label:'上がった',key:'upPct',color:'var(--up)',direction:1},{label:'下がった',key:'downPct',color:'var(--down)',direction:-1}];
     series.forEach(function(s){s.values=days.map(function(d){return d.day?.groups?.all?.[s.key];});});
-    return historyChart(days,series,{bars:true,zero:true,rate:true,unit:'%',label:'毎日の動きの大きさ'})+
-      '<p class="note">1日で2%以上上がったカードの割合を上に、2%以上下がった割合を下に示します。両方の棒が短いほど相場は落ち着いています。白い三角の日は目盛りの外まで動いた日で、触れると値が出ます。</p>';
+    return historyChart(days,series,{bars:true,zero:true,rate:true,unit:'%',label:'毎日の動きの大きさ'});
   }
 
   function premiumChart(days){
     var series=[{label:'上乗せ率の変化',color:'var(--muted)',width:1,pointColor:function(v){
       return v>0?'var(--up)':v<0?'var(--down)':'var(--flat)';
     },values:days.map(function(d){return d.periods?.[0]?.raw?.premiumDeltaPp;})}];
-    return historyChart(days,series,{unit:'pt',zero:true,label:'PSA10と素体の差の変化'})+
-      '<p class="note">素体価格に対するPSA10の上乗せ率が7日前から何ポイント変わったかをカードごとに比べた中央値で、0より上なら上乗せが広がっています。</p>';
+    return historyChart(days,series,{unit:'pt',zero:true,label:'PSA10と素体の差の変化'});
   }
 
   function bottomChart(history){
@@ -292,7 +288,6 @@ h3{font-size:14px;margin:12px 0 2px}
     var tone=function(diff,threshold){return diff<=-threshold?'var(--up)':diff>=threshold?'var(--down)':'var(--flat)';};
     var paceColor=function(v){return tone(v,10);};
     var html='<p class="now">'+day(dates[0])+'〜'+day(dates[dates.length-1])+'・'+rows.length+'日分</p>'+
-      '<p class="note">週比は、直近7日の枚数を30日の週平均と比べた変化率です。両方の期間に記録があるカードを集計しています。</p>'+
       '<div class="legend"><span><i class="box" style="background:var(--up)"></i>減少（値段の上げ要因）</span><span><i class="box" style="background:var(--down)"></i>増加</span><span><i class="box" style="background:var(--flat)"></i>横ばい</span></div>';
     [['submitted','提出'],['psa10','PSA10']].forEach(function(pair){
       var label=pair[1]+'の週比';
@@ -305,8 +300,7 @@ h3{font-size:14px;margin:12px 0 2px}
         {label:'30日',color:'var(--muted)',values:rows.map(function(r){return r.gemRate.long;})},
         {label:'直近7日',color:'var(--accent)',pointColor:function(v,i){return tone(Math.round((v-rows[i].gemRate.long)*10)/10,2);},
           values:rows.map(function(r){return r.gemRate.recent;})}
-      ],{unit:'%',rate:true,label:'PSA10率',cards:cards})+
-      '<p class="note">点の色は30日平均との差を示します。週比は±10%以上、PSA10率は±2ポイント以上で増減に色が付きます。</p>';
+      ],{unit:'%',rate:true,label:'PSA10率',cards:cards});
   }
 
   function salesCharts(heading){
@@ -343,14 +337,12 @@ h3{font-size:14px;margin:12px 0 2px}
     return chips+'<p class="now">今（'+day(dates[i])+'）：在庫 '+stockText(stock[i])+'（7日前 '+stockText(prior[i])+'）→ '+
       (judgment[tone]||'比較できません')+'</p>'+
       heading('sales-counts','出品数と売れた数',true)+
-      '<p class="note">'+day(dates[first])+'を100とした指数。グラフに触れると件数を表示します。</p>'+
+      '<p class="note">'+day(dates[first])+'を100とした指数</p>'+
       legend(series)+lineChart(dates,series,{plain:true,unit:'件',label:'出品数と売れた数の指数',cards:cards})+
       heading('sales-stock','在庫が売り切れるまでの日数',true)+
       lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
         return 'var(--'+(direction(i)||'flat')+')';
-      }}],{unit:'日',rate:true,label:'在庫が売り切れるまでの日数',cards:cards})+
-      '<p class="note">今の売れ行きが続いた場合の日数。7日前より10%以上短い日は緑（品薄で値上がり要因）、10%以上長い日は黄土、それ以外は灰です。</p>'+
-      '<details class="note"><summary>数え方</summary>売れた数は PSA10 の取引件数（再売買を含む）。出品はみんトレの PSA10 出品。両方そろったカードだけで数える。価格帯は現在の PSA10 価格で分けます。</details>';
+      }}],{unit:'日',rate:true,label:'在庫が売り切れるまでの日数',cards:cards});
   }
 
   function render(){
@@ -387,8 +379,7 @@ h3{font-size:14px;margin:12px 0 2px}
         {label:'7日',color:'var(--accent)',values:days.map(function(d){var x=g(d,0);return x?x.updatedMedianPct:null;})},
         {label:'30日',color:'var(--down)',values:days.map(function(d){var x=g(d,1);return x?x.updatedMedianPct:null;})},
         {label:'91日',color:'var(--muted)',values:days.map(function(d){var x=g(d,2);return x?x.updatedMedianPct:null;})}
-      ],{unit:'%',zero:true,label:'値動きの推移'})+
-      '<p class="note">値動き＝値段が変わったカードの真ん中の変化率（その日から7日・30日・91日前と比べて）。0 より上なら上げ、下なら下げ。</p></section>';
+      ],{unit:'%',zero:true,label:'値動きの推移'})+'</section>';
 
     // 3. 上がった・下がったの割合（7日）
     html+=heading('weekly-movement','上がった・下がったカードの割合（7日）')+
@@ -396,8 +387,7 @@ h3{font-size:14px;margin:12px 0 2px}
       lineChart(dates,[
         {label:'上がった',color:'var(--up)',values:days.map(function(d){var x=g(d,0);return x?x.upPct:null;})},
         {label:'下がった',color:'var(--down)',values:days.map(function(d){var x=g(d,0);return x?x.downPct:null;})}
-      ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+
-      '<p class="note">2%以上 動いたカードの割合（'+esc(labels[group]||'全体')+'）。緑が黄土より上なら上がるカードのほうが多い。</p></section>';
+      ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+'</section>';
 
     html+=heading('sales','出品と売れ行き')+salesCharts(heading)+'</section>';
 
@@ -406,7 +396,7 @@ h3{font-size:14px;margin:12px 0 2px}
     if(bbDays.length>1){
       html+=heading('buyback','買取の値動き（7日）')+lineChart(dates,[
         {label:'買取',color:'var(--up)',values:days.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
-      ],{unit:'%',zero:true,label:'買取の値動き'})+'<p class="note">買取店の買い値の、7日前からの変化（真ん中）。</p></section>';
+      ],{unit:'%',zero:true,label:'買取の値動き'})+'</section>';
     }
 
     // 6. マイ条件の候補数
@@ -434,7 +424,7 @@ h3{font-size:14px;margin:12px 0 2px}
     if(supplyDays.length>1){
       html+=heading('listings','出品数の推移')+lineChart(dates,[
         {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
-      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">同じカードどうしで比べた出品の数（'+day(supplyDays[0].date)+'から）。減っていれば売り物が細っている（底の印の材料）。</p></section>';
+      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">'+day(supplyDays[0].date)+'から</p></section>';
     }
     html=main+'<details class="fold" id="more-charts"'+(moreOpen?' open':'')+'><summary>ほかのグラフ（'+(links.length-mainLinks)+'）</summary>'+html+'</details>';
 

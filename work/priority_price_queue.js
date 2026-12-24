@@ -34,7 +34,10 @@ function plan({ cards, sourceId, catalog, candidateRows = {}, fixedIds = [], nea
     const due = validTime ? Math.min(time + hours * 3600000,rank) : 0;
     const budgetDeferred=/^(?:timeout: 通信前に時間予算を確認・保存して停止|時間予算・未取得カードから次回再開)$/.test(previous.error || '');
     const retry = budgetDeferred ? NaN : Date.parse(previous.nextRetryAt);
-    const waiting = manualWait[card.id]?.url === url || !budgetDeferred && previous.url === url && previous.failures >= (config.retryLimit || 3);
+    const hold = manualWait[card.id];
+    // 消えたページ（404）は30日に1度だけ見直す。続けて3回消えていたら、下の回数の決まりで止まる。
+    const holding = hold?.url === url && !(/\b404\b/.test(hold.reason || '') && now - Date.parse(hold.checkedAt) >= 30 * 86400000);
+    const waiting = holding || !budgetDeferred && previous.url === url && previous.failures >= (config.retryLimit || 3);
     const recentlyChecked = important && validTime && now - time < 2 * 3600000;
     return { card, important, focus, candidate, fixedTarget, formalCandidate, userProfileCandidate, medianAtRisk,
       dependencyDeadlineAt:Number.isFinite(rank)?new Date(rank).toISOString():null, url, lastSuccessAt, lastAttemptAt: previous.lastAttemptAt || null,
@@ -50,11 +53,14 @@ function plan({ cards, sourceId, catalog, candidateRows = {}, fixedIds = [], nea
   const sorted = records.filter((row) => row.eligible).sort((a, b) => Number(b.due) - Number(a.due)
     || (Date.parse(a.nextDueAt) || 0) - (Date.parse(b.nextDueAt) || 0) || Number(b.priceRefreshReady) - Number(a.priceRefreshReady) || a.card.id.localeCompare(b.card.id));
   // Broad exploration retains a priority slot but cannot starve fixed/focus maintenance.
+  // 1回の枠より急ぎの列が長いと、列の後ろ（12-24 は 111枚・最長3週間）に順番が来なかった。
+  // 仕入れに使える48時間を過ぎそうなものを、正式候補の次へ上げる。対象・枚数・間隔・通信は同じで、並びだけ。
+  const starved = row => row.lastSuccessAt && now - Date.parse(row.lastSuccessAt) >= ((config.normalHours || 48) - 8) * 3600000;
   const urgent = sorted.filter((row) => row.important && (row.fixedTarget || row.focus || row.formalCandidate || row.userProfileCandidate || row.dependencyDeadlineAt))
     .sort((a,b)=>Number(!!b.dependencyDeadlineAt && proactive.eligibleDeadline(Date.parse(b.dependencyDeadlineAt),true,now,config))
       - Number(!!a.dependencyDeadlineAt && proactive.eligibleDeadline(Date.parse(a.dependencyDeadlineAt),true,now,config))
       || (a.dependencyDeadlineAt && b.dependencyDeadlineAt ? Date.parse(a.dependencyDeadlineAt)-Date.parse(b.dependencyDeadlineAt) : 0)
-      ||Number(b.medianAtRisk)-Number(a.medianAtRisk)||Number(b.formalCandidate)-Number(a.formalCandidate)||Number(b.userProfileCandidate)-Number(a.userProfileCandidate)||Number(b.due)-Number(a.due)||(Date.parse(a.nextDueAt)||0)-(Date.parse(b.nextDueAt)||0));
+      ||Number(b.medianAtRisk)-Number(a.medianAtRisk)||Number(b.formalCandidate)-Number(a.formalCandidate)||Number(starved(b))-Number(starved(a))||Number(b.userProfileCandidate)-Number(a.userProfileCandidate)||Number(b.due)-Number(a.due)||(Date.parse(a.nextDueAt)||0)-(Date.parse(b.nextDueAt)||0));
   const urgentIds = new Set(urgent.map(row=>row.card.id));
   const preferred = sorted.filter((row) => row.important && !urgentIds.has(row.card.id)), ordinary = sorted.filter((row) => !row.important);
   const queue = [];

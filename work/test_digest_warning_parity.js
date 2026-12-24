@@ -50,6 +50,8 @@ const parity = {
     'store-near': [...cardFacts, ...atBuy, ...sheetChecks, 'cheap', 'sheetNoLimit', 'sheetStock'],
     // Slow sales, very cheap cards and online stockouts are promoted out of the fold.
     'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit'],
+    // Off the sheet only because of today's online price: bought at a shop with the same care as the rows above.
+    'store-left': [...cardFacts, ...atBuy],
     'bottom-watch': [...cardFacts, ...atBuy, 'watchNoCap', 'watchGap'],
     'ceiling-watch': ['ceiling'],
     // Departures have no current row buy or plan economics to support buy-dependent warnings.
@@ -84,6 +86,7 @@ const dataLists = {
   'profiles[].lost':'lost',
   'profiles[].entry.recentDepartures':'recent',
   'storeSheet.rows':['store-near','store-far'],
+  'storeSheet.left':'store-left',
   // The headline only explains why these candidates are not on the sheet; their own candidate rows carry the warnings.
   'storeSheet.missing':null,
   'aiPicks.picks':'ai-picks',
@@ -122,7 +125,7 @@ assert.deepEqual(checkPublished(newList,{GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME
 // A new row template must use cardRowAttrs or deliberately identify its non-card output here.
 // The fixture independently checks which actual rows use each marker.
 const nonCardRows = [
-  'esc(group.names.join', // return timing by plan
+  'group.names.map(function(name,i)', // return timing by plan
   '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
   '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体',
@@ -202,13 +205,16 @@ function fixture(variant) {
 }
 
 const observed = Object.fromEntries(Object.keys(parity.lists).map(list => [list,new Set()]));
-for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-shop']) {
+for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-shop','left']) {
   const digest = fixture(variant);
+  if (variant === 'left') digest.storeSheet = {rows:[{id:'pk-other',name:'ほか',plans:[],limits:{}}], left:[{id, name, at, plan:'value', label:'バリュー', why:'理由',
+    plans:[{plan:'value',label:'バリュー',line:10000,minimumBuy:5000,psa9Loss:'買値の55%の損'}], price:12000, store:'店A'}]};
   checkCardArrays(digest);
   const html = render(digest, variant === 'stock' ? null : 10000);
   const seen = [];
   for (const match of html.matchAll(/<(li|span)\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>/g)) {
     const [open,tag,list,card] = match;
+    if (card === 'pk-other') continue;
     const rest = html.slice(match.index + open.length);
     const body = tag === 'li' ? rest.split('</li>', 1)[0]
       : rest.match(/^(?:<span\b[^>]*>[^<]*<\/span>|(?!<\/span>)[\s\S])*/)[0];
@@ -243,10 +249,11 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
       assert.ok(chips.has(key), variant + ' ' + list + '/' + key + ' missing');
     }
   }
-  assert.deepEqual(seen.sort(), ['ai-picks','bottom-watch','ceiling-watch','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
+  // An AI pick needs its row on the sheet.
+  assert.deepEqual(seen.sort(), [...(variant === 'left' ? [] : ['ai-picks']),'bottom-watch','ceiling-watch','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
     variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
     ...(variant === 'stock' ? [] : ['headline-holdings']),
-    variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
+    variant === 'left' ? 'store-left' : variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
 }
 const supplyCases = [
   ['普通', 8, 495, 59, false, ''],

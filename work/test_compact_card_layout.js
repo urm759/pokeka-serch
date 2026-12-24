@@ -207,9 +207,41 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
 {
   const check = require('node:assert/strict');
   const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  // 12-24: only a missing purchase price is replaced, by 今の最安 or else ギリギリライン, and the price used is named.
+  {
+    const annualText = app.match(/function lineAnnualText[\s\S]*?\n\}\n/)[0], source = app.match(/const PURCHASE_PRICE_GAPS = [\s\S]*?\n\}\n/)[0] + annualText;
+    const live = {efficiencyManualPrice: 123}, seen = [];
+    const run = (offer, stress, reason, broken = false) => new Function('state', 'cardEfficiency', 'explorationMetrics', 'signedExpectedMoney', 'fmt',
+      'let efficiencyRenderPass = "pass";' + source + ';return card => ({result: profitAlternative(card, ' + stress + ', ' + JSON.stringify(reason) + '), pass: efficiencyRenderPass});')(
+      live, (card, a, b, c, mode) => { seen.push([mode, live.efficiencyManualPrice]); return broken ? {profit: null} : {profit: 20000 - live.efficiencyManualPrice, roi: 10, annual: 40}; },
+      {offerPrice: row => row?.value ?? null}, value => ({text: '¥' + value}), {format: String})({currentStoreOffer: offer});
+    const gap = '新鮮な独立2店舗の中央値根拠不足／新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない', shop = {value: 17800, source: '見本店'};
+    const now = run(shop, 10681, gap);
+    assert.deepEqual([now.result.price, now.result.profit, now.result.annual, now.pass, live.efficiencyManualPrice], [17800, 2200, 40, 'pass', 123], 'settings and render pass are restored');
+    assert.match(now.result.note, /今の最安 ¥17800（見本店・1店だけの値段）で買った場合。ギリギリライン ¥10681 なら ¥9319・資金効率 年40%$/);
+    assert(seen.length === 2 && seen.every(([mode]) => mode === 'manual'));
+    const line = run(null, 10681, gap).result;
+    assert.equal(line.profit, 9319); assert.match(line.note, /ギリギリライン ¥10681 で買えた場合（48時間以内に在庫を確かめた店がない）/);
+    assert(!/ギリギリライン/.test(run(shop, null, gap).result.note));
+    // With the digest's plans, the profit and the plan at the line come from the digest instead of the page's own trial.
+    const html = new Function('sheet', 'other', 'line', 'boughtAt', annualText + 'const sheetPlanAnnual=plan=>plan.annual;const escapeHtml=String,fmt={format:String},signedExpectedMoney=value=>({text:"+¥"+value});' + app.match(/function sheetPlanNote[\s\S]*?\n\}/)[0] + ';return sheetPlanNote(sheet, other, line, boughtAt);');
+    const plans = [{label: 'バリュー', stress: 25000, profit: 12979, annual: 119.4}, {label: 'プライオリティ', stress: 20500, profit: 10479}];
+    assert.match(html(plans, null), /日報のギリギリライン：バリュー ¥25000 なら 期待利益 \+¥12979・資金効率 年119%／プライオリティ ¥20500 なら 期待利益 \+¥10479/);
+    assert(!/バリュー/.test(html(plans, {fromSheet: true})) && /プライオリティ/.test(html(plans, {fromSheet: true})), 'the plan already named above is not repeated');
+    assert.equal(html(null, null), ''); assert.equal(html([plans[0]], {fromSheet: true}), '');
+    // On a link with conditions the page's own line gives the same two numbers as 早見表.
+    const own = {stress: 18456, stressProfit: 9690, stressAnnual: 119.4};
+    assert.match(html(null, null, own, 15400), />ギリギリライン ¥18456 で買うと 期待利益 \+¥9690・資金効率 年119%</);
+    for (const args of [[null, null, own, 18456], [null, null, own, null], [null, {price: 1}, own, 15400], [null, null, {stress: null}, 15400], [null, null, null, 15400]])
+      assert.equal(html(...args), '', 'nothing to compare');
+    for (const reason of ['中央値の価格対立・仕様照合保留', gap + '／PSA9価格が古い・日時不正', '買取出口データ不足・フリマへの自動切替なし', '', null])
+      assert.equal(run(shop, 10681, reason).result, null, 'other gaps stay a dash: ' + reason);
+    assert.equal(run(null, null, gap).result, null);
+    assert.equal(run(shop, 10681, gap, true).result, null);
+  }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
   const gap = build({ singleShopBuy: false });
-  check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '店の新しい値段がない（48時間以内）');
+  check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '在庫のある店の新しい値段がない（48時間以内）');
   for (const [reason, shown] of [
     ['新鮮な独立2店舗の中央値根拠不足／新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない', '新しい値段の店が2店ない'],
     ['中央値の価格対立・仕様照合保留', '店どうしの値段の食い違い・カードの確認待ち'],

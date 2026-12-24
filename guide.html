@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./assets/digest-icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="./assets/digest-touch-icon.png">
+<title>ポケカ日報｜見方と、いくら稼げるか</title>
+<style>
+.page-switch{display:flex;flex-wrap:wrap;align-items:center;gap:2px;order:-5;padding:2px 0;border-bottom:1px solid var(--line);font:13px/1.5 system-ui,sans-serif}
+.page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
+.page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
+.page-switch a:hover{text-decoration:underline}
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--accent:#2b5fab;--key-bg:#e8effa;--warn-bg:#fbf1d2;--warn:#6d5200;--loss:#b3261e;--loss-bg:#fdecea;--good-bg:#e6f4ea}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--accent:#8ab4f8;--key-bg:#1c2a40;--warn-bg:#3a3110;--warn:#f5d679;--loss:#ff9d94;--loss-bg:#40201d;--good-bg:#17301f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px 10px 40px}
+h1{font-size:20px;margin:8px 0 8px}
+h2{font-size:17px;margin:0 0 6px}
+h3{font-size:14px;margin:14px 0 4px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+[id]{scroll-margin-top:16px}
+a{color:var(--accent)}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.toc,.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.toc a{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border-radius:8px;background:var(--key-bg);font-size:13px;font-weight:600;text-decoration:none}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:19px;min-height:38px;padding:3px 13px;font:inherit;font-size:13px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.field{margin:0 0 8px}
+.field>span{display:block;font-size:13px;color:var(--muted);margin:0 0 3px}
+.field .chips{margin:0}
+input[type=range]{width:100%;height:32px;accent-color:var(--accent)}
+.answer{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--key-bg)}
+.answer p{margin:0}
+.answer dl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 0}
+.answer dt{font-size:12px;color:var(--muted)}
+.answer dd{margin:0;font-weight:700;font-size:17px;color:var(--accent);font-variant-numeric:tabular-nums}
+.answer dl>div:first-child dd{font-size:21px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 6px;border-top:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+thead th{border-top:0;font-size:12px;color:var(--muted);font-weight:600}
+td{white-space:nowrap}
+tr.here{background:var(--key-bg);font-weight:700}
+tr.here small{display:block;font-weight:400;color:var(--accent)}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.steps li:first-child{border-top:0}
+.steps small{display:block;color:var(--muted);font-size:12px}
+.steps b{white-space:nowrap}
+.steps .sum{font-weight:700}
+.steps .key b{color:var(--accent);font-size:17px}
+.sample{border:1px dashed var(--line);border-radius:10px;padding:10px;margin:0 0 10px;font-size:14px;font-variant-numeric:tabular-nums}
+.sample .tag{font-size:12px;color:var(--muted)}
+.sample p{margin:3px 0}
+.sample .line b{font-size:18px;font-weight:900;color:var(--accent);padding:0 4px;border-radius:4px;background:var(--key-bg)}
+.n{display:inline-block;min-width:17px;height:17px;border-radius:9px;background:var(--text);color:var(--card);font-size:11px;line-height:17px;text-align:center;font-weight:700;margin:0 2px;vertical-align:1px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}
+.grid div{border:1px solid var(--line);border-radius:8px;padding:5px 7px}
+.grid dt{font-size:12px;color:var(--muted)}
+.grid dd{margin:0;font-weight:700}
+.items{margin:0}
+.items>div{padding:8px 0;border-top:1px solid var(--line)}
+.items dt{font-weight:700}
+.items dd{margin:2px 0 0}
+.more{margin:8px 0 0;border-top:1px solid var(--line)}
+.more>summary{padding:9px 0;cursor:pointer;color:var(--accent);font-size:14px;font-weight:600}
+.items .yard{display:block;color:var(--accent);font-size:13px}
+.mark{display:inline-block;padding:0 7px;border-radius:9px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.mark.red{color:var(--loss);background:var(--loss-bg)}.mark.yellow{color:var(--warn);background:var(--warn-bg)}.mark.green{color:var(--up);background:var(--good-bg)}.mark.gray{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a><a href="./guide.html" aria-current="page">見方</a></nav>
+<h1>見方と、いくら稼げるか</h1>
+<nav class="toc" aria-label="目次"><a href="#money">いくら稼げる？</a><a href="#example">今日のカードで計算</a><a href="#digest">日報</a><a href="#market">相場の推移</a><a href="#search">カード検索</a></nav>
+
+<section id="money">
+<h2>資金効率「年○%」は、いくら？</h2>
+<div class="field"><span>仕入れに使うお金（鑑定料なども込み）</span><div class="chips" id="budget" role="group" aria-label="使うお金"></div></div>
+<div class="field"><span>プラン（お金が戻るまで）</span><div class="chips" id="plan" role="group" aria-label="プラン"></div></div>
+<div class="field"><span><label for="rate">資金効率</label> <b id="rate-now"></b></span><input type="range" id="rate" min="20" max="300" step="10"></div>
+<div class="answer" id="answer" role="status"></div>
+<div id="table"></div>
+<p class="note">「1か月あたり」は、ならした金額。実際は<b>売れたときにまとめて</b>戻ります。「1年つづける」は、戻ったお金で次をすぐ買い続けた場合で、増えた分は使わない計算です。</p>
+<p class="note">どれも<b>たくさん出したときの平均</b>です。赤字になった割合は 1枚だけで約28%、5枚で2%、8枚で1%以下（過去4か月での試し）。</p>
+</section>
+
+<section id="example">
+<h2>今日のカードで計算してみる</h2>
+<div id="live"><p class="note">日報を読み込み中…</p></div>
+</section>
+
+<section id="digest">
+<h2>日報の見方</h2>
+<p class="note" style="margin:0 0 6px">仕入れで見るのは早見表。まず①、次に④。</p>
+<div class="sample" aria-label="早見表の見本">
+<p><span class="tag">見本</span> <b>○○ SR</b> <span class="mark gray">バリュー</span><span class="n">5</span> <span class="mark yellow">PSA10の枚数 増え方 多め</span><span class="n">6</span></p>
+<p class="line"><span class="n">1</span>ギリギリライン <b>¥30,000</b></p>
+<p><span class="n">2</span>期待利益 <b>¥14,000</b>・<span class="n">3</span>資金効率 <b>年117%</b></p>
+<p><span class="n">4</span>今の最安 ¥27,800 トレカキャンプ</p>
+<p><span class="n">7</span>PSA10 ¥71,500（7日 +2%）・率 82%</p>
+</div>
+<dl class="items">
+<div><dt><span class="n">1</span>ギリギリライン</dt><dd><b>これより高く買わない線。</b>相場の下落も見込んだうえで、この値段で買っても平均で②③が見込める線です。安く買えた分は、そのまま利益に足されます。</dd></div>
+<div><dt><span class="n">2</span>期待利益</dt><dd>ギリギリラインで1枚買ったときの、平均の利益。鑑定料・送料・売る手数料は引いたあと。<span class="yard" data-yard="profit"></span></dd></div>
+<div><dt><span class="n">3</span>資金効率（年○%）</dt><dd>同じお金が1年でどれだけ増えるペースか。<b>早見表はこの順</b>に並んでいます。お金に限りがあるときは、利益額よりこちらを優先。<span class="yard" data-yard="annual"></span></dd></div>
+<div><dt><span class="n">4</span>今の最安</dt><dd>①以下なら、いま買えば候補。「ライン超え」は値下がり待ち。「通販の上限 超え」は、店で現物を見て買うなら範囲内。</dd></div>
+<div><dt><span class="n">5</span>プライオリティ／バリュー</dt><dd>鑑定プラン。プライオリティは鑑定料が高く早く戻る、バリューは安いが遅い。金額はそのプランで出す前提です。</dd></div>
+<div><dt><span class="n">6</span>印の色</dt><dd><span class="mark red">赤</span> 赤字の注意　<span class="mark yellow">黄</span> PSA10の枚数が増えている（値下がりしやすい）　<span class="mark green">緑 ✓</span> 良い知らせ　<span class="mark gray">灰</span> 情報だけ</dd></div>
+<div><dt>PSA10の枚数 増え方</dt><dd>1か月で PSA10 が何%増えたか。<b>低いほうが安心</b>。多め＝取引のあるカードの上から4分の1、少なめ＝下から4分の1。「増えすぎ」は、1か月に100枚以上かつ取引の6倍以上、または月+16%以上。</dd></div>
+<div><dt><span class="n">7</span>PSA10・率</dt><dd>PSA10 の今の相場と、PSA10 になる割合。率が低いカードは、はずれ（PSA9以下）が多い前提で計算済みです。<span class="yard" data-yard="rate"></span></dd></div>
+</dl>
+<details class="more"><summary>ほかの言葉と欄</summary>
+<dl class="items">
+<div><dt>ギリギリラインの決まり方</dt><dd>期待利益率20%以上を守る上限。相場が下がったときの備え・PSA9 の損・買値の上限などで、もっと下がることがあります。買ってよいのは下限からラインまで（状態A・ポイントやクーポンを引いたあとの値段）。</dd></div>
+<div><dt>店で安ければ</dt><dd>通販の値段では届かないだけで、ほかの条件は満たすカード。店でライン以下なら仕入れ対象。候補の枚数には数えません。</dd></div>
+<div><dt>通販の上限</dt><dd>通販で買うときの上限。現物を見られないぶん、ラインより低めです。</dd></div>
+<div><dt>⚠ PSA9≒PSA10／急に上がった</dt><dd>PSA9 の値段が怪しい印。PSA9 になったときの利益が高めに出ています。</dd></div>
+<div><dt>追加・外れた</dt><dd>追加には、前に外れて戻ったカードも入ります。P＝プライオリティ、V＝バリュー。</dd></div>
+<div><dt>AIおすすめ</dt><dd>条件を満たす候補から、過去に同じ動きをしたカードの実績で自動で選びます。外れることもあり、計算や上限には使いません。</dd></div>
+<div><dt>底値圏ウォッチ</dt><dd>値段が下げ止まり、ほかの印と合わせて3つ以上出ているカード。何円まで上がるかは出しません。</dd></div>
+<div><dt>返却の時期</dt><dd>「PSAの納期」は公式の目安で、荷物到着のお知らせから返送までの日数です（営業日と、土日を入れた日数）。売れるまでの日数は入っていません。売り出しは、輸送などの7日を足した時期です。PSA は返却が遅れることがあります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期（経験による参考）。</dd></div>
+</dl>
+</details>
+<p class="note">選ぶ条件（期待利益が何円以上、など）は <a href="./digest.html#store-sheet">早見表</a> の「選ぶ条件」にあります。</p>
+</section>
+
+<section id="market">
+<h2>相場の推移の見方</h2>
+<p class="note" style="margin:0 0 6px">1枚ずつの判断は早見表が先。ここは「いま多めに買うか、控えるか」の参考です。</p>
+<dl class="items">
+<div><dt>局面</dt><dd>下げ続き → 下げが鈍化 → <b>下げ止まりの印</b> → 反発。下げ続きの間は控えめ、下げ止まりの印からが買いやすい時期の目安。</dd></div>
+<div><dt>値動き（7日・30日・91日）</dt><dd>0 より上なら上げ、下なら下げ。7日は勢い、91日は売るころ（約3〜4か月後）に近い長さ。<span class="yard">例：91日 −10% なら、PSA10 ¥50,000 のカードが ¥45,000 になった感じ</span></dd></div>
+<div><dt>相場の水準</dt><dd>最初の日を100とした高さ。91.5 なら、そのころより 8.5% 安い。</dd></div>
+<div><dt>上がった・下がったカードの割合</dt><dd>「上がった」が多ければ、広い範囲で上げ。片方だけ急に増えた日は、流れの変わり目。</dd></div>
+<div><dt>在庫が売り切れるまでの日数</dt><dd>短いほど品薄で、値段が下がりにくい。長くなっていくと売れ残りぎみ。</dd></div>
+<div><dt>買取の値動き</dt><dd>店の強気・弱気。プラスなら、店が高く買い集めています。</dd></div>
+<div><dt>鑑定の推移</dt><dd>PSA10 が増えると売り物が増え、値下がりしやすい。<b>減っているほうが安心</b>。</dd></div>
+<div><dt>マイ条件の候補数</dt><dd>条件を満たすカードの数。多い日は選べる、少ない日は無理に買わない。</dd></div>
+</dl>
+<details class="more"><summary>グラフの色と数え方</summary>
+<dl class="items">
+<div><dt>色</dt><dd>緑＝値段が上がる向き、黄土＝下がる向き、灰＝ほぼ横ばい。棒は 2%以上 動いたカードの割合。白い三角の日は、目盛りの外まで動いた日。</dd></div>
+<div><dt>値動き・水準の数え方</dt><dd>値動きは、値段が変わったカードの真ん中の変化率。水準は毎日の値動きをつないだ目安で、比べられるカードが200枚未満の日は線を切ります。</dd></div>
+<div><dt>鑑定の週比</dt><dd>直近7日の枚数を30日の週平均と比べた変化。±10%以上、PSA10率は±2ポイント以上で色が付きます。短期＝7日と30日、中期＝30日と75日、長期＝75日と200日の比べ。</dd></div>
+<div><dt>PSA10と素体の差</dt><dd>PSA10 の上乗せ率が7日前から何ポイント変わったか。0 より上なら差が広がり、鑑定に出す得が増えています。</dd></div>
+<div><dt>出品数と売れた数</dt><dd>同じカードどうしで比べた数。出品が減っていれば売り物が細っています。売れた数には再売買も入ります。</dd></div>
+<div><dt>売り切れるまでの日数の色</dt><dd>7日前より10%以上短いと緑、10%以上長いと黄土。</dd></div>
+</dl>
+</details>
+</section>
+
+<section id="search">
+<h2>カード検索の見方</h2>
+<div class="sample" aria-label="カード検索の見本">
+<p><span class="tag">見本</span> <b>○○ SR</b></p>
+<dl class="grid"><div><dt>ギリギリライン</dt><dd>¥30,000</dd></div><div><dt>期待利益</dt><dd>¥14,000</dd></div><div><dt>期待利益率</dt><dd>39.2%</dd></div><div><dt>資金効率/年</dt><dd>117.3%</dd></div><div><dt>PSA10率</dt><dd>82.0%</dd></div><div><dt>耐える下落</dt><dd>25%</dd></div></dl>
+</div>
+<dl class="items">
+<div><dt>ギリギリライン</dt><dd>日報と同じ。「条件内の買値なし」は、いくらで買っても条件に届かないカード。</dd></div>
+<div><dt>期待利益</dt><dd>下に小さく書いてある値段で買った場合の、1枚の平均の利益。<b>日報はギリギリラインで買った場合</b>なので、金額が違うことがあります。</dd></div>
+<div><dt>期待利益率</dt><dd>期待利益 ÷ 使うお金（買値＋鑑定料など）。<span class="yard">例：39% なら、1万円使って 3,900円</span><span class="yard" data-yard="roi"></span></dd></div>
+<div><dt>資金効率/年</dt><dd>期待利益率を1年あたりに直したもの。早く戻るほど大きくなります。<a href="#money">いくらになるかは上の表</a>。</dd></div>
+<div><dt>PSA10率</dt><dd>計算に使っている、PSA10 になる割合。</dd></div>
+<div><dt>耐える下落</dt><dd>PSA10 の相場が何%下がるまで、平均で赤字にならないか。<b>大きいほど安心</b>。<span class="yard">例：25% なら、PSA10 ¥71,500 が ¥53,600 になるまで</span></dd></div>
+<div><dt>30日取引数</dt><dd>PSA10 が30日で売れた件数。少ないと、売れるまで時間がかかり、相場も当てになりにくい。<span class="yard">例：30件なら、1日に約1枚</span></dd></div>
+<div><dt>今の最安・仕入れ上限・差額</dt><dd>差額がプラスなら、上限より安く買えます。マイナスは上限超え。</dd></div>
+<div><dt>「—」（算出不可）</dt><dd>値段や鑑定の記録が足りず、計算していないカード。理由はその下に出ます。赤字という意味ではありません。</dd></div>
+</dl>
+<details class="more"><summary>「詳しい分析」の中の言葉</summary>
+<dl class="items">
+<div><dt>参考・仮定</dt><dd>まだ確かめきれていない値段や、「もしも」の計算。これだけでは買う判断をしません。</dd></div>
+<div><dt>蓄積中・未取得</dt><dd>記録がまだ足りない。0 という意味ではありません。</dd></div>
+<div><dt>買取倍率</dt><dd>店の買取 ÷ 相場（減額や手数料を引く前）。1.0倍なら相場と同じ、1.1倍なら10%高い。0.9倍未満は弱め。</dd></div>
+<div><dt>在庫の減り</dt><dd>店の在庫の増減を数えたもの。売れた枚数そのものではありません。素体の減りが速いと、鑑定に出る枚数が増えやすいので赤くなります。</dd></div>
+<div><dt>PSA9の値段</dt><dd>みんトレの集計値。1件ずつの成約は確かめていません。</dd></div>
+<div><dt>PSA10の枚数（GemRate）</dt><dd>世界全体の枚数。基準日は GemRate が集計した日です。</dd></div>
+<div><dt>高回転</dt><dd>30日の取引が PSA10 15件・素体20件以上、買取1店以上、売りやすさ70点以上。</dd></div>
+<div><dt>銘柄品質</dt><dd>100点満点。売りやすさ35%・価格の安定25%・供給15%・将来25%。</dd></div>
+</dl>
+</details>
+</section>
+</main>
+<script>
+(function(){
+  // 12-24 利用者「資金効率とか年間何%って書かれてもイメージがつかない」→ 円に直して見せるページ。
+  // 計算は表示だけ：資金効率 ＝ 期待利益率 × 365 ÷ 戻るまでの日数（日報・カード検索と同じ式）。
+  var PLANS={priority:{label:'プライオリティ',days:80},value:{label:'バリュー',days:122}};
+  var BUDGETS=[100000,300000,500000,1000000];
+  var state={budget:300000,plan:'value',rate:120},middle=null;
+  var $=function(id){return document.getElementById(id);};
+  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var yen=function(n){return '¥'+Math.round(n).toLocaleString('ja-JP');};
+  // 1万円未満は100円きざみ、それ以上は「○.○万円」。
+  var man=function(n){return n<10000?(Math.round(n/100)*100).toLocaleString('ja-JP')+'円':(Math.round(n/1000)/10).toLocaleString('ja-JP')+'万円';};
+  function earn(budget,rate,days){var year=budget*rate/100;return {month:year/12,once:year*days/365,year:year};}
+  function chips(id,list,now){$(id).innerHTML=list.map(function(x){return '<button type="button" value="'+x[0]+'" aria-pressed="'+(String(x[0])===String(now))+'">'+x[1]+'</button>';}).join('');}
+  function render(){
+    var days=PLANS[state.plan].days,e=earn(state.budget,state.rate,days);
+    chips('budget',BUDGETS.map(function(b){return [b,b/10000+'万円'];}),state.budget);
+    chips('plan',Object.keys(PLANS).map(function(k){return [k,PLANS[k].label+' 約'+PLANS[k].days+'日'];}),state.plan);
+    $('rate').value=state.rate;$('rate-now').textContent='年'+state.rate+'%';
+    $('answer').innerHTML='<p>'+state.budget/10000+'万円を 年'+state.rate+'% で使うと</p><dl><div><dt>1か月あたり</dt><dd>約'+man(e.month)+'</dd></div><div><dt>1回（約'+days+'日）</dt><dd>約'+man(e.once)+'</dd></div><div><dt>1年つづける</dt><dd>約'+man(e.year)+'</dd></div></dl>';
+    var rows=[50,100,150,200],near=middle==null?null:rows.reduce(function(a,b){return Math.abs(b-middle)<Math.abs(a-middle)?b:a;});
+    $('table').innerHTML='<table><thead><tr><th scope="col">資金効率</th><th scope="col">1か月あたり</th><th scope="col">1回</th></tr></thead><tbody>'+rows.map(function(r){
+      var x=earn(state.budget,r,days);
+      return '<tr'+(r===near?' class="here"':'')+'><th scope="row">年'+r+'%'+(r===near?' <small>今日の真ん中 年'+middle+'%</small>':'')+'</th><td>約'+man(x.month)+'</td><td>約'+man(x.once)+'</td></tr>';}).join('')+'</tbody></table>';
+  }
+  ['budget','plan'].forEach(function(id){$(id).addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b)return;
+    state[id]=id==='budget'?Number(b.value):b.value;render();
+    $(id).querySelector('[value="'+b.value+'"]').focus();});});
+  $('rate').addEventListener('input',function(){state.rate=Number(this.value);render();});
+
+  function at(list,part){return list[Math.floor((list.length-1)*part)];}
+  function plansOf(digest){
+    var out=[];
+    ((digest.storeSheet||{}).rows||[]).forEach(function(row){(row.plans||[]).forEach(function(p){
+      if(!PLANS[p.plan]||!(p.limits&&p.limits.stress>0)||!(p.stressRoi>0)||!(p.stressProfit>0))return;
+      // 日報に載っている資金効率をそのまま使う。まだ載っていない日報では、同じ式で出す。
+      var annual=Number.isFinite(p.stressAnnual)?p.stressAnnual:p.stressRoi*365/PLANS[p.plan].days;
+      out.push({id:row.id,name:row.name,plan:p.plan,line:p.limits.stress,profit:p.stressProfit,roi:p.stressRoi,annual:annual,
+        days:Math.round(p.stressRoi*365/annual),cost:p.stressProfit/p.stressRoi*100,rate:Number.isFinite(row.rate)?row.rate*100:null,psa10:row.psa10});
+    });});
+    // 納期が変わっても、日報に載った日数に合わせる。
+    out.forEach(function(x){PLANS[x.plan].days=x.days;});
+    return out.sort(function(a,b){return a.annual-b.annual;});
+  }
+  var picked='mid';
+  function live(list){
+    var cards={low:at(list,.1),mid:at(list,.5),high:at(list,.9)},x=cards[picked];
+    var name=x.name.replace(/[（(][^（）()]*[「『].*$/,'').replace(/\s+/g,' ').trim(),income=x.cost+x.profit;
+    $('live').innerHTML='<div class="chips" role="group" aria-label="カード">'+[['low','効率 低め'],['mid','真ん中'],['high','高め']].map(function(k){
+      return '<button type="button" value="'+k[0]+'" aria-pressed="'+(k[0]===picked)+'">'+k[1]+' 年'+Math.round(cards[k[0]].annual)+'%</button>';}).join('')+'</div>'+
+      '<p style="margin:0 0 4px"><b><a href="./digest.html#sheet-'+encodeURIComponent(x.id)+'">'+esc(name)+'</a></b> <span class="mark gray">'+PLANS[x.plan].label+'</span></p><ol class="steps">'+
+      [['ギリギリラインで買う','',yen(x.line)],['＋ 鑑定料・送料など','',yen(x.cost-x.line)],['＝ 使うお金','',yen(x.cost),'sum'],
+       ['売って手もとに残る（平均）','PSA10 になったとき'+(x.rate==null?'':'（'+Math.round(x.rate)+'%）')+'と、ならなかったときを混ぜた金額',yen(income)],
+       ['期待利益','残るお金 − 使うお金',yen(x.profit),'key'],['期待利益率','期待利益 ÷ 使うお金',Math.round(x.roi)+'%'],
+       ['資金効率','利益率 × 365日 ÷ '+x.days+'日','年'+Math.round(x.annual)+'%','key'],
+       ['10万円ぶん買うと','1か月あたりにならして','約'+man(earn(100000,x.annual,x.days).month),'key']].map(function(s){
+        return '<li'+(s[3]?' class="'+s[3]+'"':'')+'><span>'+s[0]+(s[1]?'<small>'+s[1]+'</small>':'')+'</span><b>'+s[2]+'</b></li>';}).join('')+'</ol>'+
+      '<p class="note">ギリギリラインより ¥1,000 安く買えれば、期待利益も ¥1,000 増えます。</p>';
+  }
+  function yards(list){
+    var text={profit:function(v){return yen(v);},annual:function(v){return '年'+Math.round(v)+'%';},roi:function(v){return Math.round(v)+'%';},rate:function(v){return Math.round(v)+'%';}};
+    Object.keys(text).forEach(function(key){
+      var values=list.map(function(x){return x[key];}).filter(Number.isFinite).sort(function(a,b){return a-b;});
+      if(values.length<4)return;
+      document.querySelectorAll('[data-yard="'+key+'"]').forEach(function(el){
+        el.textContent='今日の早見表：真ん中 '+text[key](at(values,.5))+'（多くは '+text[key](at(values,.25))+'〜'+text[key](at(values,.75))+'）';});
+    });
+  }
+  render();
+  fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw Error(r.status);return r.json();}).then(function(digest){
+    var list=plansOf(digest);
+    if(!list.length)throw Error('empty');
+    middle=Math.round(at(list,.5).annual);state.rate=Math.round(middle/10)*10;render();yards(list);live(list);
+    $('live').addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b)return;picked=b.value;live(list);$('live').querySelector('[value="'+picked+'"]').focus();});
+  }).catch(function(){$('live').innerHTML='<p class="note">今日の日報を読み込めませんでした。上の計算はそのまま使えます。</p>';});
+})();
+</script>
+</body>
+</html>
