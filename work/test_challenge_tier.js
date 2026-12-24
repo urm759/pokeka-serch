@@ -179,6 +179,24 @@ console.log('PASS challenge bands, eligibility, card economics, JST daily cohort
 // 2026-12-24 owner decision: a plainly opened card search counts one fresh shop; links with conditions keep their own meaning.
 {
   const check = require('node:assert/strict'), source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8').replace(/\r\n/g, '\n');
+  {
+    // 12-24: opened plainly, the search uses the digest's selling costs and flea exit together; condition links do not change.
+    const part = source.match(/const PLAIN_SELLING_COSTS = [\s\S]*?\nfunction fleaFallbackSetting[\s\S]*?\n\}/)[0];
+    const flea = (query, saved, choice) => new Function('url', 'saved', 'choice', part + ';if(choice!==undefined)fleaFallbackChoice=choice;return [fleaFallbackSetting(url,saved),plainSearchUrl(url),PLAIN_SELLING_COSTS]')(new URL('https://example.invalid/' + query), saved, choice);
+    for (const query of ['', '?q=a', '?card=pk-1', '?card=pk-1&catalog=1']) assert.deepEqual(flea(query), [true, true, {feeRate: 10, extraCost: 450}]);
+    assert.equal(flea('', {marketplaceFallback: false})[0], true, 'a value saved by a condition link is not a choice');
+    assert.equal(flea('', {marketplaceFallbackChosen: false})[0], false);
+    assert.equal(flea('', {marketplaceFallbackChosen: true}, false)[0], false);
+    assert.deepEqual(flea('?psaPlan=value&card=pk-1', {marketplaceFallbackChosen: true}).slice(0, 2), [false, false]);
+    assert.equal(flea('?psaPlan=value&fleaFallback=1')[0], true); assert.equal(flea('?fleaFallback=0')[0], false);
+    assert.match(source, /url\.searchParams\.get\("sellFee"\)\) \?\? plainCosts\?\.feeRate;/);
+    assert.match(source, /const plainCosts = plainSearchUrl\(filterUrl\) \? PLAIN_SELLING_COSTS : null;/);
+    // The owner's plans in the digest use the same costs.
+    for (const profile of [].concat(JSON.parse(fs.readFileSync('work/digest-user-profiles.json', 'utf8')).profiles || JSON.parse(fs.readFileSync('work/digest-user-profiles.json', 'utf8')))) {
+      const text = JSON.stringify(profile); if (!/sellFee/.test(text)) continue;
+      assert(/sellFee=10(?!\d)|"sellFee":"?10\b/.test(text) && /extraCost=450(?!\d)|"extraCost":"?450\b/.test(text));
+    }
+  }
   const body = source.match(/let singleShopChoice = null;\nfunction singleShopSetting[\s\S]*?\n\}/)[0];
   const setting = (query, saved, choice) => new Function('url', 'saved', 'choice', body + ';if(choice!==undefined)singleShopChoice=choice;return singleShopSetting(url,saved)')(new URL('https://example.invalid/' + query), saved, choice);
   for (const plain of ['', '?q=%E3%83%AA%E3%83%BC%E3%83%AA%E3%82%A8', '?card=pk-71719', '?card=pk-71719&catalog=all']) check.equal(setting(plain), true, 'plain: ' + plain);
