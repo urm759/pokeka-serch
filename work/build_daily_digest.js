@@ -386,7 +386,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     for (const row of u.rows || []) if (row.qualified) (prices[row.id] ||= []).push(digestPurchase(row).buy);
     reportPrices.set(plan, prices);
   }
-  const personal = userProfiles(root, audit.at, baseline, reportPrices);
+  const sheetDepartures = require('./sheet_departures'), leftBefore = sheetDepartures.earlier(root, previous);
+  const personal = userProfiles(root, audit.at, baseline, reportPrices, sheetDepartures.watched(previous, leftBefore));
   const ownerByPlan = new Map(personal.map(p => [planOf(p.originalUrl), p]));
   function reportFailures(url, id, buy) {
     return ownerByPlan.get(planOf(url))?.prices?.[id]?.[buy] ?? ['マイ条件の買値を確認できない'];
@@ -543,7 +544,10 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   // Store sheet: one line per candidate card with the cap, for buying at a real shop (display only).
   try {
     const storeSheet = require('./build_store_sheet').build(root, digest, ownerByPlan, previous?.storeSheet, previous?.date);
-    if (storeSheet) digest.storeSheet = storeSheet;
+    if (storeSheet) {
+      digest.storeSheet = storeSheet;
+      storeSheet.left = sheetDepartures.build(previous, storeSheet, new Map([...ownerByPlan].map(([plan, p]) => [plan, p.sheetStatus])), now, leftBefore);
+    }
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
   }
