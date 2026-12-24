@@ -32,5 +32,19 @@ assert(api.periodEfficiencyPanel(card,now,true).includes('算出不可：買取�
 s.exitPolicy='marketplace';s.fee=12000;const changed=api.cardEfficiency(card,now,s.purchaseMode,'obs30');assert.equal(changed.investment,22210);
 assert.equal(api.cardEfficiency(card,now+49*3600000,s.purchaseMode,'obs30').annual,null,'expired purchase remains unavailable');
 card.currentStoreOffer=null;assert(api.periodEfficiencyPanel(card,now).includes('採用0/4期間'));
+// Owner 2026-12-24: a card whose profit is worked out with the フリマ exit must not show 算出不可 for the four periods.
+card.currentStoreOffer={value:10000,available:true,fresh:true,updatedAt:new Date(now).toISOString(),inventoryAt:new Date(now).toISOString()};
+s.exitPolicy='buyback';s.marketplaceFallback=true;Object.assign(card,{p10tv30:12,snkPsa10Min:39500});
+const shown=()=>api.periodEfficiencyPanel(card,now),search=()=>api.cardEfficiency(card,now,s.purchaseMode,'obs30');
+card.testView={...card.testView,marketplaceFallback:true};
+assert(shown().includes('採用3/4期間'));assert(shown().includes('フリマで売った場合'));
+assert.equal(search().annual,null,'search and sorting keep the buyback average rule');
+// The store exit is used today, but its averages are missing: フリマ needs the same two gates.
+card.testView={...card.testView,marketplaceFallback:false};
+assert(shown().includes('採用3/4期間'));
+card.p10tv30=4;assert(shown().includes('採用0/4期間'));assert(shown().includes('月5件未満'));assert(!shown().includes('算出不可'),'one plain reason, not four');
+card.p10tv30=12;card.snkPsa10Min=30000;assert(shown().includes('採用0/4期間'));assert(shown().includes('5%超高く'));
+s.marketplaceFallback=false;card.snkPsa10Min=39500;assert(shown().includes('採用0/4期間'),'switched off means no フリマ');
+card.testView={...card.testView,marketplaceFallback:undefined};s.exitPolicy='marketplace';
 assert(!source.slice(source.indexOf('function cardSearchExclusions'),source.indexOf('function cardSearchExclusions')+10000).includes('periodEfficiencyAverage'),'display average is not a candidate gate');
 console.log('PASS four-period display-only efficiency: negative, zero, gaps, partial reference, expiry, exits, fees, cache and unchanged settings');
