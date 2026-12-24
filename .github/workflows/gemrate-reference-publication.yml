@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       changed: ${{ steps.reference.outputs.changed }}
+      digest: ${{ steps.digest.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,6 +48,21 @@ jobs:
           node work/build_ui_data.js
           node work/test_purchase_limit_audit.js
           node work/test_ui_data.js
+      - name: Bring the daily digest in step with the new references
+        id: digest
+        if: steps.reference.outputs.changed == 'true'
+        # Otherwise the digest shows numbers from the old rates, and every pull request fails, until the next
+        # price refresh up to two hours later. Same recorded instant and prices, no acquisition.
+        continue-on-error: true
+        run: |
+          node work/build_daily_digest.js --replay
+          node work/test_digest_minimums.js
+      - name: Keep the published digest when it could not be brought in step
+        if: steps.digest.outcome == 'failure'
+        run: |
+          git checkout -- data/daily-digest.json data/holdings-card-index.json data/holdings-economics.json \
+            data/bottom-watch-history.json data/ceiling-watch-history.json data/market-trend.json \
+            data/psa10-rate-reference.json work/challenge-tier-history.jsonl work/user-profile-refresh-targets.json
       - name: Validate changed references and immutable financial inputs
         if: steps.reference.outputs.changed == 'true'
         run: |
@@ -63,7 +79,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data work/gemrate-confirmed-reference-registry.json work/pop-focus-targets.json \
             work/purchase-price-targets.json work/purchase-price-observation-snapshot.json work/candidate-cohort-current.json \
-            work/candidate-daily-history.json work/candidate-availability-history.json
+            work/candidate-daily-history.json work/candidate-availability-history.json \
+            work/challenge-tier-history.jsonl work/user-profile-refresh-targets.json
           node work/publish_data_checkpoint.js "Publish received GemRate factual references"
       - name: Queue Pages before checking the served reference data
         if: steps.reference.outputs.changed == 'true'
@@ -109,3 +126,8 @@ jobs:
           path: work/gemrate-publication-proof.json
           retention-days: 14
           if-no-files-found: error
+      - name: Report a digest left on the old references
+        if: always() && needs.publish.outputs.digest == 'failure'
+        run: |
+          echo "::error::The references were published, but the daily digest still shows the old rates until the next price refresh."
+          exit 1
