@@ -1789,15 +1789,31 @@ function sheetLines(card) {
   return value;
 }
 
+// Owner 12-24: opened plainly, a 早見表 card shows the digest's own line with its plan, because the page's defaults (plan,
+// target profit, 上限の範囲) are not the digest's. As in the digest, the highest plan comes first. Once a condition is
+// changed by hand, or on a link with conditions, the line follows those conditions. Display only.
+let publishedSheetLines = null, publishedSheetOn = true;
+function readPublishedSheet(digest, now = Date.now()) {
+  const age = now - Date.parse(digest?.auditAt);
+  if (!(age >= 0 && age <= 48 * 3600000)) return null;
+  return new Map((digest.storeSheet?.rows || []).map(row => [row.id, (row.plans || [])
+    .filter(plan => plan.limits?.stress > 0)
+    .map(plan => ({ plan: plan.plan, label: plan.label, stress: plan.limits.stress, profit: plan.stressProfit, roi: plan.stressRoi }))
+    .sort((a, b) => b.stress - a.stress)]).filter(([, plans]) => plans.length));
+}
+function publishedSheetPlans(card) {
+  return publishedSheetOn && publishedSheetLines?.get(card.id) || null;
+}
+
 function sheetStressLine(card) {
-  return sheetLines(card)?.stress ?? null;
+  return publishedSheetPlans(card)?.[0].stress ?? sheetLines(card)?.stress ?? null;
 }
 
 // Owner 12-22: 仕入れ上限 is also the digest's one, so it never exceeds the conditions (e.g. 仕入れ値 99,999円まで).
 function shownCaps(card, limits, limitDisplay) {
   const usable = value => Number.isFinite(value) && value >= 0;
-  const lines = sheetLines(card);
-  const within = (value, line) => !usable(value) ? null : value === 0 ? 0 : usable(line) ? Math.min(value, line) : null;
+  const lines = sheetLines(card), most = publishedSheetPlans(card)?.[0].stress ?? Infinity;
+  const within = (value, line) => !usable(value) ? null : value === 0 ? 0 : usable(line) ? Math.min(value, line, most) : null;
   const online = usable(limits.onlineDisplayPrice);
   const stable = within(limitDisplay.stableCap, lines?.cap);
   const cap = online ? within(limits.onlineDisplayPrice, lines?.online) : stable;
@@ -1873,7 +1889,7 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason);
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason, publishedSheetPlans(card));
 }
 
 // Why 期待利益 is a dash, in plain words. The full reason stays in the detail section.
@@ -1893,7 +1909,7 @@ function profitGapText(reason) {
 // Owner 12-24: when only the purchase price is missing, show the profit at 今の最安 (any shop with stock) or, without one,
 // at ギリギリライン, and say which. Display only: the calculation, sorting, filters and verdicts still have no profit.
 const PURCHASE_PRICE_GAPS = /独立2店舗|1元以下|古値・日時不明|素体参考中央値未取得/;
-function profitAlternative(card, stress, reason) {
+function profitAlternative(card, stress, reason, sheet = null) {
   const gaps = String(reason || "").split("／").filter(Boolean);
   if (!gaps.length || !gaps.every(gap => PURCHASE_PRICE_GAPS.test(gap))) return null;
   const at = price => {
@@ -1907,17 +1923,35 @@ function profitAlternative(card, stress, reason) {
       return Number.isFinite(result?.profit) ? { price, profit: result.profit, roi: result.roi, annual: result.annual } : null;
     } finally { state.efficiencyManualPrice = manual; efficiencyRenderPass = pass; }
   };
-  const offer = card.currentStoreOffer, line = at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
+  const offer = card.currentStoreOffer, line = sheet ? null : at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
   const money = value => signedExpectedMoney(value).text;
   if (now) return { ...now, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}・1店だけの値段）で買った場合`
     + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}` : "") };
+  if (sheet) {
+    const [best] = sheet;
+    return Number.isFinite(best.profit) && Number.isFinite(best.roi) ? { price: best.stress, profit: best.profit, roi: best.roi, annual: sheetPlanAnnual(best), fromSheet: true,
+      note: `期待利益は 日報のギリギリライン ¥${fmt.format(best.stress)}（${best.label}）で買えた場合（48時間以内に在庫を確かめた店がない）` } : null;
+  }
   return line && { ...line, note: `期待利益は ギリギリライン ¥${fmt.format(line.price)} で買えた場合（48時間以内に在庫を確かめた店がない）` };
 }
 
-function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null) {
+function sheetPlanAnnual(plan) {
+  const lock = psaPlanLockDays(availablePsaPlans().find(row => row.id === plan.plan));
+  const days = lock > 0 ? lock + state.efficiencySaleDays + state.efficiencyPayoutDays : null;
+  return days > 0 ? plan.roi * 365 / days : null;
+}
+
+// Names the plan of the digest's line next to the profit at that price; the profit above it is the page's own plan.
+function sheetPlanNote(sheet, other) {
+  const plans = (sheet || []).filter(plan => Number.isFinite(plan.profit)).slice(other?.fromSheet ? 1 : 0);
+  return plans.length ? `<p class="comparison-basis">日報のギリギリライン：${plans.map(plan =>
+    `${escapeHtml(plan.label)} ¥${fmt.format(plan.stress)} なら 期待利益 ${signedExpectedMoney(plan.profit).text}`).join("／")}</p>` : "";
+}
+
+function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null, sheet = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
   const own = signedExpectedMoney(view?.economics?.expectedProfit);
-  const other = own.className === "value-unavailable" ? profitAlternative(card, stress, reason) : null;
+  const other = own.className === "value-unavailable" ? profitAlternative(card, stress, reason, sheet) : null;
   const profit = other ? signedExpectedMoney(other.profit) : own;
   const roi = other ? other.roi : view?.economics?.expectedRoi;
   if (other) annual = other.annual;
@@ -1934,12 +1968,13 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
     ["30日取引数", "PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
   // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
-  const basis = other ? `<p class="comparison-basis">${escapeHtml(other.note)}</p>`
+  const ownPlan = sheet && !other?.fromSheet && selectedPsaPlan()?.name, planName = ownPlan ? `（${ownPlan}）` : "";
+  const basis = other ? `<p class="comparison-basis">${escapeHtml(other.note + planName)}</p>`
     : profit.className !== "value-unavailable" && view.purchasePrice > 0
-    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>`
+    ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合${escapeHtml(planName)}</p>`
     : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
-    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}`;
+    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other)}`;
 }
 
 function compactCardName(card) {
@@ -2542,6 +2577,7 @@ function setGuideMode(mode) {
   const selected=normalizeGuideMode(mode);
   if (!selected) return;
   state.guideMode = selected;
+  publishedSheetOn = false;
   render();
   updateUrl();
   saveQuickFilters();
@@ -8010,14 +8046,18 @@ function candidateEntryView(profile, published, now = Date.now()) {
       .filter(row => now-Date.parse(row.at) >= 0 && now-Date.parse(row.at) <= 72 * 3600000)};
 }
 async function loadCandidateEntry(url) {
-  const params = new URL(url).searchParams;
-  if (params.get('calcBuy') !== 'median' || !params.has('lock')) return;
+  const params = new URL(url).searchParams, plain = plainSearchUrl(new URL(url));
+  if (!plain && (params.get('calcBuy') !== 'median' || !params.has('lock'))) return;
   const read = async file => {
     try {
       const res = await fetch('./data/'+file, {cache:'no-store', signal:AbortSignal.timeout(4000)});
       return res.ok ? await res.json() : null;
     } catch { return null; }
   };
+  if (plain) {
+    publishedSheetLines = readPublishedSheet(await read('daily-digest.json'));
+    return;
+  }
   const [snapshot,digest] = await Promise.all([read('candidate-entry.json'),read('daily-digest.json')]);
   const key = candidateEntryUrlKey(url);
   const profiles = (digest?.profiles || []).filter(profile => profile.entry || /^[VB]-median-main-/.test(profile.id));
@@ -8906,7 +8946,7 @@ function renderContent() {
     const challengeOnly = Boolean(activeChallenge && challenge && cardSearchExclusions(card, {diagnostic: false}).length);
     const variant = JSON.stringify([state.openCardDetails.has(card.id),state.favorites.has(card.id),
       state.snkrUrlCache[card.id],state.actualResults[card.id],state.gradeObservations[card.id],onBoundary,entryHeld,historyBoundary,margin,soldBasis,activeChallenge,challenge,
-      lookLowRate(card, published), published?.from, challengeOnly, siteLookupMode]);
+      lookLowRate(card, published), published?.from, challengeOnly, siteLookupMode, publishedSheetPlans(card)?.[0].stress ?? null]);
     const cached = markupCache.get(card);
     if (cached?.variant === variant) { reusedMarkup++; return cached.row; }
     const detailsOpen = state.openCardDetails.has(String(card.id));
@@ -10412,7 +10452,14 @@ function applyCardQuery() {
 
 for (const input of [els.year2020Input, els.includeUnknownYearInput]) input.addEventListener("change", () => { readInputs(); render(); });
 
+// A condition changed by hand moves ギリギリライン with it, so the digest's line steps aside (reset brings it back).
+const sheetLineInputs = new Set([...computationFields, "dropGuard", "marketplaceFallback", "singleShopBuy"].map(field => field + "Input"));
+for (const type of ["change", "input"]) document.addEventListener(type, event => {
+  if (sheetLineInputs.has(event.target?.id)) publishedSheetOn = false;
+}, true);
+
 els.resetFiltersBtn.addEventListener("click", () => {
+  publishedSheetOn = true;
   document.getElementById("dropGuardInput").value = "off";
   for (const [,field] of explorationFields) document.getElementById(field+'Input').value = '';
   document.getElementById("currentMarketCapMinInput").value = "";
