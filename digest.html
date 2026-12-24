@@ -371,7 +371,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(!card.lines.length){c.fillStyle='#777';font(22,true);c.fillText('今日は対象外',left,y+ph-28);return;}
       const several=card.lines.length>1,step=several?40:46;
       let price=y+ph-step*card.lines.length;
-      card.lines.forEach(function(line){
+      card.lines.slice().sort(function(a,b){return Number(b.label==='プライオリティ')-Number(a.label==='プライオリティ');}).forEach(function(line){
         const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
         c.fillStyle='#0b4fc4';font(several?35:42,true);c.fillText(text,left,price,several?room-26:room);
         if(several){const after=left+Math.min(measure(text),room-26)+6;c.fillStyle='#555';font(22,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);}

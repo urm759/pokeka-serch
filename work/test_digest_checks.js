@@ -403,7 +403,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const at = n => '2026-12-2' + n + 'T00:00:00Z';
   const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
     'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
-  const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000}]], ['pk-4', [{label: 'プライオリティ', stress: 40698}, {label: 'バリュー', stress: 30000}]], ['pk-3', []]]);
+  const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000}]], ['pk-4', [{label: 'バリュー', stress: 30000}, {label: 'プライオリティ', stress: 40698}]], ['pk-3', []]]);
   const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, photoBox, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
   const cards = page.checkImageCards();
   check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
@@ -421,6 +421,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   page.drawCheckImage(canvas, cards, new Map([['pk-1', {image: 'photo', x: 20, y: 10, width: 100, height: 140}]]), '買う予定 3枚', '2026/12/24 14:07 の金額');
   const drawn = texts.map(t => t[0]);
   for (const text of ['買う予定 3枚', '青字がギリギリライン　2026/12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '今日は対象外']) check.ok(drawn.includes(text), text);
+  check.ok(drawn.indexOf('¥40,698') < drawn.indexOf('¥30,000'), 'the two plans are always in the same order');
   check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
   check.deepEqual(images, [[20, 10, 100, 140, 373 + 1 / 3, 80.2, 124, 173.6]], 'the photo keeps its shape inside its place');
   check.equal(drawn.filter(t => t.startsWith('¥')).length, 3, 'no line today: no price at all');
