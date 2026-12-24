@@ -19,11 +19,19 @@ for (const [file, html] of [['digest', digest], ['market', page], ['index', inde
   assert.deepEqual(links.filter(m => m[2]).map(m => m[1]), [file]);
 }
 
-assert.match(digest, /<a href="\.\/market\.html">推移のグラフを見る →<\/a>/);
+assert.match(digest, /<a href="\.\/market\.html">相場の推移 →<\/a><\/li>/, 'the headline line leads here');
+{ // Owner 12-25: the overview moved here; the few parts the daily headline still needs must stay the same text in both pages.
+  const lf = text => text.replace(/\r\n/g, '\n'), shared = lf(page).split('// market-shared:')[1].split('// market-shared-end')[0];
+  for (const name of ['phaseChip', 'tradedMove', 'marketMove', 'marketLean', 'marketVerdict']) {
+    const body = shared.match(new RegExp('^  function ' + name + '\\([\\s\\S]*?(?:^  \\}|\\}$)', 'm'))[0];
+    assert(lf(digest).includes(body), name + ' differs between digest.html and market.html');
+  }
+  assert.doesNotMatch(digest, /function (marketHtml|outlookParts)\(/, 'one copy of the overview');
+}
 assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
 assert.match(page, /<a href="\.\/digest\.html">← 日報に戻る<\/a>/);
 const fetches = [...page.matchAll(/fetch\(\s*'([^']+)'/g)].map(m => m[1]);
-assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=', './data/bottom-watch-history.json?ts=', './data/market-sales-history.json?ts=']);
+assert.deepEqual(fetches, ['./data/market-trend.json?ts=', './data/market-grading-history.json?ts=', './data/bottom-watch-history.json?ts=', './data/market-sales-history.json?ts=', './data/daily-digest.json?ts=']);
 assert.doesNotMatch(page, /https?:\/\//, 'no external requests');
 assert.doesNotMatch(page, /--loss|#b3261e/, 'red is for loss warnings only');
 
@@ -87,7 +95,7 @@ try {
 
 const bottom = JSON.parse(fs.readFileSync(path.join(root, 'data/bottom-watch-history.json'), 'utf8'));
 const sales = require('../data/market-sales-history.json');
-async function render(rows, market = { groups: trend.groups, days: [{ ...last, grading }] }, watch = bottom, salesHistory = sales) {
+async function render(rows, market = { groups: trend.groups, days: [{ ...last, grading }] }, watch = bottom, salesHistory = sales, daily = null) {
   const elements = { list: { querySelector: () => ({ focus() {} }) }, meta: {} };
   const document = {
     getElementById: id => elements[id] ||= {},
@@ -103,7 +111,7 @@ async function render(rows, market = { groups: trend.groups, days: [{ ...last, g
     fetch: async url => {
       const i = fetches.findIndex(prefix => url.startsWith(prefix));
       assert(i >= 0);
-      const payload = [market, rows && { days: rows }, watch, salesHistory][i];
+      const payload = [market, rows && { days: rows }, watch, salesHistory, daily][i];
       return { ok: !!payload, json: () => payload };
     },
   });
@@ -126,6 +134,12 @@ function latest(elements, id) {
   assert.match(html, /aria-label="提出の週比"[\s\S]*?<circle [^>]*fill="var\(--up\)"/);
   assert.match(html, /aria-label="PSA10の週比"[\s\S]*?<circle [^>]*fill="var\(--down\)"/);
   assert.match(html, /aria-label="PSA10率"[\s\S]*?<circle [^>]*fill="var\(--down\)"/);
+  // Owner 12-25: the overview from the daily report is the first section here; without that file the charts still show.
+  const daily = JSON.parse(fs.readFileSync(path.join(root, 'data/daily-digest.json'), 'utf8'));
+  const moved = await render([expected], undefined, bottom, sales, daily);
+  assert(moved.list.innerHTML.indexOf('<section id="market">') < moved.list.innerHTML.indexOf('<section id="phase">'));
+  assert.match(section(moved, 'market'), /いまの全体相場（\d+\/\d+）[\s\S]*<strong>7日 /);
+  assert.doesNotMatch((await render([expected])).list.innerHTML, /<section id="market">/);
   const fallback = await render(null, undefined, null);
   assert.match(section(fallback, 'grading'), /1日分[\s\S]*aria-label="PSA10率"/, 'fall back to the daily report');
   assert.match(section(fallback, 'bottom-watch'), /まだ記録がありません/);
