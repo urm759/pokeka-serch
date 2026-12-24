@@ -12,6 +12,12 @@ const {readInputs} = require('./psa_plan_publication');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 const holdingsModel = require('./digest_holdings');
 
+// The capital efficiency at the shown line, from the same evaluation that approved it. Display order only (owner 12-24).
+function sheetLimits(api, card, atPrice, challengeOnly) {
+  const limits = checkedSheetLimits(api, card, atPrice, challengeOnly), annual = limits.stress > 0 ? atPrice(limits.stress).search?.annual : null;
+  return Number.isFinite(annual) ? {...limits, stressAnnual: annual} : limits;
+}
+
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
 // (enforce_overseas_publication.js), so the Mintore difference is published as mintoreDiffPct.
 function publicSingleShop(x) {
@@ -28,7 +34,7 @@ function storeSheetSingleSource(api, card, reasons, listingReasons, atPrice, now
   }
   if (shops.size !== 1) return null;
   const {source, price, observedAt, soldOut} = shops.values().next().value;
-  const limits = checkedSheetLimits(api, card, atPrice, false);
+  const limits = sheetLimits(api, card, atPrice, false);
   if (!(limits.stress > 0) || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
   return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
     // The same PSA9 reference line as candidates, at the store line (display only: shows the red PSA9 chip).
@@ -45,7 +51,7 @@ function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
   const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
   const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
   if (!(price > 0) || !reasons.length && !atPrice(price).regularReasons.length) return null;
-  const limits = checkedSheetLimits(api, card, atPrice, false);
+  const limits = sheetLimits(api, card, atPrice, false);
   if (!(limits.stress > 0) || price < limits.minimumBuy || price > limits.stress * (1 + api.storeNearCapPct / 100)) return null;
   return {id: card.id, name: card.name, verdict: card.purchaseDecision?.verdict, limits,
     storeOnly: {price, source: inStock && offer.source || null, ...(!inStock && {soldOut: true}),
@@ -55,11 +61,13 @@ function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
 function departureStatus(api, card, reasons, atPrice) {
   const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
   const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
-  const limits = checkedSheetLimits(api, card, atPrice, false), line = limits.stress > 0 ? limits.stress : null;
+  const limits = sheetLimits(api, card, atPrice, false), line = limits.stress > 0 ? limits.stress : null;
   const blocked = line || !Number.isFinite(limits.minimumBuy) ? [] : atPrice(limits.minimumBuy).regularReasons;
   return {line, minimumBuy: limits.minimumBuy, price: price > 0 ? price : null, store: inStock && offer.source || null,
     ...(!inStock && {soldOut: true}), psa10: Number.isFinite(card.psa10) ? card.psa10 : null, reasons: reasons.map(String),
     ...(line && {psa9Loss: api.psa9LossReference?.(card, line)?.line || null}),
+    ...(line && Number.isFinite(limits.stressProfit) && {profit: Math.round(limits.stressProfit)}),
+    ...(line && Number.isFinite(limits.stressAnnual) && {annual: Math.round(limits.stressAnnual * 10) / 10}),
     ...(blocked.length && {blocked: blocked.map(String)})};
 }
 function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false, sheetBefore = []) {
@@ -130,7 +138,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       if (c.psa10 >= 10000) holdings.search.push(c.id);
     }
     if (!reasons.length || challenge.has(c) || checkedReportPrice) {
-      const lines = storeSheetLimits[c.id] = checkedSheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
+      const lines = storeSheetLimits[c.id] = sheetLimits(api, c, atPrice, reasons.length > 0 && !checkedReportPrice);
       // Without a buy line the card leaves the sheet; keep the unchecked line so the digest can say why.
       if (!(lines.stress > 0)) lines.uncheckedStress = api.threeLineLimits(c).stress ?? null;
     }

@@ -580,8 +580,8 @@ function storeSheetPlanLimits(api, card) {
   const previous = api.state.efficiencyManualPrice;
   try {
     api.state.efficiencyManualPrice = limits.stress;
-    const { profit, roi } = api.cardEfficiency(card, undefined, undefined, undefined, 'manual');
-    return { ...limits, stressProfit: profit, stressRoi: roi };
+    const { profit, roi, annual } = api.cardEfficiency(card, undefined, undefined, undefined, 'manual');
+    return { ...limits, stressProfit: profit, stressRoi: roi, ...(Number.isFinite(annual) && { stressAnnual: annual }) };
   } finally {
     api.state.efficiencyManualPrice = previous;
   }

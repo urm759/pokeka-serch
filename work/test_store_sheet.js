@@ -154,6 +154,16 @@ for (const cap of [9000, 5000]) {
   assert.equal(ordered.rows[0].plans[0].stressProfit, 3000);
   // Owner 12-13: reach is judged against the highest ギリギリライン (12,000 here), not the online cap.
   assert.equal(ordered.rows.find(r => r.id === 'a-low').reach, true);
+  // Owner 12-24: the capital efficiency at the line decides the order, not the profit rate; the better plan counts.
+  const byUse = sheet.assemble(root, {profiles: [
+    {id: 'user-value', url: '/?psaPlan=value', candidates: ['slow', 'quick', 'both'].map(id => row(id, cap))},
+    {id: 'user-priority', url: '/?psaPlan=priority', candidates: [row('both', cap)]},
+  ]}, new Map([
+    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
+    ['user-priority', {both: {stress: 10000, stressProfit: 3000, stressRoi: 40, stressAnnual: 180}}],
+  ]));
+  assert.deepEqual(byUse.rows.map(r => r.id), ['both', 'quick', 'slow']);
+  assert.equal(byUse.rows[2].plans[0].stressAnnual, 150);
 }
 {
   // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.

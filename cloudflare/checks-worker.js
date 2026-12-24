@@ -7,6 +7,11 @@ const TOMBSTONE_AGE = 180 * 24 * 60 * 60 * 1000;
 const CARD_ID = /^[a-z]+-\d+$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const METHODS = ['GET', 'PUT', 'POST', 'OPTIONS'];
+// The bucket the site already shows card images from. It sends no CORS header, so the page can show the images but
+// cannot put them into the picture the owner saves for the shops. Only this address, and only with the passphrase.
+const IMAGE_SOURCE = 'https://pub-8c3b3a58e57f45c9a1d47c28200ebfa4.r2.dev/img_snk/';
+const IMAGE_PATH = /^\/img\/([a-z]{1,4}-\d{1,12})\.webp$/;
+const IMAGE_AGE = 30 * 24 * 60 * 60;
 const encoder = new TextEncoder();
 const failures = new Map();
 let pendingWrite = Promise.resolve();
@@ -179,6 +184,16 @@ function prune(cards) {
   return cards;
 }
 
+async function cardImage(id, headers, reply) {
+  const source = await fetch(IMAGE_SOURCE + id + '.webp', { redirect: 'manual', cf: { cacheEverything: true, cacheTtl: IMAGE_AGE } });
+  if (source.status === 404) return reply(404);
+  if (!source.ok || !source.headers.get('Content-Type')?.startsWith('image/')) return reply(502);
+  headers.set('Content-Type', source.headers.get('Content-Type'));
+  headers.set('Cache-Control', 'private, max-age=' + IMAGE_AGE);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(source.body, { headers });
+}
+
 export default {
   async fetch(request, { CHECKS }) {
     const origin = request.headers.get('Origin');
@@ -193,7 +208,8 @@ export default {
     const { method } = request;
     if (method === 'OPTIONS') return reply(204);
     const path = new URL(request.url).pathname;
-    const route = { '/health': ['GET'], '/claim': ['POST'], '/checks': ['GET', 'PUT'], '/sync': ['GET', 'PUT'] }[path];
+    const image = path.match(IMAGE_PATH)?.[1];
+    const route = image ? ['GET'] : { '/health': ['GET'], '/claim': ['POST'], '/checks': ['GET', 'PUT'], '/sync': ['GET', 'PUT'] }[path];
     if (!route) return reply(404);
     if (!route.includes(method)) return reply(405);
     try {
@@ -220,6 +236,7 @@ export default {
           return reply(201, { ok: true });
         });
       }
+      if (image) return await cardImage(image, headers, reply);
       if (path === '/sync') return await syncData(request, CHECKS, reply);
       if (method === 'GET') return reply(200, { cards: prune((await CHECKS.get('state', 'json'))?.cards || {}) });
       const incoming = await readCards(request);

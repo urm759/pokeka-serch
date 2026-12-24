@@ -134,6 +134,9 @@ try {
   const withShop = sheet.build(root, digest, shopOwners);
   assert.deepEqual(withShop.rows.map(row => row.id), ['regular', 'near3', 'near15'], 'after the cards that can be bought now, smallest discount first');
   assert.deepEqual(withShop.rows[0], baseline.rows[0], 'a candidate row is not changed');
+  const used = (item, stressAnnual) => ({...item, limits: {...item.limits, stressAnnual}});
+  assert.deepEqual(sheet.build(root, digest, new Map([['value', {...owner, storeSheetSingleSources: [], storeSheetStoreOnlys: [used(near3, 90), used(near15, 120)]}]])).rows.map(row => row.id),
+    ['regular', 'near15', 'near3'], 'the best capital efficiency first, still after the cards that can be bought now');
   assert.equal(withShop.missing, undefined);
   assert.equal(withShop.rows[1].storeOnly.offPct, 3); assert.equal(withShop.rows[1].buy, null); assert.equal(withShop.rows[1].reach, true);
   const shopPage = renderSheet(withShop, [profile]);

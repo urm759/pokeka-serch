@@ -106,6 +106,25 @@ async function run() {
     assert.deepEqual(await (await get()).json(), { cards: { 'x-2': old } });
     await put({});
     assert.deepEqual(await CHECKS.get('state', 'json'), { cards: { 'x-2': old } });
+    // Card photos for the owner's picture: one fixed bucket, only card ids, only with the passphrase.
+    const fetched = [], originalFetch = globalThis.fetch;
+    let source = () => new Response('photo', { headers: { 'Content-Type': 'image/webp' } });
+    globalThis.fetch = async (url, options) => { fetched.push([url, options.redirect]); return source(); };
+    try {
+      assert.equal((await request('/img/pk-1.webp', { key: null })).status, 401);
+      assert.equal((await request('/img/pk-1.webp', { origin: 'https://example.invalid' })).status, 403);
+      for (const path of ['/img/pk-1.png', '/img/../x.webp', '/img/https:%2F%2Fexample.invalid.webp', '/img/pk-1.webp/x', '/img/']) assert.equal((await request(path)).status, 404, path);
+      assert.equal((await request('/img/pk-1.webp', { method: 'PUT', body: '{}' })).status, 405);
+      assert.deepEqual(fetched, [], 'nothing is fetched for a refused request');
+      const photo = await request('/img/pk-1.webp');
+      assert.deepEqual([photo.status, await photo.text(), photo.headers.get('Content-Type'), photo.headers.get('Access-Control-Allow-Origin')], [200, 'photo', 'image/webp', site]);
+      assert.match(photo.headers.get('Cache-Control'), /^private, max-age=\d+$/);
+      assert.deepEqual(fetched, [['https://pub-8c3b3a58e57f45c9a1d47c28200ebfa4.r2.dev/img_snk/pk-1.webp', 'manual']]);
+      source = () => new Response(null, { status: 404 });
+      assert.equal((await request('/img/pk-2.webp')).status, 404);
+      source = () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
+      assert.equal((await request('/img/pk-2.webp')).status, 502, 'only images are passed on');
+    } finally { globalThis.fetch = originalFetch; }
     CHECKS.values.delete('owner');
     assert.equal((await request('/claim', { method: 'POST', key: 'new fixture passphrase' })).status, 201);
     assert.deepEqual(await CHECKS.get('state', 'json'), { cards: { 'x-2': old } });

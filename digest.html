@@ -149,11 +149,12 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
 .chip .analysis-link{color:inherit;font-size:inherit}
-.check-remove,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
+.check-remove,#check-image,#check-image-out button,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
 .check-remove,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
 .store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
 /* Owner 12-21: a card marked 買う予定 gets a thin accent frame, quiet enough not to crowd the others. */
 .store-sheet li:has(> .sheet-body > .name > .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--key-bg);border-radius:8px;padding-left:8px;padding-right:8px}
+#check-image,#check-image-out button{min-height:36px;cursor:pointer}#check-image-out img{display:block;width:100%;max-width:420px;height:auto;margin:6px 0;border:1px solid var(--line)}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
@@ -188,7 +189,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 <p id="personal-sync-status" class="reason" role="status" hidden></p>
 </details>
 </section>
-<section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><ul id="checked-list"></ul></details></section>
+<section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><p id="check-image-bar"><button id="check-image" type="button">画像で保存（店用）</button> <span id="check-image-status" class="reason" role="status"></span></p><div id="check-image-out" hidden></div><ul id="checked-list"></ul></details></section>
 <div id="list"></div>
 <section id="holdings">
 <details class="formal"><summary>手持ちの見直し</summary>
@@ -220,7 +221,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
   const CHECKS_STORAGE = 'pokeka-checks-v1', CHECKS_KEY = 'pokeka-checks-key-v1';
   const CHECK_ID = /^[a-z]+-\d+$/;
-  let checkLines, checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
+  let checkLines, checkPhotos, checkStamp, checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
   let checkKey = readCheckStorage(CHECKS_KEY), checkRetry = 5000;
   if(typeof location!=='undefined'&&location.hash.startsWith('#checks-key=')){
     try{
@@ -291,13 +292,153 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
   // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
   function checkName(full){
+    const parts=checkParts(full);
+    return parts.name+(parts.number?' '+parts.number:'');
+  }
+  function checkParts(full){
     const s=String(full||'');const m=s.match(/\[([^\]\s]+)\s+([^\]]+)\]/);
     const [card,...kinds]=(m?s.slice(0,m.index):s.replace(/\s*\[.*$/,'')).split(/[:：]/);
     const kind=kinds.join(' ').replace(/[（(][^）)]*[）)]/g,'').replace(/プロモ\s+P(?=\s|$)/,'プロモ').trim();
     let name=(card.trim()+' '+kind).replace(/\s+/g,' ').trim();
     if(m&&/-P$/.test(m[1])&&!/プロモ/.test(kind))name=name.replace(/ PR?$/,' プロモ');
-    if(!m)return name;
-    return name+' '+(/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim());
+    return {name:name,number:!m?'':/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim()};
+  }
+  // Owner 12-24: the ticked cards as one picture for the phone, read at a glance in a shop: photo, name with rarity,
+  // number and ギリギリライン only. A card without a line today says so, so that an old price is never used.
+  // Always one picture that fits a phone screen without scrolling (owner 12-24): the fewest columns, so the largest
+  // cards, whose height stays within twice the width. An iPhone canvas holds 16,777,216 pixels at most.
+  var IMAGE={pad:20,cell:333,photo:[124,174],row:192,tall:2,sharp:1440,most:16000000};
+  function imageLayout(count){
+    for(let columns=2;;columns++){
+      const width=IMAGE.pad+columns*(IMAGE.cell+IMAGE.pad),zoom=width/1080,head=80*zoom,height=head+Math.ceil(count/columns)*IMAGE.row;
+      if(height<=width*IMAGE.tall)return {columns:columns,width:width,height:height,head:head,zoom:zoom,
+        size:Math.min(Math.max(1,IMAGE.sharp/width),Math.sqrt(IMAGE.most/width/height))};
+    }
+  }
+  // Owner 12-24: the list and the picture put the best use of the money first (capital efficiency at the line). A card
+  // without that number comes next, a card without a line today last; the newest tick decides between equals.
+  function checkedCards(){
+    const rank=function(id){const lines=checkLines?.get(id)||[];return lines.length?Math.max(-1e6,...lines.map(function(l){return l.annual??-1e6;})):-1e7;};
+    return Object.entries(checkState.cards).filter(function(e){return e[1].on;})
+      .sort(function(a,b){return rank(b[0])-rank(a[0])||Date.parse(b[1].at)-Date.parse(a[1].at);});
+  }
+  function checkImageCards(){
+    return checkedCards()
+      .map(function([id,card]){return {id:id,...checkParts(card.name||id),lines:checkLines?.get(id)||[],photo:checkPhotos?.get(id)||id};});
+  }
+  function wrapText(measure,text,width,max){
+    const lines=[''];
+    for(const part of String(text).split(/(?<= )/)){
+      if(lines.at(-1)&&measure((lines.at(-1)+part).trimEnd())>width)lines.push('');
+      for(const ch of part.match(/[A-Za-z0-9]+|[^A-Za-z0-9]/g)||[]){
+        if(lines.at(-1)&&measure((lines.at(-1)+ch).trimEnd())>width)lines.push('');
+        lines[lines.length-1]+=ch;
+      }
+    }
+    const kept=lines.map(function(l){return l.trim();}).filter(Boolean);
+    if(kept.length<=max)return kept;
+    let last=kept[max-1];
+    while(last&&measure(last+'…')>width)last=last.slice(0,-1);
+    return kept.slice(0,max-1).concat(last+'…');
+  }
+  // Where the card itself is: the shop photos have a wide blank margin, which would make the card small.
+  function photoBox(pixels,width,height){
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y*width+x)*4;
+      if(pixels[i+3]<128||Math.min(pixels[i],pixels[i+1],pixels[i+2])>244)continue;
+      if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
+    }
+    const w=(right-left+1)/width,h=(bottom-top+1)/height;
+    return w>.3&&h>.3?[left/width,top/height,w,h]:[0,0,1,1];
+  }
+  function trimPhoto(image){
+    const width=Math.min(200,image.width),height=Math.max(1,Math.round(image.height*width/image.width)),canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const c=canvas.getContext('2d',{willReadFrequently:true});c.drawImage(image,0,0,width,height);
+    const [x,y,w,h]=photoBox(c.getImageData(0,0,width,height).data,width,height);
+    return {image:image,x:x*image.width,y:y*image.height,width:w*image.width,height:h*image.height};
+  }
+  function drawCheckImage(canvas,cards,photos,title,stamp){
+    const {pad,cell,photo:[pw,ph],row}=IMAGE,{columns,width,height,head,zoom,size}=imageLayout(cards.length);
+    canvas.width=Math.floor(width*size);canvas.height=Math.floor(height*size);
+    const c=canvas.getContext('2d'),font=function(size,bold){c.font=(bold?'bold ':'')+size+'px system-ui,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif';};
+    const measure=function(text){return c.measureText(text).width;};
+    c.scale(size,size);c.fillStyle='#fff';c.fillRect(0,0,width,height);
+    c.textBaseline='top';c.fillStyle='#111';font(36*zoom,true);c.fillText(title,pad,20*zoom);
+    font(20*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('青字がギリギリライン・資金効率が高い順　'+stamp,width-pad,32*zoom);c.textAlign='left';
+    cards.forEach(function(card,i){
+      const x=pad+(i%columns)*(cell+pad),y=head+Math.floor(i/columns)*row,left=x+pw+10,room=cell-pw-10,image=photos.get(card.id);
+      if(image){
+        const scale=Math.min(pw/image.width,ph/image.height),w=image.width*scale,h=image.height*scale;
+        c.drawImage(image.image,image.x,image.y,image.width,image.height,x+(pw-w)/2,y+(ph-h)/2,w,h);
+      }else{
+        c.fillStyle='#eee';c.fillRect(x,y,pw,ph);c.fillStyle='#777';font(20);c.fillText('画像なし',x+22,y+76);
+      }
+      // Red only for a loss: a PSA9 costs half the price or more, so the condition has to be looked at closely.
+      if(card.lines.some(function(l){return l.loss;})){c.fillStyle='#c62828';c.fillRect(x,y+ph-30,pw,30);c.fillStyle='#fff';font(21,true);c.fillText('PSA9 注意',x+14,y+ph-25);}
+      let top=y;
+      c.fillStyle='#111';font(24,true);
+      wrapText(measure,card.name,room,card.lines.length>1?2:3).forEach(function(line){c.fillText(line,left,top);top+=28;});
+      c.fillStyle='#444';font(21);
+      if(card.number)wrapText(measure,card.number,room,1).forEach(function(line){c.fillText(line,left,top+1);});
+      if(!card.lines.length){c.fillStyle='#777';font(24,true);c.fillText('今日は対象外',left,y+ph-30);return;}
+      const several=card.lines.length>1,step=several?41:50;
+      let price=y+ph-step*card.lines.length;
+      card.lines.slice().sort(function(a,b){return Number(b.label==='プライオリティ')-Number(a.label==='プライオリティ');}).forEach(function(line){
+        const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
+        c.fillStyle='#0b4fc4';font(several?33:46,true);c.fillText(text,left,price,several?room-72:room);
+        const gain=Number.isFinite(line.profit)?(line.profit<0?'−':'+')+(Math.floor(Math.abs(line.profit)/1000)/10).toFixed(1)+'万':'';
+        if(several){
+          const after=left+Math.min(measure(text),room-72)+5;c.fillStyle='#555';font(20,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);
+          font(18);c.textAlign='right';c.fillText(gain,left+room,price+13);c.textAlign='left';
+        }else if(gain){c.fillStyle='#333';font(20);c.fillText('期待利益 '+gain,left,price-22);}
+        price+=step;
+      });
+    });
+  }
+  async function loadCheckPhotos(cards){
+    const photos=new Map(),queue=checkKey&&CHECKS_URL?cards.slice():[];
+    await Promise.all(Array.from({length:6},async function(){
+      for(let card;(card=queue.shift());){
+        try{
+          const response=await fetch(CHECKS_URL+'/img/'+card.photo+'.webp',{headers:{Authorization:'Bearer '+checkKey},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+          if(response.ok)photos.set(card.id,trimPhoto(await createImageBitmap(await response.blob())));
+        }catch(e){}
+      }
+    }));
+    return photos;
+  }
+  async function saveCheckImages(){
+    const button=document.getElementById('check-image'),status=document.getElementById('check-image-status'),out=document.getElementById('check-image-out');
+    const cards=checkImageCards();
+    if(!cards.length||button.disabled)return;
+    button.disabled=true;status.textContent='作成中…';
+    out.querySelectorAll('img').forEach(function(img){URL.revokeObjectURL(img.src);});
+    out.replaceChildren();out.hidden=false;
+    try{
+      const photos=await loadCheckPhotos(cards),at=new Date(Date.parse(checkStamp||new Date().toISOString())+9*3600000).toISOString();
+      // iPhone and iPad save a picture from their share sheet, which has to be opened by a tap; other browsers download it.
+      const shares=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+      const canvas=document.createElement('canvas');
+      drawCheckImage(canvas,cards,photos,'買う予定 '+cards.length+'枚',at.slice(0,16).replace(/-/g,'/').replace('T',' ')+' の金額');
+      const blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/png');});
+      if(!blob)throw new Error('toBlob');
+      const name='kau-yotei-'+at.slice(0,10)+'.png',img=document.createElement('img');
+      img.src=URL.createObjectURL(blob);img.alt='買う予定のカードの一覧';
+      const save=function(){
+        const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
+        if(shares&&file&&navigator.canShare?.({files:[file]})){navigator.share({files:[file]}).catch(function(){});return;}
+        const link=document.createElement('a');link.href=img.src;link.download=name;document.body.append(link);link.click();link.remove();
+      };
+      const again=document.createElement('button');again.type='button';again.textContent=shares?'写真に保存':'もう一度保存';again.onclick=save;
+      out.append(again,img);
+      if(!shares)save();
+      const missing=cards.length-photos.size;
+      status.textContent=(shares?'できました。「写真に保存」を押してください':'保存しました')+
+        (!missing?'':!checkKey?'（カードの写真は、✓ の共有につなぐと入ります）':'（写真が取れなかったカード '+missing+'枚）');
+    }catch(e){status.textContent='画像を作れませんでした。もう一度押してください';}
+    finally{button.disabled=false;}
   }
   function checkButton(card,plan){
     if(!CHECK_ID.test(card.id))return '';
@@ -316,8 +457,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       const back=button.nextElementSibling;
       if(back?.dataset?.checkBack)back.hidden=!on;
     });
-    const checked=Object.entries(checkState.cards).filter(function(e){return e[1].on;})
-      .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);});
+    const checked=checkedCards();
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.checkId:null;
     list.replaceChildren(...checked.map(function([id,card]){
       const row=document.createElement('li'),date=document.createElement('span');
@@ -465,6 +605,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(event.key===CHECKS_STORAGE){checkState=readCheckState();paintChecks();}
       if(event.key===CHECKS_KEY){useCheckKey(readCheckStorage(CHECKS_KEY));syncChecks();}
     });
+    const image=document.getElementById('check-image');
+    if(image)image.onclick=saveCheckImages;
     document.getElementById('checks-forget').onclick=function(){
       if(setCheckKey(null)){input.value='';globalThis.PokekaSync?.connectionChanged();}
     };
@@ -1391,7 +1533,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+(near.length-storeOnly)+'枚'+(storeOnly?'＋店で安ければ '+storeOnly+'枚':'')+'）</h2>'+backToToc()+
       '<p class="reason">期待利益（率）はギリギリラインで買ったときの数字。ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。</p>'+explanation(sheetConditionsHtml(profiles)+ruleLine+
       '<p class="reason">店頭では対象買値の下限からギリギリラインまでが仕入れ候補です（状態Aが前提）。</p>'+
-      '<p class="reason">並び：ギリギリラインで買ったときの期待利益率が高い順（見送り・境目は最後）'+(storeOnly?'。そのあとに「店で安ければ」を、必要な値引きが小さい順':'')+'</p>'+
+      '<p class="reason">並び：ギリギリラインで買ったときの資金効率が高い順（見送り・境目は最後）'+(storeOnly?'。そのあとに「店で安ければ」を、同じく資金効率が高い順':'')+'</p>'+
       (storeOnly?'<p class="reason">店で安ければ：通販の値段で判定すると条件に届かないだけで、ほかの条件は満たすカード。通販の最安（売り切れなら参考の値段）がギリギリラインの+'+esc(s.reachPct||20)+'%以内のものだけ。候補の枚数には数えません。ギリギリライン以下で買えるときだけ仕入れ対象です。</p>':'')+
       '<p>通販は通販基準の上限です。PSA10率には、このカードの累計に最近の鑑定を混ぜた率などを使います。PSA10の行を開くと、そのカードの根拠と通販価格を確認できます。</p><p>期待利益は、ギリギリラインで買って今の相場で売れた場合。各プランの最低条件を満たす買値を表示します</p><p>'+esc(note)+'</p>'+cautionNote+
         '<p>⚠ PSA9≒PSA10／急に上がった＝PSA9 の値段が怪しい。PSA9 になったときの利益が高めに出ている</p>'+(s.reachNote?'<p>'+esc(s.reachNote)+'</p>':''))+
@@ -2019,12 +2161,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<details class="digest-background"><summary>背景（毎日見なくてよい）</summary>'+
       background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
     if(document.getElementById('checked-list')){
+      checkStamp=d.generatedAt;
+      checkPhotos=new Map((d.storeSheet?.rows||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
       checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
-        var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress};}):[{label:'',stress:x.limits?.stress}];
+        var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress,profit:p.stressProfit,annual:p.stressAnnual,
+          loss:largeLoss({psa9LossWarning:p.psa9LossWarning,psa9Loss:(p.singleSource||p.storeOnly)?.psa9Loss})};}):[{label:'',stress:x.limits?.stress}];
         return [x.id,ps.filter(function(l){return l.stress>0;})];
       }));
       (d.storeSheet?.left||[]).forEach(function(x){
-        if(x.plans&&!checkLines.has(x.id))checkLines.set(x.id,x.plans.map(function(p){return {label:p.label,stress:p.line};}));
+        if(x.plans&&!checkLines.has(x.id))checkLines.set(x.id,x.plans.map(function(p){return {label:p.label,stress:p.line,profit:p.profit,annual:p.annual,loss:largeLoss({psa9Loss:p.psa9Loss})};}));
       });
       paintChecks();
     }
