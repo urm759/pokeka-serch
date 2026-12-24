@@ -223,6 +223,12 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
     const line = run(null, 10681, gap).result;
     assert.equal(line.profit, 9319); assert.match(line.note, /ギリギリライン ¥10681 で買えた場合（48時間以内に在庫を確かめた店がない）/);
     assert(!/ギリギリライン/.test(run(shop, null, gap).result.note));
+    // With the digest's plans, the profit and the plan at the line come from the digest instead of the page's own trial.
+    const html = new Function('sheet', 'other', 'const escapeHtml=String,fmt={format:String},signedExpectedMoney=value=>({text:"+¥"+value});' + app.match(/function sheetPlanNote[\s\S]*?\n\}/)[0] + ';return sheetPlanNote(sheet, other);');
+    const plans = [{label: 'バリュー', stress: 25000, profit: 12979}, {label: 'プライオリティ', stress: 20500, profit: 10479}];
+    assert.match(html(plans, null), /日報のギリギリライン：バリュー ¥25000 なら 期待利益 \+¥12979／プライオリティ ¥20500 なら 期待利益 \+¥10479/);
+    assert(!/バリュー/.test(html(plans, {fromSheet: true})) && /プライオリティ/.test(html(plans, {fromSheet: true})), 'the plan already named above is not repeated');
+    assert.equal(html(null, null), ''); assert.equal(html([plans[0]], {fromSheet: true}), '');
     for (const reason of ['中央値の価格対立・仕様照合保留', gap + '／PSA9価格が古い・日時不正', '買取出口データ不足・フリマへの自動切替なし', '', null])
       assert.equal(run(shop, 10681, reason).result, null, 'other gaps stay a dash: ' + reason);
     assert.equal(run(null, null, gap).result, null);

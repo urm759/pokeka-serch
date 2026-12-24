@@ -20,7 +20,7 @@ const context = vm.createContext({
   purchaseExploration: card => ({headroom: card.comparisonBlocked ? null : 20, reason: "PSA9価格の確認日時不足"}),
 });
 vm.runInContext(app.slice(app.indexOf("function formatJstTimestamp("), app.indexOf("function formatDuration("))
-  + ["sheetStressLine", "shownCaps", "cardPriceRow", "cardOfferDisplay", "cardMarketPriceNotice", "cardLimitGuide", "referenceEconomicsText"].map(fn).join("\n")
+  + "let publishedSheetLines = null, publishedSheetOn = true;\n" + ["publishedSheetPlans", "sheetStressLine", "shownCaps", "cardPriceRow", "cardOfferDisplay", "cardMarketPriceNotice", "cardLimitGuide", "referenceEconomicsText"].map(fn).join("\n")
   + "\nObject.assign(globalThis, {cardPriceRow, cardOfferDisplay, cardMarketPriceNotice, cardLimitGuide});", context);
 const now = Date.parse("2026-10-06T12:00:00Z");
 const at = "2026-10-06T10:00:00.123Z";

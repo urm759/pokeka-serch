@@ -84,11 +84,30 @@ assert.equal(line(card), 40000);
 assert.equal(digest.checkedSheetLimits(api, card, digest.minimumAtPrice(api, card), false).stress, null);
 state.efficiencyMin = 30;
 
+// 12-24: opened plainly, a 早見表 card shows the digest's line with its plan; other cards keep the page's own line.
+{
+  const read = vm.runInContext('readPublishedSheet', context), use = vm.runInContext('(lines, on) => { publishedSheetLines = lines; publishedSheetOn = on; }', context);
+  const plan = (id, label, stress, profit, roi) => ({plan: id, label, limits: {stress}, stressProfit: profit, stressRoi: roi});
+  const at = '2026-12-24T00:00:00Z', now = Date.parse('2026-12-24T06:00:00Z');
+  const published = {auditAt: at, storeSheet: {rows: [{id: 'a', plans: [plan('priority', 'プライオリティ', 20500, 10479, 31.4), plan('value', 'バリュー', 25000, 12979, 42.1)]},
+    {id: 'b', plans: [plan('value', 'バリュー', null, null, null)]}]}};
+  const own = line(card), lines = read(published, now);
+  assert.deepEqual([...lines.keys()], ['a'], 'a card without a line is not listed');
+  use(lines, true);
+  assert.equal(line(card), 25000, 'the highest plan, as in the digest');
+  assert.deepEqual(lines.get('a').map(row => row.label).join(), 'バリュー,プライオリティ');
+  assert.equal(line({...card, id: 'c'}), own, 'other cards are unchanged');
+  use(lines, false); assert.equal(line(card), own, 'a condition changed by hand moves the line again');
+  use(null, true); assert.equal(line(card), own);
+  assert.equal(read(published, now + 48 * 3600000), null, 'an old digest is not used'); assert.equal(read(null, now), null);
+  assert.match(app, /if \(plain\) \{\n    publishedSheetLines = readPublishedSheet\(await read\('daily-digest\.json'\)\);\n    return;/, 'links with conditions never use it');
+}
+
 context.window = {};
 assert.equal(line(card), null, 'a missing model shows no number instead of the higher one');
 
 // Every place that shows ギリギリライン uses the shared line.
-assert.match(app, /cardComparisonHtml\(card, view, efficiency\.annual, rate, sheetStressLine\(card\), tolerance, efficiency\.reason\)/);
+assert.match(app, /cardComparisonHtml\(card, view, efficiency\.annual, rate, sheetStressLine\(card\), tolerance, efficiency\.reason, publishedSheetPlans\(card\)\)/);
 assert.match(app, /<dt>ギリギリ<\/dt><dd>\$\{lookMoney\(sheetStressLine\(card\), "買値なし"\)\}/);
 assert.doesNotMatch(app, /threeLineLimits\(card\)\.stress/);
 assert.doesNotMatch(app, /上のギリギリライン/);
