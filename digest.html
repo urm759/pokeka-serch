@@ -30,10 +30,6 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .badge.eye{background:#7c3aed;color:#fff;font-size:13px;padding:1px 8px;box-shadow:0 0 0 1px rgba(196,181,253,.7)}
 @media (prefers-color-scheme: dark){.badge{background:#22385a;color:#cfe0fb}.badge.eye{background:#7c3aed;color:#fff}}
 .badge.stock-watch{color:var(--down);background:none;border:1px solid currentColor}
-.market p{margin:5px 0}.market small{color:var(--muted)}.market details{margin-top:10px}.market summary{cursor:pointer;color:var(--accent)}
-.market-scroll{overflow-x:auto}.market table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-.market th,.market td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;text-align:left;vertical-align:top}
-.market td{white-space:nowrap}.market th[scope=row]{min-width:95px}.market caption{text-align:left;margin:5px 0;color:var(--muted)}
 /* Daily report: buy-decision numbers in blue, good news in green, loss warnings in red, cautions in yellow (marks on a card: one colour per meaning), information in grey. Every color also has a word or mark. */
 :root{--good-bg:#e7f4ec;--warn-bg:#fdecea;--key-bg:#e8effa}
 @media (prefers-color-scheme: dark){:root{--good-bg:#173524;--warn-bg:#3d1d1a;--key-bg:#1c2a40}}
@@ -86,7 +82,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
     .sheet-now :is(.within,.need-off){padding:1px 5px;border-radius:4px;font-weight:700;-webkit-box-decoration-break:clone;box-decoration-break:clone}.sheet-now .within{background:var(--good-bg);color:var(--up)}.sheet-now .need-off{background:var(--key-bg);color:var(--accent);white-space:nowrap}
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
-.lead .chip.phase,.market-quick .chip.phase{margin:0}
+.lead .chip.phase{margin:0}
 .store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity .calc-inputs{gap:2px 6px;align-items:center;flex-wrap:nowrap}
@@ -110,14 +106,8 @@ section:has(>.back-toc)>h2,section:has(>.back-toc)>details>summary{padding-right
 .back-toc{position:absolute;right:10px;top:2px;font-size:12px;padding:9px 0}
 .sheet-conditions table{width:100%;border-collapse:collapse;margin:4px 0;font-variant-numeric:tabular-nums}
 .sheet-conditions :is(th,td){border-bottom:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;font-weight:400}.sheet-conditions td{color:var(--text)}
-.report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
+.market-scroll{overflow-x:auto}.report-explanation{margin:6px 0;color:var(--muted);font-size:13px}
 summary{cursor:pointer;padding:6px 0;margin:-5px 0}
-.market .market-quick{margin:8px 0 2px}
-:root{--flat:#cfcfc8}@media (prefers-color-scheme: dark){:root{--flat:#5c5c56}}
-.grade-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:2px 0 4px}.grade-table th,.grade-table td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.grade-table thead th{color:var(--muted);font-weight:600;font-size:12px}.grade-table .t{display:inline-block;min-width:17px;height:17px;line-height:17px;margin-right:2px;border-radius:4px;text-align:center;font-weight:700;font-size:12px}.grade-table td.up{color:var(--up)}.grade-table td.down{color:var(--down)}.grade-table td.flat{color:var(--muted)}.grade-table td.up,.grade-table td.down{font-weight:600}.grade-table td.up .t{background:var(--up);color:var(--bg)}.grade-table td.down .t{background:var(--down);color:var(--bg)}.grade-table td.flat .t{background:var(--flat);color:var(--text)}.grade-table .wait{color:var(--muted);font-size:12px}.grade-table .prov{color:var(--muted);font-size:10px;margin-left:2px}.grade-table th small.now{display:block;font-weight:400;font-size:11px;color:var(--muted)}.grade-table .flow{padding-right:0}.grade-table .flow span{display:inline-flex;align-items:flex-end;gap:2px;height:24px}.grade-table .flow i{display:block;width:8px;border-radius:1px;background:var(--accent);opacity:.4}.grade-table .flow i.now{opacity:1}
-.spread{margin:0 0 6px}.spread-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--flat)}
-.spread-bar i{display:block;height:100%}.spread-bar .fall{background:var(--down)}.spread-bar .flat{background:var(--flat)}.spread-bar .rise{background:var(--up)}
-.spread-words{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.spread-words .down,.spread-words .up{font-weight:600}.market .market-verdict{margin:4px 0;font-size:1.05em}.market .market-legend{margin:2px 0 6px}
 .store-sheet button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
 .store-sheet button[aria-pressed="true"]{background:var(--good-bg);color:var(--up);border-color:currentColor}
 .store-sheet .sheet-lines,.sheet-facts{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -169,8 +159,6 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 /* iPhones zoom the page in, and leave it swaying sideways, when a field under 16px is touched. */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 @media (max-width:480px){
-  /* The arrow sits above its number: side by side the table is wider than a phone and the whole page sways. */
-  .grade-table td .t{display:block;width:17px;margin:0 0 1px}
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
   .store-sheet .sheet-lines{font-size:14px}.sheet-facts{font-size:13px}
   .sheet-lines strong.chip,.sheet-lines .chip.warn{font-size:12px;margin:0;padding:0 3px}
@@ -782,212 +770,6 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return {dir:dir,label:word[dir]+'傾向',tone:dir,
       reason:leans.map(function(x){return x.days+'日 '+word[x.lean];}).join('・')};
   }
-  // Owner 12-13: an outside summary taken in provisionally (past index numbers the site never measured, and a
-  // month-by-month outlook). One line beside the measured lines; the rest folds into くわしく. Display only.
-  function outlookParts(o){
-    if(!o||!o.months)return null;
-    var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
-    var mon=function(ym){return Number(String(ym).slice(5))+'月';};
-    var now=o.month;
-    // The return months already show in 返却予定; the outside word for each sale month is added there, not here.
-    var line='<p class="market-quick outlook">外の見通し（仮）'+(now?mon(now[0])+' PSA10 '+esc(now[1])+'／素体 '+esc(now[2]):'今月の見通しなし')+'</p>';
-    var cell=function(v){return '<td>'+esc(v||'—')+'</td>';};
-    var pct=function(n){return (n>0?'+':'')+n+'%';};
-    var man=function(n){return (Math.round(n/100)/100)+'万';};
-    var detail='<h3>外のまとめ（仮・'+esc(day(o.asOf))+'時点）</h3>'+
-      (now?'<p class="row">今月 ・ 上げ材料：'+esc(now[3]||'—')+'／下げ材料：'+esc(now[4]||'—')+'</p>':'')+
-      '<div class="market-scroll"><table><caption>月ごとの見通し（外の人の予想）</caption><thead><tr><th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体</th></tr></thead><tbody>'+
-      o.months.map(function(r){return '<tr><th scope="row">'+mon(r[0])+'</th>'+cell(r[1])+cell(r[2])+'</tr>';}).join('')+'</tbody></table></div>'+
-      '<p class="row">返却の波：'+esc((o.returns||[]).map(function(r){return r[0]+' '+r[1];}).join('／'))+'</p>'+
-      '<p class="row">新商品：'+esc((o.events||[]).map(function(r){return day(r[0])+' '+r[1];}).join('／'))+'</p>'+
-      '<p class="row">見方を変える合図（外の指数）：'+esc((o.scenarios||[]).map(function(r){return r[0]+'＝'+r[1]+' → '+r[2];}).join('／'))+'</p>'+
-      '<h3>過去の数字（外の指数・仮）</h3>'+
-      (o.now?'<p class="row">'+esc(day(o.now.date))+' PSA10指数 '+yen(o.now.psa10)+'／素体指数 '+yen(o.now.raw)+' ・ PSA10は素体の'+o.now.ratio+'倍'+
-        (o.ratio?'（4年の平均'+o.ratio.average4y+'倍・幅'+o.ratio.low4y+'〜'+o.ratio.high4y+'倍）':'')+'</p>':'')+
-      '<div class="market-scroll"><table><caption>月末の指数（グラフの読み取り）</caption><thead><tr><th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体</th><th scope="col">倍率</th></tr></thead><tbody>'+
-      (o.monthEnd||[]).map(function(r){return '<tr><th scope="row">'+esc(r[0].replace('-','/'))+'</th><td>'+man(r[1])+'</td><td>'+man(r[2])+'</td><td>'+(Math.round(r[1]/r[2]*100)/100)+'倍</td></tr>';}).join('')+'</tbody></table></div>'+
-      '<p class="row">1月の動き（12月末→1月末・PSA10／素体）：'+esc((o.january||[]).map(function(r){return r[0]+'年 '+pct(r[1])+'／'+pct(r[2]);}).join('、'))+'</p>'+
-      '<p class="row">発売30日前→60日後（PSA10／素体）：'+esc((o.releases||[]).map(function(r){return r[0]+'（'+r[2]+'） '+pct(r[3])+'／'+pct(r[4]);}).join('、'))+'</p>'+
-      '<p><small>'+esc(o.provisional||'')+'。出典：'+esc(o.source||'')+'。答え合わせは、このページの実測（上の7日・30日の値動き）と月ごとに比べます。</small></p>';
-    return {line:line,detail:detail};
-  }
-  function marketHtml(m,outlook){
-    if(!m)return '';
-    var day=function(s){return s?s.slice(5).split('-').map(Number).join('/'):'—';};
-    var signed=function(n,unit){
-      if(!Number.isFinite(n))return '—';
-      n=Math.round(n*10)/10;
-      return (n>0?'+':'')+n+(unit||'');
-    };
-    var percent=function(n){return n==null?'—':n+'%';};
-    var compared=function(p){return p.compareDate?day(p.compareDate)+'比':day(p.targetDate)+'の比較データなし';};
-    var delayed=function(asOf){return asOf!==m.date?'（'+day(asOf)+' のデータ・更新遅れ）':'';};
-    var phaseTitle=function(p){return p.label+'（'+day(p.since)+'〜）';};
-    // Owner 12-12: the all-card median is 0% whenever most prices did not change, which reads as "not calculated".
-    // The quick lines show the median of the cards that actually moved, plus the share that fell/rose by 2% or more.
-    var figure=function(p){
-      var g=marketMove(p);
-      var head=p.days+'日';
-      var detail=head+'（'+compared(p)+'）';
-      if(!g||!g.compared)return {line:'<strong>'+head+' 比較データなし</strong>',detail:detail};
-      // Owner 12-12: falls in red, rises in green (words stay, so colour is never the only signal).
-      var tone=function(n){return n<0?'down':n>0?'up':'';};
-      // Owner 12-13: shorter, plainer words; the note under the lines says what each number is.
-      var moved=Number.isFinite(g.updatedMedianPct)?'値動き <span class="'+tone(g.updatedMedianPct)+'">'+signed(g.updatedMedianPct,'%')+'</span>':'値動きなし';
-      // Owner 12-15: how much the figure moved since one observation earlier (normally yesterday), in points.
-      // Both sides are rounded as shown first, so the change matches the numbers on screen.
-      var before=m.previous&&m.asOf&&(m.previous.periods||[]).filter(function(row){return row.days===p.days;})[0];
-      // Compare like with like: a traded figure only against the traded figure of the previous observation.
-      if(before&&g.traded)before=tradedMove(before)||undefined;
-      var oneDay=before&&Date.parse(m.asOf)-Date.parse(m.previous.asOf)===86400000;
-      var tenth=function(n){return Math.round(n*10)/10;};
-      var shift=before&&Number.isFinite(before.updatedMedianPct)&&Number.isFinite(g.updatedMedianPct)
-        ?tenth(tenth(g.updatedMedianPct)-tenth(before.updatedMedianPct)):null;
-      var since=oneDay?'前日から':before?day(m.previous.asOf)+'から':'';
-      var prior=shift===null?'':'（'+since+' '+(shift===0?'変わらず':'<span class="'+tone(shift)+'">'+signed(shift,'pt')+'</span>')+'）';
-      return {line:'<strong>'+head+' '+moved+'</strong>',detail:detail+prior};
-    };
-    // Owner 12-15: the fall/flat/rise shares as one coloured bar, readable at a glance; whole-number words stay under it
-    // so colour is never the only signal. 横ばい is the rest (moved under 2% or not at all).
-    var spread=function(p){
-      var g=marketMove(p);
-      if(!g||!g.compared||!Number.isFinite(g.downPct)||!Number.isFinite(g.upPct))return '';
-      var down=Math.round(g.downPct),up=Math.round(g.upPct),flat=Math.max(0,100-down-up);
-      var title='2%以上 下がった '+g.downPct+'%／ほぼ横ばい '+flat+'%／2%以上 上がった '+g.upPct+'%（'+g.compared+'件）';
-      return '<div class="spread" title="'+esc(title)+'"><div class="spread-bar" aria-hidden="true">'+
-        '<i class="fall" style="width:'+g.downPct+'%"></i><i class="flat" style="width:'+Math.max(0,100-g.downPct-g.upPct)+'%"></i>'+
-        '<i class="rise" style="width:'+g.upPct+'%"></i></div>'+
-        '<div class="spread-words"><span class="down">下がった '+down+'%</span><span>横ばい '+flat+'%</span><span class="up">上がった '+up+'%</span></div></div>';
-    };
-    // Owner 12-15: the 1日 line is not needed (the 前日 figures on each period cover it); market.day stays in the data.
-    var verdict=marketVerdict(m);
-    var verdictLine=verdict?'<p class="market-verdict"><strong>総合 <span class="'+verdict.tone+'">'+verdict.label+'</span></strong>（'+esc(verdict.reason)+'）</p>':'';
-    var legend=tradedMove(m.periods[0])?'<p class="market-legend"><small>対象＝PSA10 1万円以上で30日に5件以上売れたカード（'+m.periods[0].traded.compared+'枚）</small></p>':'';
-    var phase=m.phase?'<p>'+phaseChip(m.phase)+'<strong>（'+esc(day(m.phase.since))+'〜）</strong> '+esc(m.summary)+'</p>':'<p>'+esc(m.summary)+'</p>';
-    var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
-      (m.buying?'<p>'+esc(m.buying)+'</p>':'');
-    var counts=Object.values(m.candidates.profiles).map(function(p){
-      return esc(p.label)+' '+(p.count===null?'記録なし':p.count+'件（'+(p.delta===null?'前週の記録なし':signed(p.delta)+'件')+'）');
-    }).join('／');
-    var week=m.periods[0],raw=week.raw,b=m.buyback,s=m.supply,all=week.groups&&week.groups.all,general=m.candidates.general;
-    var breadth=all&&all.compared?'<p class="row">7日で2%以上 上昇 '+percent(all.upPct)+'／下落 '+percent(all.downPct)+
-      ' ・ 値動きありの中央値 '+signed(all.updatedMedianPct,'%')+'</p>':'';
-    // 12-17: 全体の鑑定ペース（GemRate・世界全体）。全等級の提出枚数（提出人口の目安）・PSA10・PSA10率（取りやすさ）と、局面と並べた読み。参考。
-    // 利用者 12-17「くわしくじゃなくて外に出せない？」→ 値動きの棒と説明の下、「くわしく」の外に1行（中からは移した）。
-    // 利用者 12-17「鑑定枚数も価格と同じように」「灰色じゃなくて他の色に」「短中長期の三つ」「文字が増えてきたからシンプルに」
-    // → 小さな表1つ：行＝提出・PSA10・PSA10率、列＝7日・短期（7日÷30日）・中期（30日÷75日）・長期（75日÷200日）。
-    // 矢印は青（赤字の注意・値動きの色と混ぜない）。細かい枚数はセルにさわると出る（title）。
-    // 利用者 12-17「長期はデータ足りないなら今の時点でわかる量で」「グラフがなくなってる」→ 長期は仮（直近30日と、それより前の記録）に「仮」。
-    // 利用者 12-17「グラフの見方がよくわからない、直感で見れるように」→ 細い棒をやめ、各行の右に「流れ」の小さな柱
-    // （左から古い順・高さ＝1週あたりの鑑定ペース。右に向かって低くなれば減っている）。期間ごとに対象のカードが違うので、
-    // 枚数は 30日＝100 にそろえて各期間の割合からつなぐ。率はそのまま。
-    // 利用者 12-17「言葉が長い」「鑑定枚数の推移の矢印を色分けできない？」→ 説明は1行に縮め、矢印と数字を値動きと同じ向きの色に
-    // （増加・上昇＝緑、減少・低下＝黄土、横ばい＝灰）。赤は使わない（赤は赤字の注意だけ）。
-    // 利用者 12-17「矢印にも色ついてる？もっとわかりやすく」→ 矢印は色を塗った小さな四角の印（緑・黄土・灰）にする。
-    var gradingBlock=function(gr,prev){
-      if(!gr)return {table:'',note:''};
-      var count=function(n){return Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';};
-      var arrow={'増加':'↑','上昇':'↑','減少':'↓','低下':'↓','横ばい':'→'};
-      var cell=function(label,value,unit,title){
-        // 利用者 12-17「鑑定枚数は減ったら上がる要因じゃない？価格とは逆の関係」→ 色は PSA10 の値段への向き。
-        // 提出・PSA10 が減る／PSA10率が下がる＝新しい PSA10 の供給が細る＝上げ要因（緑）。増える・上がる＝下げ要因（黄土）。矢印の向きは数字のまま。
-        var tone=label==='減少'||label==='低下'?'up':label==='増加'||label==='上昇'?'down':'flat';
-        return label?'<td class="'+tone+'" title="'+esc(title||'')+'"><span class="t">'+arrow[label]+'</span> '+signed(value,unit)+'</td>':'<td>—</td>';
-      };
-      var wait=function(from){return '<td class="wait">'+(from?day(from)+'〜':'記録待ち')+'</td>';};
-      var short=gr.trend&&gr.trend.short||{},md=gr.mid,lg=gr.long,s=gr.submitted,g=gr.gemRate;
-      var term=function(t,key,from){
-        if(!t)return wait(from);
-        var rate=key==='gemRate',v=rate?Math.round((t.gemRate.recent-t.gemRate.long)*10)/10:t[key].pacePct;
-        var title=rate?t.gemRate.recent+'% と '+t.gemRate.long+'%':count(t[key].recentWeek)+'枚 と '+count(t[key].longWeek)+'枚（1週あたり）';
-        var range=t.provisional?'直近30日 と '+day(t.since)+'〜'+day(t.until):day(t.since)+'〜'+t.days+'日';
-        return cell(t.labels[key],v,rate?'pt':'%',title+'・'+range+'・'+t.cards+'枚').replace('</td>',t.provisional?'<small class="prov">仮</small></td>':'</td>');
-      };
-      var flowSeries=function(key){
-        var rate=key==='gemRate',list=[];
-        if(rate){
-          if(lg&&!lg.provisional)list.push(['200日',lg.gemRate.long],['75日',lg.gemRate.recent]);
-          else if(lg)list.push([day(lg.since)+'〜'+day(lg.until),lg.gemRate.long]);
-          return g?list.concat([['30日',g.month],['7日',g.week]]):[];
-        }
-        var k=function(p){return 1+p/100;},sp=key==='submitted'?s&&s.pacePct:gr.pacePct;
-        if(lg&&!lg.provisional&&md)list.push(['200日',100/k(md[key].pacePct)/k(lg[key].pacePct)],['75日',100/k(md[key].pacePct)]);
-        else if(lg)list.push([day(lg.since)+'〜'+day(lg.until),100/k(lg[key].pacePct)]);
-        return Number.isFinite(sp)?list.concat([['30日',100],['7日',100*k(sp)]]):[];
-      };
-      var flow=function(key){
-        var list=flowSeries(key).filter(function(p){return Number.isFinite(p[1])&&p[1]>0;});
-        if(list.length<2)return '<td></td>';
-        var max=Math.max.apply(null,list.map(function(p){return p[1];})),unit=key==='gemRate'?'%':'';
-        var title=list.map(function(p){return p[0]+' '+Math.round(p[1]*10)/10+unit;}).join(' → ')+(unit?'':'（30日＝100）');
-        return '<td class="flow" title="'+esc(title)+'"><span>'+list.map(function(p,i){
-          return '<i'+(i===list.length-1?' class="now"':'')+' style="height:'+Math.max(2,Math.round(p[1]/max*24))+'px"></i>';
-        }).join('')+'</span></td>';
-      };
-      var row=function(name,now,shortCell,key){
-        return '<tr><th scope="row">'+name+'<small class="now">7日 '+now+'</small></th>'+shortCell+term(md,key,null)+term(lg,key,gr.longReadyFrom)+flow(key)+'</tr>';
-      };
-      // 対象のカードが増えると枚数そのものは増える（割合は同じカードどうしなのでずれない）。
-      var widened=prev&&Number.isFinite(prev.cards)&&prev.cards!==gr.cards?'（対象増）':'';
-      // 「いつもの鑑定ペース」は短期の →横ばい と同じなので出さない。
-      var slowing=gr.midRead==='中期・長期で PSA10 の伸びが鈍化（底の印の材料）';
-      var read=[gr.read!=='いつもの鑑定ペース'&&gr.read,gr.gemRead,!slowing&&gr.midRead].filter(Boolean).map(esc).join('。');
-      return {table:'<p class="market-quick"><strong>鑑定</strong> <small>世界・GemRate '+gr.cards+'枚'+widened+'・GemRateの更新 '+day(gr.asOf)+'</small></p>'+
-        '<table class="grade-table"><thead><tr><th></th><th scope="col">短期</th><th scope="col">中期</th><th scope="col">長期</th><th scope="col">流れ</th></tr></thead><tbody>'+
-        (s?row('提出','+'+count(s.week),cell(short.submitted,s.pacePct,'%',count(s.week)+'枚 と 30日平均の1週 '+count(s.monthWeek)+'枚'),'submitted'):'')+
-        row('PSA10','+'+count(gr.week),cell(short.psa10,gr.pacePct,'%',count(gr.week)+'枚 と 30日平均の1週 '+count(gr.monthWeek)+'枚'),'psa10')+
-        (g?row('PSA10率',g.week+'%',cell(short.gemRate,Math.round((g.week-g.month)*10)/10,'pt',g.week+'% と 30日 '+g.month+'%'),'gemRate'):'')+
-        '</tbody></table>'+(slowing?'<span class="chip info">PSA10の伸び鈍化（底の印の材料）</span>':'')+(read?'<p class="row">参考：'+read+'</p>':''),
-        note:(slowing?'<p class="row">参考：'+esc(gr.midRead)+'</p>':'')+(lg&&lg.provisional?'<p class="market-legend"><small>長期は仮＝30日÷'+day(lg.since)+'〜'+day(lg.until)+'</small></p>':'')};
-    };
-    var grading=gradingBlock(m.grading,m.previousGrading);
-    // Owner 12-22: "+0.◯%" on one card says nothing without a yardstick, so the middle and the quarter lines sit here.
-    var yard=m.growthBaseline;
-    if(grading&&yard){
-      grading.table+='<p class="row growth-yardstick"><strong>PSA10の増え方の目安（1か月）</strong>真ん中 '+signed(yard.median,'%')+
-        '・'+signed(yard.low,'%')+' 以下は少なめ・'+signed(yard.high,'%')+' 以上は多め</p>';
-      grading.note+='<p class="market-legend"><small>PSA10の増え方の目安＝PSA10 1万円以上で30日に5件以上売れたカード '+yard.cards+'枚を増える率の順に並べた真ん中。少なめ・多めは下と上の4分の1。</small></p>';
-    }
-    var extras='<p class="row">候補数（'+day(m.candidates.compareDate)+'比） '+counts+'</p>'+
-      (general&&general.delta!==null?'<p class="row">公開監査の既定条件 '+general.count+'件（'+signed(general.delta)+'件）</p>':'')+
-      (raw&&raw.compared?'<p class="row">素体 '+signed(raw.medianPct,'%')+'／PSA10の素体に対する上乗せ率 '+signed(raw.premiumDeltaPp,'pt')+'（'+compared(week)+'・同一カード'+raw.compared+'件）</p>':'<p class="row">素体・PSA10との差は比較データなし</p>')+
-      (b&&b.compared?'<p class="row">PSA10買取 '+signed(b.medianPct,'%')+'（'+compared(b)+'・同じ店とカード'+b.compared+'組）'+delayed(b.asOf)+'</p>':'<p class="row">PSA10買取の比較データなし</p>')+
-      (s?'<p class="row">出品数 '+s.from.toLocaleString('ja-JP')+'→'+s.to.toLocaleString('ja-JP')+'件（'+compared(s)+'・同じカードと区分の確定件数）</p>':'')+
-      (m.nextRelease?'<p class="row">次の新弾 '+day(m.nextRelease.date)+'・あと'+m.nextRelease.daysAway+'日</p>':'');
-    var weekly='';
-    if(m.weekly){
-      var w=m.weekly,changes=w.changes.map(phaseTitle);
-      var start=w.startingPhase?phaseTitle(w.startingPhase):'比較開始日の局面は記録なし';
-      var turnover=Object.values(m.candidates.profiles).map(function(p){
-        return esc(p.label)+' '+(p.gained===null?'比較データなし':'追加'+p.gained+'件・外れ'+p.lost+'件');
-      }).join('／');
-      weekly='<h3>1週間のまとめ（'+day(w.from)+' → '+day(w.to)+'）</h3><p>'+esc([start].concat(changes).join(' → '))+
-        (changes.length===0&&w.startingPhase?' ・ 週内の局面切り替えの記録なし':'')+'</p><p class="row">候補の入れ替わり '+turnover+
-        (general&&general.gained!==null?'／公開監査の既定条件 追加'+general.gained+'件・外れ'+general.lost+'件':'')+'</p>';
-    }
-    var headings=m.periods.map(function(p){return '<th scope="col">'+p.days+'日<br><small>'+compared(p)+'</small></th>';}).join('');
-    var table=Object.keys(m.groups).map(function(key){
-      var cells=m.periods.map(function(p){
-        var g=p.groups&&p.groups[key];
-        if(key==='stage2'&&p.groups&&!p.stage2Observed)return '<td>出品記録なし</td>';
-        if(!g||!g.compared)return '<td>比較なし</td>';
-        return '<td><strong>'+signed(g.medianPct,'%')+'</strong><br>上 '+percent(g.upPct)+'／下 '+percent(g.downPct)+
-          '<br><small>'+g.compared+'件・同値が継続 '+g.unchanged+'件'+(g.updatedMedianPct==null?'':'<br>値動きあり '+signed(g.updatedMedianPct,'%'))+'</small></td>';
-      }).join('');
-      return '<tr><th scope="row">'+esc(m.groups[key])+'</th>'+cells+'</tr>';
-    }).join('');
-    var figures=m.periods.map(figure);
-    var quick=m.periods.map(function(p,i){
-      return '<p class="market-quick">'+figures[i].line+(i===0&&m.phase?' '+phaseChip(m.phase):'')+(i===0?delayed(m.asOf):'')+'</p>'+spread(p);
-    }).join('');
-    var other=outlookParts(outlook);
-    // 利用者 12-17「全体相場を出たページで作ってグラフで推移を」→ 推移のページ（market.html）への入口。
-    return '<section id="market" class="market"><h2>全体相場（'+day(m.date)+'）</h2>'+backToToc()+verdictLine+quick+grading.table+'<p class="market-quick"><a href="./market.html">推移のグラフを見る →</a></p>'+
-      explanation(legend+figures.map(function(f){return '<p>'+f.detail+'</p>';}).join('')+grading.note+(other?other.line:''),'内訳')+
-      explanation(breadth+phase+words+extras+weekly+(other?other.detail:'')+'<div class="market-scroll"><table>'+
-      '<caption>国内PSA10の変化率の中央値。上・下は比較できたカードのうち2%以上動いた割合。段2は相場1万円以上でPSA10か美品の出品あり。発売日不明のカードは全体と価格帯に含みます。</caption>'+
-      '<thead><tr><th scope="col">区分</th>'+headings+'</tr></thead><tbody>'+table+'</tbody></table></div>','くわしく')+'</section>';
-  }
   // A challenge-tier mark on an ordinary candidate row (same card id), so it is visible without scrolling.
   function badgeHtml(t){
     if(!t)return '';
@@ -1171,7 +953,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var verdict=marketVerdict(m);
       lines.push('<li class="key"><b>相場</b> '+(verdict?'<span class="'+verdict.tone+'">'+verdict.label+'</span>・':'')+
         (pct==null?'':'7日の値動き'+(g.traded?'（取引のあるカード）':'')+' <span class="'+(pct<0?'down':pct>0?'up':'')+'">'+(pct>0?'+':'')+pct+'%</span>・')+
-        (m.phase?phaseChip(m.phase):'局面の記録なし')+'</li>');
+        (m.phase?phaseChip(m.phase):'局面の記録なし')+' <a href="./market.html">相場の推移 →</a></li>');
     }
     if(own.length)lines.push('<li class="key"><b>マイ条件</b> '+own.map(function(p){
       var diff=p.previousCount==null?null:p.count-p.previousCount;
@@ -2146,8 +1928,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       // (the seasonal rise, or an outside outlook of 下げ／底の候補／戻す／持ち直し／上げ).
       ['planning','返却予定',planning?'<section id="planning"><details class="formal"'+(returns.some(returnMoves)?' open':'')+'><summary>返却予定</summary>'+planning+'</details>'+backToToc()+'</section>':''],
       ['ai-picks','AIの注目',aiPicksHtml(d.aiPicks,profiles,aiGroups)],
-      // Owner 12-12: the market overview sits right above the store sheet, not in the background.
-      ['market','全体相場',marketHtml(d.market,d.marketOutlook)],
+      // Owner 12-25: market analysis lives in market.html; the headline keeps its one line and links there.
       ['store-sheet','早見表',storeSheetHtml(d.storeSheet,profiles,d.challengeRules,gained)]
     ];
     var background=[

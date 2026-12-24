@@ -408,7 +408,7 @@ setImmediate(async ()=>{
   assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   // Owner 12-18: the submission calculator keeps its own contents entry (「簡易計算がなくなってる」).
-  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
+  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="capacity".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.doesNotMatch(toc, /#return-season/);
   const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
@@ -452,7 +452,7 @@ setImmediate(async ()=>{
   assert.deepEqual(scrolled,{id:'planning',open:true});
   jump('#plan-user-value');
   assert.deepEqual(scrolled,{id:'plan-user-value',open:true},'background opens before the jump');
-  assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
+  assert.doesNotMatch(foreground, /id="market"|href="#market"/, 'the market overview lives in market.html (owner 12-25)');
   assert.match(foreground, /<h2>プランごとの返却予定<\/h2>/);
   jump('#digest-toc');
   assert.equal(scrolled.id,'digest-toc');
