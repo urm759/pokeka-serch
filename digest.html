@@ -149,11 +149,12 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
 .chip .analysis-link{color:inherit;font-size:inherit}
-.check-remove,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
+.check-remove,#check-image,#check-image-out button,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
 .check-remove,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
 .store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
 /* Owner 12-21: a card marked 買う予定 gets a thin accent frame, quiet enough not to crowd the others. */
 .store-sheet li:has(> .sheet-body > .name > .check-toggle[aria-pressed="true"]){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--key-bg);border-radius:8px;padding-left:8px;padding-right:8px}
+#check-image,#check-image-out button{min-height:36px;cursor:pointer}#check-image-out img{display:block;width:100%;max-width:420px;height:auto;margin:6px 0;border:1px solid var(--line)}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
 .check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
@@ -188,7 +189,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 <p id="personal-sync-status" class="reason" role="status" hidden></p>
 </details>
 </section>
-<section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><ul id="checked-list"></ul></details></section>
+<section id="checked-cards" hidden><details><summary><h2>✓ をつけたカード<span id="checked-count"></span></h2></summary><p id="check-image-bar"><button id="check-image" type="button">画像で保存（店用）</button> <span id="check-image-status" class="reason" role="status"></span></p><div id="check-image-out" hidden></div><ul id="checked-list"></ul></details></section>
 <div id="list"></div>
 <section id="holdings">
 <details class="formal"><summary>手持ちの見直し</summary>
@@ -220,7 +221,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
   const CHECKS_STORAGE = 'pokeka-checks-v1', CHECKS_KEY = 'pokeka-checks-key-v1';
   const CHECK_ID = /^[a-z]+-\d+$/;
-  let checkLines, checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
+  let checkLines, checkPhotos, checkStamp, checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
   let checkKey = readCheckStorage(CHECKS_KEY), checkRetry = 5000;
   if(typeof location!=='undefined'&&location.hash.startsWith('#checks-key=')){
     try{
@@ -291,13 +292,118 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   // Owner 12-21: the ticked list shows only the card name and its number (set code kept for promos).
   // Owner 12-23: and its rarity, which the full name carries before the set code ("SR: SA", ": プロモ").
   function checkName(full){
+    const parts=checkParts(full);
+    return parts.name+(parts.number?' '+parts.number:'');
+  }
+  function checkParts(full){
     const s=String(full||'');const m=s.match(/\[([^\]\s]+)\s+([^\]]+)\]/);
     const [card,...kinds]=(m?s.slice(0,m.index):s.replace(/\s*\[.*$/,'')).split(/[:：]/);
     const kind=kinds.join(' ').replace(/[（(][^）)]*[）)]/g,'').replace(/プロモ\s+P(?=\s|$)/,'プロモ').trim();
     let name=(card.trim()+' '+kind).replace(/\s+/g,' ').trim();
     if(m&&/-P$/.test(m[1])&&!/プロモ/.test(kind))name=name.replace(/ PR?$/,' プロモ');
-    if(!m)return name;
-    return name+' '+(/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim());
+    return {name:name,number:!m?'':/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim()};
+  }
+  // Owner 12-24: the ticked cards as one picture for the phone, read at a glance in a shop: photo, name with rarity,
+  // number and ギリギリライン only. A card without a line today says so, so that an old price is never used.
+  var IMAGE_PAGE=60,IMAGE={width:1080,pad:24,head:92,photo:[180,252],row:276};
+  function checkImageCards(){
+    return Object.entries(checkState.cards).filter(function(e){return e[1].on;})
+      .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);})
+      .map(function([id,card]){return {id:id,...checkParts(card.name||id),lines:checkLines?.get(id)||[],photo:checkPhotos?.get(id)||id};})
+      .sort(function(a,b){return Number(!a.lines.length)-Number(!b.lines.length);});
+  }
+  function wrapText(measure,text,width,max){
+    const lines=[''];
+    for(const part of String(text).split(/(?<= )/)){
+      if(lines.at(-1)&&measure((lines.at(-1)+part).trimEnd())>width)lines.push('');
+      for(const ch of part){
+        if(lines.at(-1)&&measure((lines.at(-1)+ch).trimEnd())>width)lines.push('');
+        lines[lines.length-1]+=ch;
+      }
+    }
+    const kept=lines.map(function(l){return l.trim();}).filter(Boolean);
+    if(kept.length<=max)return kept;
+    let last=kept[max-1];
+    while(last&&measure(last+'…')>width)last=last.slice(0,-1);
+    return kept.slice(0,max-1).concat(last+'…');
+  }
+  function drawCheckImage(canvas,cards,photos,title,stamp){
+    const {width,pad,head,photo:[pw,ph],row}=IMAGE,cell=(width-pad*3)/2;
+    canvas.width=width;canvas.height=head+Math.ceil(cards.length/2)*row+pad;
+    const c=canvas.getContext('2d'),font=function(size,bold){c.font=(bold?'bold ':'')+size+'px system-ui,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif';};
+    const measure=function(text){return c.measureText(text).width;};
+    c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);
+    c.textBaseline='top';c.fillStyle='#111';font(40,true);c.fillText(title,pad,26);
+    font(24);c.fillStyle='#555';c.textAlign='right';c.fillText(stamp,width-pad,38);c.textAlign='left';
+    cards.forEach(function(card,i){
+      const x=pad+(i%2)*(cell+pad),y=head+Math.floor(i/2)*row,left=x+pw+16,room=cell-pw-16,image=photos.get(card.id);
+      if(image){
+        const scale=Math.min(pw/image.width,ph/image.height),w=image.width*scale,h=image.height*scale;
+        c.drawImage(image,x+(pw-w)/2,y+(ph-h)/2,w,h);
+      }else{
+        c.fillStyle='#eee';c.fillRect(x,y,pw,ph);c.fillStyle='#777';font(22);c.fillText('画像なし',x+46,y+114);
+      }
+      let top=y;
+      c.fillStyle='#111';font(29,true);
+      wrapText(measure,card.name,room,card.lines.length>1?2:3).forEach(function(line){c.fillText(line,left,top);top+=36;});
+      c.fillStyle='#444';font(26);
+      if(card.number)wrapText(measure,card.number,room,1).forEach(function(line){c.fillText(line,left,top+2);top+=36;});
+      if(!card.lines.length){c.fillStyle='#777';font(26,true);c.fillText('今日は対象外',left,y+ph-34);return;}
+      const several=card.lines.length>1,step=several?50:60;
+      let price=y+ph-step*card.lines.length;
+      c.fillStyle='#555';font(20);c.fillText('ギリギリライン',left,price-26);
+      card.lines.forEach(function(line){
+        const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
+        c.fillStyle='#0b4fc4';font(several?44:56,true);c.fillText(text,left,price);
+        if(several){const after=left+measure(text)+8;c.fillStyle='#555';font(26,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+14);}
+        price+=step;
+      });
+    });
+  }
+  async function loadCheckPhotos(cards){
+    const photos=new Map(),queue=checkKey&&CHECKS_URL?cards.slice():[];
+    await Promise.all(Array.from({length:6},async function(){
+      for(let card;(card=queue.shift());){
+        try{
+          const response=await fetch(CHECKS_URL+'/img/'+card.photo+'.webp',{headers:{Authorization:'Bearer '+checkKey},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+          if(response.ok)photos.set(card.id,await createImageBitmap(await response.blob()));
+        }catch(e){}
+      }
+    }));
+    return photos;
+  }
+  async function saveCheckImages(){
+    const button=document.getElementById('check-image'),status=document.getElementById('check-image-status'),out=document.getElementById('check-image-out');
+    const cards=checkImageCards();
+    if(!cards.length||button.disabled)return;
+    button.disabled=true;status.textContent='作成中…';
+    out.querySelectorAll('img').forEach(function(img){URL.revokeObjectURL(img.src);});
+    out.replaceChildren();out.hidden=false;
+    try{
+      const photos=await loadCheckPhotos(cards),day=(checkStamp||new Date().toISOString()),pages=Math.ceil(cards.length/IMAGE_PAGE);
+      // iPhone and iPad save a picture from their share sheet, which has to be opened by a tap; other browsers download it.
+      const shares=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+      for(let page=0;page<pages;page++){
+        const canvas=document.createElement('canvas');
+        drawCheckImage(canvas,cards.slice(page*IMAGE_PAGE,(page+1)*IMAGE_PAGE),photos,'買う予定 '+cards.length+'枚'+(pages>1?'（'+(page+1)+'/'+pages+'）':''),jst(day).replace('-','/')+' の金額');
+        const blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/png');});
+        if(!blob)throw new Error('toBlob');
+        const name='kau-yotei-'+jst(day).slice(0,5)+(pages>1?'-'+(page+1):'')+'.png',img=document.createElement('img');
+        img.src=URL.createObjectURL(blob);img.alt='買う予定のカードの一覧';
+        const save=function(){
+          const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
+          if(shares&&file&&navigator.canShare?.({files:[file]})){navigator.share({files:[file]}).catch(function(){});return;}
+          const link=document.createElement('a');link.href=img.src;link.download=name;document.body.append(link);link.click();link.remove();
+        };
+        const again=document.createElement('button');again.type='button';again.textContent=shares?'写真に保存':'もう一度保存';again.onclick=save;
+        out.append(again,img);
+        if(!shares)save();
+      }
+      const missing=cards.length-photos.size;
+      status.textContent=(shares?'できました。「写真に保存」を押してください':'保存しました')+
+        (!missing?'':!checkKey?'（カードの写真は、✓ の共有につなぐと入ります）':'（写真が取れなかったカード '+missing+'枚）');
+    }catch(e){status.textContent='画像を作れませんでした。もう一度押してください';}
+    finally{button.disabled=false;}
   }
   function checkButton(card,plan){
     if(!CHECK_ID.test(card.id))return '';
@@ -465,6 +571,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(event.key===CHECKS_STORAGE){checkState=readCheckState();paintChecks();}
       if(event.key===CHECKS_KEY){useCheckKey(readCheckStorage(CHECKS_KEY));syncChecks();}
     });
+    const image=document.getElementById('check-image');
+    if(image)image.onclick=saveCheckImages;
     document.getElementById('checks-forget').onclick=function(){
       if(setCheckKey(null)){input.value='';globalThis.PokekaSync?.connectionChanged();}
     };
@@ -2019,6 +2127,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<details class="digest-background"><summary>背景（毎日見なくてよい）</summary>'+
       background.map(function(s){return s[2];}).join('')+explanation(notes)+'</details>';
     if(document.getElementById('checked-list')){
+      checkStamp=d.generatedAt;
+      checkPhotos=new Map((d.storeSheet?.rows||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
       checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
         var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress};}):[{label:'',stress:x.limits?.stress}];
         return [x.id,ps.filter(function(l){return l.stress>0;})];

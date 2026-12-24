@@ -186,7 +186,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function run() {
-  assert.match(html, /<section id="checked-cards" hidden>\s*<details>\s*<summary><h2>✓ をつけたカード<span id="checked-count"><\/span><\/h2><\/summary>\s*<ul id="checked-list"><\/ul>\s*<\/details>/,
+  assert.match(html, /<section id="checked-cards" hidden>\s*<details>\s*<summary><h2>✓ をつけたカード<span id="checked-count"><\/span><\/h2><\/summary>\s*<p id="check-image-bar"><button id="check-image" type="button">画像で保存（店用）<\/button>[^\n]*<\/div>\s*<ul id="checked-list"><\/ul>\s*<\/details>/,
     'the list starts folded and the count is in the summary');
   assert.doesNotMatch(html, /is-checked|li:has\(> \.name > \.check-toggle/);
   assert.match(html, /\.store-sheet li:has\(> \.sheet-body > \.name > \.check-toggle\[aria-pressed="true"\]\)/);
@@ -381,7 +381,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
 {
   const assertName = require('node:assert/strict');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'digest.html'), 'utf8');
-  const checkName = new Function(html.match(/function checkName\(full\)\{[\s\S]*?\n  \}/)[0] + ';return checkName;')();
+  const checkName = new Function(html.replace(/\r\n/g, '\n').match(/function checkName\(full\)\{[\s\S]*?\n  \}\n  function checkParts\(full\)\{[\s\S]*?\n  \}/)[0] + ';return checkName;')();
   for (const [full, shown] of [
     ['ニンフィアVMAX CSR[S8b 232/184]', 'ニンフィアVMAX CSR 232/184'],
     ['ゼクロムex BWR [SV11B 174/086](拡張パック「ブラックボルト」)', 'ゼクロムex BWR 174/086'],
@@ -395,4 +395,31 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
     ['別端末のカード', '別端末のカード'],
   ]) assertName.equal(checkName(full), shown);
   console.log('PASS ticked list short names');
+}
+// Owner 12-24: the ticked cards as one picture for the shops: photo, name with rarity, number and the line only.
+{
+  const check = require('node:assert/strict');
+  const code = html.replace(/\r\n/g, '\n').match(/  function checkName\(full\)\{[\s\S]*?(?=\n  async function loadCheckPhotos)/)[0];
+  const at = n => '2026-12-2' + n + 'T00:00:00Z';
+  const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
+    'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
+  const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000}]], ['pk-4', [{label: 'プライオリティ', stress: 40698}, {label: 'バリュー', stress: 30000}]], ['pk-3', []]]);
+  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
+  const cards = page.checkImageCards();
+  check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
+    ['pk-3', '今日は無いカード', '001/100', 'pk-3']], 'newest tick first, cards without a line last, unticked never');
+  const wide = text => text.length * 10;
+  check.deepEqual(page.wrapText(wide, 'あいうえお かきく', 50, 3), ['あいうえお', 'かきく']);
+  check.deepEqual(page.wrapText(wide, 'あいうえおかきくけこさしすせそ', 50, 2), ['あいうえお', 'かきくけ…'], 'a long name never runs into the next card');
+  const texts = [], images = [], context = {measureText: text => ({width: text.length * 20}), fillRect() {}, fillText: (text, x, y) => texts.push([text, x, y]), drawImage: (...a) => images.push(a.slice(1))};
+  const canvas = {getContext: () => context};
+  page.drawCheckImage(canvas, cards, new Map([['pk-1', {width: 100, height: 140}]]), '買う予定 3枚', '12/24 14:07 の金額');
+  const drawn = texts.map(t => t[0]);
+  for (const text of ['買う予定 3枚', '12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '今日は対象外']) check.ok(drawn.includes(text), text);
+  check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
+  check.deepEqual(images, [[552, 92, 180, 252]], 'the photo keeps its shape inside its place');
+  check.equal(drawn.filter(t => t === 'ギリギリライン').length, 2, 'no line today: no price at all');
+  check.equal(canvas.height, page.IMAGE.head + 2 * page.IMAGE.row + page.IMAGE.pad);
+  check.ok(page.IMAGE.width * (page.IMAGE.head + 30 * page.IMAGE.row + page.IMAGE.pad) < 16777216, 'a full page stays under the iPhone canvas limit');
+  console.log('PASS ticked cards picture');
 }
