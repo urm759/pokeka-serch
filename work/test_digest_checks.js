@@ -404,20 +404,24 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
     'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
   const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000}]], ['pk-4', [{label: 'プライオリティ', stress: 40698}, {label: 'バリュー', stress: 30000}]], ['pk-3', []]]);
-  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
+  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, photoBox, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
   const cards = page.checkImageCards();
   check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
     ['pk-3', '今日は無いカード', '001/100', 'pk-3']], 'newest tick first, cards without a line last, unticked never');
   const wide = text => text.length * 10;
   check.deepEqual(page.wrapText(wide, 'あいうえお かきく', 50, 3), ['あいうえお', 'かきく']);
   check.deepEqual(page.wrapText(wide, 'あいうえおかきくけこさしすせそ', 50, 2), ['あいうえお', 'かきくけ…'], 'a long name never runs into the next card');
+  const pixels = new Uint8Array(10 * 10 * 4).fill(255);
+  for (let y = 1; y < 9; y++) for (let x = 2; x < 8; x++) pixels[(y * 10 + x) * 4] = 0;
+  check.deepEqual(page.photoBox(pixels, 10, 10), [.2, .1, .6, .8], 'the blank margin is cut off');
+  check.deepEqual(page.photoBox(new Uint8Array(400).fill(255), 10, 10), [0, 0, 1, 1], 'a photo that cannot be told apart is used whole');
   const texts = [], images = [], context = {measureText: text => ({width: text.length * 20}), fillRect() {}, fillText: (text, x, y) => texts.push([text, x, y]), drawImage: (...a) => images.push(a.slice(1))};
   const canvas = {getContext: () => context};
-  page.drawCheckImage(canvas, cards, new Map([['pk-1', {width: 100, height: 140}]]), '買う予定 3枚', '12/24 14:07 の金額');
+  page.drawCheckImage(canvas, cards, new Map([['pk-1', {image: 'photo', x: 20, y: 10, width: 100, height: 140}]]), '買う予定 3枚', '12/24 14:07 の金額');
   const drawn = texts.map(t => t[0]);
   for (const text of ['買う予定 3枚', '12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '今日は対象外']) check.ok(drawn.includes(text), text);
   check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
-  check.deepEqual(images, [[552, 92, 180, 252]], 'the photo keeps its shape inside its place');
+  check.deepEqual(images, [[20, 10, 100, 140, 552, 92, 180, 252]], 'the photo keeps its shape inside its place');
   check.equal(drawn.filter(t => t === 'ギリギリライン').length, 2, 'no line today: no price at all');
   check.equal(canvas.height, page.IMAGE.head + 2 * page.IMAGE.row + page.IMAGE.pad);
   check.ok(page.IMAGE.width * (page.IMAGE.head + 30 * page.IMAGE.row + page.IMAGE.pad) < 16777216, 'a full page stays under the iPhone canvas limit');

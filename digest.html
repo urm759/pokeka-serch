@@ -327,6 +327,24 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     while(last&&measure(last+'…')>width)last=last.slice(0,-1);
     return kept.slice(0,max-1).concat(last+'…');
   }
+  // Where the card itself is: the shop photos have a wide blank margin, which would make the card small.
+  function photoBox(pixels,width,height){
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y*width+x)*4;
+      if(pixels[i+3]<128||Math.min(pixels[i],pixels[i+1],pixels[i+2])>244)continue;
+      if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
+    }
+    const w=(right-left+1)/width,h=(bottom-top+1)/height;
+    return w>.3&&h>.3?[left/width,top/height,w,h]:[0,0,1,1];
+  }
+  function trimPhoto(image){
+    const width=Math.min(200,image.width),height=Math.max(1,Math.round(image.height*width/image.width)),canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const c=canvas.getContext('2d',{willReadFrequently:true});c.drawImage(image,0,0,width,height);
+    const [x,y,w,h]=photoBox(c.getImageData(0,0,width,height).data,width,height);
+    return {image:image,x:x*image.width,y:y*image.height,width:w*image.width,height:h*image.height};
+  }
   function drawCheckImage(canvas,cards,photos,title,stamp){
     const {width,pad,head,photo:[pw,ph],row}=IMAGE,cell=(width-pad*3)/2;
     canvas.width=width;canvas.height=head+Math.ceil(cards.length/2)*row+pad;
@@ -339,7 +357,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       const x=pad+(i%2)*(cell+pad),y=head+Math.floor(i/2)*row,left=x+pw+16,room=cell-pw-16,image=photos.get(card.id);
       if(image){
         const scale=Math.min(pw/image.width,ph/image.height),w=image.width*scale,h=image.height*scale;
-        c.drawImage(image,x+(pw-w)/2,y+(ph-h)/2,w,h);
+        c.drawImage(image.image,image.x,image.y,image.width,image.height,x+(pw-w)/2,y+(ph-h)/2,w,h);
       }else{
         c.fillStyle='#eee';c.fillRect(x,y,pw,ph);c.fillStyle='#777';font(22);c.fillText('画像なし',x+46,y+114);
       }
@@ -366,7 +384,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       for(let card;(card=queue.shift());){
         try{
           const response=await fetch(CHECKS_URL+'/img/'+card.photo+'.webp',{headers:{Authorization:'Bearer '+checkKey},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
-          if(response.ok)photos.set(card.id,await createImageBitmap(await response.blob()));
+          if(response.ok)photos.set(card.id,trimPhoto(await createImageBitmap(await response.blob())));
         }catch(e){}
       }
     }));
