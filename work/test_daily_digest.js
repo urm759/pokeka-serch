@@ -396,7 +396,7 @@ setImmediate(async ()=>{
   assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"( open)?><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
-  assert.match(returns,/<div class="name">プライオリティ<small>（納期 約84日）<\/small><\/div>/);
+  assert.match(returns,/<div class="name">プライオリティ<small>（PSAの納期 約84日）<\/small><\/div>/);
   assert.doesNotMatch(rendered, /user-xp|\bXP\b|エクスプレス/);
   assert.doesNotMatch(returns,/<details|答え合わせ前/);
   assert.doesNotMatch(returns,/[%¥％]|\d円/);
