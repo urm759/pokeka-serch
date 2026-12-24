@@ -30,6 +30,17 @@ const at = (day, hour = 3) => `2026-12-${String(day).padStart(2, '0')}T${String(
   const record = lows.update(old, at(23), { a: offer(null, null), gone: offer(null, null), other: offer(50, 'A店', false) });
   assert.deepEqual(record.cards, { a: [['2026-11-24', '2026-11-30', 10, 0]] });
 }
+{ // 2026-12-24: 晴れる屋2's 状態B-D prices of 12-07..12-24 are not a 状態A low
+  const shop = '晴れる屋2状態A', clean = (runs, rows) => lows.withoutMixedConditions({ version: 1, shops: ['A店', shop], cards: { a: runs } }, rows).cards.a;
+  const before = ['2026-12-01', '2026-12-05', 20000, 1], other = ['2026-12-10', '2026-12-10', 19800, 0];
+  assert.deepEqual(clean([before, other, ['2026-12-11', '2026-12-14', 15000, 1], ['2026-12-16', '2026-12-23', 4400, 1]]), [before, other, ['2026-12-11', '2026-12-14', 15000, 1]]);
+  assert.deepEqual(clean([before, ['2026-12-25', '2026-12-26', 9000, 1]]), [before, ['2026-12-25', '2026-12-26', 9000, 1]], 'a real fall after the repair stays');
+  assert.deepEqual(clean([['2026-12-10', '2026-12-10', 4400, 0]]), [['2026-12-10', '2026-12-10', 4400, 0]], 'other shops are not touched');
+  assert.equal(clean([['2026-12-16', '2026-12-23', 4400, 1]]), undefined, 'nothing to compare: unknown');
+  assert.equal(clean([['2026-12-16', '2026-12-23', 4400, 1]], { a: { price: 20900 } }), undefined);
+  assert.deepEqual(clean([['2026-12-16', '2026-12-23', 20000, 1]], { a: { price: 20900 } }), [['2026-12-16', '2026-12-23', 20000, 1]]);
+  assert.equal(lows.withoutMixedConditions(null), null);
+}
 { // the sheet: price in stock now, and the 30 days only when the card cannot be bought at the line
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-lows-')), write = (file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value));
   fs.mkdirSync(path.join(root, 'data')); fs.mkdirSync(path.join(root, 'work'));

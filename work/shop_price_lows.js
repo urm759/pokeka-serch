@@ -32,10 +32,29 @@ function update(previous, at, rows) {
   return { version: 1, shops, cards };
 }
 
+// 晴れる屋2 put 状態A-D on one page from 2026-12-07, and until 2026-12-24 the cheapest (usually 状態D) was recorded as
+// 状態A (see hareruya2_condition.js). Those days are left out unless the price is near what the card cost otherwise;
+// with nothing to compare, the day is unknown. Has no effect once the period is older than the window.
+const MIXED = { shop: '晴れる屋2状態A', from: '2026-12-07', to: '2026-12-24', least: 0.7 };
+function withoutMixedConditions(lows, rows) {
+  const shop = lows?.shops?.indexOf(MIXED.shop) ?? -1;
+  if (shop < 0) return lows;
+  const cards = {};
+  for (const [id, runs] of Object.entries(lows.cards || {})) {
+    const doubtful = run => run[3] === shop && run[0] >= MIXED.from && run[0] <= MIXED.to;
+    const known = runs.filter(run => !doubtful(run)).map(run => run[2]);
+    if (rows?.[id]?.price > 0) known.push(rows[id].price);
+    const usual = known.sort((a, b) => a - b)[known.length >> 1];
+    const kept = runs.filter(run => !doubtful(run) || run[2] >= usual * MIXED.least);
+    if (kept.length) cards[id] = kept;
+  }
+  return { ...lows, cards };
+}
+
 function load(root) {
   const read = file => { try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return null; } };
   const snapshot = read(SNAPSHOT);
-  return { rows: snapshot?.rows || null, lows: snapshot?.lows || read(SEED) };
+  return { rows: snapshot?.rows || null, lows: withoutMixedConditions(snapshot?.lows || read(SEED), snapshot?.rows) };
 }
 
 // The past days are compared with today's line, because the question is "how often could I have bought at this line".
@@ -52,4 +71,4 @@ function summary(lows, id, line, date) {
   return result;
 }
 
-module.exports = { update, load, summary, jstDay, SNAPSHOT, SEED, WINDOW_DAYS };
+module.exports = { update, withoutMixedConditions, load, summary, jstDay, SNAPSHOT, SEED, WINDOW_DAYS };
