@@ -1879,10 +1879,37 @@ function profitGapText(reason) {
   return found.length ? found.join("・") : text.split("／")[0] || "計算の材料が足りない";
 }
 
+// Owner 12-24: when only the purchase price is missing, show the profit at 今の最安 (any shop with stock) or, without one,
+// at ギリギリライン, and say which. Display only: the calculation, sorting, filters and verdicts still have no profit.
+const PURCHASE_PRICE_GAPS = /独立2店舗|1元以下|古値・日時不明|素体参考中央値未取得/;
+function profitAlternative(card, stress, reason) {
+  const gaps = String(reason || "").split("／").filter(Boolean);
+  if (!gaps.length || !gaps.every(gap => PURCHASE_PRICE_GAPS.test(gap))) return null;
+  const at = price => {
+    if (!(price > 0)) return null;
+    // Same price trial as the ギリギリライン search; the render pass keeps one manual result per card, so stay outside it.
+    const pass = efficiencyRenderPass, manual = state.efficiencyManualPrice;
+    efficiencyRenderPass = null;
+    try {
+      state.efficiencyManualPrice = price;
+      const result = cardEfficiency(card, undefined, undefined, undefined, "manual");
+      return Number.isFinite(result?.profit) ? { price, profit: result.profit, roi: result.roi, annual: result.annual } : null;
+    } finally { state.efficiencyManualPrice = manual; efficiencyRenderPass = pass; }
+  };
+  const offer = card.currentStoreOffer, line = at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
+  const money = value => signedExpectedMoney(value).text;
+  if (now) return { ...now, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}・1店だけの値段）で買った場合`
+    + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}` : "") };
+  return line && { ...line, note: `期待利益は ギリギリライン ¥${fmt.format(line.price)} で買えた場合（48時間以内に在庫を確かめた店がない）` };
+}
+
 function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
-  const profit = signedExpectedMoney(view?.economics?.expectedProfit);
-  const roi = view?.economics?.expectedRoi;
+  const own = signedExpectedMoney(view?.economics?.expectedProfit);
+  const other = own.className === "value-unavailable" ? profitAlternative(card, stress, reason) : null;
+  const profit = other ? signedExpectedMoney(other.profit) : own;
+  const roi = other ? other.roi : view?.economics?.expectedRoi;
+  if (other) annual = other.annual;
   const hasTrades = card.p10tv30 != null && card.p10tv30 !== "" && Number.isFinite(card.psaTx30d);
   const hasStress = Number.isFinite(stress) && stress > 0;
   // The first three decide a purchase, so they are drawn large; the rest supports them.
@@ -1896,7 +1923,8 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
     ["30日取引数", "PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
   // The digest shows the profit at ギリギリライン; here it is the profit at the price used in the calculation.
-  const basis = profit.className !== "value-unavailable" && view.purchasePrice > 0
+  const basis = other ? `<p class="comparison-basis">${escapeHtml(other.note)}</p>`
+    : profit.className !== "value-unavailable" && view.purchasePrice > 0
     ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合</p>`
     : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>

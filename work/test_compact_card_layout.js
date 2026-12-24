@@ -207,6 +207,27 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
 {
   const check = require('node:assert/strict');
   const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  // 12-24: only a missing purchase price is replaced, by 今の最安 or else ギリギリライン, and the price used is named.
+  {
+    const source = app.match(/const PURCHASE_PRICE_GAPS = [\s\S]*?\n\}\n/)[0];
+    const live = {efficiencyManualPrice: 123}, seen = [];
+    const run = (offer, stress, reason, broken = false) => new Function('state', 'cardEfficiency', 'explorationMetrics', 'signedExpectedMoney', 'fmt',
+      'let efficiencyRenderPass = "pass";' + source + ';return card => ({result: profitAlternative(card, ' + stress + ', ' + JSON.stringify(reason) + '), pass: efficiencyRenderPass});')(
+      live, (card, a, b, c, mode) => { seen.push([mode, live.efficiencyManualPrice]); return broken ? {profit: null} : {profit: 20000 - live.efficiencyManualPrice, roi: 10, annual: 40}; },
+      {offerPrice: row => row?.value ?? null}, value => ({text: '¥' + value}), {format: String})({currentStoreOffer: offer});
+    const gap = '新鮮な独立2店舗の中央値根拠不足／新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない', shop = {value: 17800, source: '見本店'};
+    const now = run(shop, 10681, gap);
+    assert.deepEqual([now.result.price, now.result.profit, now.result.annual, now.pass, live.efficiencyManualPrice], [17800, 2200, 40, 'pass', 123], 'settings and render pass are restored');
+    assert.match(now.result.note, /今の最安 ¥17800（見本店・1店だけの値段）で買った場合。ギリギリライン ¥10681 なら ¥9319$/);
+    assert(seen.length === 2 && seen.every(([mode]) => mode === 'manual'));
+    const line = run(null, 10681, gap).result;
+    assert.equal(line.profit, 9319); assert.match(line.note, /ギリギリライン ¥10681 で買えた場合（48時間以内に在庫を確かめた店がない）/);
+    assert(!/ギリギリライン/.test(run(shop, null, gap).result.note));
+    for (const reason of ['中央値の価格対立・仕様照合保留', gap + '／PSA9価格が古い・日時不正', '買取出口データ不足・フリマへの自動切替なし', '', null])
+      assert.equal(run(shop, 10681, reason).result, null, 'other gaps stay a dash: ' + reason);
+    assert.equal(run(null, null, gap).result, null);
+    assert.equal(run(shop, 10681, gap, true).result, null);
+  }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
   const gap = build({ singleShopBuy: false });
   check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '店の新しい値段がない（48時間以内）');
