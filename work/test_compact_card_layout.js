@@ -230,7 +230,7 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
   }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
   const gap = build({ singleShopBuy: false });
-  check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '店の新しい値段がない（48時間以内）');
+  check.equal(build({ singleShopBuy: true })('新鮮な独立2店舗の中央値根拠不足'), '在庫のある店の新しい値段がない（48時間以内）');
   for (const [reason, shown] of [
     ['新鮮な独立2店舗の中央値根拠不足／新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない', '新しい値段の店が2店ない'],
     ['中央値の価格対立・仕様照合保留', '店どうしの値段の食い違い・カードの確認待ち'],
