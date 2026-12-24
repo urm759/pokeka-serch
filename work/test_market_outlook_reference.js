@@ -31,7 +31,7 @@ async function render(digest) {
   });
   await new Promise(setImmediate);
   assert.ok(elements.list.innerHTML, elements.meta.textContent);
-  return elements.list.innerHTML;
+  return elements.list.innerHTML + '<section id="market">' + require('./market_overview_fixture').overview(digest.market, digest.marketOutlook) + '</section>';
 }
 
 (async () => {

@@ -2388,3 +2388,5 @@ body[data-site-search="lookup"] #showAllCardsBtn { margin-top:6px; }
 .purchase-summary.high-risk-go .purchase-verdict strong,.purchase-summary.not-recommended .purchase-verdict strong,.purchase-summary .negative,
 .buy-limit-card.blocked strong,.break-even-detail .negative,.limit-profit-examples .negative,
 .overall-assessment.grade-d strong{color:var(--value-loss)}
+/* iPhone は16px未満の入力欄に触ると画面を拡大し、左右に動くようになる。 */
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
