@@ -205,7 +205,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const planId = api.state.psaPlan;
   const servicePlan = psa.planById(api.state.psaServices, planId);
   const available = !psa.problem(servicePlan) && !psa.submissionProblem(servicePlan, options.now);
-  const plan = {id: planId, available, calendarDays: servicePlan?.calendarDays ?? null,
+  const plan = {id: planId, available, businessDays: servicePlan?.businessDays ?? null, calendarDays: servicePlan?.calendarDays ?? null,
     lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard, sheetStatus,
