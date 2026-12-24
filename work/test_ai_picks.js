@@ -59,7 +59,7 @@ fs.rmSync(root, { recursive: true, force: true });
 const page = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8');
 assert.match(page, /aiPicksHtml\(d\.aiPicks,profiles,aiGroups\)/);
 assert.match(page, /AIおすすめ（自動選定・参考）/);
-assert.match(page, /正式条件と同じプランのマイ条件を満たす候補 .*枚から選んでいます/);
+assert.match(page, /候補 .*枚から。過去に同じ動きをしたカード：/);
 const builder = fs.readFileSync(path.join(__dirname, 'build_daily_digest.js'), 'utf8');
 assert.match(builder, /AI picks not built/, 'a failure must not stop the daily article');
 console.log('PASS AI picks: formal pool only, past-only outlook, trade/stock filters, wait list, history kept, display only');

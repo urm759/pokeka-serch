@@ -61,6 +61,17 @@ test('an older digest and rows without a line are handled', async () => {
   assert.match(longer.nodes.plan.innerHTML, /バリュー 約150日/, 'a new PSA turnaround follows the digest');
 });
 
+// 利用者 12-24「見方のページあるなら検索ページとかには説明載せる必要ないよね」
+test('general explanations live only in the guide', () => {
+  const screens = ['app.js', 'digest.html', 'market.html'].map(read).join('\n');
+  for (const [meaning, old] of [
+    [/ギリギリラインの決まり方/, /期待利益率20%以上を守る上限/], [/店で安ければ<\/dt>/, /店で安ければ：/], [/増えすぎ」は、1か月に100枚以上/, /増えすぎは、1か月に/],
+    [/底値圏ウォッチ<\/dt>/, /何円まで上がるかは出しません/], [/返却の時期<\/dt>/, /季節の目安は/], [/PSA9≒PSA10／急に上がった<\/dt>/, /急に上がった＝/],
+    [/鑑定の週比<\/dt>/, /週比は、直近7日/], [/売り切れるまでの日数の色<\/dt>/, /今の売れ行きが続いた場合の日数/], [/値動き・水準の数え方<\/dt>/, /水準＝毎日の値動き/],
+    [/買取倍率<\/dt>/, /1\.000倍は同額/], [/在庫の減り<\/dt>/, /在庫減少が速いほど/], [/銘柄品質<\/dt>/, /銘柄品質は互換性/], [/高回転<\/dt>/, /高回転候補の基準は/],
+  ]) { assert.match(page, meaning); assert.doesNotMatch(screens, old, String(old)); }
+});
+
 test('names match the real screens, and the page stays private and local', () => {
   const app = read('app.js'), digest = read('digest.html'), market = read('market.html');
   const terms = [...page.matchAll(/<dt>(?:<span class="n">\d<\/span>)?([^<]+)<\/dt><dd>/g)].map(m => m[1]);

@@ -65,6 +65,8 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 .items>div{padding:8px 0;border-top:1px solid var(--line)}
 .items dt{font-weight:700}
 .items dd{margin:2px 0 0}
+.more{margin:8px 0 0;border-top:1px solid var(--line)}
+.more>summary{padding:9px 0;cursor:pointer;color:var(--accent);font-size:14px;font-weight:600}
 .items .yard{display:block;color:var(--accent);font-size:13px}
 .mark{display:inline-block;padding:0 7px;border-radius:9px;font-size:12px;font-weight:600;border:1px solid var(--line)}
 .mark.red{color:var(--loss);background:var(--loss-bg)}.mark.yellow{color:var(--warn);background:var(--warn-bg)}.mark.green{color:var(--up);background:var(--good-bg)}.mark.gray{color:var(--muted)}
@@ -109,9 +111,22 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <div><dt><span class="n">4</span>今の最安</dt><dd>①以下なら、いま買えば候補。「ライン超え」は値下がり待ち。「通販の上限 超え」は、店で現物を見て買うなら範囲内。</dd></div>
 <div><dt><span class="n">5</span>プライオリティ／バリュー</dt><dd>鑑定プラン。プライオリティは鑑定料が高く早く戻る、バリューは安いが遅い。金額はそのプランで出す前提です。</dd></div>
 <div><dt><span class="n">6</span>印の色</dt><dd><span class="mark red">赤</span> 赤字の注意　<span class="mark yellow">黄</span> PSA10の枚数が増えている（値下がりしやすい）　<span class="mark green">緑 ✓</span> 良い知らせ　<span class="mark gray">灰</span> 情報だけ</dd></div>
+<div><dt>PSA10の枚数 増え方</dt><dd>1か月で PSA10 が何%増えたか。<b>低いほうが安心</b>。多め＝取引のあるカードの上から4分の1、少なめ＝下から4分の1。「増えすぎ」は、1か月に100枚以上かつ取引の6倍以上、または月+16%以上。</dd></div>
 <div><dt><span class="n">7</span>PSA10・率</dt><dd>PSA10 の今の相場と、PSA10 になる割合。率が低いカードは、はずれ（PSA9以下）が多い前提で計算済みです。<span class="yard" data-yard="rate"></span></dd></div>
 </dl>
-<p class="note">選ぶ条件（期待利益が何円以上、など）は <a href="./digest.html#store-sheet">早見表</a> の「説明」にあります。</p>
+<details class="more"><summary>ほかの言葉と欄</summary>
+<dl class="items">
+<div><dt>ギリギリラインの決まり方</dt><dd>期待利益率20%以上を守る上限。相場が下がったときの備え・PSA9 の損・買値の上限などで、もっと下がることがあります。買ってよいのは下限からラインまで（状態A・ポイントやクーポンを引いたあとの値段）。</dd></div>
+<div><dt>店で安ければ</dt><dd>通販の値段では届かないだけで、ほかの条件は満たすカード。店でライン以下なら仕入れ対象。候補の枚数には数えません。</dd></div>
+<div><dt>通販の上限</dt><dd>通販で買うときの上限。現物を見られないぶん、ラインより低めです。</dd></div>
+<div><dt>⚠ PSA9≒PSA10／急に上がった</dt><dd>PSA9 の値段が怪しい印。PSA9 になったときの利益が高めに出ています。</dd></div>
+<div><dt>追加・外れた</dt><dd>追加には、前に外れて戻ったカードも入ります。P＝プライオリティ、V＝バリュー。</dd></div>
+<div><dt>AIおすすめ</dt><dd>条件を満たす候補から、過去に同じ動きをしたカードの実績で自動で選びます。外れることもあり、計算や上限には使いません。</dd></div>
+<div><dt>底値圏ウォッチ</dt><dd>値段が下げ止まり、ほかの印と合わせて3つ以上出ているカード。何円まで上がるかは出しません。</dd></div>
+<div><dt>返却の時期</dt><dd>PSA は返却が遅れることがあります。10〜11月と4月下旬〜5月は、ボーナス前に買取屋が PSA10 を集める時期（経験による参考）。</dd></div>
+</dl>
+</details>
+<p class="note">選ぶ条件（期待利益が何円以上、など）は <a href="./digest.html#store-sheet">早見表</a> の「選ぶ条件」にあります。</p>
 </section>
 
 <section id="market">
@@ -127,6 +142,16 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <div><dt>鑑定の推移</dt><dd>PSA10 が増えると売り物が増え、値下がりしやすい。<b>減っているほうが安心</b>。</dd></div>
 <div><dt>マイ条件の候補数</dt><dd>条件を満たすカードの数。多い日は選べる、少ない日は無理に買わない。</dd></div>
 </dl>
+<details class="more"><summary>グラフの色と数え方</summary>
+<dl class="items">
+<div><dt>色</dt><dd>緑＝値段が上がる向き、黄土＝下がる向き、灰＝ほぼ横ばい。棒は 2%以上 動いたカードの割合。白い三角の日は、目盛りの外まで動いた日。</dd></div>
+<div><dt>値動き・水準の数え方</dt><dd>値動きは、値段が変わったカードの真ん中の変化率。水準は毎日の値動きをつないだ目安で、比べられるカードが200枚未満の日は線を切ります。</dd></div>
+<div><dt>鑑定の週比</dt><dd>直近7日の枚数を30日の週平均と比べた変化。±10%以上、PSA10率は±2ポイント以上で色が付きます。短期＝7日と30日、中期＝30日と75日、長期＝75日と200日の比べ。</dd></div>
+<div><dt>PSA10と素体の差</dt><dd>PSA10 の上乗せ率が7日前から何ポイント変わったか。0 より上なら差が広がり、鑑定に出す得が増えています。</dd></div>
+<div><dt>出品数と売れた数</dt><dd>同じカードどうしで比べた数。出品が減っていれば売り物が細っています。売れた数には再売買も入ります。</dd></div>
+<div><dt>売り切れるまでの日数の色</dt><dd>7日前より10%以上短いと緑、10%以上長いと黄土。</dd></div>
+</dl>
+</details>
 </section>
 
 <section id="search">
@@ -146,6 +171,18 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <div><dt>今の最安・仕入れ上限・差額</dt><dd>差額がプラスなら、上限より安く買えます。マイナスは上限超え。</dd></div>
 <div><dt>「—」（算出不可）</dt><dd>値段や鑑定の記録が足りず、計算していないカード。理由はその下に出ます。赤字という意味ではありません。</dd></div>
 </dl>
+<details class="more"><summary>「詳しい分析」の中の言葉</summary>
+<dl class="items">
+<div><dt>参考・仮定</dt><dd>まだ確かめきれていない値段や、「もしも」の計算。これだけでは買う判断をしません。</dd></div>
+<div><dt>蓄積中・未取得</dt><dd>記録がまだ足りない。0 という意味ではありません。</dd></div>
+<div><dt>買取倍率</dt><dd>店の買取 ÷ 相場（減額や手数料を引く前）。1.0倍なら相場と同じ、1.1倍なら10%高い。0.9倍未満は弱め。</dd></div>
+<div><dt>在庫の減り</dt><dd>店の在庫の増減を数えたもの。売れた枚数そのものではありません。素体の減りが速いと、鑑定に出る枚数が増えやすいので赤くなります。</dd></div>
+<div><dt>PSA9の値段</dt><dd>みんトレの集計値。1件ずつの成約は確かめていません。</dd></div>
+<div><dt>PSA10の枚数（GemRate）</dt><dd>世界全体の枚数。基準日は GemRate が集計した日です。</dd></div>
+<div><dt>高回転</dt><dd>30日の取引が PSA10 15件・素体20件以上、買取1店以上、売りやすさ70点以上。</dd></div>
+<div><dt>銘柄品質</dt><dd>100点満点。売りやすさ35%・価格の安定25%・供給15%・将来25%。</dd></div>
+</dl>
+</details>
 </section>
 </main>
 <script>

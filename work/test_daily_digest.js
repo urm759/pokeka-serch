@@ -391,13 +391,14 @@ setImmediate(async ()=>{
   assert.match(rendered,/大きな損 SR 107\/095/);
   assert.match(rendered,/psaPlan=value&amp;lock=147&amp;card=warn/);
   assert.match(rendered.match(/data-digest-card="warn"[\s\S]*?<\/li>/)[0],/class="chip check(?: plain)?" data-card-warning="lowRate"[^>]*>⚠ PSA10取得率が低い種類/);
-  assert.match(rendered,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">青＝/);
+  // 利用者 12-24「見方のページあるなら説明載せる必要ない」：意味の説明は guide.html だけに置く。
+  assert.doesNotMatch(rendered,/<summary>説明<\/summary>|青＝/);
   assert.match(rendered, /<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）<\/h2>.*<details class="formal"( open)?><summary>返却予定<\/summary><section id="return-season".*上がりやすい時期/);
   const returns = rendered.match(/<section id="return-season"[\s\S]*?<\/section>/)[0];
   assert.match(returns,/返却 <b>4月下旬<\/b>.*売り出し <b>5月上旬〜中旬<\/b>/);
   assert.match(returns,/<div class="name">プライオリティ<\/div>/);
   assert.doesNotMatch(rendered, /user-xp|\bXP\b|エクスプレス/);
-  assert.match(returns,/<details class="report-explanation"><summary>説明<\/summary><p class="legend">PSAは返却が遅れる場合があります。.*季節の目安は利用者の経験にもとづく参考で、まだデータでの答え合わせ前/);
+  assert.doesNotMatch(returns,/<details|答え合わせ前/);
   assert.doesNotMatch(returns,/[%¥％]|\d円/);
   const foreground=rendered.slice(0,rendered.indexOf('<details class="digest-background">'));
   assert.ok(foreground.indexOf('magi の取得が止まっています') < foreground.indexOf('id="store-sheet"'));
@@ -426,8 +427,8 @@ setImmediate(async ()=>{
   assert.equal((foreground.match(/ data-gained/g)||[]).length,1);
   assert.match(headline, /<div class="change-line info"><b>✗ 外れた<\/b> <span class="change-row"><span data-card-list="headline-lost"[^>]*><a [^>]*card=departed[^>]*>外れたカード<\/a><\/span> <small>バリュー<\/small><span title="[^"]*">（PSA9の比率・ぎりぎり）<\/span><\/span><span class="change-row"><span data-card-list="headline-lost"[^>]*><a [^>]*card=departed3[^>]*>外れたカード3<\/a><\/span> <small>バリュー<\/small><span title="利益条件／買取の中央 ¥34,750→¥33,500（-3\.6%）">（利益が足りない・買取↓4%・ぎりぎり）<\/span><\/span><\/div>/);
   const ai = foreground.match(/<section id="ai-picks"[\s\S]*?<\/section>/)[0];
-  assert.match(ai, /<details class="report-explanation"><summary>説明<\/summary>.*<p class="legend">言語モデルは使わず、候補から自動選定。<\/p><\/details>/);
-  assert.equal((ai.match(/言語モデルは使わず/g) || []).length, 1);
+  assert.match(ai, /<details class="report-explanation"><summary>過去の実績<\/summary>/);
+  assert.doesNotMatch(ai, /言語モデル/);
   assert.match(ai, /<h2>AIおすすめ（自動選定・参考） 1枚<\/h2>.*早見表外.*購入 <b>¥8,000<\/b>.*上限 <b>¥8,000<\/b>.*選定理由/);
   assert.doesNotMatch(ai, /✓ 上限以下|早見表で見る/);
   assert.doesNotMatch(ai, /#sheet-trial|注目カード/, 'an AI card above the sheet cap is not listed');
@@ -588,7 +589,7 @@ const oldSheet = helpers.storeSheetHtml({rows:[{id:'old',name:'旧カード',buy
 assert.match(oldSheet, /旧カード.*ギリギリ.*¥6,500/);
 // Owner 12-13: the store-based cap is not shown; at a shop the owner looks for the ギリギリライン.
 assert.doesNotMatch(oldSheet, /店舗基準|店舗上限|¥6,000/);
-assert.match(oldSheet, /店頭では対象買値の下限からギリギリラインまでが仕入れ候補/);
+assert.doesNotMatch(oldSheet, /report-explanation/, 'no empty conditions fold');
 assert.doesNotMatch(oldSheet, /NaN|undefined|今の値段なし/);
 const limits = {store:6000,online:5000,stress:6500};
 const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',cap:5000,buy:5000,plans:[
@@ -610,10 +611,7 @@ const newVisible = newSheet.match(/<li id="sheet-new"[\s\S]*?<\/li>/)[0].split('
 assert.match(newVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> <span class="sheet-economics" title="[^"]*PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益 <b class="loss">−¥250<\/b><\/span>/);
 assert.doesNotMatch(newVisible, /で買うと|¥900/);
 assert.equal((newSheet.match(/<span class="sheet-economics" title="ギリギリライン/g)||[]).length, 2, 'a plan with null economics has no profit line');
-const stressNote = 'ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。';
-assert.equal(newSheet.split(stressNote).length - 1, 1);
-assert.ok(newSheet.split('<details')[1].includes(`<p class="reason">${stressNote}</p>`), 'folded');
-assert.ok(newSheet.split('<details')[0].includes('<p class="reason">期待利益と資金効率は、ギリギリラインで買ったときの数字</p>'));
+assert.doesNotMatch(newSheet, /期待利益率20%以上を守る|並び：|ギリギリラインで買ったときの数字/, 'explained in guide.html');
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
 const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', store:'トレカキャンプ状態A',
   buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597, stressProfit:13979, stressRoi:62.6}]};
@@ -640,13 +638,13 @@ for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [950
 }
 // The middle of today's rows is the yardstick for the efficiency.
 assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,
-  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の真ん中は年130%<\/p>/);
+  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の資金効率の真ん中 年130%<\/p>/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},
     {name:'超える',buy:6600,caution:6500},{name:'価格なし',buy:null,caution:6500},
     {name:'目安なし',buy:1000,caution:null}]}, []);
-assert.match(cautions, /<details class="report-explanation"><summary>説明<\/summary>.*上限の6\.5割より安いものは、傷・偽物・別の版/);
+assert.match(cautions, /<details class="report-explanation"><summary>選ぶ条件<\/summary>.*上限の6\.5割より安いものは、傷・偽物・別の版/);
 assert.doesNotMatch(cautions, /上限の7割|未満は安い理由を確認/);
 assert.match(cautions, /下回る<\/span><span class="sheet-badges"><span class="chip check" data-card-warning="cheap" title="目安 ¥6,500 未満">安すぎ・理由を確認/);
 assert.equal((cautions.match(/安すぎ・理由を確認/g)||[]).length,1);

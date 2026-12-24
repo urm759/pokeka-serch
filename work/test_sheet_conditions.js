@@ -42,7 +42,7 @@ assert.equal(api.table(fixture.slice(2)), '', 'only the owner conditions are lis
 const card = {id:'c-1', name:'テスト', cap:16000, buy:12000, rate:0.8};
 api.render({date:'2026-12-01', generatedAt:'2026-12-01T00:00:00Z', profiles:fixture.map(p => ({...p, count:0, candidates:[]})),
   storeSheet:{rows:[{...card, plans:[{plan:'value', label:'バリュー', limits:{stress:15000}, from:['マイ条件']}]}]}});
-assert.match(elements.list.innerHTML, /<details class="report-explanation"><summary>説明<\/summary><div class="sheet-conditions">/);
+assert.match(elements.list.innerHTML, /<details class="report-explanation"><summary>選ぶ条件<\/summary><div class="sheet-conditions">/);
 
 // A condition added to the owner profiles must be shown here (or be named below as something other than a condition).
 const shown = new Set([...script.slice(script.indexOf('SHEET_CONDITIONS=['), script.indexOf('function atLeast(')).matchAll(/(?:q|raw)\(([^)]*)\)/g)]

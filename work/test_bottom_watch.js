@@ -111,7 +111,7 @@ async function test() {
   assert.match(html, /印 5\/5<\/span>A/);
   assert.match(html, /上限まで あと 4,000円/);
   assert.match(html, /候補から外れている理由：単体年換算資金効率条件 \/ 仕入れ余裕率条件/);
-  assert.match(html, /何円まで上がるかは出しません/);
+  assert.doesNotMatch(html, /何円まで上がる/);
   const zeroHtml = await render({ generatedAt: new Date(now).toISOString(), profiles: [], bottomWatch: zero });
   assert.match(zeroHtml, /上限が出ない（今の計算では利益なし）/);
   assert.match(zeroHtml, /参考買値 <b>¥3,000/);

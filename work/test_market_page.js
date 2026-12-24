@@ -136,7 +136,7 @@ function latest(elements, id) {
   const levels = trend.days.filter(d => Number.isFinite(d.index.all));
   assert(prices.includes('・' + levels.length + '日分'));
   assert.match(prices, /aria-label="相場の水準（最初の日＝100）".*aria-label="値動きの推移"/);
-  assert.match(prices, /<details[^>]*><summary>説明<\/summary>水準＝毎日の値動きをつないだ目安。カードの入れ替わりで少しずれることがある。/);
+  assert.doesNotMatch(prices, /水準＝|<details/, 'explained in guide.html');
   assert(latest(view, 'price-trend').endsWith('水準 ' + levels.at(-1).index.all.toFixed(1)));
   const sample = { groups: trend.groups, days: [100, 100.8, null, 96.3].map((all, i) => ({
     ...last, date: '2026-08-' + (19 + i), index: { all, stage2: [100, 90, 95, 101][i] },
@@ -205,7 +205,7 @@ function latest(elements, id) {
     assert(ticks.length >= 1 && ticks.length <= 6 && ticks.every(Number.isFinite), JSON.stringify(ticks));
     if (ticks.length > 1) assert.match(Math.abs(ticks[1] - ticks[0]).toExponential(6), /^[125]\.0*e/, JSON.stringify(ticks));
   }
-  assert.match(section(view, 'sales'), /<details[^>]*>.*再売買を含む/);
+  assert.doesNotMatch(section(view, 'sales'), /再売買を含む|<details/);
   const salesNow = sales.days.at(-1);
   function checkSales(row) {
     const text = latest(view, 'sales');
