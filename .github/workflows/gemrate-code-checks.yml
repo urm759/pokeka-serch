@@ -5,6 +5,11 @@ on:
       - 'gemrate-pop-model.js'
       - 'decision-model.js'
       - 'work/test_recent_grade_rate.js'
+      - 'work/hareruya2_relink.js'
+      - 'work/test_hareruya2_relink.js'
+      - 'work/discover_state_a_urls.js'
+      - 'work/priority_price_queue.js'
+      - 'work/test_deadline_order.js'
       - 'work/gemrate*.js'
       - 'work/gemrate*.json'
       - 'work/run_gemrate*.js'
@@ -107,6 +112,7 @@ jobs:
           node work/test_pc_domestic_checkpoint.js
           node work/test_previous_qualified_reference.js
           node work/test_deadline_order.js
+          node work/test_hareruya2_relink.js
           node work/test_postpass_cadence.js
           node work/test_camp_collection_batch.js
           node work/test_shop_finish_identity.js

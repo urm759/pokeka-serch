@@ -108,3 +108,23 @@ test('everything judged stopped is reported, also items without a label', () => 
     found.filter(row => !row.key.includes(':bad:')).map(row => row.key), 'one alert per held shop; the others stay');
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'watch_update_health.js'), 'utf8'), /progress\.issues\(progress\.inspect\(ROOT,clockAt\),watchIssues\)/);
 });
+
+test('vanished shop pages are an alert only when relinking falls behind or a shop moves', () => {
+  const wait = (id, reason = 'HTTP 404') => ({ url: 'https://s.test/' + id, reason, checkedAt: ago(400) });
+  const cards = Array.from({ length: 400 }, (_, i) => ({ id: 'c' + i, hareruya2Url: 'https://s.test/c' + i, cardrushUrl: 'https://s.test/c' + i, torecacampUrl: 'https://s.test/c' + i }));
+  const waits = { hareruya2: { manualWait: { c1: wait('c1'), c2: wait('old'), c3: wait('c3', '同一カードの一致を確認できない') } }, cardrush: { manualWait: {} } };
+  const relink = { waiting: 5, notListed: 2, oldestWaitingAt: ago(24 * 60), startedAt: ago(24 * 3) };
+  const camp = cards.map((card, i) => ({ cardId: card.id, detailUrl: card.torecacampUrl, observedAt: ago(i < 40 ? 24 * 20 : 1) }));
+  const links = extra => view({ shopLinks: { cards, waits, relink, camp, ...extra } }).deadShopLinks;
+  assert.equal(links().hareruya2.dead, 1, 'a replaced link and an identity hold are not dead links');
+  assert.equal(links().hareruya2.status, 'ok', 'an old dead page gets three weeks from the start of relinking');
+  assert.equal(links({ relink: { ...relink, startedAt: ago(24 * 21) } }).hareruya2.status, 'stopped');
+  assert.equal(links({ relink: { ...relink, startedAt: ago(24 * 40), waiting: 0, oldestWaitingAt: null } }).hareruya2.status, 'ok');
+  assert.equal(links({ relink: undefined }).hareruya2.status, 'unknown');
+  const many = Object.fromEntries(cards.slice(0, 50).map(card => [card.id, wait(card.id)]));
+  assert.equal(links({ waits: { ...waits, cardrush: { manualWait: many } } }).cardrush.status, 'stopped');
+  assert.deepEqual([links().torecacamp.status, links().torecacamp.unlisted], ['ok', 40]);
+  assert.equal(links({ camp: camp.map((row, i) => ({ ...row, observedAt: ago(i < 300 ? 24 * 20 : 1) })) }).torecacamp.status, 'stopped');
+  assert.equal(links({ camp: camp.map(row => ({ ...row, observedAt: ago(24 * 20) })) }).torecacamp.status, 'ok', 'a stopped update is another alert');
+  assert.equal(view({}).deadShopLinks.status, 'unknown');
+});

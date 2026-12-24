@@ -115,6 +115,8 @@ async function main() {
   if (cleared.length) console.log(JSON.stringify({ hundredfoldPriceCleared: cleared.length, httpRequests: 0, sample: cleared.slice(0, 5) }));
   const planned = priceQueue.load(sourceId);
   const manualWait = checkpoint.manualWait || {};
+  // つなぎ直したカードに残る、古いページの待ち記録は片づける。
+  for (const card of cards) if (manualWait[card.id] && card[`${sourceId}Url`] && manualWait[card.id].url !== card[`${sourceId}Url`]) delete manualWait[card.id];
   const priorityIds = String(process.env.COMPLETION_PRIORITY_IDS || "").split(",").filter(Boolean);
   const priority = new Map(priorityIds.map((id, index) => [id, index]));
   const focus = buildFocus(ROOT);
@@ -246,6 +248,7 @@ async function main() {
         confirmedAt: entry.observedAt, previousConfirmedAt: previous.priceObservedAt || previous.observedAt || previous.updatedAt || null,
         currentMarketTarget: plannedRecord?.currentMarket || false, priceRefreshReady:plannedRecord?.priceRefreshReady || false });
       completed.add(card.id);
+      delete manualWait[card.id];
       run.lastSuccessAt = entry.observedAt;
     } catch (error) {
       if (error.code==='SAFE_TIME_BUDGET') {
