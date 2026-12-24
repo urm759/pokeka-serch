@@ -404,7 +404,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
     'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
   const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000}]], ['pk-4', [{label: 'バリュー', stress: 30000}, {label: 'プライオリティ', stress: 40698}]], ['pk-3', []]]);
-  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, photoBox, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
+  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, photoBox, imageLayout, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
   const cards = page.checkImageCards();
   check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
     ['pk-3', '今日は無いカード', '001/100', 'pk-3']], 'newest tick first, cards without a line last, unticked never');
@@ -416,20 +416,23 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   for (let y = 1; y < 9; y++) for (let x = 2; x < 8; x++) pixels[(y * 10 + x) * 4] = 0;
   check.deepEqual(page.photoBox(pixels, 10, 10), [.2, .1, .6, .8], 'the blank margin is cut off');
   check.deepEqual(page.photoBox(new Uint8Array(400).fill(255), 10, 10), [0, 0, 1, 1], 'a photo that cannot be told apart is used whole');
-  const texts = [], images = [], context = {measureText: text => ({width: text.length * 20}), fillRect() {}, scale() {}, fillText: (text, x, y) => texts.push([text, x, y]), drawImage: (...a) => images.push(a.slice(1))};
+  let scaled;
+  const texts = [], images = [], context = {measureText: text => ({width: text.length * 20}), fillRect() {}, scale: size => { scaled = size; }, fillText: (text, x, y) => texts.push([text, x, y]), drawImage: (...a) => images.push(a.slice(1))};
   const canvas = {getContext: () => context};
   page.drawCheckImage(canvas, cards, new Map([['pk-1', {image: 'photo', x: 20, y: 10, width: 100, height: 140}]]), '買う予定 3枚', '2026/12/24 14:07 の金額');
   const drawn = texts.map(t => t[0]);
   for (const text of ['買う予定 3枚', '青字がギリギリライン　2026/12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '今日は対象外']) check.ok(drawn.includes(text), text);
   check.ok(drawn.indexOf('¥40,698') < drawn.indexOf('¥30,000'), 'the two plans are always in the same order');
   check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
-  check.deepEqual(images, [[20, 10, 100, 140, 373 + 1 / 3, 80.2, 124, 173.6]], 'the photo keeps its shape inside its place');
+  check.deepEqual(images.map(a => a.map(n => Math.round(n * 10) / 10)), [[20, 10, 100, 140, 373, 54, 124, 173.6]], 'the photo keeps its shape inside its place');
   check.equal(drawn.filter(t => t.startsWith('¥')).length, 3, 'no line today: no price at all');
-  check.deepEqual([canvas.width, canvas.height], [1080, page.IMAGE.head + page.IMAGE.row]);
+  check.ok(Math.abs(canvas.width / scaled - 726) < 1, 'the canvas and the drawing use one scale');
+  check.deepEqual([1, 14, 15, 30, 31, 56, 57].map(n => page.imageLayout(n).columns), [2, 2, 3, 3, 4, 4, 5], 'the largest cards that need no scrolling');
   const many = {getContext: () => context};
-  page.drawCheckImage(many, Array.from({length: 100}, () => cards[1]), new Map(), '', '');
-  check.equal(many.width, 1080, 'a hundred cards still fit at full size');
-  page.drawCheckImage(many, Array.from({length: 2000}, () => cards[1]), new Map(), '', '');
-  check.ok(many.width * many.height <= 16777216, 'one picture for any number, under the iPhone canvas limit');
+  for (const length of [1, 14, 30, 56, 100, 2000]) {
+    page.drawCheckImage(many, Array.from({length}, () => cards[1]), new Map(), '', '');
+    check.ok(many.height <= many.width * 2 + 2, 'one phone screen for ' + length + ' cards');
+    check.ok(many.width * many.height <= 16777216, 'under the iPhone canvas limit');
+  }
   console.log('PASS ticked cards picture');
 }

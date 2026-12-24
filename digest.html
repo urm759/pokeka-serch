@@ -305,8 +305,16 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   }
   // Owner 12-24: the ticked cards as one picture for the phone, read at a glance in a shop: photo, name with rarity,
   // number and ギリギリライン only. A card without a line today says so, so that an old price is never used.
-  // Always one picture (owner 12-24): a very long list is drawn smaller, as an iPhone canvas holds 16,777,216 pixels.
-  var IMAGE={width:1080,pad:20,head:80,columns:3,photo:[124,174],row:192,most:16000000};
+  // Always one picture that fits a phone screen without scrolling (owner 12-24): the fewest columns, so the largest
+  // cards, whose height stays within twice the width. An iPhone canvas holds 16,777,216 pixels at most.
+  var IMAGE={pad:20,cell:333,photo:[124,174],row:192,tall:2,sharp:1440,most:16000000};
+  function imageLayout(count){
+    for(let columns=2;;columns++){
+      const width=IMAGE.pad+columns*(IMAGE.cell+IMAGE.pad),zoom=width/1080,head=80*zoom,height=head+Math.ceil(count/columns)*IMAGE.row;
+      if(height<=width*IMAGE.tall)return {columns:columns,width:width,height:height,head:head,zoom:zoom,
+        size:Math.min(Math.max(1,IMAGE.sharp/width),Math.sqrt(IMAGE.most/width/height))};
+    }
+  }
   function checkImageCards(){
     return Object.entries(checkState.cards).filter(function(e){return e[1].on;})
       .sort(function(a,b){return Date.parse(b[1].at)-Date.parse(a[1].at);})
@@ -347,14 +355,13 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return {image:image,x:x*image.width,y:y*image.height,width:w*image.width,height:h*image.height};
   }
   function drawCheckImage(canvas,cards,photos,title,stamp){
-    const {width,pad,head,columns,photo:[pw,ph],row,most}=IMAGE,cell=(width-pad*(columns+1))/columns;
-    const height=head+Math.ceil(cards.length/columns)*row,size=Math.min(1,Math.sqrt(most/width/height));
+    const {pad,cell,photo:[pw,ph],row}=IMAGE,{columns,width,height,head,zoom,size}=imageLayout(cards.length);
     canvas.width=Math.floor(width*size);canvas.height=Math.floor(height*size);
     const c=canvas.getContext('2d'),font=function(size,bold){c.font=(bold?'bold ':'')+size+'px system-ui,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif';};
     const measure=function(text){return c.measureText(text).width;};
     c.scale(size,size);c.fillStyle='#fff';c.fillRect(0,0,width,height);
-    c.textBaseline='top';c.fillStyle='#111';font(36,true);c.fillText(title,pad,20);
-    font(22);c.fillStyle='#555';c.textAlign='right';c.fillText('青字がギリギリライン　'+stamp,width-pad,32);c.textAlign='left';
+    c.textBaseline='top';c.fillStyle='#111';font(36*zoom,true);c.fillText(title,pad,20*zoom);
+    font(22*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('青字がギリギリライン　'+stamp,width-pad,32*zoom);c.textAlign='left';
     cards.forEach(function(card,i){
       const x=pad+(i%columns)*(cell+pad),y=head+Math.floor(i/columns)*row,left=x+pw+10,room=cell-pw-10,image=photos.get(card.id);
       if(image){
@@ -364,17 +371,17 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         c.fillStyle='#eee';c.fillRect(x,y,pw,ph);c.fillStyle='#777';font(20);c.fillText('画像なし',x+22,y+76);
       }
       let top=y;
-      c.fillStyle='#111';font(22,true);
-      wrapText(measure,card.name,room,card.lines.length>1?2:3).forEach(function(line){c.fillText(line,left,top);top+=26;});
-      c.fillStyle='#444';font(20);
+      c.fillStyle='#111';font(24,true);
+      wrapText(measure,card.name,room,card.lines.length>1?2:3).forEach(function(line){c.fillText(line,left,top);top+=28;});
+      c.fillStyle='#444';font(21);
       if(card.number)wrapText(measure,card.number,room,1).forEach(function(line){c.fillText(line,left,top+1);});
-      if(!card.lines.length){c.fillStyle='#777';font(22,true);c.fillText('今日は対象外',left,y+ph-28);return;}
-      const several=card.lines.length>1,step=several?40:46;
+      if(!card.lines.length){c.fillStyle='#777';font(24,true);c.fillText('今日は対象外',left,y+ph-30);return;}
+      const several=card.lines.length>1,step=several?43:50;
       let price=y+ph-step*card.lines.length;
       card.lines.slice().sort(function(a,b){return Number(b.label==='プライオリティ')-Number(a.label==='プライオリティ');}).forEach(function(line){
         const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
-        c.fillStyle='#0b4fc4';font(several?35:42,true);c.fillText(text,left,price,several?room-26:room);
-        if(several){const after=left+Math.min(measure(text),room-26)+6;c.fillStyle='#555';font(22,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);}
+        c.fillStyle='#0b4fc4';font(several?38:46,true);c.fillText(text,left,price,several?room-26:room);
+        if(several){const after=left+Math.min(measure(text),room-26)+6;c.fillStyle='#555';font(22,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+13);}
         price+=step;
       });
     });
