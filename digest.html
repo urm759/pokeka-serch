@@ -399,14 +399,14 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     out.querySelectorAll('img').forEach(function(img){URL.revokeObjectURL(img.src);});
     out.replaceChildren();out.hidden=false;
     try{
-      const photos=await loadCheckPhotos(cards),day=checkStamp||new Date().toISOString();
+      const photos=await loadCheckPhotos(cards),at=new Date(Date.parse(checkStamp||new Date().toISOString())+9*3600000).toISOString();
       // iPhone and iPad save a picture from their share sheet, which has to be opened by a tap; other browsers download it.
       const shares=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
       const canvas=document.createElement('canvas');
-      drawCheckImage(canvas,cards,photos,'買う予定 '+cards.length+'枚',jst(day).replace('-','/')+' の金額');
+      drawCheckImage(canvas,cards,photos,'買う予定 '+cards.length+'枚',at.slice(0,16).replace(/-/g,'/').replace('T',' ')+' の金額');
       const blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/png');});
       if(!blob)throw new Error('toBlob');
-      const name='kau-yotei-'+jst(day).slice(0,5)+'.png',img=document.createElement('img');
+      const name='kau-yotei-'+at.slice(0,10)+'.png',img=document.createElement('img');
       img.src=URL.createObjectURL(blob);img.alt='買う予定のカードの一覧';
       const save=function(){
         const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
