@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24T14:09:56.712Z",
+  "generatedAt": "2026-12-24T14:24:05.343Z",
   "sourceLastSuccessAt": "2026-12-24T13:55:11.301Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-24T11:45:27.279Z",
-    "lastSuccessAt": "2026-12-24T11:45:27.279Z",
-    "runId": "51577610161",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/51577610161"
+    "lastAttemptAt": "2026-12-24T14:24:05.326Z",
+    "lastSuccessAt": "2026-12-24T14:24:05.326Z",
+    "runId": "51603047902",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/51603047902"
   },
   "dailyOutcomes": [
     {
@@ -82,8 +82,14 @@
     {
       "key": "priority-prices:cadence-stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51576995684",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51598814437",
       "reason": "重要価格更新：設定2時間に対し実績成功間隔（直近最大）8.48時間。6時間の鮮度維持能力不足。未生成と長時間遅延は識別不能"
+    },
+    {
+      "key": "priority-prices:source-failure",
+      "category": "取得処理の故障",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/51598814437",
+      "reason": "購入価格高速更新：取得元工程が失敗。保存済み正常データを保持し、必須検証後に公開する。計算失敗やpush失敗と混同しない"
     },
     {
       "key": "source-recovery:merge-review:48757479347",
@@ -95,6 +101,11 @@
       "key": "buyback-count-accepted:torecabank:2026-12-24T02:41:06.184Z",
       "category": "確認が必要",
       "reason": "トレカバンクの一覧が3日続けて同じ時間帯で少ないため、新しい件数として受け入れ"
+    },
+    {
+      "key": "buyback-hold:torecabank:2026-12-24T13:56:56.680Z",
+      "category": "確認が必要",
+      "reason": "トレカバンク 保留開始 2026-12-24T13:56:56.680Z、直前正常 441件、最終実取得 2026-12-24T02:41:19.422Z、次回 2026-12-24T16:00:00.000Z。個別提示期限24／48時間以内 0／0、正式出口 0枚"
     },
     {
       "key": "buyback-hold:bluerocket:2026-11-21T02:56:59.225Z",
@@ -141,8 +152,10 @@
     "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）",
     "PC側PSA: PC観測未受信 / 30時間以内の独立タスク観測なし。PC停止・観測起動失敗・未公開を区別して確認",
     "重要価格更新：設定2時間に対し実績成功間隔（直近最大）8.48時間。6時間の鮮度維持能力不足。未生成と長時間遅延は識別不能",
+    "購入価格高速更新：取得元工程が失敗。保存済み正常データを保持し、必須検証後に公開する。計算失敗やpush失敗と混同しない",
     "保存原票の同時更新照合が保留（20入力）。正常な取得・公開は継続、回収完了とは数えない。Concurrent source changes require merge; saved archive retained: data/pokemon-cards.json, data/pokemon-cards-meta.json, data/shop-buyback-summary.json, data/psa10-observation-receipt.json, data/domestic-trade-source-audit.json, data/state-a-price-evidence.json, data/hareruya2-stock-summary.json, work/source-update-runs.json, work/source-update-history.json, work/changed-card-ids.json, work/toreca-source-inventory.json, work/market_stability_history.json, work/buyback-price-observations.json, work/shop_buyback_history.json, work/shop_buyback_catalog.json, work/shop_buyback_unmatched.json, work/hareru",
     "トレカバンクの一覧が3日続けて同じ時間帯で少ないため、新しい件数として受け入れ",
+    "トレカバンク 保留開始 2026-12-24T13:56:56.680Z、直前正常 441件、最終実取得 2026-12-24T02:41:19.422Z、次回 2026-12-24T16:00:00.000Z。個別提示期限24／48時間以内 0／0、正式出口 0枚",
     "ブルーロケット 保留開始 2026-11-21T02:56:59.225Z、直前正常 340件、最終実取得 2026-11-21T00:55:28.541Z、次回 2026-11-30T16:46:10.840Z。個別提示期限24／48時間以内 0／0、正式出口 0枚",
     "ブルーロケット 店舗の最終取得から120時間経過",
     "自動処理「Refresh Cardrush Stock」が失敗したまま（続けて1回、最初 2026-08-23T05:39Z）",
