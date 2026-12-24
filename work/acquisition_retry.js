@@ -15,6 +15,7 @@ function classify(error = {}) {
 }
 
 function failure(old = {}, error = {}, now = Date.now(), options = {}) {
+  old = old || {}; // 保存した記録は「なし」を null で持つ
   const policy = classify(error);
   const attempts = Number(old.attempts || old.failures || 0) + 1;
   const maxAttempts = options.maxAttempts || 5;

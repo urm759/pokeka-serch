@@ -189,7 +189,7 @@ function run(options = {}) {
         status: stopped ? accessBlocked ? "manual-action-required" : "stopped" : source === "psaLinkage" ? "queue-updated" : complete(source, after) ? source === "priceEvidence" && after.unavailable > 0 ? "reviewed-with-unavailable" : "completed" : "partial",
         reason: accessBlocked ? "HTTP 401/403・認証またはアクセス制限" : abruptDrop ? "取得件数急減・監査待ち" : vanished ? "元ページが一度に多く消えた・取得元の確認待ち" : failure ? String(output?.stopReason || shopBatch.lastFailure?.error || after.lastFailure?.error || result.error?.message || result.stderr || `exit ${result.status}`).slice(0, 250) : null,
         position: after, checkedAt: now(), batches, failures,
-        retry: stopped && !abruptDrop ? retryPolicy.failure(previousRetry, { error: accessBlocked ? "HTTP 403" : vanished ? "元ページが一度に多く消えた" : String(shopBatch.lastFailure?.error || output?.stopReason || result.error?.message || result.stderr || "取得工程異常") }) : null,
+        retry: stopped && !abruptDrop && !vanished ? retryPolicy.failure(previousRetry, { error: accessBlocked ? "HTTP 403" : String(shopBatch.lastFailure?.error || output?.stopReason || result.error?.message || result.stderr || "取得工程異常") }) : null,
       };
       save(state);
       console.log(JSON.stringify({ source, ...state.sources[source] }));
