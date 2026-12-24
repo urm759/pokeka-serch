@@ -1881,7 +1881,7 @@ function profitGapText(reason) {
   const text = String(reason || "");
   const found = [
     [/価格対立|照合保留/, "店どうしの値段の食い違い・カードの確認待ち"],
-    [/独立2店舗|1元以下/, state.singleShopBuy ? "店の新しい値段がない（48時間以内）" : "新しい値段の店が2店ない"],
+    [/独立2店舗|1元以下/, state.singleShopBuy ? "在庫のある店の新しい値段がない（48時間以内）" : "新しい値段の店が2店ない"],
     [/古値・日時不明/, "店の値段が古い"],
     [/買取出口データ不足/, "買取店の値段が足りない"],
     [/PSA9価格自体が未取得/, "PSA9の値段がない"],
@@ -5322,6 +5322,8 @@ function saleReferenceShell(card) {
 // that shop's price as the purchase price instead of leaving the card uncalculated. Only the "one fresh
 // source" gap is accepted; disputes, spec holds and other evidence gaps still stop the calculation.
 // The Mintore reference price (not a sale price) is shown next to it as a check, never averaged in.
+// A price without stock cannot be bought, so it never becomes the purchase price (owner approval 2026-12-24). Only the
+// stockWatch evidence marks soldOut; the plain evidence does not, so the shop's own row is checked here for both.
 const SINGLE_SHOP_GAPS=/^(?:新鮮な独立2店舗の中央値根拠不足|新鮮な採用根拠が1元以下・過去の複数元を単一店舗で代用しない|中央値の採用価格に古値・日時不明あり)$/;
 function singleShopMedian(evidence,card,now=Date.now()){
   if(!state.singleShopBuy||!evidence||Number.isFinite(evidence.value)||evidence.independent!==1||!(evidence.displayValue>0)
@@ -5329,6 +5331,8 @@ function singleShopMedian(evidence,card,now=Date.now()){
   const shop=(evidence.rows||[]).find(r=>r.origin&&r.fresh&&!r.soldOut&&r.price===evidence.displayValue);
   if(!shop)return evidence;
   const a=card.priceAggregation||{},rows=a.comparison?[...a.comparison.included,...a.comparison.excluded]:(a.included||[]);
+  const listed=rows.filter(r=>r.source===shop.source&&r.value===shop.price);
+  if(listed.length&&!listed.some(r=>r.available===true))return evidence;
   const mintore=rows.find(r=>/みんトレ/.test(r.source||'')&&r.value>0&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=48*3600000);
   const gapPct=mintore?Math.round((shop.price/mintore.value-1)*100):null;
   return {...evidence,value:shop.price,reasons:[],

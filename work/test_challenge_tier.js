@@ -101,6 +101,12 @@ assert.equal(challenge.qualify(config, {...input, eligible: exclusionFixture.rea
   assert.equal(one({...evidence, reasons: [...evidence.reasons, '中央値の価格対立・仕様照合保留']}, card, at).value, null, 'disputes stay blocked');
   assert.equal(one({...evidence, independent: 2}, card, at).value, null, 'two shops: unchanged');
   assert.equal(one({...evidence, rows: [{...evidence.rows[0], fresh: false}]}, card, at).value, null, 'needs a fresh shop row');
+  // 12-24: a price without stock never becomes the purchase price, with or without the stockWatch evidence.
+  const listed = available => ({priceAggregation: {comparison: {excluded: [], included: [...card.priceAggregation.included,
+    {source: '晴れる屋2状態A', value: 60000, updatedAt: fresh, available}]}}});
+  assert.equal(one(evidence, listed(true), at).value, 60000, 'in stock: calculated');
+  for (const available of [false, null, undefined]) assert.equal(one(evidence, listed(available), at), evidence, 'no stock: not calculated');
+  assert.equal(one({...evidence, rows: [{...evidence.rows[0], soldOut: true}]}, card, at).value, null, 'marked sold out: not calculated');
   s.singleShopBuy = false;
 }
 
