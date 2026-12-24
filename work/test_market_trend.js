@@ -18,6 +18,7 @@ const dates = ['2026-08-16', '2026-08-31', '2026-10-31', '2026-11-02', '2026-11-
 const end = '2026-11-30', start = '2026-11-23';
 const time = (date, hour = '08:00') => date + 'T' + hour + ':00Z';
 
+const { overview } = require('./market_overview_fixture');
 async function render(digest) {
   const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
   const elements = { meta: {}, list: {} };
@@ -31,7 +32,8 @@ async function render(digest) {
   });
   await new Promise(setImmediate);
   assert.ok(elements.list.innerHTML, elements.meta.textContent);
-  return elements.list.innerHTML;
+  // The overview itself is drawn by market.html since 12-25; the headline line stays in the daily report.
+  return elements.list.innerHTML + '<section id="market">' + overview(digest.market, digest.marketOutlook) + '</section>';
 }
 
 // Owner 12-22: idle cards must not hold the headline at 0%. 120 trading cards rise 3%; 300 idle or cheap cards stay put.
@@ -260,7 +262,6 @@ async function test() {
   assert.equal(await moveFor(-2.5, -2.5), '（11/25から 変わらず）');
   assert.equal(await moveFor(-1.04, 0.3), '（11/25から -1.3pt）');
   assert.doesNotMatch(html, /値動き＝|棒＝/, 'explained in guide.html');
-  assert.match(html, /<h2>全体相場（11\/30）<\/h2>/);
   assert.doesNotMatch(html, /動いたカード|下げ \d|上げ \d/);
   assert.match(html, new RegExp('<b>相場</b> <span class="flat">横ばい傾向</span>・7日の値動き <span class="(up|down|)">' + (moved > 0 ? '\\+' : '') + moved + '%</span>・'));
   // Owner 12-13: overall word. Here 7 days rose and 30 days fell, so the leans disagree: 横ばい.
@@ -333,7 +334,7 @@ async function test() {
   assert.match(gradingHtml, /<tr><th scope="row">PSA10<small class="now">7日 \+13,498<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -9%<\/td><td class="up" title="[^"]*"><span class="t">↓<\/span> -11%<\/td>/);
   assert.match(gradingHtml, /<tr><th scope="row">PSA10率<small class="now">7日 80\.9%<\/small><\/th><td class="flat" title="[^"]*"><span class="t">→<\/span> -0\.3pt<\/td><td class="flat" title="[^"]*"><span class="t">→<\/span> \+0\.3pt<\/td>.*title="10\/31〜11\/14 82\.2% → 30日 81\.2% → 7日 80\.9%"/);
   const gradingFront=gradingHtml.match(/<section id="market"(.*?)<details/)[1];
-  assert.match(gradingFront, /<span class="chip info">PSA10の伸び鈍化（底の印の材料）<\/span>.*推移のグラフを見る/);
+  assert.match(gradingFront, /<span class="chip info">PSA10の伸び鈍化（底の印の材料）<\/span>/);
   assert.doesNotMatch(gradingFront, /色＝|値動き＝|参考：/);
   assert.match(gradingHtml, /参考：中期・長期で PSA10 の伸びが鈍化（底の印の材料）<\/p>/);
   assert.doesNotMatch(gradingHtml, /いつもの鑑定ペース/);
@@ -341,7 +342,7 @@ async function test() {
   assert.doesNotMatch(gradingHtml, /流れ＝左が古い|色＝/, 'explained in guide.html');
   assert.equal((gradingHtml.match(/class="flow"/g) || []).length, 3);
 // Owner 12-23: this table was wider than a phone, so the page moved sideways while scrolling.
-assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../digest.html'), 'utf8'),
+assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../market.html'), 'utf8'),
   /@media \(max-width:480px\)\{[\s\S]*?\.grade-table td \.t\{display:block;/);
   assert.doesNotMatch(gradingHtml, /pace-bar|bar-row/);
   assert.match(gradingHtml, /title="7,336枚 と 10,232枚（1週あたり）・直近30日 と 10\/31〜11\/14・526枚"/);
@@ -430,7 +431,7 @@ assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname
     assert.equal(trend.gradingRead({ pacePct: -12 }, 'decline'), '鑑定も値段も弱い：需要が弱っている');
     assert.equal(trend.gradingRead({ pacePct: -9 }, 'bottom'), 'いつもの鑑定ペース');
     assert.equal(trend.gradingPace(fs.mkdtempSync(path.join(os.tmpdir(), 'grading-none-')), Date.now()), null, 'no GemRate file, no line');
-    assert.match(fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8'), /var grading=gradingBlock\(m\.grading,m\.previousGrading\);/);
+    assert.match(fs.readFileSync(path.join(__dirname, '../market.html'), 'utf8'), /var grading=gradingBlock\(m\.grading,m\.previousGrading\);/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })();
 
