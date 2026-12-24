@@ -544,8 +544,12 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   const listed=shopLeft([{...long,id:'pk-3',name:'在庫なし',price:undefined,store:undefined},{...long,id:'pk-2',name:'安すぎ',price:16000},long,{...long,id:'pk-4',name:'終わり',plans:undefined,closed:long.at}]).match(/<div id="storeSheetLeft">[\s\S]*$/)[0];
   assert.match(listed,/買える 3枚<\/h3>/,'a card without a line is remembered, not shown');
   assert.deepEqual([...listed.matchAll(/id="sheet-(pk-\d+)"/g)].map(m=>m[1]),['pk-2','pk-38441','pk-3'],'nearest to its buying range first');
-  assert.match(listed,/ギリギリライン <strong>¥21,000<\/strong><\/span> <span class="sheet-min">下限 ¥17,190<\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥30,000 店B・12\/18 に外れた/);
+  assert.match(listed,/ギリギリライン <strong>¥21,000<\/strong><\/span> <\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥30,000 店B・12\/18 に外れた/);
   assert.match(listed,/通販に在庫なし・12\/18 に外れた/);
+  // Owner 12-24: the minimum is not in view, except where today's price is below it; the profit and efficiency are.
+  assert.doesNotMatch(listed.split('id="sheet-pk-38441"')[1].split('</li>')[0],/下限/);
+  assert.match(listed.split('id="sheet-pk-2"')[1].split('</li>')[0],/（下限 ¥[\d,]+ 未満）・/);
+  assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・資金効率 <b>年131%<\/b><\/span>/);
   assert.doesNotMatch(shopLeft([long],[{id:gone.id,name:'戻った',plans:[],limits:{}}]),/storeSheetLeft"/,'back on the sheet');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
   const oneShop={id:'one-shop',name:'一店カード',buy:null,cap:null,limits:{stress:17000},singleSourceAdded:true,plans:[
@@ -590,50 +594,53 @@ const limits = {store:6000,online:5000,stress:6500};
 const newSheet = helpers.storeSheetHtml({rows:[{id:'new',name:'新カード',cap:5000,buy:5000,plans:[
   {label:'バリュー',limits,buy:5000,profit:900,roi:9,stressProfit:-250,stressRoi:-2.5},
   {label:'プライオリティ',limits,buy:null,stressProfit:null,stressRoi:null},
-]}, {id:'single',name:'単一プラン',cap:null,limits,buy:null,risks:['PSA9の損が大きい'],plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2}]}]}, []);
+]}, {id:'single',name:'単一プラン',cap:null,limits,buy:null,risks:['PSA9の損が大きい'],plans:[{label:'バリュー',limits,buy:null,stressProfit:200,stressRoi:2,stressAnnual:6.4}]}]}, []);
 const single = newSheet.match(/<li id="sheet-single"[\s\S]*?<\/li>/)[0];
 const [singleVisible] = single.split('<details');
 assert.match(singleVisible, /PSA9の損が大きい.*ギリギリライン <strong>¥6,500<\/strong>/);
 // Owner 12-22: the profit in view is the one at the ギリギリライン; the one at the online price is folded.
-assert.match(singleVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*期待利益 <b>¥200<\/b>（<b>2.0%<\/b>）<\/span><\/div>/);
-assert.doesNotMatch(single, /詳しく/, 'nothing is left to fold');
+assert.match(singleVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥200<\/b>・資金効率 <b>年6%<\/b><\/span><\/div>/);
+// Owner 12-24: too much on one card. The rate, the online cap and the minimum are folded; the efficiency took their place.
+assert.doesNotMatch(singleVisible, /期待利益率|通販の上限|下限/);
+assert.match(single, /<summary>詳しく<\/summary><div class="sheet-lines">期待利益率 2\.0%・<span class="sheet-online">通販の上限 <strong>¥5,000<\/strong><\/span><\/div><\/details>/);
 const foldedFacts = newSheet.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
 assert.match(foldedFacts, /^<div class="row"><span>今の最安 ¥5,000/);
 assert.match(foldedFacts, /今の最安 ¥5,000 で買うと .*期待利益 <b>¥900<\/b>（期待利益率 <b>9.0%<\/b>）/);
 const newVisible = newSheet.match(/<li id="sheet-new"[\s\S]*?<\/li>/)[0].split('<details')[0];
-assert.match(newVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? <span class="sheet-economics" title="[^"]*PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益 <b class="loss">−¥250<\/b>（<b class="loss">-2.5%<\/b>）<\/span>/);
+assert.match(newVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> <span class="sheet-economics" title="[^"]*PSA10になる率で平均[^"]*鑑定料[^"]*（税金は引く前）">期待利益 <b class="loss">−¥250<\/b><\/span>/);
 assert.doesNotMatch(newVisible, /で買うと|¥900/);
 assert.equal((newSheet.match(/<span class="sheet-economics" title="ギリギリライン/g)||[]).length, 2, 'a plan with null economics has no profit line');
-const stressNote = '期待利益（率）はギリギリラインで買ったときの数字。ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。';
+const stressNote = 'ギリギリラインは期待利益率20%以上を守る上限。ほかの条件（相場が下がったときの備え・PSA9の損・買値の上限など）で下がることがある。';
 assert.equal(newSheet.split(stressNote).length - 1, 1);
-assert.ok(newSheet.split('<details')[0].includes(`<p class="reason">${stressNote}</p>`));
+assert.ok(newSheet.split('<details')[1].includes(`<p class="reason">${stressNote}</p>`), 'folded');
+assert.ok(newSheet.split('<details')[0].includes('<p class="reason">期待利益と資金効率は、ギリギリラインで買ったときの数字</p>'));
 assert.doesNotMatch(newSheet, /今の値段なし|今の最安 ¥5,000 なら/);
 const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', store:'トレカキャンプ状態A',
   buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597, stressProfit:13979, stressRoi:62.6}]};
 const zygardeHtml = helpers.storeSheetHtml({rows:[zygarde]}, []).match(/<li id="sheet-pk-78744".*?<\/li>/)[0];
 const [zygardeVisible, zygardeDetails] = zygardeHtml.split('<details class="sheet-facts">');
 assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ライン超え）<\/div>/);
-assert.match(zygardeVisible, /¥16,500<\/strong><\/span>(?: <span class="sheet-min"[^>]*>[^<]*<\/span>)? .*期待利益 <b>¥13,979<\/b>（<b>62\.6%<\/b>）/);
+assert.match(zygardeVisible, /¥16,500<\/strong><\/span> .*期待利益 <b>¥13,979<\/b><\/span>/);
 assert.doesNotMatch(zygardeVisible, /60\.5%|で買うと/);
-assert.match(zygardeDetails, /^<summary>.*詳しく<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
-for (const [roi, folds] of [[19.96, true], [20, true], [20.04, true], [20.06, false], [104, false]]) {
+assert.match(zygardeDetails, /^<summary>.*<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
+// Every row shows its efficiency, so a 20% row is no longer folded; its rate is under 詳しく like any other.
+for (const [roi, annual] of [[20, 91.25], [104, 311]]) {
   const row = helpers.storeSheetHtml({rows:[{id:'floor', name:'境目', buy:null, cap:9000,
-    plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:roi}]}]}, []).match(/<li id="sheet-floor".*?<\/li>/)[0];
+    plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:roi, stressAnnual:annual}]}]}, []).match(/<li id="sheet-floor".*?<\/li>/)[0];
   const [visible, details] = row.split('<details class="sheet-facts">');
-  assert.equal(/title="ギリギリラインで買ったとき/.test(visible), !folds, `${roi}% in view`);
-  assert.equal(/・詳しく<\/summary>.*ギリギリライン ¥9,000 <span.*¥3,000/.test(details), folds, `${roi}% folded`);
-  assert.equal(row.split('title="ギリギリラインで買ったとき').length - 1, 1, 'shown once');
+  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・資金効率 <b>年' + Math.round(annual) + '%</b>'));
+  assert.match(details, new RegExp('</summary>.*期待利益率 ' + roi.toFixed(1) + '%'));
 }
-// Owner 12-22: with two plans, a 20% line next to a plan whose profit is in view is shown too (リーリエのピッピex).
-for (const [other, inView] of [[25.9, 2], [20, 0], [null, 0]]) {
-  const row = helpers.storeSheetHtml({rows:[{id:'pair', name:'2プラン', buy:null, cap:null, rate:0.78, rateSource:'このカードのPSA公式実績', plans:[
-    {plan:'priority', label:'プライオリティ', limits:{stress:23474}, stressProfit:7260, stressRoi:20.0006},
-    {plan:'value', label:'バリュー', limits:{stress:28776}, stressProfit:other === null ? null : 8958, stressRoi:other},
-  ]}]}, []).match(/<li id="sheet-pair".*?<\/li>/)[0];
-  const [visible] = row.split('<details class="sheet-facts">');
-  assert.equal(visible.split('title="ギリギリラインで買ったとき').length - 1, inView, `other plan ${other}%`);
-  assert.equal(row.split('title="ギリギリラインで買ったとき').length - 1, other === null ? 1 : 2, 'each profit is shown once');
+// The cap for online shops is folded, so buying online above it (still under the line) is said beside the price.
+for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [9500, 8000, false], [8500, null, false]]) {
+  const row = helpers.storeSheetHtml({rows:[{id:'net', name:'通販', buy, cap:9000, store:'店A',
+    plans:[{plan:'value', limits:{stress:9000, online}, buy, stressProfit:3000, stressRoi:30}]}]}, []).match(/<li id="sheet-net".*?<\/li>/)[0].split('<details')[0];
+  assert.equal(row.includes('（通販の上限 ¥8,000 超え）'), said, buy + ' / ' + online);
+  assert.equal(row.includes('（ライン超え）'), buy > 9000);
 }
+// The middle of today's rows is the yardstick for the efficiency.
+assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,
+  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の真ん中は年130%<\/p>/);
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},
