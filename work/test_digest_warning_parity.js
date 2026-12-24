@@ -125,7 +125,7 @@ assert.deepEqual(checkPublished(newList,{GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME
 // A new row template must use cardRowAttrs or deliberately identify its non-card output here.
 // The fixture independently checks which actual rows use each marker.
 const nonCardRows = [
-  'esc(group.names.join', // return timing by plan
+  'group.names.map(function(name,i)', // return timing by plan
   '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
   '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体',

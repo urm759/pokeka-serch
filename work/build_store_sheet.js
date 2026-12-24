@@ -154,6 +154,14 @@ function buyableNow(shopNow, plans, risks, previous, at) {
   return {plans: fits.map(p => p.plan), since: since || null, ...(since && at && Date.parse(at) - Date.parse(since) < DAY && {fresh: true})};
 }
 
+const cardImage = card => /^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card?.img || '') ? card.img : null;
+// Cards that left the sheet show the same picture as the rows on it (owner 2026-12-24).
+function withImages(root, rows) {
+  const wanted = new Set(rows.map(row => row.id)), images = new Map(), catalog = wanted.size ? read(root, 'data/pokemon-cards.json', []) : [];
+  for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) if (wanted.has(card?.id) && cardImage(card)) images.set(card.id, card.img);
+  return rows.map(({ img, ...row }) => images.has(row.id) ? { ...row, img: images.get(row.id) } : row);
+}
+
 function assemble(root, digest, profileLimits = new Map(), previousSheet, previousDate) {
   if (!digest?.profiles?.length) return null;
   const history = readHistory(root, 'work/market_stability_history.json')?.cards || {};
@@ -240,7 +248,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
   for (const card of Array.isArray(catalog) ? catalog : catalog?.cards || []) {
     if (!byId.has(card?.id)) continue;
     cards.set(card.id, card);
-    if (/^https:\/\/[a-z0-9.-]+\.r2\.dev\/[\w./-]+\.(webp|png|jpe?g)$/i.test(card.img || '')) images.set(card.id, card.img);
+    if (cardImage(card)) images.set(card.id, card.img);
   }
   const shopPrices = shopPriceLows.load(root);
   const rows = [...byId.values()].map(r => {
@@ -312,4 +320,4 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
     reachNote: `通販の値段がギリギリラインの+${REACH_PCT}%以内（約${Math.round(REACH_PCT / (100 + REACH_PCT) * 100)}%引きでギリギリラインに届く）のカードと、通販に在庫がないカードです。` };
 }
 
-module.exports = { build, assemble, buyableNow, missingCandidates, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };
+module.exports = { build, assemble, withImages, buyableNow, missingCandidates, CAUTION_RATIO, REACH_PCT, POP_SURGE_MIN_PCT, popSurgeComparison, popSurgeSignal, supplyGrowthComparison, psa9MarketWarnings };

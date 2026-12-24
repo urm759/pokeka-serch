@@ -385,6 +385,17 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
   const before = departures.earlier('/none', previous);
   assert.equal(before, previous.storeSheet.left);
   assert.deepEqual(departures.watched(previous, before).slice(-4), ['kept', 'pause', 'over', 'old'], 'cards that left earlier are worked out again');
+  // Owner 12-24「カードの画像ないけど」: a departed row carries the picture of the card, renewed at every build.
+  {
+    const os = require('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'left-img-'));
+    fs.mkdirSync(path.join(dir, 'data'));
+    fs.writeFileSync(path.join(dir, 'data/pokemon-cards.json'), JSON.stringify([{id: 'a', img: 'https://pub-x.r2.dev/img_snk/a.webp'}, {id: 'b', img: 'https://example.com/b.webp'}]));
+    assert.deepEqual(require('./build_store_sheet').withImages(dir, [{id: 'a', name: 'A'}, {id: 'b', name: 'B', img: 'old'}]),
+      [{id: 'a', name: 'A', img: 'https://pub-x.r2.dev/img_snk/a.webp'}, {id: 'b', name: 'B'}]);
+    fs.rmSync(dir, {recursive: true, force: true});
+    const shown = storeSheetHtml({rows: [{id: 'z', name: 'Z', plans: [], limits: {stress: 1000}}], left: [{id: 'a', name: 'A', at: ago(1), img: 'https://pub-x.r2.dev/img_snk/a.webp', plans: [{plan: 'value', label: 'バリュー', line: 9000, minimumBuy: 5000}]}]}, []);
+    assert.match(shown, /id="sheet-a"[^>]*><img class="sheet-img" src="https:\/\/pub-x\.r2\.dev\/img_snk\/a\.webp"/);
+  }
   const statuses = new Map([['value', {
     shop: status(), empty: status({price: null, store: null, soldOut: true}), line: status({line: 19000, price: 20000}),
     fall: status({line: null, psa10: 40000, blocked: ['検索期待利益未達', '検索ROI未達']}), listed: status({reasons: ['利益条件', 'みんトレ掲載PSA10出品数 上限超え']}),
