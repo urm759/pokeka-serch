@@ -1779,7 +1779,9 @@ function sheetLines(card) {
   try {
     const api = { state, cardEfficiency, purchasePsa9Ratio, purchaseExploration, threeLineLimits, dropGuardHolds };
     const challengeOnly = challengeMode() && cardSearchExclusions(card, {diagnostic: false}).length > 0;
-    value = model.checkedSheetLimits(api, card, model.minimumAtPrice(api, card, {skipUnset: true}), challengeOnly);
+    const atPrice = model.minimumAtPrice(api, card, {skipUnset: true});
+    value = model.checkedSheetLimits(api, card, atPrice, challengeOnly);
+    if (value?.stress > 0) value = { ...value, stressAnnual: atPrice(value.stress).search?.annual };
   } finally { efficiencyRenderPass = pass; }
   if (pass) {
     if (!sheetStressLines.has(pass)) sheetStressLines.set(pass, new WeakMap());
@@ -1797,7 +1799,7 @@ function readPublishedSheet(digest, now = Date.now()) {
   if (!(age >= 0 && age <= 48 * 3600000)) return null;
   return new Map((digest.storeSheet?.rows || []).map(row => [row.id, (row.plans || [])
     .filter(plan => plan.limits?.stress > 0)
-    .map(plan => ({ plan: plan.plan, label: plan.label, stress: plan.limits.stress, profit: plan.stressProfit, roi: plan.stressRoi }))
+    .map(plan => ({ plan: plan.plan, label: plan.label, stress: plan.limits.stress, profit: plan.stressProfit, roi: plan.stressRoi, annual: plan.stressAnnual }))
     .sort((a, b) => b.stress - a.stress)]).filter(([, plans]) => plans.length));
 }
 function publishedSheetPlans(card) {
@@ -1888,7 +1890,7 @@ function compactStatsHtml(card, view, efficiency = cardEfficiency(card)) {
   const guard = state.dropGuard === "off" ? null : dropGuardAssessment(card, view);
   const tolerance = guard?.tolerance == null ? "—" : guard.tolerance === 100
     ? (guard.buybackFloor ? "65%以上" : "試算範囲で黒字") : dropGuardToleranceText(guard.tolerance);
-  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason, publishedSheetPlans(card));
+  return cardComparisonHtml(card, view, efficiency.annual, rate, sheetStressLine(card), tolerance, efficiency.reason, publishedSheetPlans(card), sheetLines(card));
 }
 
 // Why 期待利益 is a dash, in plain words. The full reason stays in the detail section.
@@ -1931,7 +1933,7 @@ function profitAlternative(card, stress, reason, sheet = null) {
   const offer = card.currentStoreOffer, line = sheet ? null : at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
   const money = value => signedExpectedMoney(value).text;
   if (now) return { ...now, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}・1店だけの値段）で買った場合`
-    + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}` : "") };
+    + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}${lineAnnualText(line.annual)}` : "") };
   if (sheet) {
     const [best] = sheet;
     return Number.isFinite(best.profit) && Number.isFinite(best.roi) ? { price: best.stress, profit: best.profit, roi: best.roi, annual: sheetPlanAnnual(best), fromSheet: true,
@@ -1940,20 +1942,28 @@ function profitAlternative(card, stress, reason, sheet = null) {
   return line && { ...line, note: `期待利益は ギリギリライン ¥${fmt.format(line.price)} で買えた場合（48時間以内に在庫を確かめた店がない）` };
 }
 
+function lineAnnualText(annual) {
+  return Number.isFinite(annual) ? `・資金効率 年${Math.round(annual)}%` : "";
+}
+
 function sheetPlanAnnual(plan) {
+  if (Number.isFinite(plan.annual)) return plan.annual;
   const lock = psaPlanLockDays(availablePsaPlans().find(row => row.id === plan.plan));
   const days = lock > 0 ? lock + state.efficiencySaleDays + state.efficiencyPayoutDays : null;
   return days > 0 ? plan.roi * 365 / days : null;
 }
 
 // Names the plan of the digest's line next to the profit at that price; the profit above it is the page's own plan.
-function sheetPlanNote(sheet, other) {
+// On a link with conditions the page's own line is used, so 資金効率 can be compared with 早見表 (owner 12-24). Display only.
+function sheetPlanNote(sheet, other, line = null, boughtAt = null) {
+  if (!sheet) return !other && boughtAt > 0 && line?.stress > 0 && line.stress !== boughtAt && Number.isFinite(line.stressProfit)
+    ? `<p class="comparison-basis">ギリギリライン ¥${fmt.format(line.stress)} で買うと 期待利益 ${signedExpectedMoney(line.stressProfit).text}${lineAnnualText(line.stressAnnual)}</p>` : "";
   const plans = (sheet || []).filter(plan => Number.isFinite(plan.profit)).slice(other?.fromSheet ? 1 : 0);
   return plans.length ? `<p class="comparison-basis">日報のギリギリライン：${plans.map(plan =>
-    `${escapeHtml(plan.label)} ¥${fmt.format(plan.stress)} なら 期待利益 ${signedExpectedMoney(plan.profit).text}`).join("／")}</p>` : "";
+    `${escapeHtml(plan.label)} ¥${fmt.format(plan.stress)} なら 期待利益 ${signedExpectedMoney(plan.profit).text}${lineAnnualText(sheetPlanAnnual(plan))}`).join("／")}</p>` : "";
 }
 
-function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null, sheet = null) {
+function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason = null, sheet = null, line = null) {
   const percent = value => Number.isFinite(value) ? `${value.toFixed(1)}%` : null;
   const own = signedExpectedMoney(view?.economics?.expectedProfit);
   const other = own.className === "value-unavailable" ? profitAlternative(card, stress, reason, sheet) : null;
@@ -1979,7 +1989,7 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
     ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合${escapeHtml(planName)}</p>`
     : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason) + fleaGapNote(card, reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
-    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other)}`;
+    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other, line, profit.className === "value-unavailable" ? null : view?.purchasePrice)}`;
 }
 
 function compactCardName(card) {
