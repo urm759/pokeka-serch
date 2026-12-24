@@ -30,8 +30,10 @@ const page = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline
 const html = page.storeSheetHtml(built, digest.profiles), item = id => html.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0];
 assert.match(html, /id="storeSheetNow" type="button" aria-pressed="false">いま通販で買えるものだけ（2枚）</);
 assert.match(item('yes'), / data-buy-now>/); assert.doesNotMatch(item('over') + item('none'), /data-buy-now/);
-assert.match(item('yes'), /今の最安 ¥900 <a class="shop-link" href="https:\/\/www\.hareruya2\.com\/products\/1" target="_blank" rel="noopener">晴れる屋2<\/a>・<b>新しくライン以下<\/b>/);
-assert.match(item('over'), /<a class="shop-link" href="https:\/\/www\.c-labo-online\.jp\/product\/2"[^>]*>カードラボ<\/a>（ライン超え）/);
+assert.match(item('yes'), /<span class="within">✓ 今の最安 ¥900 <a class="shop-link" href="https:\/\/www\.hareruya2\.com\/products\/1" target="_blank" rel="noopener">晴れる屋2<\/a><\/span>・<b>新しくライン以下<\/b>/);
+assert.match(item('over'), /<a class="shop-link" href="https:\/\/www\.c-labo-online\.jp\/product\/2"[^>]*>カードラボ<\/a> <span class="need-off">あと\d+%引きで届く<\/span>/);
+// Owner 12-25: green only for a price that can be bought now, blue for the discount still needed; never both on one price.
+assert.doesNotMatch(item('yes') + item('none'), /need-off/); assert.doesNotMatch(item('over') + item('none'), /class="[^"]*within/);
 assert.doesNotMatch(item('bad'), /<a class="shop-link"|javascript:|新しくライン以下/);
 assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row => !row.buyNow) }, digest.profiles), /storeSheetNow/, 'no empty button');
 

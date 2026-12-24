@@ -617,7 +617,7 @@ const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', st
   buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597, stressProfit:13979, stressRoi:62.6}]};
 const zygardeHtml = helpers.storeSheetHtml({rows:[zygarde]}, []).match(/<li id="sheet-pk-78744".*?<\/li>/)[0];
 const [zygardeVisible, zygardeDetails] = zygardeHtml.split('<details class="sheet-facts">');
-assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ライン超え）<\/div>/);
+assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ <span class="need-off">あと\d+%引きで届く<\/span><\/div>/);
 assert.match(zygardeVisible, /¥16,500<\/strong><\/span> .*期待利益 <b>¥13,979<\/b><\/span>/);
 assert.doesNotMatch(zygardeVisible, /60\.5%|で買うと/);
 assert.match(zygardeDetails, /^<summary>.*<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
@@ -634,7 +634,7 @@ for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [950
   const row = helpers.storeSheetHtml({rows:[{id:'net', name:'通販', buy, cap:9000, store:'店A',
     plans:[{plan:'value', limits:{stress:9000, online}, buy, stressProfit:3000, stressRoi:30}]}]}, []).match(/<li id="sheet-net".*?<\/li>/)[0].split('<details')[0];
   assert.equal(row.includes('（通販の上限 ¥8,000 超え）'), said, buy + ' / ' + online);
-  assert.equal(row.includes('（ライン超え）'), buy > 9000);
+  assert.equal(row.includes('%引きで届く'), buy > 9000);
 }
 // The middle of today's rows is the yardstick for the efficiency.
 assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,
