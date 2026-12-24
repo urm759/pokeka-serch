@@ -1062,7 +1062,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
           causes:c.causes||r?.causes||[],narrow:r?.psa9Move?.narrow===true||r?.narrow===true||c.narrow===true});
       });
     });
-    if(gained.size||lost.size){
+    // Owner 12-24: cards that left the quick table without having been yesterday's candidates were in no list at all.
+    var unlisted=new Set((d.storeSheet?.missing||[]).map(function(c){return c.id;}));
+    var left=(d.storeSheet?.left||[]).filter(function(c){return !lost.has(c.id)&&!sheetRows.has(c.id)&&!unlisted.has(c.id);});
+    if(gained.size||lost.size||left.length){
       var departed=Array.from(lost.values()).map(function(entry){
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
         // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
@@ -1075,8 +1078,14 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         return {card:entry.card,name:headName(entry.card,entry.profile,'headline-lost'),
           more:planLabel(entry.card.id,plans)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'')};
       });
+      left.forEach(function(c){
+        var p=own.find(function(x){return x.id==='user-'+c.plan;})||own[0];
+        departed.push({card:c,name:p?headName(c,p,'headline-lost'):esc(shortName(c.name||c.id)),
+          more:(c.label?' <small>'+esc(c.label)+'</small>':'')+'（'+esc(c.why)+
+            (c.line>0?'・'+(c.minimumBuy>1?yen(c.minimumBuy)+'〜':'')+yen(c.line)+(c.minimumBuy>1?'':'以下')+'で買えるなら今も仕入れ対象':'')+'）'});
+      });
       // Owner 12-18: the headline is checked every day, so the day's changes are shown, not folded.
-      lines.push('<li><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+lost.size+'</b>'+
+      lines.push('<li><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+(lost.size+left.length)+'</b>'+
         changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</li>');
     }
     var warns=headlineWarnings(own);

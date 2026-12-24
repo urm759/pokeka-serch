@@ -50,7 +50,16 @@ function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
       offPct: Math.max(0, Math.ceil((1 - limits.stress / price) * 100)),
       psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
 }
-function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false) {
+function departureStatus(api, card, reasons, atPrice) {
+  const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
+  const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
+  const limits = checkedSheetLimits(api, card, atPrice, false), line = limits.stress > 0 ? limits.stress : null;
+  const blocked = line || !Number.isFinite(limits.minimumBuy) ? [] : atPrice(limits.minimumBuy).regularReasons;
+  return {line, minimumBuy: limits.minimumBuy, price: price > 0 ? price : null, store: inStock && offer.source || null,
+    ...(!inStock && {soldOut: true}), psa10: Number.isFinite(card.psa10) ? card.psa10 : null, reasons: reasons.map(String),
+    ...(blocked.length && {blocked: blocked.map(String)})};
+}
+function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeHoldings = false, sheetBefore = []) {
   const url = new URL(profile.url);
   url.searchParams.set('challenge', '1');
   const challengeUrl = url.href;
@@ -73,7 +82,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const priceRefresh = !shadow;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [], storeSheetStoreOnlys = [];
-  const warningPsa9Net = {}, supplyByCard = {};
+  const warningPsa9Net = {}, supplyByCard = {}, sheetStatus = {}, onSheet = new Set(sheetBefore);
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, costs: {saleFeeRate: api.state.saleFeeRate, saleExtraCost: api.state.saleExtraCost,
         buybackDeduction: api.state.buybackDeductionRate}, cards: {}, search: []} : null;
@@ -122,6 +131,8 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       // Without a buy line the card leaves the sheet; keep the unchecked line so the digest can say why.
       if (!(lines.stress > 0)) lines.uncheckedStress = api.threeLineLimits(c).stress ?? null;
     }
+    // For a card that was on the last quick table: what this condition says now, so a departure can be explained.
+    if (onSheet.has(c.id)) sheetStatus[c.id] = departureStatus(api, c, searchReasons.concat(listingReasons), atPrice);
     if (reasons.length && /^user-/.test(profile.id)) {
       const entry = storeSheetSingleSource(api, c, searchReasons, listingReasons, atPrice, options.now);
       if (entry) storeSheetSingleSources.push(entry);
@@ -186,7 +197,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const plan = {id: planId, available, calendarDays: servicePlan?.calendarDays ?? null,
     lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
-  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard,
+  return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard, sheetStatus,
     ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
@@ -198,12 +209,12 @@ function refreshTarget(reasons) {
   return !reasons.some(r => PRICE_WINDOW.test(r)) && (!reasons.length || reasons.some(r => NOT_CALCULABLE.test(r)));
 }
 
-function build(root, at, baseline, reportPrices) {
+function build(root, at, baseline, reportPrices, sheetBefore = []) {
   // Release each search's card graph before loading the next plan.
   const {profiles: definitions} = readInputs(root);
   const results = require('./parallel_workers').runAll(definitions.map(profile => ({args: [__filename], cwd: root,
     input: JSON.stringify({profile, at, before: baseline?.ids?.[profile.id] || [],
-      reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan')), includeHoldings: true}),
+      reportPrices: reportPrices?.get(new URL(profile.url).searchParams.get('psaPlan')), includeHoldings: true, sheetBefore}),
     maxBuffer: 16 * 1024 * 1024, timeout: 180000})), {cwd: root});
   return results.map((result, index) => {
     if (result.error || result.status !== 0) throw Error(`Digest profile ${definitions[index].id} failed: ${String(result.error?.message || result.stderr || result.status).slice(-1200)}`);
@@ -212,7 +223,7 @@ function build(root, at, baseline, reportPrices) {
 }
 
 if (require.main === module) {
-  const {profile, at, before, reportPrices, includeHoldings} = JSON.parse(fs.readFileSync(0, 'utf8'));
-  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings)));
+  const {profile, at, before, reportPrices, includeHoldings, sheetBefore} = JSON.parse(fs.readFileSync(0, 'utf8'));
+  process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings, sheetBefore)));
 }
 module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource, storeSheetStoreOnly};

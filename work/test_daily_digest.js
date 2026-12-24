@@ -529,6 +529,14 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> <span class="change-row">ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small><\/span><span class="change-row">ニンフィアVMAX CSR（12\/11まで載っていた） <small>プライオリティ<\/small><\/span><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> イーブイ <small>プライオリティ（バリューには前から）<\/small>/);
+  // Owner 12-24: a card that was only on the quick table is named in 外れた too, once, with the reason and the line that still holds.
+  const gone={id:'pk-38441',name:'ギラティナVSTAR UR',plan:'value',label:'バリュー',why:'安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）',line:21000,minimumBuy:17190};
+  const leftDigest={storeSheet:{rows:[],left:[gone,{id:'pk-1',name:'イーブイ',plan:'priority',label:'プライオリティ',why:'二重'}]}};
+  const leftHeadline=helpers.headlineHtml(leftDigest,own,new Map(),new Map());
+  assert.match(leftHeadline,/・外れた 2<\/b>/,'a candidate already in 外れた is not counted twice');
+  assert.match(leftHeadline,/ギラティナVSTAR UR.*<small>バリュー<\/small>（安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）・¥17,190〜¥21,000で買えるなら今も仕入れ対象）/);
+  assert.doesNotMatch(leftHeadline,/二重/);
+  assert.doesNotMatch(helpers.headlineHtml(leftDigest,own,new Map(),new Map([[gone.id,gone]])),/安い店がなくなった/,'back on the table');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
   const oneShop={id:'one-shop',name:'一店カード',buy:null,cap:null,limits:{stress:17000},singleSourceAdded:true,plans:[
     {plan:'value',label:'バリュー',from:['マイ条件'],limits:{stress:17000},singleSource:{source:'店A',price:16800,observedAt:'2026-12-21T23:31:58Z',soldOut:true}}]};

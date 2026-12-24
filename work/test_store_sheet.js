@@ -361,4 +361,32 @@ checkPublishedSheet(require('../data/daily-digest.json'));
 
 assert.match(page,/#img-zoom\{position:fixed/,'tap a card image to see it large');
 assert.match(page,/classList\.contains\('sheet-img'\)/);
+// Owner 12-24: every card that leaves the table is named for a day, with the reason.
+{
+  const {build: departures, KEEP_MS} = require('./sheet_departures');
+  const now = Date.parse('2026-12-23T20:33:00Z');
+  const row = (id, extra = {}, plan = {}) => ({id, name: 'カード' + id, psa10: 50000, plans: [{plan: 'value', label: 'バリュー', limits: {stress: 21000}, ...plan}], ...extra});
+  const previous = {storeSheet: {rows: [
+    row('shop', {}, {storeOnly: {price: 24800, source: 'カードラボ'}}), row('stay'), row('empty'), row('line'), row('fall'), row('listed'), row('gone'), row('rise'),
+  ], left: [{id: 'stay', name: '戻った', at: new Date(now - 3600000).toISOString(), why: 'x'},
+    {id: 'kept', name: '少し前', at: new Date(now - KEEP_MS + 60000).toISOString(), why: '前の理由'}, {id: 'old', name: '昨日', at: new Date(now - KEEP_MS).toISOString(), why: 'x'}]}};
+  const status = extra => ({line: 21000, minimumBuy: 17190, price: 30000, store: '晴れる屋2状態A', psa10: 50000, reasons: ['利益条件'], ...extra});
+  const statuses = new Map([['value', {
+    shop: status(), empty: status({price: null, store: null, soldOut: true}), line: status({line: 19000, price: 20000}),
+    fall: status({line: null, psa10: 40000, blocked: ['検索期待利益未達', '検索ROI未達']}), listed: status({reasons: ['利益条件', 'みんトレ掲載PSA10出品数 上限超え']}),
+    rise: status({line: null, psa10: 60000, blocked: ['下落に弱い（…）']}),
+  }]]);
+  const left = departures(previous, {rows: [{id: 'stay'}]}, statuses, now), of = id => left.find(x => x.id === id);
+  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'kept'], 'back on the table or older than a day: not listed');
+  assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: new Date(now).toISOString(), plan: 'value', label: 'バリュー',
+    why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', line: 21000, minimumBuy: 17190});
+  assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').line, 21000);
+  assert.equal(of('line').why, 'ギリギリラインが下がった（¥21,000 → ¥19,000）');
+  assert.equal(of('fall').why, '条件に届く買値がなくなった・利益が条件に届かない・PSA10 ¥50,000→¥40,000');
+  assert.equal(of('fall').line, undefined, 'no line means it is no longer a buying target');
+  assert.equal(of('listed').why, 'PSA10の出品が多すぎる'); assert.equal(of('listed').line, undefined, 'a reason of the card itself is not solved by a cheaper shop');
+  assert.equal(of('rise').why, '条件に届く買値がなくなった・値下がりに弱い', 'a rise is not a reason');
+  assert.equal(of('gone').why, 'カードの一覧か、このプランの判定にない'); assert.equal(of('kept').why, '前の理由');
+  assert.deepEqual(departures(null, {rows: []}, new Map(), now), []);
+}
 console.log('PASS store sheet: stricter cap, out-of-stock kept, PSA10 caution, display only');
