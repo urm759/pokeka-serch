@@ -589,4 +589,11 @@ function storeSheetPlanLimits(api, card) {
 }
 
 module.exports = { build, jstDate, markShinsokuPsa9, sellCautions, addWarningRegistry, addCeilingWatch, addLowAsks, digestPurchase, onlineEconomics, ownRateEconomics, storeSheetPlanLimits, minimumAtPrice, checkedSheetLimits };
-if (require.main === module) { const d = build(); console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length })))); }
+// --replay rewrites the digest at the instant it already records: new GemRate rates, same prices, same clock and same baseline.
+if (require.main === module) {
+  const root = path.join(__dirname, '..'), replay = process.argv.includes('--replay');
+  const now = replay ? Date.parse(readJson(path.join(root, 'data/daily-digest.json'), {}).generatedAt) : Date.now();
+  if (!Number.isFinite(now)) throw new Error('daily digest: no recorded instant to replay');
+  const d = build(root, now);
+  console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length }))));
+}
