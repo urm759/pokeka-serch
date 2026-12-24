@@ -7,6 +7,7 @@ const { SHOPS } = require('./update_shop_buybacks');
 const { unpack } = require('./audit_completion_outcomes');
 const { withExpansion } = require('./gemrate-collector-extension/core');
 const { classify } = require('./gemrate_candidate_coverage');
+const pokecha = require('./update_pokecha_psa10');
 
 const FILE = 'data/progress-watch.json';
 const HOUR = 3600000;
@@ -195,6 +196,7 @@ function evaluate(input, now, initialGemrateAt) {
     dailyIndex: dailyIndex(input.trend),
     newCardLinks: newCardLinks(input.links || [], input.coverage, now),
     deadShopLinks: deadShopLinks(input.shopLinks || {}, now),
+    pokecha: pokecha.watch(input.pokecha, now),
     pagesPublication: publication(input.receipts, input.proof, now),
   } };
 }
@@ -207,6 +209,7 @@ const LABELS = {
   sourcePayload: 'みんトレ：48時間以上、中身が変わらないか確認できていない',
   dailyIndex: '日報の相場指数：比べられるのに出ていない',
   deadShopLinks: '店の商品ページ：リンク切れが直らずたまっている',
+  pokecha: 'ポケチャ（PSA10 の値段の控え・計算には使っていない）：記録が止まっている',
 };
 // Every item judged "stopped" becomes an alert, including items added later without a label.
 // A shop that already has its own detailed hold alert is not listed twice.
@@ -243,7 +246,7 @@ function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGem
     shops: read('data/shop-buyback-summary.json')?.shops, permissions: read('work/buyback-source-permissions.json')?.sources,
     source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
-    proof: read('data/effective-price-cadence.json'),
+    proof: read('data/effective-price-cadence.json'), pokecha: read(pokecha.FILE),
     shopLinks: { cards: read('data/pokemon-cards.json'), waits: read('work/candidate-shop-refresh.json')?.checkpoints,
       relink: read('data/state-a-url-discovery.json')?.relink, camp: read('work/torecacamp_catalog.json') },
   }, now, initialGemrateAt);

@@ -10,6 +10,8 @@ function pages(id) {
   if (id === 'cardshop151-store') return ['https://cardshop151.com/api/items'];
   // Checked 2026-12-23: robots.txt is 404 and the page states no restriction. One public page, read only.
   if (id === 'avereel-mail') return [require('./avereel').URL];
+  // Checked 2026-12-24: no robots.txt (every address answers with the page itself) and no stated restriction. One page.
+  if (id === 'pokecha') return ['https://pokechafarm.com/'];
   if (id === 'cardlabo') {
     const groups = [2727,1685,2342,2309,1504,1686,2855,2376,2375,1775,2200,1776,2264];
     const url = group => 'https://www.c-labo-online.jp/product-group/' + group + '/0/photo?num=120&available=1&sort=price-desc&Submit=1';
@@ -32,7 +34,7 @@ async function claim(id, now, env = process.env, request = fetch) {
 
 async function readPages(id, consume, {fetchImpl = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = Date.now} = {}) {
-  const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1, 'avereel-mail':1}[id];
+  const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1, 'avereel-mail':1, pokecha:1}[id];
   if (urls.length > limit) throw Error('ページ上限超過');
   const startDay = day(now());
   for (const [i, url] of urls.entries()) {
