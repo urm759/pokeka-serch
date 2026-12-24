@@ -1494,7 +1494,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var foldedEconomics=planDisplay.map(function(p){return p.folded;}).join('');
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
-      var img=x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
+      var img=sheetImg(x);
       var facts='<span class="sheet-psa10">PSA10 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
       var details=plans.map(function(p){return foldedLimits(p,multi&&p.label?esc(p.label):'');}).join('')+low30.folded+singleSourceFold(x.singleSource||plans.map(function(p){return p.singleSource;}).find(Boolean))+foldedEconomics;
@@ -1512,13 +1512,16 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         plans.some(function(p){return p.stressProfit<0||overDeclared(p);});
       return {html:html,folded:folded,risk:!!hasRisk};
     }
+    function sheetImg(x){
+      return x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
+    }
     // Owner 12-24: real shops reprice every few months, so a card that left the sheet only because of today's online price
     // stays here with its line worked out again in every digest. Never folded: these are chances to buy.
     function leftItem(x){
       var plans=x.plans,multi=plans.length>1,profile=ownerProfiles.get(plans[0].plan),name=shortName(x.name),since=new Date(Date.parse(x.at)+9*3600000).toISOString();
       var few=fewMarks(cardWarningsHtml(x,plans.map(function(p){return {buy:p.line,label:p.label,psa9Loss:p.psa9Loss};}),true),multi?1:2);
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
-      return '<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs('store-left',x.id)+' data-name="'+esc(search)+'"><div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||plans[0].plan)+
+      return '<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs('store-left',x.id)+' data-name="'+esc(search)+'">'+sheetImg(x)+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||plans[0].plan)+
         '<span class="sheet-name">'+nameHtml(x,profile)+'</span>'+(few.marks?'<span class="sheet-badges">'+few.marks+'</span>':'')+'</div>'+few.notes+lowAskHtml(x.id)+
         plans.map(function(p){return '<div class="sheet-lines"><strong class="chip '+planClass(p)+'">'+esc(p.label)+'</strong> <span class="sheet-stress">ギリギリライン <strong>'+yen(p.line)+'</strong></span> '+lineProfitHtml(p.profit,p.annual)+'</div>';}).join('')+
         '<div class="sheet-lines sheet-now sheet-over-line">'+(x.price>0?(x.soldOut?'通販は売り切れ・参考 ':'今の最安 ')+yen(x.price)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):'')+(plans.every(function(p){return x.price<p.minimumBuy;})?'（下限 '+yen(plans[0].minimumBuy)+' 未満）':''):'通販に在庫なし')+
@@ -2157,7 +2160,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       background.map(function(s){return s[2];}).join('')+notes+'</details>';
     if(document.getElementById('checked-list')){
       checkStamp=d.generatedAt;
-      checkPhotos=new Map((d.storeSheet?.rows||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
+      checkPhotos=new Map((d.storeSheet?.rows||[]).concat(d.storeSheet?.left||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
       checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
         var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress,profit:p.stressProfit,annual:p.stressAnnual,
           loss:largeLoss({psa9LossWarning:p.psa9LossWarning,psa9Loss:(p.singleSource||p.storeOnly)?.psa9Loss})};}):[{label:'',stress:x.limits?.stress}];
