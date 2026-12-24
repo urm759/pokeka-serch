@@ -709,8 +709,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return plannedProfiles(profiles).slice().sort(function(a,b){
       return Number(b.id==='user-value')-Number(a.id==='user-value');
     }).map(function(p){
-      var sale=addDays(date,p.plan.lockDays);
-      return {name:planName(p),returned:junLabel(jun(addDays(date,p.plan.calendarDays ?? p.plan.lockDays-7))),
+      var sale=addDays(date,p.plan.lockDays),days=p.plan.calendarDays ?? p.plan.lockDays-7;
+      return {name:planName(p),days:days,returned:junLabel(jun(addDays(date,days))),
         start:junLabel(jun(sale)),window:saleWindow(sale),good:seasonal(sale),outlook:outlookFor(d.marketOutlook,sale)};
     });
   }
@@ -718,8 +718,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var groups=new Map();
     rows.forEach(function(r){
       var key=keyFor(r),group=groups.get(key);
-      if(group)group.names.push(r.name);
-      else groups.set(key,{row:r,names:[r.name]});
+      if(group){group.names.push(r.name);group.days.push(r.days);}
+      else groups.set(key,{row:r,names:[r.name],days:[r.days]});
     });
     return Array.from(groups.values());
   }
@@ -728,7 +728,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var groups=groupReturnRows(rows,function(r){return JSON.stringify([r.returned,r.window,r.good,r.outlook]);});
     return '<section id="return-season"><h2>プランごとの返却予定</h2>'+backToToc()+'<ul>'+groups.map(function(group){
       var r=group.row;
-      return '<li><div class="name">'+esc(group.names.join('・'))+'</div><div class="row"><span>返却 <b>'+r.returned+'</b></span><span>売り出し <b>'+r.window+
+      return '<li><div class="name">'+group.names.map(function(name,i){return esc(name)+'<small>（納期 約'+group.days[i]+'日）</small>';}).join('・')+'</div><div class="row"><span>返却 <b>'+r.returned+'</b></span><span>売り出し <b>'+r.window+
         '</b></span><span class="chip '+(r.good?'good':'muted')+'">'+(r.good?'上がりやすい時期':'ふつうの時期')+'</span>'+
         (r.outlook?'<span class="chip muted">外の見通し（仮）'+esc(r.outlook)+'</span>':'')+'</div></li>';
     }).join('')+'</ul></section>';
