@@ -1906,6 +1906,12 @@ function profitGapText(reason) {
   return found.length ? found.join("・") : text.split("／")[0] || "計算の材料が足りない";
 }
 
+// Two buyback shops are missing and フリマ was not taken instead: say why, so the dash does not look like a fault.
+function fleaGapNote(card, reason) {
+  const flea = /買取出口データ不足/.test(reason || "") ? marketplaceFallbackState(card) : null;
+  return flea?.reason ? `（${fleaGapText(flea.reason)}）` : "";
+}
+
 // Owner 12-24: when only the purchase price is missing, show the profit at 今の最安 (any shop with stock) or, without one,
 // at ギリギリライン, and say which. Display only: the calculation, sorting, filters and verdicts still have no profit.
 const PURCHASE_PRICE_GAPS = /独立2店舗|1元以下|古値・日時不明|素体参考中央値未取得/;
@@ -1972,7 +1978,7 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
   const basis = other ? `<p class="comparison-basis">${escapeHtml(other.note + planName)}</p>`
     : profit.className !== "value-unavailable" && view.purchasePrice > 0
     ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合${escapeHtml(planName)}</p>`
-    : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason))}</p>` : "";
+    : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason) + fleaGapNote(card, reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
     `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other)}`;
 }
@@ -5797,14 +5803,44 @@ function renderMedianEfficiencyEvidence(panel,card) {
   const money=n=>Number.isFinite(n)?'¥'+fmt.format(n):'未取得';
   panel.querySelector('div').innerHTML=`<small>採用${e.count}元／独立店舗${e.independent}／内訳未確認${e.unknown}。価格幅 ${money(e.min)}〜${money(e.max)}。同一店舗/転載を重複加算せず、古値を最新扱いしません。販売価格と成約相場は別です。<br>${[...e.rows,...(e.omitted || [])].map(r=>escapeHtml(`${r.source} ${money(r.price)}／${r.kind || r.reason}／個別確認${cardDate(r.observedAt)}／${r.fresh?'48時間内・採用根拠':'不採用・履歴保持'}／${r.origin || '内訳未確認'}`)).join('<br>')}<br>${escapeHtml(row.scenario)}／${escapeHtml(row.exitLabel || '未取得')}／${escapeHtml(row.reason || '参考試算')}。選択した買値の効率だけを検索・順位へ採用。購入GOとは別。</small>`;
 }
-function periodEfficiencyPanel(card,now=Date.now(),compact=false) {
+// Owner 12-24: the four periods follow the profit drawn at the top of the card. When the card has a profit but no period can be
+// worked out, they use the same price (今の最安 or ギリギリライン) and the same switch to フリマ, with the same two gates.
+// Display only: the 観測平均 scenarios used by search and sorting still go through cardEfficiency.
+function periodEfficiencyRows(card,now=Date.now()) {
   const rows=explorationMetrics.observationPeriods.map(days=>cardEfficiency(card,now,state.purchaseMode,'obs'+days));
+  if(rows.some(row=>Number.isFinite(row.annual)))return {rows,note:null};
+  const main=cardEfficiency(card,now,state.purchaseMode,'current');
+  const other=Number.isFinite(main.profit)?null:profitAlternative(card,sheetStressLine(card),main.reason,publishedSheetPlans(card));
+  const price=other?.price??(Number.isFinite(main.profit)?main.purchasePrice:null);
+  if(!(price>0))return {rows,note:null,gap:profitGapText(main.reason)};
+  const view=currentMarketView(card,true),flea=view.marketplaceFallback?{active:true}:marketplaceFallbackState(card,null);
+  const settings={feeRate:state.saleFeeRate,extra:state.saleExtraCost,deduction:state.buybackDeductionRate,travel:state.storeTravelCost,mode:state.buybackStoreMode,selected:state.selectedBuybackStores||[]};
+  const at=policy=>explorationMetrics.observationPeriods.map((days,i)=>{
+    const average=explorationMetrics.meanEfficiencyEconomics(state.psa10PeriodSummary,state.buybackObservationSummary,card,view,days,policy,settings,now);
+    const usable=!average.reasons.length;
+    return {...rows[i],...explorationMetrics.efficiency(usable?average:null,price,state.fee,state.saleExtraCost+(average.travelCost||0),state.lockDays,state.efficiencySaleDays,state.efficiencyPayoutDays),
+      purchasePrice:price,basis:other?'期待利益と同じ買値':main.basis,exitLabel:average.exitLabel,observation:average.observed,warnings:average.warnings||[],
+      reason:usable?null:average.reasons.join('／'),calculationState:usable?'reference':'unavailable'};
+  });
+  const own=view.marketplaceFallback?[]:at(state.exitPolicy);
+  if(own.some(row=>Number.isFinite(row.annual)))return {rows:own,note:null};
+  const market=flea.active?at('marketplace'):[];
+  if(market.some(row=>Number.isFinite(row.annual)))return {rows:market,note:'買取店の平均が足りないため、フリマで売った場合'};
+  return {rows:own.length?own:market,note:null,gap:[...new Set((own.length?own:market).map(row=>explorationMetrics.efficiencyUnavailableLabel(row)))].join('・')+(flea.reason?'・'+fleaGapText(flea.reason):'')};
+}
+function fleaGapText(reason) {
+  return /5%超高い/.test(reason||'')?'フリマの相場も今の最安出品より5%超高く使えない':/件未満/.test(reason||'')?'フリマの取引も月5件未満で使えない':'フリマの相場も足りない';
+}
+function periodEfficiencyPanel(card,now=Date.now(),compact=false) {
+  const {rows,note,gap}=periodEfficiencyRows(card,now);
   const summary=explorationMetrics.periodEfficiencyAverage(rows);
   const rate=n=>Number.isFinite(n)?n.toFixed(2)+'%':'算出不可';
   const unavailable=rows.filter(r=>!Number.isFinite(r.annual));
   const causes=[...new Set(unavailable.map(r=>explorationMetrics.efficiencyUnavailableLabel(r)))];
   const shortReason=causes.length?`<small class="reference-warning">算出不可：${escapeHtml(causes.join('／'))}</small>`:'';
   if(compact)return `<section class="period-efficiency compact-periods"><div class="period-efficiency-heading"><strong>4期間の資金効率・参考平均</strong><b class="${numericTone(summary.annual)}" data-period-efficiency-mean="${summary.annual??''}">${rate(summary.annual)}</b><span>採用${summary.adopted}/4${summary.reference?'・参考':''}</span></div>${shortReason}<div class="period-efficiency-values">${rows.map((r,i)=>`<div><span>${explorationMetrics.observationPeriods[i]}日 <b class="${numericTone(r.annual)}">${rate(r.annual)}</b></span><small>${r.observation?.count??'未取得'}/${explorationMetrics.observationPeriods[i]}日${r.calculationState==='reference'?'・参考':''}／最終${escapeHtml(r.observation?.latest||'未取得')}</small></div>`).join('')}</div></section>`;
+  // Nothing to show for any period: one plain reason instead of the same reason four times.
+  if(gap&&!summary.adopted)return `<section class="period-efficiency" data-period-efficiency="${escapeHtml(card.id)}"><div class="period-efficiency-heading"><strong>4期間の資金効率・参考平均</strong><b data-period-efficiency-mean="">—</b><span>採用0/${summary.total}期間</span></div><small>出ない理由：${escapeHtml(gap)}</small></section>`;
   const values=rows.map((e,i)=>{
     const days=explorationMetrics.observationPeriods[i],o=e.observation;
     const count=o?.count,missing=Number.isInteger(count)?days-count:null;
@@ -5813,14 +5849,14 @@ function periodEfficiencyPanel(card,now=Date.now(),compact=false) {
   }).join('');
   const first=rows.find(e=>Number.isFinite(e.annual))||rows[0];
   const optimistic=rows.some(e=>e.warnings.some(w=>w.includes('楽観的')));
-  return `<section class="period-efficiency" data-period-efficiency="${escapeHtml(card.id)}"><div class="period-efficiency-heading"><strong>4期間の資金効率・参考平均</strong><b class="${numericTone(summary.annual)}" data-period-efficiency-mean="${summary.annual??''}">${rate(summary.annual)}</b><span>採用${summary.adopted}/${summary.total}期間${summary.reference?'・観測不足を含む参考':''}</span></div><div class="period-efficiency-values">${values}</div><small>${escapeHtml(first.basis)} ${Number.isFinite(first.purchasePrice)?'¥'+fmt.format(first.purchasePrice):'未取得'} / 返却・売却・入金待ち計${first.days??'未取得'}日 / 同じ費用・想定10率・出口方針。PSA10だけ期間別平均、非10は現在国内PSA9仮置き・PSA8以下未評価。期間は重複し、4つの独立予測や返却時利益の平均ではありません。表示専用・検索条件/GOへ反映しません。${optimistic?'平均が現在価格より高い期間あり：下落局面で楽観化する可能性。平均回帰・将来売価の保証なし。':''}</small></section>`;
+  return `<section class="period-efficiency" data-period-efficiency="${escapeHtml(card.id)}"><div class="period-efficiency-heading"><strong>4期間の資金効率・参考平均</strong><b class="${numericTone(summary.annual)}" data-period-efficiency-mean="${summary.annual??''}">${rate(summary.annual)}</b><span>採用${summary.adopted}/${summary.total}期間${summary.reference?'・観測不足を含む参考':''}</span></div><div class="period-efficiency-values">${values}</div><small>${note?escapeHtml(note)+'。':''}${escapeHtml(first.basis)} ${Number.isFinite(first.purchasePrice)?'¥'+fmt.format(first.purchasePrice):'未取得'} / 返却・売却・入金待ち計${first.days??'未取得'}日 / 同じ費用・想定10率・出口方針。PSA10だけ期間別平均、非10は現在国内PSA9仮置き・PSA8以下未評価。期間は重複し、4つの独立予測や返却時利益の平均ではありません。表示専用・検索条件/GOへ反映しません。${optimistic?'平均が現在価格より高い期間あり：下落局面で楽観化する可能性。平均回帰・将来売価の保証なし。':''}</small></section>`;
 }
 function renderEfficiencyComparison(panel, card) {
   const now = Date.now();
   const main = searchProfitView(card);
-  const selected = cardEfficiency(card, now);
+  const selected = cardEfficiency(card, now), periods = periodEfficiencyRows(card, now).rows;
   const rows = ['current', 'obs7', 'obs30', 'obs75', 'obs200'].map(scenario => {
-    const e = cardEfficiency(card, now, state.purchaseMode, scenario);
+    const e = scenario === 'current' ? cardEfficiency(card, now, state.purchaseMode, scenario) : periods[explorationMetrics.observationPeriods.indexOf(Number(scenario.slice(3)))];
     const same = e.scenario === selected.scenario && e.roi === main.economics?.expectedRoi;
     const annualText = scenario === 'current' && e.annual !== selected.annual ? `<small>年換算 ${cardPercent(e.annual)}</small>` : '';
     return `<tr><th>${escapeHtml(e.scenario)}</th><td>${escapeHtml(e.exitLabel)}</td><td>${same ? "上の期待利益率" : cardPercent(e.roi)}${annualText}</td><td>${escapeHtml(e.reason || (e.calculationState === 'reference' ? '参考・根拠不足' : '仮定'))}</td></tr>`;
