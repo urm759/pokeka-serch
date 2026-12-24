@@ -77,6 +77,9 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 #holdings :is(input[type=search],select,textarea){width:100%}#holdings input[type=number]{width:8em}
 #holdings textarea{display:block;min-height:5em;margin:4px 0}#holdings .row{align-items:center}
 .chip.muted{background:var(--line);color:var(--muted);font-weight:400}.store-sheet .sheet-stress{white-space:nowrap}.store-sheet .shop-link{display:inline-block;padding:3px 0}.store-sheet .sheet-low30{color:var(--muted);font-size:13px}.chip.store-only{background:none;color:var(--text);outline:1px solid var(--text);outline-offset:-1px}
+    /* Owner 12-25: within the line = green with ✓, still needs a discount = blue. The same two colours on every row. */
+    .chip.store-only.within{background:var(--good-bg);color:var(--up);outline-color:currentColor}.chip.store-only.need-off{background:var(--key-bg);color:var(--accent);outline-color:currentColor}
+    .sheet-now :is(.within,.need-off){padding:1px 5px;border-radius:4px;font-weight:700;-webkit-box-decoration-break:clone;box-decoration-break:clone}.sheet-now .within{background:var(--good-bg);color:var(--up)}.sheet-now .need-off{background:var(--key-bg);color:var(--accent);white-space:nowrap}
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase{margin:0}
@@ -1180,7 +1183,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
         (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
     }
-    function planLines(p,limits,label,planLabel,store,shopNow,fresh){
+    function planLines(p,limits,label,planLabel,store,shopNow,buyNow){
+      var buyable=!!buyNow?.plans.includes(p.plan),fresh=buyable&&buyNow.fresh;
       store=p.store||store;
       if(p.storeOnly)store=p.storeOnly.source;
       var nowPrice=p.storeOnly?p.storeOnly.price:p.buy;
@@ -1194,7 +1198,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var overLine=price&&Number.isFinite(limits.stress)&&nowPrice>limits.stress;
       // Under the line but over the online cap: the cap itself is folded, so the danger is said here.
       var overOnline=price&&!overLine&&!p.storeOnly?.soldOut&&Number.isFinite(limits.online)&&nowPrice>limits.online;
-      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+priceHtml+(overLine?'（ライン超え）':overOnline?'（通販の上限 '+yen(limits.online)+' 超え）':fresh?'・<b>新しくライン以下</b>':'')+'</div>':'';
+      // Rows marked 店で安ければ already say the distance in their mark.
+      var offPct=overLine&&!p.storeOnly?Math.ceil((1-limits.stress/nowPrice)*100):0;
+      if(buyable&&price&&!overLine)priceHtml='<span class="within">✓ '+priceHtml+'</span>';
+      var now=price?'<div class="sheet-lines sheet-now'+(overLine?' sheet-over-line':'')+'">'+priceHtml+(overLine?offPct?' <span class="need-off">あと'+offPct+'%引きで届く</span>':'（ライン超え）':overOnline?'（通販の上限 '+yen(limits.online)+' 超え）':fresh?'・<b>新しくライン以下</b>':'')+'</div>':'';
       return {
         visible:'<div class="sheet-lines">'+label+'<span class="sheet-stress">ギリギリライン <strong>'+yen(limits.stress)+'</strong></span> '+stressProfitHtml(p)+'</div>'+now,
         folded:economics?(planLabel?'<div class="sheet-lines">'+planLabel+'</div>':'')+economics:'',
@@ -1215,7 +1222,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     }
     function singleSourceFold(e){return e?'<div class="sheet-lines">手がかりの店 '+esc(e.source+' '+yen(e.price)+'（'+jst(e.observedAt)+(e.soldOut?'・売り切れ':'')+'）')+'</div>':'';}
     // Not a warning: it says how this row differs from a candidate, so it is always shown next to the plan.
-    function storeOnlyChip(e){return e?'<span class="chip store-only" title="通販の値段で判定すると条件に届かないので候補には数えません。店でラインまで安ければ条件を満たします">店で安ければ・'+(e.offPct>0?'あと'+e.offPct+'%引き':'最安の店なら届く')+'</span>':'';}
+    function storeOnlyChip(e){var within=e&&!e.offPct&&!e.soldOut;return e?'<span class="chip store-only'+(within?' within':e.offPct>0?' need-off':'')+'" title="通販の値段で判定すると条件に届かないので候補には数えません。店でラインまで安ければ条件を満たします">'+(within?'✓ 最安の店なら届く':'店で安ければ・'+(e.offPct>0?'あと'+e.offPct+'%引き':'参考の値段なら届く'))+'</span>':'';}
     function item(x){
       var outOfStock=x.cap>0&&x.buy==null;
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'';
@@ -1273,7 +1280,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var planDisplay=(plans.length?plans:[x]).map(function(p){
         var planLabel=labels.get(p.plan)||'';
         var label=multi?'<strong class="chip '+planClass(p)+'">'+planLabel+'</strong> '+storeOnlyChip(p.storeOnly)+[overDeclared(p),singleSourceChip(p.singleSource)].filter(Boolean).map(function(h){return plainMark(h)+' ';}).join(''):'';
-        return planLines(p,p.limits||limits,label,planLabel,x.store,x.shopNow,x.buyNow?.fresh&&x.buyNow.plans.includes(p.plan));
+        return planLines(p,p.limits||limits,label,planLabel,x.store,x.shopNow,x.buyNow);
       });
       var lines=planDisplay.map(function(p){return p.visible;}).join('')+low30.visible;
       var foldedEconomics=planDisplay.map(function(p){return p.folded;}).join('');
