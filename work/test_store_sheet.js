@@ -406,6 +406,11 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
   assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause'], 'back on the table, closed too long or too old: not listed');
   assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: ago(0), plan: 'value', label: 'バリュー',
     why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', plans: [{plan: 'value', label: 'バリュー', line: 21000, minimumBuy: 17190}], price: 30000, store: '晴れる屋2状態A'});
+  {
+    const was = departures.build({storeSheet: {rows: [{...row('w'), plans: [{plan: 'value', stressAnnual: 80}, {plan: 'priority', stressAnnual: 95.5}]}]}}, {rows: []}, statuses, now);
+    assert.equal(was[0].was, 95.5);
+    assert.equal(departures.build({storeSheet: {rows: [], left: was}}, {rows: []}, statuses, now, was)[0].was, 95.5, 'kept for the headline order');
+  }
   assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').price, undefined);
   assert.equal(of('line').why, 'ギリギリラインが下がった（¥21,000 → ¥19,000）');
   assert.equal(of('cheap').why, '今の値段が対象買値の下限より安い（晴れる屋2 ¥12,000・下限 ¥17,190）');

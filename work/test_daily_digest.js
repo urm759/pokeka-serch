@@ -530,11 +530,11 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> <span class="change-row">ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small><\/span><span class="change-row">ニンフィアVMAX CSR（12\/11まで載っていた） <small>プライオリティ<\/small><\/span><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> イーブイ <small>プライオリティ（バリューには前から）<\/small>/);
-  // Owner 12-24: a card that was only on the quick table is named in 外れた too, once, with the reason and the line that still holds.
+  // Owner 12-24: a card that was only on the quick table is named too, once, with the reason and the line that still holds.
   const gone={id:'pk-38441',name:'ギラティナVSTAR UR',plan:'value',label:'バリュー',why:'安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）',plans:[{plan:'value',label:'バリュー',line:21000,minimumBuy:17190}]};
   const leftDigest={storeSheet:{rows:[],left:[gone,{id:'pk-1',name:'イーブイ',plan:'priority',label:'プライオリティ',why:'二重'}]}};
   const leftHeadline=helpers.headlineHtml(leftDigest,own,new Map(),new Map());
-  assert.match(leftHeadline,/・外れた 2<\/b>/,'a candidate already in 外れた is not counted twice');
+  assert.match(leftHeadline,/・外れた 1<\/b>.*<summary><b>店で安ければ買える 1枚<\/b><\/summary>/,'one card counts once; still a target at its line is not 外れた');
   assert.match(leftHeadline,/ギラティナVSTAR UR.*<small>バリュー<\/small>（安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）・¥17,190〜¥21,000で買えるなら今も仕入れ対象）/);
   assert.doesNotMatch(leftHeadline,/二重/);
   assert.doesNotMatch(helpers.headlineHtml(leftDigest,own,new Map(),new Map([[gone.id,gone]])),/安い店がなくなった/,'back on the table');
@@ -553,13 +553,16 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     const five=['1','2','3','4','5'].map(id=>({id,name:'候補'+id})),fresh=view({gained:five},{joined:[{id:'n1',at}]});
     for(const c of five)assert.ok(front(fresh).includes(c.name),'a buying chance is never folded');
     assert.doesNotMatch(front(fresh),/入荷n1/);assert.match(fresh,/✓ 新しく入った 6枚<\/b>.*<summary>ほか 1枚を見る<\/summary>.*入荷n1/);
-    // Of more than three departures: the best 資金効率 first, only cards still worth buying at a shop; the rest and the reasons are folded.
-    const goneAt=(id,annual)=>({id,name:'店用'+id,at,plan:'value',label:'バリュー',why:'理由'+id,...(annual&&{plans:[{plan:'value',label:'バリュー',line:9000,minimumBuy:1,annual}]})});
-    const out=view({lost:five.slice(0,2)},{left:[goneAt('a',90),goneAt('b'),goneAt('c',144.2),goneAt('d',120),goneAt('e',100)]});
-    assert.match(front(out).replace(/<\/?(span|a)\b[^>]*>/g,''),/✗ 外れた 7枚<\/b> <small>店でまだ買える上位3枚<\/small> 店用c <small>年144%<\/small>、店用d <small>年120%<\/small>、店用e <small>年100%<\/small><\/div>/);
-    assert.match(out,/<summary>理由とほか 4枚を見る<\/summary>.*理由c.*理由d.*理由e.*理由a.*候補1.*候補2.*理由b/);
-    const closed=view({lost:five});
-    assert.doesNotMatch(front(closed),/候補\d|上位/);assert.match(closed,/<summary><b>✗ 外れた 5枚<\/b><\/summary>.*候補1.*候補5/);
+    // 外れた = do not buy any more: the best 資金効率 before leaving first. A card still worth buying at a shop is apart, on one folded line.
+    const goneAt=(id,extra)=>({id,name:'店用'+id,at,plan:'value',label:'バリュー',why:'理由'+id,...extra}),shop=annual=>({was:500,plans:[{plan:'value',label:'バリュー',line:9000,minimumBuy:1,annual}]});
+    const out=view({lost:[...five.slice(0,1),{id:'n1',name:'表に残る'}]},{left:[goneAt('a',{was:90}),goneAt('b'),goneAt('c',{was:144.2}),goneAt('d',{was:120}),goneAt('e',shop(100)),goneAt('f',shop(130))]});
+    const plain=html=>html.replace(/<\/?(span|a)\b[^>]*>/g,'');
+    assert.match(out,/・外れた 5<\/b>/);
+    assert.match(plain(front(out)),/✗ 外れた 5枚<\/b> <small>外れる前の資金効率が高い順<\/small> 店用c <small>年144%<\/small>、店用d <small>年120%<\/small>、店用a <small>年90%<\/small><\/div>/);
+    assert.match(out,/<summary>理由とほか 2枚を見る<\/summary>.*理由c.*理由d.*理由a.*候補1.*理由b.*<summary><b>店で安ければ買える 3枚<\/b><\/summary>.*理由f.*理由e.*表に残る/);
+    assert.doesNotMatch(front(out),/店で安ければ買える|店用[ef]|表に残る/);
+    const unknown=view({lost:five});
+    assert.equal((plain(front(unknown)).match(/候補\d/g)||[]).length,3,'no saved figure: still three names');assert.doesNotMatch(front(unknown),/資金効率|NaN|年/);
     assert.match(arrivals([{id:'n1',at}],new Map([['n1',new Map([['user-value',{card:row('n1'),profile:seen}]])]])),/<li><b>追加 1・外れた 0<\/b>/,'a new candidate is not counted twice');
   }
   // Owner 12-24: real shops reprice every few months, so a card whose line still holds stays listed for the shops.
@@ -581,7 +584,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     {plan:'value',label:'バリュー',from:['マイ条件'],limits:{stress:17000},singleSource:{source:'店A',price:16800,observedAt:'2026-12-21T23:31:58Z',soldOut:true}}]};
   const left=id=>[{id,name:'マイ条件',candidates:[],lost:[{id:'one-shop',name:'一店カード',reasons:['根拠','利益条件']}]}];
   const leftLine=(id,rows)=>helpers.headlineHtml({},left(id),new Map(),new Map(rows.map(r=>[r.id,r])));
-  assert.match(leftLine('user-value',[oneShop]),/✗ 外れた<\/b>.*（値段の手がかりが1店だけになった・早見表には参考で残る）/);
+  assert.match(leftLine('user-value',[oneShop]),/・外れた 0<\/b>.*店で安ければ買える 1枚<\/b>.*（値段の手がかりが1店だけになった・早見表には参考で残る）/);
   assert.match(leftLine('user-value',[]),/（利益が足りない／値段の根拠が足りない）/);
   assert.doesNotMatch(leftLine('user-value',[]),/参考で残る/);
   assert.doesNotMatch(leftLine('user-priority',[oneShop]),/参考で残る/,'another plan\'s row does not count');
