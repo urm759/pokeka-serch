@@ -39,7 +39,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(
 .headline{border-width:2px}.headline h2{font-size:17px}.lead li{padding:6px 0 6px 8px;border-left:4px solid var(--line);margin:4px 0;border-top:0}
 .lead li.good{border-left-color:var(--up);background:var(--good-bg)}.lead li.warn{border-left-color:var(--loss);background:var(--warn-bg)}.lead li.check{border-left-color:var(--down);background:var(--caution-bg)}
 .lead li.key{border-left-color:var(--accent);background:var(--key-bg)}
-.lead li{overflow-wrap:anywhere}.lead .change-line{padding:3px 6px;margin-top:3px}.change-line.good{background:var(--good-bg)}.change-line.info{background:var(--line)}.change-more summary{color:var(--muted);font-size:13px}.change-row{display:block;padding:3px 0}.change-row+.change-row{border-top:1px solid var(--card)}
+.lead li{overflow-wrap:anywhere}.lead .change-line{padding:3px 6px;margin-top:3px}.change-line.good{background:var(--good-bg)}.change-line.info{background:var(--line)}.change-more summary{color:var(--muted);font-size:13px}.change-more summary b{color:var(--text,inherit);font-size:15px}.change-row{display:block;padding:3px 0}.change-row+.change-row{border-top:1px solid var(--card)}
 .key-num{display:inline-block;background:var(--key-bg);border-radius:5px;padding:0 5px}.row .key-num b{font-size:15px}
 .chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:0 6px;margin:2px 6px 0 0}
 .chip.warn{background:var(--warn-bg);color:var(--loss)}.chip.good{background:var(--good-bg);color:var(--up)}
@@ -982,15 +982,26 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       });
     }
     // Owner 12-23: a long day must not stretch the headline, but no card may be hidden by folding. Up to three cards
-    // are one row each with the reason; beyond that every name stays in view and only the reasons are folded.
+    // are one row each with the reason; beyond that the names stay in view and the reasons are folded.
     function changeLine(items,label,tone){
       if(!items.length)return '';
       var row=function(html){return '<span class="change-row">'+html+'</span>';};
-      var body=items.length===1?items[0].name+items[0].more:
-        items.length<=3?items.map(function(x){return row(x.name+x.more);}).join(''):
-        items.map(function(x){return '<span class="change-name">'+x.name+'</span>';}).join('、')+
-        '<details class="change-more"><summary>'+(tone==='good'?'プランを見る':'理由を見る')+'</summary>'+items.map(function(x){return row(esc(shortName(x.card.name||x.card.id))+x.more);}).join('')+'</details>';
-      return '<div class="change-line '+tone+'"><b>'+label+(items.length>3?' '+items.length+'枚':'')+'</b> '+body+'</div>';
+      // Owner 12-25「文字長すぎ。折り畳めない？」: candidates that can be bought online stay in view. Cards that only came onto
+      // the quick table are one line to open. Of more than three departures, the three that had the best 資金効率
+      // stay in view (Owner: 「外れたカードは重要なカードトップ3とかは？」).
+      var shown=[],rest=[],top=/外れた/.test(label)&&items.length>3,worth=function(x){return Number.isFinite(x.annual)?x.annual:-Infinity;};
+      if(top)items=items.slice().sort(function(a,b){return worth(b)===worth(a)?0:worth(b)-worth(a);});
+      items.forEach(function(x){(x.sheet||(top&&shown.length>=3)?rest:shown).push(x);});
+      var long=shown.length>3||(shown.length>0&&top),open=function(x){return row(x.name+x.more);};
+      var front=long?(top&&Number.isFinite(shown[0].annual)?'<small>外れる前の資金効率が高い順</small> ':'')+
+        shown.map(function(x){return '<span class="change-name">'+x.name+(top&&Number.isFinite(x.annual)?' <small>年'+Math.round(x.annual)+'%</small>':'')+'</span>';}).join('、'):
+        shown.length===1?shown[0].name+shown[0].more:shown.map(open).join('');
+      var title=label+(items.length>3||rest.length?' '+items.length+'枚':'');
+      var ask=rest.length?(shown.length?(top?'理由と':'')+'ほか '+rest.length+'枚を見る':'<b>'+title+'</b>'+(/店/.test(label)?'':'（早見表だけ）')):
+        tone==='good'?'プランを見る':/戻った/.test(label)?'載っていた日を見る':'理由を見る';
+      var fold=!long&&!rest.length?'':'<details class="change-more"><summary>'+ask+'</summary>'+
+        (long?shown.map(function(x){return row(esc(shortName(x.card.name||x.card.id))+x.more);}).join(''):'')+rest.map(open).join('')+'</details>';
+      return '<div class="change-line '+tone+'">'+(shown.length?'<b>'+title+'</b> '+front:'')+fold+'</div>';
     }
     var lost=new Map();
     own.forEach(function(p){
@@ -1004,7 +1015,17 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // Owner 12-24: cards that left the quick table without having been yesterday's candidates were in no list at all.
     var unlisted=new Set((d.storeSheet?.missing||[]).map(function(c){return c.id;}));
     var left=(d.storeSheet?.left||[]).filter(function(c){return !(Date.parse(d.generatedAt)-Date.parse(c.at)>=864e5)&&!lost.has(c.id)&&!sheetRows.has(c.id)&&!unlisted.has(c.id);});
-    if(gained.size||lost.size||left.length){
+    // Owner 12-25: cards that came onto the table count as 追加 for the same day, or a growing table looks like a shrinking one.
+    var leftById=new Map((d.storeSheet?.left||[]).map(function(c){return [c.id,c];}));
+    var joined=(d.storeSheet?.joined||[]).filter(function(c){return !(Date.parse(d.generatedAt)-Date.parse(c.at)>=864e5)&&sheetRows.has(c.id)&&!gained.has(c.id)&&!lost.has(c.id);});
+    joined.forEach(function(c){
+      var card=sheetRows.get(c.id),plans=(card.plans||[]).map(function(x){return own.find(function(p){return p.id==='user-'+x.plan;});}).filter(Boolean);
+      if(c.last)returned.add(c.id);
+      (c.last?back:added).push({card:card,name:headName(card,plans[0]||own[0],c.last?'headline-returned':'headline-gained'),
+        more:(c.last?lastListed(c.last):'')+(plans.length?' <small>'+esc(plans.map(planName).join('／'))+'</small>':''),sheet:true});
+    });
+    if(gained.size||joined.length||lost.size||left.length){
+      var yearly=function(plans,key){return Math.max.apply(null,(plans||[]).map(function(x){return x[key];}).filter(Number.isFinite));};
       var departed=Array.from(lost.values()).map(function(entry){
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
         // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
@@ -1014,18 +1035,22 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         var short=(stays?['値段の手がかりが1店だけになった','早見表には参考で残る']:
           [headlineReasons(entry.reasons),entry.causes[0]&&causeShort(entry.causes[0]),entry.narrow&&'ぎりぎり',shopOnly&&'店で安ければ買える']).concat(formalMark(entry.card.id,entry.profile)).filter(Boolean).join('・');
         var title=entry.reasons.concat(entry.causes.map(causeText)).join('／');
-        return {card:entry.card,name:headName(entry.card,entry.profile,'headline-lost'),
+        var row=sheetRows.get(entry.card.id),past=leftById.get(entry.card.id),open=Boolean(row||past?.plans);
+        return {card:entry.card,sheet:open,annual:row?yearly(row.plans,'stressAnnual'):past?.plans?yearly(past.plans,'annual'):past?.was,name:headName(entry.card,entry.profile,'headline-lost'),
           more:planLabel(entry.card.id,plans)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'')};
       });
       left.forEach(function(c){
         var p=own.find(function(x){return x.id==='user-'+c.plan;})||own[0],still=c.plans?.[0];
-        departed.push({card:c,name:p?headName(c,p,'headline-lost'):esc(shortName(c.name||c.id)),
+        departed.push({card:c,sheet:Boolean(still),annual:still?yearly(c.plans,'annual'):c.was,name:p?headName(c,p,'headline-lost'):esc(shortName(c.name||c.id)),
           more:(c.label?' <small>'+esc(c.label)+'</small>':'')+'（'+esc(c.why)+
             (still?'・'+(still.minimumBuy>1?yen(still.minimumBuy)+'〜':'')+yen(still.line)+(still.minimumBuy>1?'':'以下')+'で買えるなら今も仕入れ対象':'')+'）'});
       });
+      // Owner 12-25「外れたカードなのに残ってるのはどういうこと？」: 外れた means "do not buy any more". A card that is still a target
+      // at its line (on the table, or kept below it for the shops) is counted apart, on one folded line.
+      var stay=departed.filter(function(x){return x.sheet;}).sort(function(a,b){return (b.annual||0)-(a.annual||0);}),gone=departed.filter(function(x){return !x.sheet;});
       // Owner 12-18: the headline is checked every day, so the day's changes are shown, not folded.
-      lines.push('<li><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+(lost.size+left.length)+'</b>'+
-        changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</li>');
+      lines.push('<li><b>追加 '+(gained.size+joined.length)+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+gone.length+'</b>'+
+        changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(gone,'✗ 外れた','info')+changeLine(stay,'店で安ければ買える','info')+'</li>');
     }
     var warns=headlineWarnings(own);
     // Owner 12-16: only loss risks are red; stale prices, stock and late data are things to check.

@@ -87,6 +87,7 @@ const dataLists = {
   'profiles[].entry.recentDepartures':'recent',
   'storeSheet.rows':['store-near','store-far'],
   'storeSheet.left':'store-left',
+  'storeSheet.joined':['headline-gained','headline-returned'],
   // The headline only explains why these candidates are not on the sheet; their own candidate rows carry the warnings.
   'storeSheet.missing':null,
   'aiPicks.picks':'ai-picks',
