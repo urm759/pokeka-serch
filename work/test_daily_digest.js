@@ -351,7 +351,7 @@ vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')",
   URL,
   marketSourceModule,
   location, history:{replaceState(_state,_title,url){replacedUrl=url;}},
-  document:{getElementById:id=>elements[id],querySelectorAll:selector=>selector==='.sheet-group'?[]:rows},
+  document:{getElementById:id=>elements[id],querySelectorAll:selector=>['.sheet-group','.use-divider'].includes(selector)?[]:rows},
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
     return {ok:true,json:async()=>({
@@ -577,7 +577,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   // Owner 12-24: the minimum is not in view, except where today's price is below it; the profit and efficiency are.
   assert.doesNotMatch(listed.split('id="sheet-pk-38441"')[1].split('</li>')[0],/下限/);
   assert.match(listed.split('id="sheet-pk-2"')[1].split('</li>')[0],/（下限 ¥[\d,]+ 未満）・/);
-  assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・資金効率 <b>年131%<\/b><\/span>/);
+  assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・資金効率 <b class="use-good">◎年131%<\/b><\/span>/);
   assert.doesNotMatch(shopLeft([long],[{id:gone.id,name:'戻った',plans:[],limits:{}}]),/storeSheetLeft"/,'back on the sheet');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
   const oneShop={id:'one-shop',name:'一店カード',buy:null,cap:null,limits:{stress:17000},singleSourceAdded:true,plans:[
@@ -653,7 +653,7 @@ for (const [roi, annual] of [[20, 91.25], [104, 311]]) {
   const row = helpers.storeSheetHtml({rows:[{id:'floor', name:'境目', buy:null, cap:9000,
     plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:roi, stressAnnual:annual}]}]}, []).match(/<li id="sheet-floor".*?<\/li>/)[0];
   const [visible, details] = row.split('<details class="sheet-facts">');
-  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・資金効率 <b>年' + Math.round(annual) + '%</b>'));
+  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・資金効率 <b' + (annual >= 119.5 ? ' class="use-good">◎' : '>') + '年' + Math.round(annual) + '%</b>'));
   assert.match(details, new RegExp('</summary>.*期待利益率 ' + roi.toFixed(1) + '%'));
 }
 // The cap for online shops is folded, so buying online above it (still under the line) is said beside the price.
@@ -665,7 +665,20 @@ for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [950
 }
 // The middle of today's rows is the yardstick for the efficiency.
 assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,
-  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の資金効率の真ん中 年130%<\/p>/);
+  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の資金効率の真ん中 年130%・<b class="use-good">◎<\/b> ラインで買っても年120%以上 3枚<\/p>/);
+// Owner 12-26: ◎ marks the efficiency at the line from 120%, and one divider shows where those cards end.
+{
+  const sheet = (uses, risk = {}) => helpers.storeSheetHtml({rows:uses.map((stressAnnual, i) => ({id:'u' + i, name:'効率' + i, buy:null, cap:9000, risks:risk[i] ? [risk[i]] : [],
+    plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []);
+  const order = out => [...out.matchAll(/<li id="sheet-u(\d)"|<p class="use-divider">([^<]*)<\/p>/g)].map(m => m[1] ?? m[2]);
+  const mixed = sheet([100, 119.4, 119.6, 200]);
+  assert.deepEqual(order(mixed), ['3', '2', 'ここから 年120%未満 2枚', '1', '0'], 'the shown, rounded figure decides');
+  assert.deepEqual([...mixed.matchAll(/資金効率 <b( class="use-good")?>(◎?年\d+%)/g)].map(m => m[2]), ['◎年200%', '◎年120%', '年119%', '年100%']);
+  assert.deepEqual(order(sheet([130, 200])), ['1', '0'], 'no divider when every card is marked');
+  assert.deepEqual(order(sheet([90, 100])), ['1', '0'], 'nor when none is');
+  assert.deepEqual(order(sheet([200, 180, 90], {0:'サイト判定は見送り'})), ['1', 'ここから 年120%未満・先に確認するカード 2枚', '2', '0'], 'a card to check first stays below the line');
+  assert.deepEqual(order(sheet([200, 180], {0:'サイト判定は見送り'})), ['1', 'ここから 先に確認するカード 1枚', '0']);
+}
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
   note:'上限の7割を切るほど安いときは、状態・版の違いなど安い理由を確かめてください。',
   rows:[{name:'下回る',buy:6400,caution:6500},{name:'同額',buy:6500,caution:6500},
