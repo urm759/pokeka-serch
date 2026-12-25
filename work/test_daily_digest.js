@@ -351,7 +351,7 @@ vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')",
   URL,
   marketSourceModule,
   location, history:{replaceState(_state,_title,url){replacedUrl=url;}},
-  document:{getElementById:id=>elements[id],querySelectorAll:()=>rows},
+  document:{getElementById:id=>elements[id],querySelectorAll:selector=>selector==='.sheet-group'?[]:rows},
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
     return {ok:true,json:async()=>({
@@ -372,7 +372,7 @@ vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')",
 setImmediate(async ()=>{
   const rendered=elements.list.innerHTML;
   const sellChip='<span class="chip check" data-card-warning="sell" title="出品10件・7日の取引1件・相場の9割以上で買う店 0店（確かめた店2店）">売れ行き遅い（在庫70日分）</span>';
-  const visibleSheet=rendered.match(/<ul id="storeSheetList">(.*?)<\/ul>/)[1];
+  const visibleSheet=rendered.match(/<div id="storeSheetList">([\s\S]*?)<\/ul><\/div><\/div>/)[1];
   // A crowded card shows the lower-ranked warnings as plain text, still outside the fold.
   const marks=html=>html.replaceAll(' plain"','"');
   assert.ok(marks(visibleSheet.match(/<li id="sheet-warn".*?<\/li>/)[0].split('<details')[0]).includes(sellChip));
@@ -569,7 +569,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.doesNotMatch(helpers.headlineHtml({generatedAt:'2026-12-23T00:00:00Z',storeSheet:{rows:[],left:[{...gone,at:'2026-12-22T00:00:00Z'}]}},own,new Map(),new Map()),/安い店がなくなった/,'news for one day only');
   const shopLeft=(left,rows=[{id:'other',name:'ほか',plans:[],limits:{}}])=>helpers.storeSheetHtml({rows,left},own,null,new Map());
   const long={...gone,at:'2026-12-17T16:00:00Z',price:30000,store:'店B状態A'};
-  const listed=shopLeft([{...long,id:'pk-3',name:'在庫なし',price:undefined,store:undefined},{...long,id:'pk-2',name:'安すぎ',price:16000},long,{...long,id:'pk-4',name:'終わり',plans:undefined,closed:long.at}]).match(/<div id="storeSheetLeft">[\s\S]*$/)[0];
+  const listed=shopLeft([{...long,id:'pk-3',name:'在庫なし',price:undefined,store:undefined},{...long,id:'pk-2',name:'安すぎ',price:16000},long,{...long,id:'pk-4',name:'終わり',plans:undefined,closed:long.at}]).match(/<div id="storeSheetLeft"[\s\S]*$/)[0];
   assert.match(listed,/買える 3枚<\/h3>/,'a card without a line is remembered, not shown');
   assert.deepEqual([...listed.matchAll(/id="sheet-(pk-\d+)"/g)].map(m=>m[1]),['pk-2','pk-38441','pk-3'],'nearest to its buying range first');
   assert.match(listed,/ギリギリライン <strong>¥21,000<\/strong><\/span> <\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥30,000 店B・12\/18 に外れた/);
