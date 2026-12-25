@@ -544,11 +544,17 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     const arrivals=(joined,gained=new Map())=>helpers.headlineHtml({generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],joined}},[seen],gained,new Map(['n1','n2','n3'].map(id=>[id,row(id)])));
     const html=arrivals([{id:'n1',at},{id:'n2',at,last:'2026-12-20'},{id:'n3',at:'2026-12-24T09:00:00Z'},{id:'off',at}]);
     assert.match(html,/<li><b>追加 2（うち戻った 1）・外れた 0<\/b>/);
-    assert.match(html,/✓ 新しく入った<\/b> .*入荷n1.*<small>バリュー<\/small>（早見表に入った）/);
-    assert.match(html,/↩ 戻った<\/b> .*入荷n2.*（12\/20まで載っていた） <small>バリュー<\/small>（早見表に入った）/);
+    assert.match(html,/<details class="change-more"><summary><b>✓ 新しく入った 1枚<\/b>（早見表だけ）<\/summary><span class="change-row">.*入荷n1.*<small>バリュー<\/small>/);
+    assert.match(html,/↩ 戻った 1枚<\/b>（早見表だけ）<\/summary>.*入荷n2.*（12\/20まで載っていた） <small>バリュー<\/small>/);
     assert.doesNotMatch(html,/入荷n3/);
-    const many=['a','b','c','d'],rows=new Map(many.map(id=>[id,row(id)]));
-    assert.match(helpers.headlineHtml({generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],joined:many.map(id=>({id,at,last:'2026-12-20'}))}},[seen],new Map(),rows),/↩ 戻った 4枚.*<summary>載っていた日を見る<\/summary>/);
+    // Owner 12-25「文字長すぎ」: names of new candidates stay in view; the table's own traffic and departures beyond three are folded.
+    const view=(profile,storeSheet={})=>{const p={id:'user-value',name:'バリュー',lost:[],...profile},d={date:'2026-12-25',generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],...storeSheet}};
+      return helpers.headlineHtml(d,[p],helpers.gainedCards(d,[p]),new Map([['n1',row('n1')]]));},front=html=>html.replace(/<details[\s\S]*?<\/details>/g,'');
+    const five=['1','2','3','4','5'].map(id=>({id,name:'候補'+id})),fresh=view({gained:five},{joined:[{id:'n1',at}]});
+    for(const c of five)assert.ok(front(fresh).includes(c.name),'a buying chance is never folded');
+    assert.doesNotMatch(front(fresh),/入荷n1/);assert.match(fresh,/✓ 新しく入った 6枚<\/b>.*<summary>ほか 1枚を見る<\/summary>.*入荷n1/);
+    const out=view({lost:five});
+    assert.equal((front(out).match(/候補\d/g)||[]).length,3);assert.match(out,/✗ 外れた 5枚<\/b>.*<summary>理由とほか 2枚を見る<\/summary>.*候補1.*候補4.*候補5/);
     assert.match(arrivals([{id:'n1',at}],new Map([['n1',new Map([['user-value',{card:row('n1'),profile:seen}]])]])),/<li><b>追加 1・外れた 0<\/b>/,'a new candidate is not counted twice');
   }
   // Owner 12-24: real shops reprice every few months, so a card whose line still holds stays listed for the shops.
