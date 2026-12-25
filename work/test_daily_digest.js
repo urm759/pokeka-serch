@@ -579,7 +579,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(listed.split('id="sheet-pk-2"')[1].split('</li>')[0],/（下限 ¥[\d,]+ 未満）・/);
   assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・<span class="sheet-use">資金効率 <b class="use-good">◎年131%<\/b><\/span><\/span>/);
   // Owner 12-26「メガジガルデとか入りきってない」: a phone draws kana wider than a PC, so the line may wrap but is never cut off.
-  assert.match(page, /\.sheet-psa10,\.sheet-use\{white-space:nowrap\}\.sheet-economics\{word-break:keep-all\}\.sheet-use\{display:inline-block\}/);
+  assert.match(page, /\.sheet-psa10,\.sheet-use\{white-space:nowrap\}\.sheet-economics\{word-break:keep-all\}\.sheet-economics,\.sheet-use\{display:inline-block\}/);
   assert.doesNotMatch(page, /\.sheet-economics[^{}]*\{[^}]*white-space:nowrap/);
   assert.doesNotMatch(shopLeft([long],[{id:gone.id,name:'戻った',plans:[],limits:{}}]),/storeSheetLeft"/,'back on the sheet');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
