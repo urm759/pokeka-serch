@@ -3233,6 +3233,7 @@ function recentGradeNote(official) {
 
 // GemRate の同じ印刷の実測から、7日・30日の PSA10 増加を期間の日数にそろえて出す。
 // 古い（7日超）・減った（訂正）・比較できる実測がないものは使わない。
+// 30日の実測が21日に満たないカードは、7日分も含めて使わない（12-25 承認。2日で+14枚を「月210枚」と読んでいた）。
 function gemRateSupplyWindows(data, now = Date.now()) {
   const model = window.GemRatePopModel, result = Object.create(null);
   if (!model || data?.source !== "GemRate" || data?.grader !== "PSA"
@@ -3247,7 +3248,7 @@ function gemRateSupplyWindows(data, now = Date.now()) {
       // The pipeline uses a window-scaled count; the forecast scales the observed delta itself.
       entry[`w${days}`] = { d10: Math.round(change.delta * days / change.span), days: change.span, partial: false, observedD10: change.delta };
     }
-    if (entry.w7 || entry.w30) result[id] = entry;
+    if (entry.w30?.days >= model.MONTHLY_MIN_SPAN) result[id] = entry;
   }
   return result;
 }
