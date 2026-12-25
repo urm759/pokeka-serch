@@ -123,7 +123,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-body{overflow:hidden}
 #img-zoom{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);cursor:zoom-out}#img-zoom[hidden]{display:none}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
-.sheet-economics .loss{color:var(--loss)}
+.sheet-economics .loss{color:var(--loss)}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
+@media (prefers-color-scheme: dark){.use-good{background:#bef264;color:#1a2e05}}
 .sheet-lines strong{white-space:nowrap}
 /* Blue marks the numbers a purchase is judged by; red stays for losses only. */
 .sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#17608a}
@@ -156,7 +157,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
 /* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
 .store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list li[data-rank]::before{content:attr(data-rank) ". ";font-weight:bold}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
-.sheet-economics,.sheet-psa10{white-space:nowrap}
+.sheet-economics,.sheet-psa10{white-space:nowrap}.sheet-now .sheet-economics{white-space:normal;word-break:keep-all}
 /* iPhones zoom the page in, and leave it swaying sideways, when a field under 16px is touched. */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 @media (max-width:480px){
@@ -1204,10 +1205,13 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     });
     // Owner 12-24: a row shows the line, the profit and the yearly capital efficiency at the line, and today's lowest price.
     // The profit rate, the minimum price, the online cap and the 30-day lows wait under 詳しく.
+    // Owner 12-26「今決めたラインのカードに印をつけたい」: worth buying even at the full line. It sits on the figure itself, so the card gets no extra badge.
+    var USE_GOOD=120;
+    function useGood(annual){return Number.isFinite(annual)&&Math.round(annual)>=USE_GOOD;}
     function lineProfitHtml(profit,annual){
       if(!Number.isFinite(profit))return '';
       return '<span class="sheet-economics" title="ギリギリラインで買ったときの期待利益と、1年あたりに直した資金効率。'+NET_PROFIT_NOTE+'">期待利益 <b'+(profit<0?' class="loss"':'')+'>'+
-        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・資金効率 <b'+(annual<0?' class="loss"':'')+'>年'+Math.round(annual)+'%</b>':'')+'</span>';
+        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・資金効率 <b'+(annual<0?' class="loss"':useGood(annual)?' class="use-good"':'')+'>'+(useGood(annual)?'◎':'')+'年'+Math.round(annual)+'%</b>':'')+'</span>';
     }
     function stressProfitHtml(p){return p?.limits?.stress>0&&Number.isFinite(p.stressRoi)?lineProfitHtml(p.stressProfit,p.stressAnnual):'';}
     function foldedLimits(p,label){
@@ -1215,10 +1219,22 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         p.minimumBuy>1?'<span title="対象買値の下限。これより安い買値は条件の対象外">下限 '+yen(p.minimumBuy)+'</span>':''].filter(Boolean);
       return parts.length?'<div class="sheet-lines">'+(label?label+'：':'')+parts.join('・')+'</div>':'';
     }
-    function currentEconomics(p,price){
-      if(!price||!Number.isFinite(p.profit)||!Number.isFinite(p.roi))return '';
+    // Owner 12-26: at today's price too, the profit and the yearly capital efficiency are read together.
+    // The sale and the fees do not depend on the price paid, so a price under the line adds exactly the difference to the profit.
+    function profitAtNow(p,nowPrice){
+      var line=p.limits?.stress,known=line>0&&p.stressRoi>0&&p.stressProfit>0,profit=p.profit,roi=p.roi;
+      if((!Number.isFinite(profit)||!Number.isFinite(roi))&&known&&nowPrice<=line&&!p.storeOnly?.soldOut){
+        profit=p.stressProfit+line-nowPrice;roi=profit/(p.stressProfit/p.stressRoi*100-line+nowPrice)*100;
+      }
+      if(!Number.isFinite(profit)||!Number.isFinite(roi))return null;
+      return {profit:profit,roi:roi,annual:known&&p.stressAnnual>0?roi*p.stressAnnual/p.stressRoi:null};
+    }
+    function currentEconomics(p,price,nowPrice){
+      var e=price?profitAtNow(p,nowPrice):null;if(!e)return '';
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
-        (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
+        (e.profit<0?' class="loss"':'')+'>'+(e.profit<0?'−':'')+yen(Math.abs(e.profit))+'</b>'+
+        (Number.isFinite(e.annual)?'・資金効率 <b'+(e.annual<0?' class="loss"':'')+'>年'+Math.round(e.annual)+'%</b>':'')+
+        '（期待利益率 <b'+(e.roi<0?' class="loss"':'')+'>'+e.roi.toFixed(1)+'%</b>）</span></div>';
     }
     function planLines(p,limits,label,planLabel,store,shopNow,buyNow){
       var buyable=!!buyNow?.plans.includes(p.plan),fresh=buyable&&buyNow.fresh;
@@ -1231,7 +1247,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       // At home the next step is the shop's page, so the shop's name opens it.
       var shopUrl=price&&shopNow&&shopNow.store===store&&shopNow.price===nowPrice?safeUrl(shopNow.url):null;
       var priceHtml=shopUrl?price.replace(/ [^ ]*$/,function(name){return ' <a class="shop-link" href="'+esc(shopUrl)+'" target="_blank" rel="noopener">'+name.slice(1)+'</a>';}):price;
-      var economics=currentEconomics(p,price);
+      var economics=currentEconomics(p,price,nowPrice);
       var overLine=price&&Number.isFinite(limits.stress)&&nowPrice>limits.stress;
       // Under the line but over the online cap: the cap itself is folded, so the danger is said here.
       var overOnline=price&&!overLine&&!p.storeOnly?.soldOut&&Number.isFinite(limits.online)&&nowPrice>limits.online;
@@ -1371,19 +1387,27 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var row=item(x);
       if(row.folded){far.push(row.html);if(row.risk)farRisk++;return;}
       near++;
-      groups.find(function(g){return g.key===sheetGroup(x);}).rows.push(row.html);
+      groups.find(function(g){return g.key===sheetGroup(x);}).rows.push({html:row.html,good:useGood(bestUse(x)),check:uncertain(x)});
     });
+    // Owner 12-26「区切り線もいいね」: one line in each list where the marked cards end. Cards to check first always come after it.
+    var html=function(row){return row.html;};
+    function dividedRows(rows){
+      var cut=rows.findIndex(function(row){return !row.good||row.check;}),rest=cut>0?rows.slice(cut):[];
+      if(!rest.length)return '<ul>'+rows.map(html).join('')+'</ul>';
+      var low=rest.some(function(row){return !row.good;}),check=rest.some(function(row){return row.good;});
+      return '<ul>'+rows.slice(0,cut).map(html).join('')+'</ul><p class="use-divider">ここから '+[low?'年'+USE_GOOD+'%未満':'',check?'先に確認するカード':''].filter(Boolean).join('・')+' '+rest.length+'枚</p><ul>'+rest.map(html).join('')+'</ul>';
+    }
     groups=groups.filter(function(g){return g.rows.length;});
     var jumps=groups.map(function(g){return [g.id,g.short,g.rows.length];}).concat(left.length?[['storeSheetLeft','表から外れた',left.length]]:[]);
     var uses=s.rows.map(function(x){return Math.max.apply(null,(x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite));}).filter(Number.isFinite).sort(function(a,b){return a-b;});
-    var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null;
+    var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null,good=uses.filter(useGood).length;
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near+'枚）</h2>'+backToToc()+
-      (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+
+      (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%'+(good?'・<b class="use-good">◎</b> ラインで買っても年'+USE_GOOD+'%以上 '+good+'枚':'')+'</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
       (jumps.length>1?'<div class="sheet-groups">'+jumps.map(function(j){return '<a class="sheet-jump" href="#'+j[0]+'">'+j[1]+' '+j[2]+'枚</a>';}).join('')+'</div>':'')+
       '<div id="storeSheetList">'+groups.map(function(g){
-        return '<div id="'+g.id+'" class="sheet-group"><h3>'+g.title+' '+g.rows.length+'枚</h3><p class="reason">'+g.note+'</p><ul>'+g.rows.join('')+'</ul></div>';
+        return '<div id="'+g.id+'" class="sheet-group"><h3>'+g.title+' '+g.rows.length+'枚</h3><p class="reason">'+g.note+'</p>'+dividedRows(g.rows)+'</div>';
       }).join('')+'</div>'+
       (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip check">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
       (left.length?'<div id="storeSheetLeft" class="sheet-group"><h3>表から外れたけど、店でライン以下なら買える '+left.length+'枚</h3>'+
@@ -1414,6 +1438,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         if(hit){shown++;if(li.parentNode.id==='storeSheetFarList')farHit++;}
       });
       if(far&&(q||mode))far.open=farHit>0;
+      document.querySelectorAll('.use-divider').forEach(function(line){line.hidden=!!(q||mode);});
       document.querySelectorAll('.sheet-group').forEach(function(group){group.hidden=!group.querySelector('li:not([hidden])');});
       document.getElementById('storeSheetNone').hidden=shown>0;
     }

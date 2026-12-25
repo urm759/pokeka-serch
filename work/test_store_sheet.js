@@ -271,6 +271,21 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
   assert.match(pricedDetails, /^<summary>.*<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
 }
+// Owner 12-26「資金効率も欲しい。この二つを注視してる」: today's price shows both figures, also when only a shop's price is known.
+{
+  const plan={plan:'priority',label:'プライオリティ',from:['マイ条件'],minimumBuy:20000,cap:50000,limits:{store:50000,online:45000,stress:60000},
+    stressProfit:15000,stressRoi:20,stressAnnual:91.25};
+  const folded=(extra,now)=>storeSheetHtml({rows:[{id:'now',name:'テスト',cap:50000,buy:null,store:null,from:['マイ条件'],limits:plan.limits,
+    psa10:150000,rate:0.6,rateSource:'fixture',low:false,reach:true,shopNow:{price:now,store:'晴れる屋2状態A',at:'2026-12-25T00:00:00Z',url:'https://www.hareruya2.com/products/1'},
+    plans:[{...plan,...extra}]}]},[]).match(/<li id="sheet-now".*?<\/li>/)[0].split('<details class="sheet-facts">')[1];
+  // Cost at the line 75,000 → 65,000 at 50,000: 25,000 / 65,000 = 38.5%, over the same 80 days = 175% a year.
+  const both=/で買うと .*期待利益 <b>¥25,000<\/b>・資金効率 <b>年175%<\/b>（期待利益率 <b>38\.5%<\/b>）/;
+  assert.match(folded({buy:null},50000),both,'the shop price alone is enough');
+  assert.match(folded({buy:50000,profit:25000,roi:25000/65000*100},50000),both,'the same figures as the judged price');
+  assert.match(page,/\.sheet-now \.sheet-economics\{white-space:normal;word-break:keep-all\}/,'three figures do not fit one phone line');
+  assert.doesNotMatch(folded({buy:null},60001),/で買うと/,'nothing is said above the line');
+  assert.doesNotMatch(folded({buy:null,storeOnly:{price:50000,source:'晴れる屋2状態A',soldOut:true}},50000),/で買うと/,'nor for a sold-out price');
+}
 // Owner 12-14: a card far above the line is folded even with a warning. The warning stays on the card inside
 // the fold and the fold title counts such cards. Out of stock (no price to judge) stays in front.
 {
