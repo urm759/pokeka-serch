@@ -25,8 +25,9 @@ const built = sheet.assemble(root, digest, limits, { rows: [{ id: 'yes', shopNow
 fs.rmSync(root, { recursive: true });
 
 const script = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1], elements = {}, rows = [], groups = [];
+const dividers = [{ hidden: false }];
 const page = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) + 'return {storeSheetHtml,bindStoreSheet,pressedSheetMode,sheetGroup};})()',
-  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: selector => selector === '.sheet-group' ? groups : rows } });
+  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: selector => selector === '.sheet-group' ? groups : selector === '.use-divider' ? dividers : rows } });
 const html = page.storeSheetHtml(built, digest.profiles), item = id => html.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0];
 // Owner 12-25「項目ごとに分けれない？」: one heading for each way to buy, and a link to each heading.
 const under = key => [...(html.match(new RegExp('<div id="storeSheet-' + key + '"[\\s\\S]*?</ul></div>'))?.[0] || '').matchAll(/<li id="sheet-([^"]+)"/g)].map(m => m[1]);
@@ -76,6 +77,8 @@ assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row 
   const shown = () => rows.filter(li => !li.hidden).map(li => li.attributes['data-name']).join('');
   page.bindStoreSheet({ query: '', farOpen: false, mode: 'storeSheetNew' });
   assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['bc', 'storeSheetNew', true, 'shop'], 'the choice survives a refresh of the page data');
+  assert.equal(dividers[0].hidden, true, 'the ◎ divider counts the whole list, so it goes while only some cards are shown');
   elements.storeSheetNew.click(); assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['abcd', null, false, 'now shop']);
+  assert.equal(dividers[0].hidden, false);
 }
 console.log('PASS buy now: within the plan range, one heading for each way to buy, safe shop links');
