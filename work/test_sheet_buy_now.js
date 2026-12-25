@@ -52,6 +52,18 @@ assert.doesNotMatch(item('yes') + item('none'), /need-off/); assert.doesNotMatch
 assert.doesNotMatch(item('bad'), /<a class="shop-link"|javascript:|新しくライン以下/);
 assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row => !row.buyNow) }, digest.profiles), /storeSheet-now|通販で今買える/, 'no empty heading');
 
+{ // Owner 12-25「付けて」: a card new on the table says so and answers the 新規 button, whichever way it can be bought
+  const shop = id => ({ id, name: id, storeOnly: { price: 1300, offPct: 24 }, shopNow: { price: 1300 }, limits: { stress: 1000 }, plans: [{ plan: 'value', label: 'バリュー', limits: { stress: 1000 }, storeOnly: { price: 1300, offPct: 24 } }] });
+  const rows = [shop('came'), shop('back'), shop('stay'), { ...shop('blink'), singleSourceAdded: true }, shop('candidate')];
+  const own = { id: 'user-value', name: 'マイ条件・バリュー', url: 'https://example.test/?psaPlan=value', candidates: [] };
+  const marked = page.storeSheetHtml({ rows, joined: [{ id: 'came', at: now }, { id: 'back', at: now, last: '2026-12-20' }, { id: 'candidate', at: now }] },
+    [own], null, new Map([['candidate', new Map([['user-value', { card: {}, profile: own }]])]]));
+  const line = id => marked.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0], count = (id, text) => line(id).split(text).length - 1;
+  assert.deepEqual(['came', 'back', 'stay', 'blink', 'candidate'].filter(id => /^[^>]* data-gained/.test(line(id))), ['came', 'back', 'candidate'], 'away for less than a day is not new, as in the headline');
+  assert.match(line('came'), />✓ 新しく入った</); assert.match(line('back'), /title="早見表に12\/20まで載っていた"[^>]*>↩ 戻った</);
+  assert.equal(count('candidate', '新しく入った'), 1, 'said once');
+  assert.doesNotMatch(line('stay') + line('blink'), /新しく入った|戻った|早見表に追加/);
+}
 { // pressing the button again releases it; the far group opens, and a heading stays, only while it has hits
   const listen = extra => { const e = { attributes: { 'aria-pressed': 'false' }, on: {}, addEventListener: (k, f) => { e.on[k] = f; }, click: () => e.on.click(),
     setAttribute: (k, v) => { e.attributes[k] = v; }, getAttribute: k => e.attributes[k] ?? null, hasAttribute: k => k in e.attributes, ...extra }; return e; };
