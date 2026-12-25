@@ -1215,10 +1215,22 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         p.minimumBuy>1?'<span title="対象買値の下限。これより安い買値は条件の対象外">下限 '+yen(p.minimumBuy)+'</span>':''].filter(Boolean);
       return parts.length?'<div class="sheet-lines">'+(label?label+'：':'')+parts.join('・')+'</div>':'';
     }
-    function currentEconomics(p,price){
-      if(!price||!Number.isFinite(p.profit)||!Number.isFinite(p.roi))return '';
+    // Owner 12-26: at today's price too, the profit and the yearly capital efficiency are read together.
+    // The sale and the fees do not depend on the price paid, so a price under the line adds exactly the difference to the profit.
+    function profitAtNow(p,nowPrice){
+      var line=p.limits?.stress,known=line>0&&p.stressRoi>0&&p.stressProfit>0,profit=p.profit,roi=p.roi;
+      if((!Number.isFinite(profit)||!Number.isFinite(roi))&&known&&nowPrice<=line&&!p.storeOnly?.soldOut){
+        profit=p.stressProfit+line-nowPrice;roi=profit/(p.stressProfit/p.stressRoi*100-line+nowPrice)*100;
+      }
+      if(!Number.isFinite(profit)||!Number.isFinite(roi))return null;
+      return {profit:profit,roi:roi,annual:known&&p.stressAnnual>0?roi*p.stressAnnual/p.stressRoi:null};
+    }
+    function currentEconomics(p,price,nowPrice){
+      var e=price?profitAtNow(p,nowPrice):null;if(!e)return '';
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
-        (p.profit<0?' class="loss"':'')+'>'+(p.profit<0?'−':'')+yen(Math.abs(p.profit))+'</b>（期待利益率 <b'+(p.roi<0?' class="loss"':'')+'>'+p.roi.toFixed(1)+'%</b>）</span></div>';
+        (e.profit<0?' class="loss"':'')+'>'+(e.profit<0?'−':'')+yen(Math.abs(e.profit))+'</b>'+
+        (Number.isFinite(e.annual)?'・資金効率 <b'+(e.annual<0?' class="loss"':'')+'>年'+Math.round(e.annual)+'%</b>':'')+
+        '（期待利益率 <b'+(e.roi<0?' class="loss"':'')+'>'+e.roi.toFixed(1)+'%</b>）</span></div>';
     }
     function planLines(p,limits,label,planLabel,store,shopNow,buyNow){
       var buyable=!!buyNow?.plans.includes(p.plan),fresh=buyable&&buyNow.fresh;
@@ -1231,7 +1243,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       // At home the next step is the shop's page, so the shop's name opens it.
       var shopUrl=price&&shopNow&&shopNow.store===store&&shopNow.price===nowPrice?safeUrl(shopNow.url):null;
       var priceHtml=shopUrl?price.replace(/ [^ ]*$/,function(name){return ' <a class="shop-link" href="'+esc(shopUrl)+'" target="_blank" rel="noopener">'+name.slice(1)+'</a>';}):price;
-      var economics=currentEconomics(p,price);
+      var economics=currentEconomics(p,price,nowPrice);
       var overLine=price&&Number.isFinite(limits.stress)&&nowPrice>limits.stress;
       // Under the line but over the online cap: the cap itself is folded, so the danger is said here.
       var overOnline=price&&!overLine&&!p.storeOnly?.soldOut&&Number.isFinite(limits.online)&&nowPrice>limits.online;
