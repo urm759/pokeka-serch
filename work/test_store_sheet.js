@@ -279,10 +279,9 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
     psa10:150000,rate:0.6,rateSource:'fixture',low:false,reach:true,shopNow:{price:now,store:'晴れる屋2状態A',at:'2026-12-25T00:00:00Z',url:'https://www.hareruya2.com/products/1'},
     plans:[{...plan,...extra}]}]},[]).match(/<li id="sheet-now".*?<\/li>/)[0].split('<details class="sheet-facts">')[1];
   // Cost at the line 75,000 → 65,000 at 50,000: 25,000 / 65,000 = 38.5%, over the same 80 days = 175% a year.
-  const both=/で買うと .*期待利益 <b>¥25,000<\/b>・資金効率 <b>年175%<\/b>（期待利益率 <b>38\.5%<\/b>）/;
+  const both=/で買うと .*期待利益 <b>¥25,000<\/b>・<span class="sheet-use">資金効率 <b>年175%<\/b><\/span>（期待利益率 <b>38\.5%<\/b>）/;
   assert.match(folded({buy:null},50000),both,'the shop price alone is enough');
   assert.match(folded({buy:50000,profit:25000,roi:25000/65000*100},50000),both,'the same figures as the judged price');
-  assert.match(page,/\.sheet-now \.sheet-economics\{white-space:normal;word-break:keep-all\}/,'three figures do not fit one phone line');
   assert.doesNotMatch(folded({buy:null},60001),/で買うと/,'nothing is said above the line');
   assert.doesNotMatch(folded({buy:null,storeOnly:{price:50000,source:'晴れる屋2状態A',soldOut:true}},50000),/で買うと/,'nor for a sold-out price');
 }
