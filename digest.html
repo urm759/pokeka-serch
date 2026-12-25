@@ -157,12 +157,12 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
 /* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
 .store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list li[data-rank]::before{content:attr(data-rank) ". ";font-weight:bold}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
-.sheet-economics,.sheet-psa10{white-space:nowrap}.sheet-now .sheet-economics{white-space:normal;word-break:keep-all}
+.sheet-psa10,.sheet-use{white-space:nowrap}.sheet-economics{word-break:keep-all}.sheet-use{display:inline-block}
 /* iPhones zoom the page in, and leave it swaying sideways, when a field under 16px is touched. */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
-  .store-sheet .sheet-lines{font-size:14px}.sheet-facts{font-size:13px}
+  .store-sheet .sheet-lines{font-size:14px}.sheet-facts,.store-sheet .sheet-economics,.store-sheet .sheet-now{font-size:13px}.use-good{padding:1px 3px}
   .sheet-lines strong.chip,.sheet-lines .chip.warn{font-size:12px;margin:0;padding:0 3px}
   .store-sheet .sheet-badges .chip{margin:0 4px 2px 0}
 }
@@ -1211,7 +1211,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     function lineProfitHtml(profit,annual){
       if(!Number.isFinite(profit))return '';
       return '<span class="sheet-economics" title="ギリギリラインで買ったときの期待利益と、1年あたりに直した資金効率。'+NET_PROFIT_NOTE+'">期待利益 <b'+(profit<0?' class="loss"':'')+'>'+
-        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・資金効率 <b'+(annual<0?' class="loss"':useGood(annual)?' class="use-good"':'')+'>'+(useGood(annual)?'◎':'')+'年'+Math.round(annual)+'%</b>':'')+'</span>';
+        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・<span class="sheet-use">資金効率 <b'+(annual<0?' class="loss"':useGood(annual)?' class="use-good"':'')+'>'+(useGood(annual)?'◎':'')+'年'+Math.round(annual)+'%</b></span>':'')+'</span>';
     }
     function stressProfitHtml(p){return p?.limits?.stress>0&&Number.isFinite(p.stressRoi)?lineProfitHtml(p.stressProfit,p.stressAnnual):'';}
     function foldedLimits(p,label){
@@ -1233,7 +1233,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var e=price?profitAtNow(p,nowPrice):null;if(!e)return '';
       return '<div class="sheet-lines sheet-now">'+price+' で買うと <span class="sheet-economics" title="'+NET_PROFIT_NOTE+'">期待利益 <b'+
         (e.profit<0?' class="loss"':'')+'>'+(e.profit<0?'−':'')+yen(Math.abs(e.profit))+'</b>'+
-        (Number.isFinite(e.annual)?'・資金効率 <b'+(e.annual<0?' class="loss"':'')+'>年'+Math.round(e.annual)+'%</b>':'')+
+        (Number.isFinite(e.annual)?'・<span class="sheet-use">資金効率 <b'+(e.annual<0?' class="loss"':'')+'>年'+Math.round(e.annual)+'%</b></span>':'')+
         '（期待利益率 <b'+(e.roi<0?' class="loss"':'')+'>'+e.roi.toFixed(1)+'%</b>）</span></div>';
     }
     function planLines(p,limits,label,planLabel,store,shopNow,buyNow){

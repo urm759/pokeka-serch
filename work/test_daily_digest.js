@@ -577,7 +577,10 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   // Owner 12-24: the minimum is not in view, except where today's price is below it; the profit and efficiency are.
   assert.doesNotMatch(listed.split('id="sheet-pk-38441"')[1].split('</li>')[0],/下限/);
   assert.match(listed.split('id="sheet-pk-2"')[1].split('</li>')[0],/（下限 ¥[\d,]+ 未満）・/);
-  assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・資金効率 <b class="use-good">◎年131%<\/b><\/span>/);
+  assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・<span class="sheet-use">資金効率 <b class="use-good">◎年131%<\/b><\/span><\/span>/);
+  // Owner 12-26「メガジガルデとか入りきってない」: a phone draws kana wider than a PC, so the line may wrap but is never cut off.
+  assert.match(page, /\.sheet-psa10,\.sheet-use\{white-space:nowrap\}\.sheet-economics\{word-break:keep-all\}\.sheet-use\{display:inline-block\}/);
+  assert.doesNotMatch(page, /\.sheet-economics[^{}]*\{[^}]*white-space:nowrap/);
   assert.doesNotMatch(shopLeft([long],[{id:gone.id,name:'戻った',plans:[],limits:{}}]),/storeSheetLeft"/,'back on the sheet');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
   const oneShop={id:'one-shop',name:'一店カード',buy:null,cap:null,limits:{stress:17000},singleSourceAdded:true,plans:[
@@ -627,7 +630,7 @@ const single = newSheet.match(/<li id="sheet-single"[\s\S]*?<\/li>/)[0];
 const [singleVisible] = single.split('<details');
 assert.match(singleVisible, /PSA9の損が大きい.*ギリギリライン <strong>¥6,500<\/strong>/);
 // Owner 12-22: the profit in view is the one at the ギリギリライン; the one at the online price is folded.
-assert.match(singleVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥200<\/b>・資金効率 <b>年6%<\/b><\/span><\/div>/);
+assert.match(singleVisible, /ギリギリライン <strong>¥6,500<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥200<\/b>・<span class="sheet-use">資金効率 <b>年6%<\/b><\/span><\/span><\/div>/);
 // Owner 12-24: too much on one card. The rate, the online cap and the minimum are folded; the efficiency took their place.
 assert.doesNotMatch(singleVisible, /期待利益率|通販の上限|下限/);
 assert.match(single, /<summary>詳しく<\/summary><div class="sheet-lines">期待利益率 2\.0%・<span class="sheet-online">通販の上限 <strong>¥5,000<\/strong><\/span><\/div><\/details>/);
@@ -653,7 +656,7 @@ for (const [roi, annual] of [[20, 91.25], [104, 311]]) {
   const row = helpers.storeSheetHtml({rows:[{id:'floor', name:'境目', buy:null, cap:9000,
     plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:roi, stressAnnual:annual}]}]}, []).match(/<li id="sheet-floor".*?<\/li>/)[0];
   const [visible, details] = row.split('<details class="sheet-facts">');
-  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・資金効率 <b' + (annual >= 119.5 ? ' class="use-good">◎' : '>') + '年' + Math.round(annual) + '%</b>'));
+  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・<span class="sheet-use">資金効率 <b' + (annual >= 119.5 ? ' class="use-good">◎' : '>') + '年' + Math.round(annual) + '%</b>'));
   assert.match(details, new RegExp('</summary>.*期待利益率 ' + roi.toFixed(1) + '%'));
 }
 // The cap for online shops is folded, so buying online above it (still under the line) is said beside the price.
