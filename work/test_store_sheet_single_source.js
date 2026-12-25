@@ -103,7 +103,7 @@ try {
   const js = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)[1];
   const renderSheet = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) +
     'return storeSheetHtml;})()', {URL});
-  const rendered = renderSheet(updated, [profile]);
+  const rendered = renderSheet({...updated, joined: [{id: one.id, at: digest.generatedAt}]}, [profile]);
   const renderHeadline = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) + 'return headlineHtml;})()', {URL});
   const named = {...profile, name: 'マイ条件・バリュー', count: 2};
   const headline = storeSheet => renderHeadline({...digest, storeSheet}, [named], new Map(), new Map());
@@ -118,7 +118,7 @@ try {
   }
   assert.doesNotMatch(front, /買値の下限/);
   assert.doesNotMatch(many(3), /change-more/);
-  const near = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
+  const near = rendered.match(/<div id="storeSheetList">([\s\S]*?)<\/ul><\/div><\/div>/)[1];
   assert.match(near, /data-name="[^"]*232\/184[^"]*バリュー" data-gained/);
   assert.match(near, /<span class="chip check(?: plain)?" data-card-warning="singleSource">値段の手がかりは1店だけ<\/span>/);
   assert.match(near, /ギリギリライン <strong>¥9,000<\/strong>/);
@@ -142,18 +142,21 @@ try {
   assert.equal(withShop.missing, undefined);
   assert.equal(withShop.rows[1].storeOnly.offPct, 3); assert.equal(withShop.rows[1].buy, null); assert.equal(withShop.rows[1].reach, true);
   const shopPage = renderSheet(withShop, [profile]);
-  assert.match(shopPage, /店頭用の上限早見表（1枚＋店で安ければ 2枚）/);
-  assert.match(shopPage, /<button id="storeSheetShop" type="button" aria-pressed="false">店で安ければ買えるものだけ<\/button>/);
+  assert.match(shopPage, /店頭用の上限早見表（3枚）/);
+  assert.match(shopPage, /<div id="storeSheet-shop" class="sheet-group"><h3>店で安ければ買える 2枚<\/h3>/);
   const shopRow = shopPage.match(/<li id="sheet-near3".*?<\/li>/)[0];
-  assert.match(shopRow, /^[^>]* data-store-only>/);
-  assert.match(shopRow, /バリュー<\/span><span class="chip store-only"[^>]*>店で安ければ・あと3%引き<\/span>/);
+  assert.match(shopRow, /バリュー<\/span><span class="chip store-only need-off"[^>]*>店で安ければ・あと3%引き<\/span>/);
   assert.match(shopRow, /ギリギリライン <strong>¥10,000<\/strong>/);
   assert.match(shopRow, /sheet-over-line">今の最安 ¥11,400 カードラッシュ（ライン超え）/);
   assert.match(shopRow, /data-card-warning="psa9Loss"/, 'loss risks stay in view');
   const soldOut = {...withShop, rows: withShop.rows.map(row => row.id !== 'near3' ? row : {...row,
     plans: row.plans.map(p => ({...p, storeOnly: {price: 9500, source: null, soldOut: true, offPct: 0}}))})};
-  assert.match(renderSheet(soldOut, [profile]), /店で安ければ・最安の店なら届く<\/span>.*?通販は売り切れ・参考 ¥9,500<\/div>/);
-  assert.doesNotMatch(renderSheet(baseline, [profile]), /storeSheetShop|data-store-only|店で安ければ \d/);
+  const inShop = {...withShop, rows: withShop.rows.map(row => !row.storeOnly ? row : {...row,
+    plans: row.plans.map(p => ({...p, storeOnly: {price: 9500, source: 'カードラッシュ', offPct: 0}}))})};
+  assert.match(renderSheet(inShop, [profile]), /<span class="chip store-only within"[^>]*>✓ 最安の店なら届く<\/span>/);
+  assert.doesNotMatch(renderSheet(soldOut, [profile]), /store-only within/, 'a sold-out price is not within reach');
+  assert.match(renderSheet(soldOut, [profile]), /<span class="chip store-only"[^>]*>店で安ければ・参考の値段なら届く<\/span>.*?通販は売り切れ・参考 ¥9,500<\/div>/);
+  assert.doesNotMatch(renderSheet(baseline, [profile]), /storeSheet-shop|店で安ければ買える/);
 
   const priority = {id: 'user-priority', url: 'https://example.invalid/?psaPlan=priority', candidates: []};
   owners.set('priority', {id: priority.id, storeSheetSingleSources: [{...one, id: regular.id}]});

@@ -24,6 +24,8 @@ assert(newReview.newIssues.some((issue) => issue.key.startsWith("pokedata:new-ma
 
 let snapshot = first;
 for (const id of [2, 3, 4]) snapshot = evaluate({ ...base, safeRuns: [run(id)], pokeRuns: [run(id)], previous: snapshot });
+assert(evaluate({ safeProgress: { sources: { torecacamp: { status: "manual-wait", reason: "形式変更" } } } }).issues
+  .some((issue) => issue.key === "safe:torecacamp:manual-wait:形式変更"), "確認待ちで止まったままの店も知らせる");
 assert(snapshot.issues.some((issue) => issue.key === "pokedata:stalled"));
 assert(snapshot.issues.some((issue) => issue.key === "safe:priceEvidence:stalled"));
 const again = evaluate({ ...base, safeRuns: [run(5)], pokeRuns: [run(5)], previous: snapshot });

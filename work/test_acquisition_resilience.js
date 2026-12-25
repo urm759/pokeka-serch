@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const retry = require("./acquisition_retry.js");
+assert.equal(retry.failure(null, { error: "HTTP 500" }).attempts, 1, "再試行の記録が null でも最初の失敗として数える");
 const { nextBatch } = require("./run_pokedata_backfill.js");
 const { applyPacket, enqueue, mergeCheckpoint, publish, prepareInputs } = require("./psa_handoff.js");
 const now = Date.now();

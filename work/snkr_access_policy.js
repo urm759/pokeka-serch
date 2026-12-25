@@ -9,7 +9,7 @@ function permitted(root = path.join(__dirname, "..")) {
 function hold(route) {
   if (permitted()) return false;
   console.log(JSON.stringify({ completionStatus: "manual-action-required", route, attemptedCount: 0, updated: 0,
-    httpRequests: 0, stopReason: "スニダン自動収集の許諾未確認。第7条1項13号を確認。正常な過去データ・取得日時・再開位置を保持", llmCalls: 0, codexCalls: 0 }));
+    httpRequests: 0, stopReason: "スニダン自動収集の許諾なし（2026-12-25 確認）。第7条1項13号により取得しない。正常な過去データ・取得日時・再開位置を保持", llmCalls: 0, codexCalls: 0 }));
   return true;
 }
 module.exports = { permitted, hold };

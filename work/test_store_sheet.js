@@ -265,7 +265,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const pricedHtml = storeSheetHtml({rows:[priced]}, []).match(/<li id="sheet-pk-200".*?<\/li>/)[0];
   const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
   assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
-  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> .*¥7,800<\/b><\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ライン超え）<\/div>/);
+  assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> .*¥7,800<\/b><\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2 <span class="need-off">あと16%引きで届く<\/span><\/div>/);
   assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2（通販の上限 ¥35,500 超え）<\/div>/);
   assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
@@ -281,7 +281,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const marked = {pct30:5, recentDaily:10, earlierDaily:1};
   const rendered = storeSheetHtml({rows:[farRow('loss', {psa9LossWarning:50}), farRow('under', {psa9LossWarning:49.99}), farRow('stock', {buy:null}),
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
-  const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
+  const visible = rendered.match(/<div id="storeSheetList">([\s\S]*?)<\/ul><\/div><\/div>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
   for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10の枚数 増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
@@ -318,7 +318,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
 // Check every published price against its own plan, including rows with more than one plan.
 function checkPublishedSheet({storeSheet, profiles}) {
   const rendered = storeSheetHtml(storeSheet, profiles);
-  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft">')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
+  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft"')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
   assert.equal(items.size, storeSheet.rows.length);
@@ -406,6 +406,11 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
   assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause'], 'back on the table, closed too long or too old: not listed');
   assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: ago(0), plan: 'value', label: 'バリュー',
     why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', plans: [{plan: 'value', label: 'バリュー', line: 21000, minimumBuy: 17190}], price: 30000, store: '晴れる屋2状態A'});
+  {
+    const was = departures.build({storeSheet: {rows: [{...row('w'), plans: [{plan: 'value', stressAnnual: 80}, {plan: 'priority', stressAnnual: 95.5}]}]}}, {rows: []}, statuses, now);
+    assert.equal(was[0].was, 95.5);
+    assert.equal(departures.build({storeSheet: {rows: [], left: was}}, {rows: []}, statuses, now, was)[0].was, 95.5, 'kept for the headline order');
+  }
   assert.equal(of('empty').why, '在庫のある店がなくなった'); assert.equal(of('empty').price, undefined);
   assert.equal(of('line').why, 'ギリギリラインが下がった（¥21,000 → ¥19,000）');
   assert.equal(of('cheap').why, '今の値段が対象買値の下限より安い（晴れる屋2 ¥12,000・下限 ¥17,190）');
@@ -419,6 +424,11 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
     'line, price and plans are today\'s, never the ones of the day it left');
   assert.equal(of('pause').closed, ago(GRACE_DAYS - 1), 'the first day without a line is kept');
   assert.deepEqual(departures.build(null, {rows: []}, new Map(), now), []);
+  // Owner 12-25: the table's arrivals are kept for a day like its departures.
+  const came = {storeSheet: {rows: [{id: 'here'}], joined: [{id: 'morning', at: ago(.5)}, {id: 'yesterday', at: ago(1)}]}};
+  assert.deepEqual(departures.joined(came, {rows: [{id: 'here'}, {id: 'new'}, {id: 'back'}, {id: 'blink'}, {id: 'morning'}]}, now, [{id: 'back', at: ago(3)}, {id: 'blink', at: ago(.2)}]),
+    [{id: 'new', at: ago(0)}, {id: 'back', at: ago(0), last: '2026-12-21'}, {id: 'morning', at: ago(.5)}], 'away for less than a day is not an arrival');
+  assert.deepEqual(departures.joined(null, {rows: [{id: 'a'}]}, now), [], 'nothing to compare with: not everything is new');
   const seedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-seed-'));
   fs.mkdirSync(path.join(seedRoot, 'work')); fs.writeFileSync(path.join(seedRoot, 'work/sheet-departures-seed.json'), '[{"id":"seed"}]');
   assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {rows: []}}), [{id: 'seed'}], 'the first run starts from the saved digests');

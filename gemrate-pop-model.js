@@ -1,6 +1,8 @@
 // Same-source observations for POP display and PSA10 supply windows when official POP is stale.
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.GemRatePopModel=api;})(typeof window!=='undefined'?window:this,function(){
   const DAYS=[7,30,75,200],DAY=86400000;
+  // Fewer days than this are not read as a monthly pace: 14 cards in 2 days became "210 a month" (owner 2026-12-25).
+  const MONTHLY_MIN_SPAN=21;
   function day(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
   // Short stand-in for a card's long identity text in the page's own copy of the data (53-bit, cyrb53).
   // It only has to notice that a saved row belongs to another print; the full text stays in the original file.
@@ -42,7 +44,7 @@
   // Display only: one card's 30-day change when the window is long and fresh enough to read as a monthly pace.
  function recentGrowth(row,summary,referenceDay){
   const recent=compare(row,summary,30);
-  if(!recent.available||recent.span<21||recent.rate===null)return null;
+  if(!recent.available||recent.span<MONTHLY_MIN_SPAN||recent.rate===null)return null;
   const age=(referenceDay-day(row[3]))/DAY;
   return referenceDay!==null&&age>=0&&age<=30?recent:null;
  }
@@ -97,5 +99,5 @@
     word:rate>=high?'多め':rate<=low?'少なめ':'普通'};
   },{rateOf,baseline:{cards:rates.length,low,median,high}});
  }
- return {identityMark,sameIdentity,DAYS,day,counts,valid,summarize,compare,recentGrowth,growthComparison,gradeRate,applyGradeRates};
+ return {identityMark,sameIdentity,DAYS,MONTHLY_MIN_SPAN,day,counts,valid,summarize,compare,recentGrowth,growthComparison,gradeRate,applyGradeRates};
 });

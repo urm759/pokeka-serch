@@ -351,7 +351,7 @@ vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')",
   URL,
   marketSourceModule,
   location, history:{replaceState(_state,_title,url){replacedUrl=url;}},
-  document:{getElementById:id=>elements[id],querySelectorAll:()=>rows},
+  document:{getElementById:id=>elements[id],querySelectorAll:selector=>selector==='.sheet-group'?[]:rows},
   fetch:async url=>{
     assert.match(url,/^\.\/data\/daily-digest\.json\?ts=/);
     return {ok:true,json:async()=>({
@@ -372,7 +372,7 @@ vm.runInNewContext(pageScript.replace("import('./market-source-freshness.mjs')",
 setImmediate(async ()=>{
   const rendered=elements.list.innerHTML;
   const sellChip='<span class="chip check" data-card-warning="sell" title="出品10件・7日の取引1件・相場の9割以上で買う店 0店（確かめた店2店）">売れ行き遅い（在庫70日分）</span>';
-  const visibleSheet=rendered.match(/<ul id="storeSheetList">(.*?)<\/ul>/)[1];
+  const visibleSheet=rendered.match(/<div id="storeSheetList">([\s\S]*?)<\/ul><\/div><\/div>/)[1];
   // A crowded card shows the lower-ranked warnings as plain text, still outside the fold.
   const marks=html=>html.replaceAll(' plain"','"');
   assert.ok(marks(visibleSheet.match(/<li id="sheet-warn".*?<\/li>/)[0].split('<details')[0]).includes(sellChip));
@@ -408,7 +408,7 @@ setImmediate(async ()=>{
   assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   // Owner 12-18: the submission calculator keeps its own contents entry (「簡易計算がなくなってる」).
-  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#market.*#store-sheet.*#plan-user-value/);
+  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#store-sheet.*#plan-user-value/);
   assert.match(foreground, /id="headline".*id="capacity".*id="return-season".*id="ai-picks".*id="store-sheet"/);
   assert.doesNotMatch(toc, /#return-season/);
   const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
@@ -452,7 +452,7 @@ setImmediate(async ()=>{
   assert.deepEqual(scrolled,{id:'planning',open:true});
   jump('#plan-user-value');
   assert.deepEqual(scrolled,{id:'plan-user-value',open:true},'background opens before the jump');
-  assert.match(foreground, /id="market".*id="store-sheet"/, 'market overview sits above the store sheet (owner 12-12)');
+  assert.doesNotMatch(foreground, /id="market"|href="#market"/, 'the market overview lives in market.html (owner 12-25)');
   assert.match(foreground, /<h2>プランごとの返却予定<\/h2>/);
   jump('#digest-toc');
   assert.equal(scrolled.id,'digest-toc');
@@ -530,19 +530,46 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(headline,/<div class="change-line good"><b>✓ 新しく入った<\/b> ピカチュウV SR <small>プライオリティ（バリューには前から）<\/small><\/div>/);
   assert.match(headline,/<div class="change-line info"><b>↩ 戻った<\/b> <span class="change-row">ニンフィアVMAX CSR（12\/15まで載っていた） <small>バリュー<\/small><\/span><span class="change-row">ニンフィアVMAX CSR（12\/11まで載っていた） <small>プライオリティ<\/small><\/span><\/div>/);
   assert.match(headline,/✗ 外れた<\/b> イーブイ <small>プライオリティ（バリューには前から）<\/small>/);
-  // Owner 12-24: a card that was only on the quick table is named in 外れた too, once, with the reason and the line that still holds.
+  // Owner 12-24: a card that was only on the quick table is named too, once, with the reason and the line that still holds.
   const gone={id:'pk-38441',name:'ギラティナVSTAR UR',plan:'value',label:'バリュー',why:'安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）',plans:[{plan:'value',label:'バリュー',line:21000,minimumBuy:17190}]};
   const leftDigest={storeSheet:{rows:[],left:[gone,{id:'pk-1',name:'イーブイ',plan:'priority',label:'プライオリティ',why:'二重'}]}};
   const leftHeadline=helpers.headlineHtml(leftDigest,own,new Map(),new Map());
-  assert.match(leftHeadline,/・外れた 2<\/b>/,'a candidate already in 外れた is not counted twice');
+  assert.match(leftHeadline,/・外れた 1<\/b>.*<summary><b>店で安ければ買える 1枚<\/b><\/summary>/,'one card counts once; still a target at its line is not 外れた');
   assert.match(leftHeadline,/ギラティナVSTAR UR.*<small>バリュー<\/small>（安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）・¥17,190〜¥21,000で買えるなら今も仕入れ対象）/);
   assert.doesNotMatch(leftHeadline,/二重/);
   assert.doesNotMatch(helpers.headlineHtml(leftDigest,own,new Map(),new Map([[gone.id,gone]])),/安い店がなくなった/,'back on the table');
+  // Owner 12-25: 追加 counts the table's arrivals too, as 外れた counts its departures; one card counts once, for one day.
+  {
+    const row=id=>({id,name:'入荷'+id,plans:[{plan:'value',limits:{stress:1000}}]}),at='2026-12-25T00:00:00Z',seen={id:'user-value',name:'バリュー',lost:[]};
+    const arrivals=(joined,gained=new Map())=>helpers.headlineHtml({generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],joined}},[seen],gained,new Map(['n1','n2','n3'].map(id=>[id,row(id)])));
+    const html=arrivals([{id:'n1',at},{id:'n2',at,last:'2026-12-20'},{id:'n3',at:'2026-12-24T09:00:00Z'},{id:'off',at}]);
+    assert.match(html,/<li><b>追加 2（うち戻った 1）・外れた 0<\/b>/);
+    assert.match(html,/<details class="change-more"><summary><b>✓ 新しく入った 1枚<\/b>（早見表だけ）<\/summary><span class="change-row">.*入荷n1.*<small>バリュー<\/small>/);
+    assert.match(html,/↩ 戻った 1枚<\/b>（早見表だけ）<\/summary>.*入荷n2.*（12\/20まで載っていた） <small>バリュー<\/small>/);
+    assert.doesNotMatch(html,/入荷n3/);
+    // Owner 12-25「文字長すぎ」: names of new candidates stay in view; the table's own traffic and departures beyond three are folded.
+    const view=(profile,storeSheet={})=>{const p={id:'user-value',name:'バリュー',lost:[],...profile},d={date:'2026-12-25',generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],...storeSheet}};
+      return helpers.headlineHtml(d,[p],helpers.gainedCards(d,[p]),new Map([['n1',row('n1')]]));},front=html=>html.replace(/<details[\s\S]*?<\/details>/g,'');
+    const five=['1','2','3','4','5'].map(id=>({id,name:'候補'+id})),fresh=view({gained:five},{joined:[{id:'n1',at}]});
+    for(const c of five)assert.ok(front(fresh).includes(c.name),'a buying chance is never folded');
+    assert.doesNotMatch(front(fresh),/入荷n1/);assert.match(fresh,/✓ 新しく入った 6枚<\/b>.*<summary>ほか 1枚を見る<\/summary>.*入荷n1/);
+    // 外れた = do not buy any more: the best 資金効率 before leaving first. A card still worth buying at a shop is apart, on one folded line.
+    const goneAt=(id,extra)=>({id,name:'店用'+id,at,plan:'value',label:'バリュー',why:'理由'+id,...extra}),shop=annual=>({was:500,plans:[{plan:'value',label:'バリュー',line:9000,minimumBuy:1,annual}]});
+    const out=view({lost:[...five.slice(0,1),{id:'n1',name:'表に残る'}]},{left:[goneAt('a',{was:90}),goneAt('b'),goneAt('c',{was:144.2}),goneAt('d',{was:120}),goneAt('e',shop(100)),goneAt('f',shop(130))]});
+    const plain=html=>html.replace(/<\/?(span|a)\b[^>]*>/g,'');
+    assert.match(out,/・外れた 5<\/b>/);
+    assert.match(plain(front(out)),/✗ 外れた 5枚<\/b> <small>外れる前の資金効率が高い順<\/small> 店用c <small>年144%<\/small>、店用d <small>年120%<\/small>、店用a <small>年90%<\/small><\/div>/);
+    assert.match(out,/<summary>理由とほか 2枚を見る<\/summary>.*理由c.*理由d.*理由a.*候補1.*理由b.*<summary><b>店で安ければ買える 3枚<\/b><\/summary>.*理由f.*理由e.*表に残る/);
+    assert.doesNotMatch(front(out),/店で安ければ買える|店用[ef]|表に残る/);
+    const unknown=view({lost:five});
+    assert.equal((plain(front(unknown)).match(/候補\d/g)||[]).length,3,'no saved figure: still three names');assert.doesNotMatch(front(unknown),/資金効率|NaN|年/);
+    assert.match(arrivals([{id:'n1',at}],new Map([['n1',new Map([['user-value',{card:row('n1'),profile:seen}]])]])),/<li><b>追加 1・外れた 0<\/b>/,'a new candidate is not counted twice');
+  }
   // Owner 12-24: real shops reprice every few months, so a card whose line still holds stays listed for the shops.
   assert.doesNotMatch(helpers.headlineHtml({generatedAt:'2026-12-23T00:00:00Z',storeSheet:{rows:[],left:[{...gone,at:'2026-12-22T00:00:00Z'}]}},own,new Map(),new Map()),/安い店がなくなった/,'news for one day only');
   const shopLeft=(left,rows=[{id:'other',name:'ほか',plans:[],limits:{}}])=>helpers.storeSheetHtml({rows,left},own,null,new Map());
   const long={...gone,at:'2026-12-17T16:00:00Z',price:30000,store:'店B状態A'};
-  const listed=shopLeft([{...long,id:'pk-3',name:'在庫なし',price:undefined,store:undefined},{...long,id:'pk-2',name:'安すぎ',price:16000},long,{...long,id:'pk-4',name:'終わり',plans:undefined,closed:long.at}]).match(/<div id="storeSheetLeft">[\s\S]*$/)[0];
+  const listed=shopLeft([{...long,id:'pk-3',name:'在庫なし',price:undefined,store:undefined},{...long,id:'pk-2',name:'安すぎ',price:16000},long,{...long,id:'pk-4',name:'終わり',plans:undefined,closed:long.at}]).match(/<div id="storeSheetLeft"[\s\S]*$/)[0];
   assert.match(listed,/買える 3枚<\/h3>/,'a card without a line is remembered, not shown');
   assert.deepEqual([...listed.matchAll(/id="sheet-(pk-\d+)"/g)].map(m=>m[1]),['pk-2','pk-38441','pk-3'],'nearest to its buying range first');
   assert.match(listed,/ギリギリライン <strong>¥21,000<\/strong><\/span> <\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥30,000 店B・12\/18 に外れた/);
@@ -557,14 +584,14 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     {plan:'value',label:'バリュー',from:['マイ条件'],limits:{stress:17000},singleSource:{source:'店A',price:16800,observedAt:'2026-12-21T23:31:58Z',soldOut:true}}]};
   const left=id=>[{id,name:'マイ条件',candidates:[],lost:[{id:'one-shop',name:'一店カード',reasons:['根拠','利益条件']}]}];
   const leftLine=(id,rows)=>helpers.headlineHtml({},left(id),new Map(),new Map(rows.map(r=>[r.id,r])));
-  assert.match(leftLine('user-value',[oneShop]),/✗ 外れた<\/b>.*（値段の手がかりが1店だけになった・早見表には参考で残る）/);
+  assert.match(leftLine('user-value',[oneShop]),/・外れた 0<\/b>.*店で安ければ買える 1枚<\/b>.*（値段の手がかりが1店だけになった・早見表には参考で残る）/);
   assert.match(leftLine('user-value',[]),/（利益が足りない／値段の根拠が足りない）/);
   assert.doesNotMatch(leftLine('user-value',[]),/参考で残る/);
   assert.doesNotMatch(leftLine('user-priority',[oneShop]),/参考で残る/,'another plan\'s row does not count');
   const leftSheet=helpers.storeSheetHtml({rows:[oneShop]},left('user-value'));
   assert.match(leftSheet,/マイ条件から外れた・参考で残る/);
-  assert.doesNotMatch(leftSheet,/早見表に追加| data-gained/);
-  assert.match(helpers.storeSheetHtml({rows:[oneShop]},[]),/ data-gained.*✓ 早見表に追加/s);
+  assert.doesNotMatch(leftSheet,/新しく入った| data-gained/);
+  assert.match(helpers.storeSheetHtml({rows:[oneShop],joined:[{id:oneShop.id,at:'2026-12-23T00:00:00Z'}]},[]),/ data-gained.*✓ 新しく入った/s);
   const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
   assert.equal((sheet.match(/class="check-toggle"/g)||[]).length, 2);
   assert.match(sheet,/<span class="chip info" title="バリューに12\/15まで載っていた">↩ 戻った バリュー<\/span>/);
@@ -617,7 +644,7 @@ const zygarde = {id:'pk-78744', name:'メガジガルデex MUR [M3 117/080]', st
   buy:16800, cap:12000, plans:[{plan:'value', buy:16800, limits:{stress:16500}, profit:13679, roi:60.4597, stressProfit:13979, stressRoi:62.6}]};
 const zygardeHtml = helpers.storeSheetHtml({rows:[zygarde]}, []).match(/<li id="sheet-pk-78744".*?<\/li>/)[0];
 const [zygardeVisible, zygardeDetails] = zygardeHtml.split('<details class="sheet-facts">');
-assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ（ライン超え）<\/div>/);
+assert.match(zygardeVisible, /class="sheet-lines sheet-now sheet-over-line">今の最安 ¥16,800 トレカキャンプ <span class="need-off">あと\d+%引きで届く<\/span><\/div>/);
 assert.match(zygardeVisible, /¥16,500<\/strong><\/span> .*期待利益 <b>¥13,979<\/b><\/span>/);
 assert.doesNotMatch(zygardeVisible, /60\.5%|で買うと/);
 assert.match(zygardeDetails, /^<summary>.*<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
@@ -634,7 +661,7 @@ for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [950
   const row = helpers.storeSheetHtml({rows:[{id:'net', name:'通販', buy, cap:9000, store:'店A',
     plans:[{plan:'value', limits:{stress:9000, online}, buy, stressProfit:3000, stressRoi:30}]}]}, []).match(/<li id="sheet-net".*?<\/li>/)[0].split('<details')[0];
   assert.equal(row.includes('（通販の上限 ¥8,000 超え）'), said, buy + ' / ' + online);
-  assert.equal(row.includes('（ライン超え）'), buy > 9000);
+  assert.equal(row.includes('%引きで届く'), buy > 9000);
 }
 // The middle of today's rows is the yardstick for the efficiency.
 assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,

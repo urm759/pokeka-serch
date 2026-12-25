@@ -24,29 +24,58 @@ const digest = { date: '2026-12-23', generatedAt: now, profiles: [{ id: 'user-va
 const built = sheet.assemble(root, digest, limits, { rows: [{ id: 'yes', shopNow: null }] }, '2026-12-23');
 fs.rmSync(root, { recursive: true });
 
-const script = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1], elements = {}, rows = [];
-const page = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) + 'return {storeSheetHtml,bindStoreSheet,pressedSheetMode};})()',
-  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: () => rows } });
+const script = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1], elements = {}, rows = [], groups = [];
+const page = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) + 'return {storeSheetHtml,bindStoreSheet,pressedSheetMode,sheetGroup};})()',
+  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: selector => selector === '.sheet-group' ? groups : rows } });
 const html = page.storeSheetHtml(built, digest.profiles), item = id => html.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0];
-assert.match(html, /id="storeSheetNow" type="button" aria-pressed="false">いま通販で買えるものだけ（2枚）</);
-assert.match(item('yes'), / data-buy-now>/); assert.doesNotMatch(item('over') + item('none'), /data-buy-now/);
-assert.match(item('yes'), /今の最安 ¥900 <a class="shop-link" href="https:\/\/www\.hareruya2\.com\/products\/1" target="_blank" rel="noopener">晴れる屋2<\/a>・<b>新しくライン以下<\/b>/);
-assert.match(item('over'), /<a class="shop-link" href="https:\/\/www\.c-labo-online\.jp\/product\/2"[^>]*>カードラボ<\/a>（ライン超え）/);
+// Owner 12-25「項目ごとに分けれない？」: one heading for each way to buy, and a link to each heading.
+const under = key => [...(html.match(new RegExp('<div id="storeSheet-' + key + '"[\\s\\S]*?</ul></div>'))?.[0] || '').matchAll(/<li id="sheet-([^"]+)"/g)].map(m => m[1]);
+assert.deepEqual([under('now'), under('shop'), under('none'), under('check')], [['bad', 'yes'], ['over'], ['none'], []], 'every card is under one heading, and an empty heading is not shown');
+assert.match(html, /<h2>店頭用の上限早見表（4枚）<\/h2>/); assert.match(html, /<h3>通販で今買える 2枚<\/h3>/);
+for (const [, id] of html.match(/<div class="sheet-groups">.*?<\/div>/)[0].matchAll(/href="#([^"]+)"/g)) assert.ok(html.includes('<div id="' + id + '" class="sheet-group">'), id + ' has its place');
+assert.equal(html.match(/<div class="sheet-groups">.*?<\/div>/)[0].match(/<a /g).length, 3);
+const where = extra => page.sheetGroup({ plans, ...extra });
+assert.equal(where({ shopNow: { price: 1100 } }), 'check', 'within the line but not judged buyable: check the reason first');
+assert.equal(where({ shopNow: { price: 1300 } }), 'shop'); assert.equal(where({ shopNow: null, buy: null }), 'none');
+assert.equal(where({ storeOnly: { price: 1300 } }), 'shop'); assert.equal(where({ storeOnly: { price: 1300, soldOut: true } }), 'none', 'a sold-out price is not on sale');
+assert.equal(where({ plans: [], limits: {}, buy: 500 }), 'check', 'no line to compare with');
+{ // the best use of the money first under each heading, doubtful cards last
+  const row = (id, annual, risks = []) => ({ id, name: id, risks, limits: { stress: 1000 }, shopNow: { price: 1300 }, plans: [{ plan: 'value', stressAnnual: annual, limits: { stress: 1000 } }] });
+  const sorted = page.storeSheetHtml({ rows: [row('low', 50), row('doubt', 300, ['条件から外れかけ（境目）']), row('high', 200), row('left-out')] }, []);
+  assert.deepEqual([...sorted.matchAll(/<li id="sheet-([^"]+)"/g)].map(m => m[1]), ['high', 'low', 'left-out', 'doubt']);
+  assert.doesNotMatch(sorted, /sheet-groups/, 'one heading needs no links');
+}
+assert.match(item('yes'), /<span class="within">✓ 今の最安 ¥900 <a class="shop-link" href="https:\/\/www\.hareruya2\.com\/products\/1" target="_blank" rel="noopener">晴れる屋2<\/a><\/span>・<b>新しくライン以下<\/b>/);
+assert.match(item('over'), /<a class="shop-link" href="https:\/\/www\.c-labo-online\.jp\/product\/2"[^>]*>カードラボ<\/a> <span class="need-off">あと\d+%引きで届く<\/span>/);
+// Owner 12-25: green only for a price that can be bought now, blue for the discount still needed; never both on one price.
+assert.doesNotMatch(item('yes') + item('none'), /need-off/); assert.doesNotMatch(item('over') + item('none'), /class="[^"]*within/);
 assert.doesNotMatch(item('bad'), /<a class="shop-link"|javascript:|新しくライン以下/);
-assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row => !row.buyNow) }, digest.profiles), /storeSheetNow/, 'no empty button');
+assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row => !row.buyNow) }, digest.profiles), /storeSheet-now|通販で今買える/, 'no empty heading');
 
-{ // at most one button is on; pressing it again, or another one, switches; the far group opens only while it has hits
+{ // Owner 12-25「付けて」: a card new on the table says so and answers the 新規 button, whichever way it can be bought
+  const shop = id => ({ id, name: id, storeOnly: { price: 1300, offPct: 24 }, shopNow: { price: 1300 }, limits: { stress: 1000 }, plans: [{ plan: 'value', label: 'バリュー', limits: { stress: 1000 }, storeOnly: { price: 1300, offPct: 24 } }] });
+  const rows = [shop('came'), shop('back'), shop('stay'), { ...shop('blink'), singleSourceAdded: true }, shop('candidate')];
+  const own = { id: 'user-value', name: 'マイ条件・バリュー', url: 'https://example.test/?psaPlan=value', candidates: [] };
+  const marked = page.storeSheetHtml({ rows, joined: [{ id: 'came', at: now }, { id: 'back', at: now, last: '2026-12-20' }, { id: 'candidate', at: now }] },
+    [own], null, new Map([['candidate', new Map([['user-value', { card: {}, profile: own }]])]]));
+  const line = id => marked.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0], count = (id, text) => line(id).split(text).length - 1;
+  assert.deepEqual(['came', 'back', 'stay', 'blink', 'candidate'].filter(id => /^[^>]* data-gained/.test(line(id))), ['came', 'back', 'candidate'], 'away for less than a day is not new, as in the headline');
+  assert.match(line('came'), />✓ 新しく入った</); assert.match(line('back'), /title="早見表に12\/20まで載っていた"[^>]*>↩ 戻った</);
+  assert.equal(count('candidate', '新しく入った'), 1, 'said once');
+  assert.doesNotMatch(line('stay') + line('blink'), /新しく入った|戻った|早見表に追加/);
+}
+{ // pressing the button again releases it; the far group opens, and a heading stays, only while it has hits
   const listen = extra => { const e = { attributes: { 'aria-pressed': 'false' }, on: {}, addEventListener: (k, f) => { e.on[k] = f; }, click: () => e.on.click(),
     setAttribute: (k, v) => { e.attributes[k] = v; }, getAttribute: k => e.attributes[k] ?? null, hasAttribute: k => k in e.attributes, ...extra }; return e; };
-  for (const id of ['storeSheetNow', 'storeSheetNew', 'storeSheetShop']) elements[id] = listen();
+  elements.storeSheetNew = listen();
   elements.storeSheetFilter = listen({ value: '' }); elements.storeSheetFar = { open: false }; elements.storeSheetNone = {};
   const add = (name, attribute, list) => { const li = listen({ parentNode: { id: list } }); li.attributes = { 'data-name': name, ...(attribute && { [attribute]: '' }) }; rows.push(li); };
-  add('a', 'data-buy-now', 'storeSheetList'); add('b', 'data-gained', 'storeSheetFarList'); add('c', 'data-store-only', 'storeSheetList'); add('d', null, 'storeSheetList');
+  add('a', null, 'now'); add('b', 'data-gained', 'storeSheetFarList'); add('c', 'data-gained', 'shop'); add('d', null, 'shop');
+  for (const key of ['now', 'shop']) groups.push({ key, hidden: false, querySelector: () => rows.find(li => li.parentNode.id === key && !li.hidden) || null });
+  const headings = () => groups.filter(g => !g.hidden).map(g => g.key).join(' ');
   const shown = () => rows.filter(li => !li.hidden).map(li => li.attributes['data-name']).join('');
-  page.bindStoreSheet({ query: '', farOpen: false, mode: 'storeSheetNow' });
-  assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open], ['a', 'storeSheetNow', false], 'the choice survives a refresh of the page data');
-  elements.storeSheetNew.click(); assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open], ['b', 'storeSheetNew', true]);
-  elements.storeSheetShop.click(); assert.equal(shown(), 'c');
-  elements.storeSheetShop.click(); assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open], ['abcd', null, false]);
+  page.bindStoreSheet({ query: '', farOpen: false, mode: 'storeSheetNew' });
+  assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['bc', 'storeSheetNew', true, 'shop'], 'the choice survives a refresh of the page data');
+  elements.storeSheetNew.click(); assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['abcd', null, false, 'now shop']);
 }
-console.log('PASS buy now: within the plan range, one filter at a time, safe shop links');
+console.log('PASS buy now: within the plan range, one heading for each way to buy, safe shop links');

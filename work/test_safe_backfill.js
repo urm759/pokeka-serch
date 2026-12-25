@@ -18,6 +18,18 @@ assert.equal(runner.batchFailureCount({ yuyutei: { failed: 1 } }, "yuyutei"), 1,
 assert.equal(runner.batchFailureCount({ failed: 2 }, "priceEvidence"), 2);
 assert.equal(runner.complete("priceEvidence", { remaining: 1 }), false, "unverified pages are not completed");
 assert.equal(runner.complete("priceEvidence", { remaining: 0 }), true);
+// 12-25 の実例: 見直した2枚の元ページが消えただけ（調べた枚数 648→647、記録の件数はそのまま）で止めない。
+const night = { recorded: 1777, missing: 99, inspected: 648, unavailable: 44 };
+const nextBatch = { recorded: 1777, missing: 101, inspected: 647, unavailable: 46 };
+assert.equal(runner.abruptDropped("priceEvidence", night, nextBatch), false, "見直しで消えたページは紛失ではない");
+assert.equal(runner.pagesVanished("priceEvidence", night, nextBatch, 7), false);
+assert.equal(runner.abruptDropped("priceEvidence", night, { ...nextBatch, recorded: 1776 }), true, "記録が1件でも消えたら止める");
+assert.equal(runner.abruptDropped("priceEvidence", night, { ...nextBatch, recorded: 0 }), true, "記録を読めないときも止める");
+assert.equal(runner.pagesVanished("priceEvidence", night, { ...nextBatch, missing: 103 }, 7), true, "半分より多く消えたらその店を止める");
+assert.equal(runner.abruptDropped("torecacamp", { catalogCount: 7000 }, { catalogCount: 4899 }), true);
+assert.equal(runner.abruptDropped("torecacamp", { catalogCount: 7000 }, { catalogCount: 4900 }), false);
+const livePosition = runner.sourceProgress("priceEvidence");
+assert(livePosition.recorded > 0 && livePosition.missing <= livePosition.recorded, "本物の記録から件数を読める");
 const markup = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 assert(markup.indexOf('id="qInput"') < markup.indexOf('class="quick-presets"'));

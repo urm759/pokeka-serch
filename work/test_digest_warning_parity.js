@@ -87,6 +87,7 @@ const dataLists = {
   'profiles[].entry.recentDepartures':'recent',
   'storeSheet.rows':['store-near','store-far'],
   'storeSheet.left':'store-left',
+  'storeSheet.joined':['headline-gained','headline-returned'],
   // The headline only explains why these candidates are not on the sheet; their own candidate rows carry the warnings.
   'storeSheet.missing':null,
   'aiPicks.picks':'ai-picks',
@@ -128,10 +129,7 @@ const nonCardRows = [
   'group.names.map(function(name,i)', // return timing by plan
   '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
-  '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">素体',
-  'mon(r[0])', '<th scope="col">月</th><th scope="col">PSA10</th><th scope="col">倍率',
-  "esc(r[0].replace", 'shortCell+term', '<th scope="col">短期', 'esc(m.groups[key])',
-  '<th scope="col">区分', 'vc==null', '<th scope="col">出し方',
+  'vc==null', '<th scope="col">出し方',
   '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
 ];
 // Scan all literal li/tr openings, including those embedded in longer templates.
