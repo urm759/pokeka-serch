@@ -297,7 +297,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return {name:name,number:!m?'':/\//.test(m[2])?m[2].trim():m[1]+' '+m[2].trim()};
   }
   // Owner 12-24: the ticked cards as one picture for the phone, read at a glance in a shop: photo, name with rarity,
-  // number and ギリギリライン only. A card without a line today says so, so that an old price is never used.
+  // number, ギリギリライン and, at that line, the profit and the yearly capital efficiency (owner 12-25). A card without a line today says so, so that an old price is never used.
   // Always one picture that fits a phone screen without scrolling (owner 12-24): the fewest columns, so the largest
   // cards, whose height stays within twice the width. An iPhone canvas holds 16,777,216 pixels at most.
   var IMAGE={pad:20,cell:333,photo:[124,174],row:192,tall:2,sharp:1440,most:16000000};
@@ -359,7 +359,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     const measure=function(text){return c.measureText(text).width;};
     c.scale(size,size);c.fillStyle='#fff';c.fillRect(0,0,width,height);
     c.textBaseline='top';c.fillStyle='#111';font(36*zoom,true);c.fillText(title,pad,20*zoom);
-    font(20*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('番号は資金効率の高い順・青字がギリギリライン　'+stamp,width-pad,32*zoom);c.textAlign='left';
+    font(20*zoom);c.fillStyle='#555';c.textAlign='right';c.fillText('番号＝資金効率（年%）の順・青字＝ギリギリライン　'+stamp,width-pad,32*zoom);c.textAlign='left';
     cards.forEach(function(card,i){
       const x=pad+(i%columns)*(cell+pad),y=head+Math.floor(i/columns)*row,left=x+pw+10,room=cell-pw-10,image=photos.get(card.id);
       if(image){
@@ -382,12 +382,19 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       let price=y+ph-step*card.lines.length;
       card.lines.slice().sort(function(a,b){return Number(b.label==='プライオリティ')-Number(a.label==='プライオリティ');}).forEach(function(line){
         const text='¥'+Math.round(line.stress).toLocaleString('ja-JP');
-        c.fillStyle='#0b4fc4';font(several?33:46,true);c.fillText(text,left,price,several?room-72:room);
-        const gain=Number.isFinite(line.profit)?(line.profit<0?'−':'+')+(Math.floor(Math.abs(line.profit)/1000)/10).toFixed(1)+'万':'';
+        c.fillStyle='#0b4fc4';font(several?33:46,true);c.fillText(text,left,price,several?room-78:room);
+        const gain=Number.isFinite(line.profit)?(line.profit<0?'−':'+')+(Math.floor(Math.abs(line.profit)/1000)/10).toFixed(1)+'万':'',yearly=Number.isFinite(line.annual)?'年'+Math.round(line.annual)+'%':'';
         if(several){
-          const after=left+Math.min(measure(text),room-72)+5;c.fillStyle='#555';font(20,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);
-          font(18);c.textAlign='right';c.fillText(gain,left+room,price+13);c.textAlign='left';
-        }else if(gain){c.fillStyle='#333';font(20);c.fillText('期待利益 '+gain,left,price-22);}
+          const after=left+Math.min(measure(text),room-78)+4;c.fillStyle='#555';font(20,true);c.fillText(line.label==='プライオリティ'?'P':line.label==='バリュー'?'V':line.label,after,price+11);
+          font(18);c.textAlign='right';
+          if(gain)c.fillText(gain,left+room,price+(yearly?0:13));
+          if(yearly){font(17,true);c.fillText(yearly,left+room,price+(gain?19:13));}
+          c.textAlign='left';
+        }else if(gain||yearly){
+          c.fillStyle='#333';font(20);const text=gain?'利益 '+gain:'',used=text?measure(text)+8:0;
+          if(text)c.fillText(text,left,price-22);
+          if(yearly){font(20,true);c.fillText(yearly,left+used,price-22,room-used);}
+        }
         price+=step;
       });
     });

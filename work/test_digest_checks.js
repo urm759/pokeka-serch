@@ -396,7 +396,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   ]) assertName.equal(checkName(full), shown);
   console.log('PASS ticked list short names');
 }
-// Owner 12-24: the ticked cards as one picture for the shops: photo, name with rarity, number and the line only.
+// Owner 12-24: the ticked cards as one picture for the shops: photo, name with rarity, number and the line with its profit and yearly capital efficiency.
 {
   const check = require('node:assert/strict');
   const code = html.replace(/\r\n/g, '\n').match(/  function checkName\(full\)\{[\s\S]*?(?=\n  async function loadCheckPhotos)/)[0];
@@ -421,8 +421,10 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const canvas = {getContext: () => context};
   page.drawCheckImage(canvas, cards, new Map([['pk-1', {image: 'photo', x: 20, y: 10, width: 100, height: 140}]]), '買う予定 3枚', '2026/12/24 14:07 の金額');
   const drawn = texts.map(t => t[0]);
-  for (const text of ['買う予定 3枚', '番号は資金効率の高い順・青字がギリギリライン　2026/12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '+1.2万', '+0.9万', '期待利益 +1.4万', 'PSA9 注意', '今日は対象外']) check.ok(drawn.includes(text), text);
+  for (const text of ['買う予定 3枚', '番号＝資金効率（年%）の順・青字＝ギリギリライン　2026/12/24 14:07 の金額', '261/172', '¥21,000', '¥40,698', '¥30,000', 'P', 'V', '+1.2万', '+0.9万', '年120%', '年80%', '利益 +1.4万', '年90%', 'PSA9 注意', '今日は対象外']) check.ok(drawn.includes(text), text);
   check.ok(drawn.indexOf('¥40,698') < drawn.indexOf('¥30,000'), 'the two plans are always in the same order');
+  check.ok(drawn.indexOf('年120%') < drawn.indexOf('¥30,000'), 'each plan carries its own capital efficiency');
+  check.equal(drawn.filter(t => /^年-?\d+%$/.test(t)).length, 3, 'one capital efficiency per line, none for a card without a line today');
   check.equal(drawn.filter(t => t === 'PSA9 注意').length, 1, 'the red warning only where PSA9 costs half the price or more');
   check.deepEqual(texts.filter(t => /^\d+$/.test(t[0])), [['1', 42, texts.find(t => t[0] === '1')[2]], ['2', 395, texts.find(t => t[0] === '1')[2]]], 'the place on each photo, none for a card without a line today');
   check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
