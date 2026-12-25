@@ -590,8 +590,8 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.doesNotMatch(leftLine('user-priority',[oneShop]),/参考で残る/,'another plan\'s row does not count');
   const leftSheet=helpers.storeSheetHtml({rows:[oneShop]},left('user-value'));
   assert.match(leftSheet,/マイ条件から外れた・参考で残る/);
-  assert.doesNotMatch(leftSheet,/早見表に追加| data-gained/);
-  assert.match(helpers.storeSheetHtml({rows:[oneShop]},[]),/ data-gained.*✓ 早見表に追加/s);
+  assert.doesNotMatch(leftSheet,/新しく入った| data-gained/);
+  assert.match(helpers.storeSheetHtml({rows:[oneShop],joined:[{id:oneShop.id,at:'2026-12-23T00:00:00Z'}]},[]),/ data-gained.*✓ 新しく入った/s);
   const sheet=helpers.storeSheetHtml({rows:[sylveon,pika]},own,null,gained);
   assert.equal((sheet.match(/class="check-toggle"/g)||[]).length, 2);
   assert.match(sheet,/<span class="chip info" title="バリューに12\/15まで載っていた">↩ 戻った バリュー<\/span>/);

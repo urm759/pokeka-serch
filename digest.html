@@ -1304,7 +1304,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         (additions?Array.from(additions.values()).map(function(entry){
           return '<span class="chip '+(entry.last?'info':'good')+'"'+(entry.last?' title="'+esc(planName(entry.profile))+'に'+lastListed(entry.last).slice(1,-1)+'"':'')+'>'+(entry.last?'↩ 戻った':'✓ 新しく入った')+(multi||additions.size>1?' '+esc(planName(entry.profile)):'')+'</span>';
         }).join(''):'')+
-        (leftOwn?'<span class="chip info">マイ条件から外れた・参考で残る</span>':arrival?'<span class="chip '+(arrival.last?'info" title="早見表に'+lastListed(arrival.last).slice(1,-1)+'">↩ 戻った':'good">✓ 新しく入った')+'</span>':x.singleSourceAdded?'<span class="chip good">✓ 早見表に追加</span>':'')+
+        (leftOwn?'<span class="chip info">マイ条件から外れた・参考で残る</span>':arrival?'<span class="chip '+(arrival.last?'info" title="早見表に'+lastListed(arrival.last).slice(1,-1)+'">↩ 戻った':'good">✓ 新しく入った')+'</span>':'')+
         (multi?'':singleSourceChip(x.singleSource))+
         (challenge&&!risks.some(function(r){return r.startsWith('挑戦枠のみ');})?'<span class="chip info">挑戦枠</span>':'')+
         (formalOnly?'<span class="chip info" title="プライオリティ・バリューのマイ条件には入っていません">正式条件のみ</span>':'')+
@@ -1333,7 +1333,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
-      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||(arrival||x.singleSourceAdded)&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
+      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||arrival&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
         '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+'</div>'+few.notes+lowAskHtml(x.id)+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';

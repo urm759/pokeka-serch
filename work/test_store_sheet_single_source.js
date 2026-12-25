@@ -103,7 +103,7 @@ try {
   const js = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)[1];
   const renderSheet = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) +
     'return storeSheetHtml;})()', {URL});
-  const rendered = renderSheet(updated, [profile]);
+  const rendered = renderSheet({...updated, joined: [{id: one.id, at: digest.generatedAt}]}, [profile]);
   const renderHeadline = vm.runInNewContext(js.slice(0, js.indexOf('  prepareOffline().then')) + 'return headlineHtml;})()', {URL});
   const named = {...profile, name: 'マイ条件・バリュー', count: 2};
   const headline = storeSheet => renderHeadline({...digest, storeSheet}, [named], new Map(), new Map());
