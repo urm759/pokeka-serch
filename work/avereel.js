@@ -4,6 +4,8 @@ const {resolve} = require('./cardshop151');
 const URL = 'https://script.google.com/macros/s/AKfycbzxJ8Cr4pFk2wCVvhCZ31iAVi3NSu_ZBq6m1oqCh_D6DpZSZ8-X8-WomyuLE7Tg-n1T/exec';
 // Owner 2026-12-23: the day's list is up from a little after noon (announced after 13:00) and may disappear once
 // reception ends at 19:00 JST. Read it early, while more cards are still accepted.
+// From 2026-12-24 the amounts on this page (the form) are the official ones, not the price-list image. They can move
+// during the day; the amount at the time of application holds if the parcel is sent and registered that day.
 const HOURS_JST = [13.5, 18.5], RETRY_MS = 3 * 3600000;
 const jst = at => new Date(at + 9 * 3600000);
 // One good reading a day. Only a day whose reading failed gets a second try, three hours later.

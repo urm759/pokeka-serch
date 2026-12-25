@@ -268,8 +268,8 @@ if (psaAuthenticationRequired(psaTask)) {
 }
 if (!require("./snkr_access_policy.js").permitted(ROOT) && sources.snkrRaw) {
   Object.assign(sources.snkrRaw, {status:"manual-action-required", fresh:false, acquisitionStopped:true,
-    sourceState:"許諾確認待ち・自動収集保留（過去の正常データを保持）", note:"直接取得の許諾未確認。保存済み値の日時は更新しない",
-    nextScheduledAt:null, scheduleLabel:"自動取得保留・許諾確認が必要", acquiredCount:0, updatedCount:0});
+    sourceState:"許諾なし・自動取得はしない（過去の正常データを保持）", note:"直接取得の許諾なし。保存済み値の日時は更新しない",
+    nextScheduledAt:null, scheduleLabel:"自動取得なし", acquiredCount:0, updatedCount:0});
 }
 const psaAccess = require('./psa_access_policy').decision(require('./psa_access_policy').read(ROOT));
 if (!psaAccess.allowed) Object.assign(sources.psaOfficial, {
