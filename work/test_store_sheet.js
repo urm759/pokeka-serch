@@ -281,7 +281,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const marked = {pct30:5, recentDaily:10, earlierDaily:1};
   const rendered = storeSheetHtml({rows:[farRow('loss', {psa9LossWarning:50}), farRow('under', {psa9LossWarning:49.99}), farRow('stock', {buy:null}),
     farRow('boundary', {risks:['条件から外れかけ（境目）']}), farRow('surge', {popSurge:marked})]}, [profile]);
-  const visible = rendered.match(/<ul id="storeSheetList">([\s\S]*?)<\/ul>/)[1];
+  const visible = rendered.match(/<div id="storeSheetList">([\s\S]*?)<\/ul><\/div><\/div>/)[1];
   const folded = rendered.match(/<ul id="storeSheetFarList">([\s\S]*?)<\/ul>/)[1];
   for (const [id, warning] of [['loss','PSA9の損が大きい'], ['boundary','条件から外れかけ（境目）'], ['surge','PSA10の枚数 増加']]) {
     const item = folded.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?<\\/li>'))[0];
@@ -318,7 +318,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
 // Check every published price against its own plan, including rows with more than one plan.
 function checkPublishedSheet({storeSheet, profiles}) {
   const rendered = storeSheetHtml(storeSheet, profiles);
-  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft">')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
+  const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft"')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
   assert.equal(items.size, storeSheet.rows.length);

@@ -83,6 +83,7 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 .chip.phase-decline{background:var(--caution-bg);color:var(--down)}.chip.phase-rebound{background:var(--good-bg);color:var(--up)}
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase{margin:0}
+.sheet-group h3{font-size:15px;color:var(--text);margin:18px 0 2px;padding-top:10px;border-top:2px solid var(--line)}.sheet-groups{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sheet-groups a{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);text-decoration:none}
 .store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
 .capacity .calc-inputs{gap:2px 6px;align-items:center;flex-wrap:nowrap}
@@ -1330,7 +1331,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(chips&&!multi)chips='<span class="sheet-badges">'+chips+'</span>';
       // Keep slow sales, out of stock and "too cheap" visible even when far above the line.
       var folded=x.reach===false&&!outOfStock&&!cheap&&!factsForWarnings.sell?.warning;
-      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+(plans.some(function(p){return p.storeOnly;})?' data-store-only':'')+(x.buyNow?' data-buy-now':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
+      var html='<li id="sheet-'+esc(x.id)+'"'+cardRowAttrs(folded?'store-far':'store-near',x.id)+' data-name="'+esc(search)+'"'+(additions||x.singleSourceAdded&&!leftOwn?' data-gained':'')+'>'+img+'<div class="sheet-body"><div class="name">'+checkButton(x,profile?.id||primary?.plan)+
         '<span class="sheet-name">'+nameHtml(x,profile)+otherPlanLinks(x,profile,candidates,linkedPlans)+'</span>'+chips+'</div>'+few.notes+lowAskHtml(x.id)+lines+
         (more?'<details class="sheet-facts"><summary>'+facts+'</summary>'+more+details+'</details>':
           '<div class="sheet-facts">'+facts+'</div>'+(details?explanation(details,'詳しく'):''))+'</div></li>';
@@ -1356,25 +1357,46 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // Nearest to its buying range first, whether today's price is over the line or under the minimum; no online price goes last.
     var offLine=function(x){return x.price>0?Math.max(x.price/x.plans[0].line,x.plans[0].minimumBuy/x.price):Infinity;},onSheet=new Set(s.rows.map(function(x){return x.id;}));
     var left=(s.left||[]).filter(function(x){return x.plans?.length&&!onSheet.has(x.id);}).sort(function(a,b){return offLine(a)-offLine(b)||0;});
-    var near=[],far=[],farRisk=0;
-    s.rows.forEach(function(x){var row=item(x);(row.folded?far:near).push(row.html);if(row.folded&&row.risk)farRisk++;});
-    var storeOnly=s.rows.filter(function(x){return x.storeOnly;}).length,buyNow=s.rows.filter(function(x){return x.buyNow;}).length;
+    // Owner 12-25「一括りにされてるから項目ごとに分けれない？」: one heading for each way to buy, the best use of the money first in each.
+    var bestUse=function(x){return Math.max.apply(null,[-1e9].concat((x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite)));};
+    var uncertain=function(x){return Number((x.risks||[]).some(function(r){return r==='サイト判定は見送り'||r==='条件から外れかけ（境目）';}));};
+    var groups=[['now','通販で今買える','通販で今買える','ギリギリライン以下で売っています'],
+      ['shop','店で安ければ買える','店で安ければ','通販はギリギリラインより高い。店でライン以下なら仕入れ対象'],
+      ['none','通販に在庫なし','在庫なし','入荷したときや店で、ライン以下なら仕入れ対象'],
+      ['check','買う前に確認','買う前に確認','値段は届くが、下限より安い・見送りの判定など、理由の確認が先']].map(function(g){return {id:'storeSheet-'+g[0],key:g[0],title:g[1],short:g[2],note:g[3],rows:[]};});
+    var near=0,far=[],farRisk=0;
+    s.rows.slice().sort(function(a,b){return uncertain(a)-uncertain(b)||bestUse(b)-bestUse(a);}).forEach(function(x){
+      var row=item(x);
+      if(row.folded){far.push(row.html);if(row.risk)farRisk++;return;}
+      near++;
+      groups.find(function(g){return g.key===sheetGroup(x);}).rows.push(row.html);
+    });
+    groups=groups.filter(function(g){return g.rows.length;});
+    var jumps=groups.map(function(g){return [g.id,g.short,g.rows.length];}).concat(left.length?[['storeSheetLeft','表から外れた',left.length]]:[]);
     var uses=s.rows.map(function(x){return Math.max.apply(null,(x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite));}).filter(Number.isFinite).sort(function(a,b){return a-b;});
     var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null;
-    return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+(near.length-storeOnly)+'枚'+(storeOnly?'＋店で安ければ '+storeOnly+'枚':'')+'）</h2>'+backToToc()+
+    return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near+'枚）</h2>'+backToToc()+
       (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
-      (buyNow?'<button id="storeSheetNow" type="button" aria-pressed="false">いま通販で買えるものだけ（'+buyNow+'枚）</button> ':'')+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
-      (s.rows.some(function(x){return (x.plans||[]).some(function(p){return p.storeOnly;});})?' <button id="storeSheetShop" type="button" aria-pressed="false">店で安ければ買えるものだけ</button>':'')+
-      '<ul id="storeSheetList">'+near.join('')+'</ul>'+
+      (jumps.length>1?'<div class="sheet-groups">'+jumps.map(function(j){return '<a class="sheet-jump" href="#'+j[0]+'">'+j[1]+' '+j[2]+'枚</a>';}).join('')+'</div>':'')+
+      '<div id="storeSheetList">'+groups.map(function(g){
+        return '<div id="'+g.id+'" class="sheet-group"><h3>'+g.title+' '+g.rows.length+'枚</h3><p class="reason">'+g.note+'</p><ul>'+g.rows.join('')+'</ul></div>';
+      }).join('')+'</div>'+
       (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip check">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
-      (left.length?'<div id="storeSheetLeft"><h3>表から外れたけど、店でライン以下なら買える '+left.length+'枚</h3>'+
+      (left.length?'<div id="storeSheetLeft" class="sheet-group"><h3>表から外れたけど、店でライン以下なら買える '+left.length+'枚</h3>'+
         '<p class="reason">外れた理由は通販の値段だけ。ギリギリラインは毎回計算し直した今の金額。条件に届かなくなったら消えます（最長90日）</p><ul id="storeSheetLeftList">'+left.map(leftItem).join('')+'</ul></div>':'')+
       '<p class="empty" id="storeSheetNone" hidden>見つかりません</p></section>';
   }
+  // Where the card can be bought: online now, at a shop below the online price, or wherever it turns up while online is empty.
+  function sheetGroup(x){
+    if(x.buyNow)return 'now';
+    var asked=x.storeOnly&&!x.storeOnly.soldOut?x.storeOnly.price:null,price=x.shopNow?.price??asked??x.buy;
+    var line=Math.max.apply(null,[0].concat((x.plans?.length?x.plans:[x]).map(function(p){return p.limits?.stress||0;})));
+    return !(price>0)?'none':line>0&&price>line?'shop':'check';
+  }
   // The buttons above the sheet: at most one is on, and each shows the rows that carry its attribute.
-  var SHEET_MODES=[['storeSheetNow','data-buy-now'],['storeSheetNew','data-gained'],['storeSheetShop','data-store-only']];
+  var SHEET_MODES=[['storeSheetNew','data-gained']];
   function pressedSheetMode(){
     return SHEET_MODES.map(function(m){return m[0];}).find(function(id){return document.getElementById(id)?.getAttribute('aria-pressed')==='true';})||null;
   }
@@ -1390,8 +1412,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         if(hit){shown++;if(li.parentNode.id==='storeSheetFarList')farHit++;}
       });
       if(far&&(q||mode))far.open=farHit>0;
-      var leftBox=document.getElementById('storeSheetLeft');
-      if(leftBox)leftBox.hidden=!leftBox.querySelector('li:not([hidden])');
+      document.querySelectorAll('.sheet-group').forEach(function(group){group.hidden=!group.querySelector('li:not([hidden])');});
       document.getElementById('storeSheetNone').hidden=shown>0;
     }
     input.addEventListener('input',filter);
@@ -2014,7 +2035,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         showSheetRow(target);
         var group=target.closest('#storeSheetFar');
         if(group)group.open=true;
-        target.animate?.([{backgroundColor:'var(--key-bg)'},{backgroundColor:'transparent'}],2000);
+        if(target.tagName==='LI')target.animate?.([{backgroundColor:'var(--key-bg)'},{backgroundColor:'transparent'}],2000);
       }
       target.scrollIntoView();
     };
