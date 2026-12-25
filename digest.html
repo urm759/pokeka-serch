@@ -987,14 +987,17 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       if(!items.length)return '';
       var row=function(html){return '<span class="change-row">'+html+'</span>';};
       // Owner 12-25「文字長すぎ。折り畳めない？」: candidates that can be bought online stay in view. Cards that only came onto
-      // or left the quick table, and departures beyond three, are one line to open.
-      var shown=[],rest=[],limit=/外れた/.test(label)?3:Infinity;
-      items.forEach(function(x){(x.sheet||shown.length>=limit?rest:shown).push(x);});
-      var long=shown.length>3||(shown.length>1&&rest.length>0),open=function(x){return row(x.name+x.more);};
-      var front=shown.length===1?shown[0].name+shown[0].more:long?
-        shown.map(function(x){return '<span class="change-name">'+x.name+'</span>';}).join('、'):shown.map(open).join('');
+      // the quick table are one line to open. Of more than three departures, the three with the best 資金効率 that still
+      // meet the conditions at their line stay in view (Owner: 「外れたカードは重要なカードトップ3とかは？」).
+      var shown=[],rest=[],top=/外れた/.test(label)&&items.length>3,worth=function(x){return Number.isFinite(x.annual)?x.annual:-Infinity;};
+      if(top)items=items.slice().sort(function(a,b){return worth(b)===worth(a)?0:worth(b)-worth(a);});
+      items.forEach(function(x){(x.sheet||(top&&(shown.length>=3||!Number.isFinite(x.annual)))?rest:shown).push(x);});
+      var long=shown.length>3||(shown.length>0&&top),open=function(x){return row(x.name+x.more);};
+      var front=long?(top?'<small>店でまだ買える上位'+shown.length+'枚</small> ':'')+
+        shown.map(function(x){return '<span class="change-name">'+x.name+(top?' <small>年'+Math.round(x.annual)+'%</small>':'')+'</span>';}).join('、'):
+        shown.length===1?shown[0].name+shown[0].more:shown.map(open).join('');
       var title=label+(items.length>3||rest.length?' '+items.length+'枚':'');
-      var ask=rest.length?(shown.length?(long&&limit===3?'理由と':'')+'ほか '+rest.length+'枚を見る':'<b>'+title+'</b>'+(rest.every(function(x){return x.sheet;})?'（早見表だけ）':'')):
+      var ask=rest.length?(shown.length?(top?'理由と':'')+'ほか '+rest.length+'枚を見る':'<b>'+title+'</b>'+(rest.every(function(x){return x.sheet;})?'（早見表だけ）':'')):
         tone==='good'?'プランを見る':/戻った/.test(label)?'載っていた日を見る':'理由を見る';
       var fold=!long&&!rest.length?'':'<details class="change-more"><summary>'+ask+'</summary>'+
         (long?shown.map(function(x){return row(esc(shortName(x.card.name||x.card.id))+x.more);}).join(''):'')+rest.map(open).join('')+'</details>';
@@ -1021,6 +1024,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         more:(c.last?lastListed(c.last):'')+(plans.length?' <small>'+esc(plans.map(planName).join('／'))+'</small>':''),sheet:true});
     });
     if(gained.size||joined.length||lost.size||left.length){
+      var yearly=function(plans,key){return Math.max.apply(null,(plans||[]).map(function(x){return x[key];}).filter(Number.isFinite));};
       var departed=Array.from(lost.values()).map(function(entry){
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
         // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
@@ -1030,12 +1034,12 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         var short=(stays?['値段の手がかりが1店だけになった','早見表には参考で残る']:
           [headlineReasons(entry.reasons),entry.causes[0]&&causeShort(entry.causes[0]),entry.narrow&&'ぎりぎり',shopOnly&&'店で安ければ買える']).concat(formalMark(entry.card.id,entry.profile)).filter(Boolean).join('・');
         var title=entry.reasons.concat(entry.causes.map(causeText)).join('／');
-        return {card:entry.card,name:headName(entry.card,entry.profile,'headline-lost'),
+        return {card:entry.card,annual:yearly(sheetRows.get(entry.card.id)?.plans,'stressAnnual'),name:headName(entry.card,entry.profile,'headline-lost'),
           more:planLabel(entry.card.id,plans)+(short?'<span title="'+esc(title)+'">（'+esc(short)+'）</span>':'')};
       });
       left.forEach(function(c){
         var p=own.find(function(x){return x.id==='user-'+c.plan;})||own[0],still=c.plans?.[0];
-        departed.push({card:c,sheet:true,name:p?headName(c,p,'headline-lost'):esc(shortName(c.name||c.id)),
+        departed.push({card:c,annual:yearly(c.plans,'annual'),name:p?headName(c,p,'headline-lost'):esc(shortName(c.name||c.id)),
           more:(c.label?' <small>'+esc(c.label)+'</small>':'')+'（'+esc(c.why)+
             (still?'・'+(still.minimumBuy>1?yen(still.minimumBuy)+'〜':'')+yen(still.line)+(still.minimumBuy>1?'':'以下')+'で買えるなら今も仕入れ対象':'')+'）'});
       });

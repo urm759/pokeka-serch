@@ -553,8 +553,13 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
     const five=['1','2','3','4','5'].map(id=>({id,name:'候補'+id})),fresh=view({gained:five},{joined:[{id:'n1',at}]});
     for(const c of five)assert.ok(front(fresh).includes(c.name),'a buying chance is never folded');
     assert.doesNotMatch(front(fresh),/入荷n1/);assert.match(fresh,/✓ 新しく入った 6枚<\/b>.*<summary>ほか 1枚を見る<\/summary>.*入荷n1/);
-    const out=view({lost:five});
-    assert.equal((front(out).match(/候補\d/g)||[]).length,3);assert.match(out,/✗ 外れた 5枚<\/b>.*<summary>理由とほか 2枚を見る<\/summary>.*候補1.*候補4.*候補5/);
+    // Of more than three departures: the best 資金効率 first, only cards still worth buying at a shop; the rest and the reasons are folded.
+    const goneAt=(id,annual)=>({id,name:'店用'+id,at,plan:'value',label:'バリュー',why:'理由'+id,...(annual&&{plans:[{plan:'value',label:'バリュー',line:9000,minimumBuy:1,annual}]})});
+    const out=view({lost:five.slice(0,2)},{left:[goneAt('a',90),goneAt('b'),goneAt('c',144.2),goneAt('d',120),goneAt('e',100)]});
+    assert.match(front(out).replace(/<\/?(span|a)\b[^>]*>/g,''),/✗ 外れた 7枚<\/b> <small>店でまだ買える上位3枚<\/small> 店用c <small>年144%<\/small>、店用d <small>年120%<\/small>、店用e <small>年100%<\/small><\/div>/);
+    assert.match(out,/<summary>理由とほか 4枚を見る<\/summary>.*理由c.*理由d.*理由e.*理由a.*候補1.*候補2.*理由b/);
+    const closed=view({lost:five});
+    assert.doesNotMatch(front(closed),/候補\d|上位/);assert.match(closed,/<summary><b>✗ 外れた 5枚<\/b><\/summary>.*候補1.*候補5/);
     assert.match(arrivals([{id:'n1',at}],new Map([['n1',new Map([['user-value',{card:row('n1'),profile:seen}]])]])),/<li><b>追加 1・外れた 0<\/b>/,'a new candidate is not counted twice');
   }
   // Owner 12-24: real shops reprice every few months, so a card whose line still holds stays listed for the shops.
