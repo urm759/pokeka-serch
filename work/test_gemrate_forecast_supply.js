@@ -106,10 +106,16 @@ async function browserForecast() {
   assert.equal(browser.forecast({...official, f: at}).supplyPressure, '低い');
   assert.equal(browser.forecast({...official, f: at}).supplySource, 'PSA公式 30日');
   assert.equal(browser.forecast({ f: at, ten: official.ten }).supplyPressure, '未判定');
-  browser.useReference(reference([recent]));
-  assert.equal(browser.forecast(official).supplySource, 'GemRate 30日（6日間の実測）で PSA10 +20枚');
+  // Owner 12-25「増えすぎってあったから見てみたら全然だった」: a few days are never stretched into a month, in either direction.
+  for (const short of [['2026-12-17', 986, 1390], ['2026-12-17', 1000, 1400], recent, ['2026-11-29', 920, 1320]]) {
+    browser.useReference(reference([short]));
+    assert.equal(browser.forecast(official).supplyPressure, '未判定', short[0]);
+    assert.equal(browser.forecast(official).monthlyPsa10Increase, null);
+  }
+  browser.useReference(reference([['2026-11-28', 920, 1320]]));
+  assert.equal(browser.forecast(official).supplySource, 'GemRate 30日（21日間の実測）で PSA10 +80枚');
   browser.useReference(reference([['2026-11-27', 1010, 1420], recent]));
-  assert.equal(browser.forecast(official).supplySource, 'GemRate 7日（6日間の実測）で PSA10 +20枚');
+  assert.equal(browser.forecast(official).supplyPressure, '未判定', 'a corrected month is not replaced by a few days');
   for (const correction of [['2026-12-13', 1010, 1375], ['2026-12-13', 980, 1410]]) {
     browser.useReference(reference([correction]));
     assert.equal(browser.forecast(official).supplyPressure, '未判定');
