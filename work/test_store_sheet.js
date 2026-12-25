@@ -282,6 +282,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const both=/で買うと .*期待利益 <b>¥25,000<\/b>・資金効率 <b>年175%<\/b>（期待利益率 <b>38\.5%<\/b>）/;
   assert.match(folded({buy:null},50000),both,'the shop price alone is enough');
   assert.match(folded({buy:50000,profit:25000,roi:25000/65000*100},50000),both,'the same figures as the judged price');
+  assert.match(page,/\.sheet-now \.sheet-economics\{white-space:normal;word-break:keep-all\}/,'three figures do not fit one phone line');
   assert.doesNotMatch(folded({buy:null},60001),/で買うと/,'nothing is said above the line');
   assert.doesNotMatch(folded({buy:null,storeOnly:{price:50000,source:'晴れる屋2状態A',soldOut:true}},50000),/で買うと/,'nor for a sold-out price');
 }
