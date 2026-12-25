@@ -419,6 +419,11 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
     'line, price and plans are today\'s, never the ones of the day it left');
   assert.equal(of('pause').closed, ago(GRACE_DAYS - 1), 'the first day without a line is kept');
   assert.deepEqual(departures.build(null, {rows: []}, new Map(), now), []);
+  // Owner 12-25: the table's arrivals are kept for a day like its departures.
+  const came = {storeSheet: {rows: [{id: 'here'}], joined: [{id: 'morning', at: ago(.5)}, {id: 'yesterday', at: ago(1)}]}};
+  assert.deepEqual(departures.joined(came, {rows: [{id: 'here'}, {id: 'new'}, {id: 'back'}, {id: 'blink'}, {id: 'morning'}]}, now, [{id: 'back', at: ago(3)}, {id: 'blink', at: ago(.2)}]),
+    [{id: 'new', at: ago(0)}, {id: 'back', at: ago(0), last: '2026-12-21'}, {id: 'morning', at: ago(.5)}], 'away for less than a day is not an arrival');
+  assert.deepEqual(departures.joined(null, {rows: [{id: 'a'}]}, now), [], 'nothing to compare with: not everything is new');
   const seedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-seed-'));
   fs.mkdirSync(path.join(seedRoot, 'work')); fs.writeFileSync(path.join(seedRoot, 'work/sheet-departures-seed.json'), '[{"id":"seed"}]');
   assert.deepEqual(departures.earlier(seedRoot, {storeSheet: {rows: []}}), [{id: 'seed'}], 'the first run starts from the saved digests');

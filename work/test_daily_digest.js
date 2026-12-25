@@ -538,6 +538,19 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(leftHeadline,/ギラティナVSTAR UR.*<small>バリュー<\/small>（安い店がなくなった（店A ¥24,800 → 今は 店B ¥30,000）・¥17,190〜¥21,000で買えるなら今も仕入れ対象）/);
   assert.doesNotMatch(leftHeadline,/二重/);
   assert.doesNotMatch(helpers.headlineHtml(leftDigest,own,new Map(),new Map([[gone.id,gone]])),/安い店がなくなった/,'back on the table');
+  // Owner 12-25: 追加 counts the table's arrivals too, as 外れた counts its departures; one card counts once, for one day.
+  {
+    const row=id=>({id,name:'入荷'+id,plans:[{plan:'value',limits:{stress:1000}}]}),at='2026-12-25T00:00:00Z',seen={id:'user-value',name:'バリュー',lost:[]};
+    const arrivals=(joined,gained=new Map())=>helpers.headlineHtml({generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],joined}},[seen],gained,new Map(['n1','n2','n3'].map(id=>[id,row(id)])));
+    const html=arrivals([{id:'n1',at},{id:'n2',at,last:'2026-12-20'},{id:'n3',at:'2026-12-24T09:00:00Z'},{id:'off',at}]);
+    assert.match(html,/<li><b>追加 2（うち戻った 1）・外れた 0<\/b>/);
+    assert.match(html,/✓ 新しく入った<\/b> .*入荷n1.*<small>バリュー<\/small>（早見表に入った）/);
+    assert.match(html,/↩ 戻った<\/b> .*入荷n2.*（12\/20まで載っていた） <small>バリュー<\/small>（早見表に入った）/);
+    assert.doesNotMatch(html,/入荷n3/);
+    const many=['a','b','c','d'],rows=new Map(many.map(id=>[id,row(id)]));
+    assert.match(helpers.headlineHtml({generatedAt:'2026-12-25T09:00:00Z',storeSheet:{rows:[],joined:many.map(id=>({id,at,last:'2026-12-20'}))}},[seen],new Map(),rows),/↩ 戻った 4枚.*<summary>載っていた日を見る<\/summary>/);
+    assert.match(arrivals([{id:'n1',at}],new Map([['n1',new Map([['user-value',{card:row('n1'),profile:seen}]])]])),/<li><b>追加 1・外れた 0<\/b>/,'a new candidate is not counted twice');
+  }
   // Owner 12-24: real shops reprice every few months, so a card whose line still holds stays listed for the shops.
   assert.doesNotMatch(helpers.headlineHtml({generatedAt:'2026-12-23T00:00:00Z',storeSheet:{rows:[],left:[{...gone,at:'2026-12-22T00:00:00Z'}]}},own,new Map(),new Map()),/安い店がなくなった/,'news for one day only');
   const shopLeft=(left,rows=[{id:'other',name:'ほか',plans:[],limits:{}}])=>helpers.storeSheetHtml({rows,left},own,null,new Map());

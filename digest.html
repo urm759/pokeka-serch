@@ -989,7 +989,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var body=items.length===1?items[0].name+items[0].more:
         items.length<=3?items.map(function(x){return row(x.name+x.more);}).join(''):
         items.map(function(x){return '<span class="change-name">'+x.name+'</span>';}).join('、')+
-        '<details class="change-more"><summary>'+(tone==='good'?'プランを見る':'理由を見る')+'</summary>'+items.map(function(x){return row(esc(shortName(x.card.name||x.card.id))+x.more);}).join('')+'</details>';
+        '<details class="change-more"><summary>'+(tone==='good'?'プランを見る':/戻った/.test(label)?'載っていた日を見る':'理由を見る')+'</summary>'+items.map(function(x){return row(esc(shortName(x.card.name||x.card.id))+x.more);}).join('')+'</details>';
       return '<div class="change-line '+tone+'"><b>'+label+(items.length>3?' '+items.length+'枚':'')+'</b> '+body+'</div>';
     }
     var lost=new Map();
@@ -1004,7 +1004,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // Owner 12-24: cards that left the quick table without having been yesterday's candidates were in no list at all.
     var unlisted=new Set((d.storeSheet?.missing||[]).map(function(c){return c.id;}));
     var left=(d.storeSheet?.left||[]).filter(function(c){return !(Date.parse(d.generatedAt)-Date.parse(c.at)>=864e5)&&!lost.has(c.id)&&!sheetRows.has(c.id)&&!unlisted.has(c.id);});
-    if(gained.size||lost.size||left.length){
+    // Owner 12-25: cards that came onto the table count as 追加 for the same day, or a growing table looks like a shrinking one.
+    var joined=(d.storeSheet?.joined||[]).filter(function(c){return !(Date.parse(d.generatedAt)-Date.parse(c.at)>=864e5)&&sheetRows.has(c.id)&&!gained.has(c.id)&&!lost.has(c.id);});
+    joined.forEach(function(c){
+      var card=sheetRows.get(c.id),plans=(card.plans||[]).map(function(x){return own.find(function(p){return p.id==='user-'+x.plan;});}).filter(Boolean);
+      if(c.last)returned.add(c.id);
+      (c.last?back:added).push({card:card,name:headName(card,plans[0]||own[0],c.last?'headline-returned':'headline-gained'),
+        more:(c.last?lastListed(c.last):'')+(plans.length?' <small>'+esc(plans.map(planName).join('／'))+'</small>':'')+'（早見表に入った）'});
+    });
+    if(gained.size||joined.length||lost.size||left.length){
       var departed=Array.from(lost.values()).map(function(entry){
         var plans=own.filter(function(p){return p.lost?.some(function(c){return c.id===entry.card.id;});});
         // Owner 12-16: one short "why" (which price moved) so a temporary drop-out can be told apart.
@@ -1024,7 +1032,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
             (still?'・'+(still.minimumBuy>1?yen(still.minimumBuy)+'〜':'')+yen(still.line)+(still.minimumBuy>1?'':'以下')+'で買えるなら今も仕入れ対象':'')+'）'});
       });
       // Owner 12-18: the headline is checked every day, so the day's changes are shown, not folded.
-      lines.push('<li><b>追加 '+gained.size+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+(lost.size+left.length)+'</b>'+
+      lines.push('<li><b>追加 '+(gained.size+joined.length)+(returned.size?'（うち戻った '+returned.size+'）':'')+'・外れた '+(lost.size+left.length)+'</b>'+
         changeLine(added,'✓ 新しく入った','good')+changeLine(back,'↩ 戻った','info')+changeLine(departed,'✗ 外れた','info')+'</li>');
     }
     var warns=headlineWarnings(own);

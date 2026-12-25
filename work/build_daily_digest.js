@@ -547,6 +547,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     const storeSheet = sheetBuilder.build(root, digest, ownerByPlan, previous?.storeSheet, previous?.date);
     if (storeSheet) {
       digest.storeSheet = storeSheet;
+      storeSheet.joined = sheetDepartures.joined(previous, storeSheet, now, leftBefore);
       storeSheet.left = sheetBuilder.withImages(root, sheetDepartures.build(previous, storeSheet, new Map([...ownerByPlan].map(([plan, p]) => [plan, p.sheetStatus])), now, leftBefore));
     }
   } catch (error) {

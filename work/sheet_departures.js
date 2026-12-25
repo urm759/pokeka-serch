@@ -97,4 +97,17 @@ function build(previous, sheet, statuses, now = Date.now(), before = []) {
     return {id, name, at: since, plan, label, why, ...state, ...(!state.plans && {closed: closed || at})};
   }).filter(row => !row.closed || now - Date.parse(row.closed) < GRACE_DAYS * DAY);
 }
-module.exports = {build, earlier, watched, KEEP_DAYS, GRACE_DAYS};
+// Owner 2026-12-25「外れたカードが多いけどなんで？」: the headline counted every departure from the table but only the new
+// candidates, so a growing table looked like a shrinking one. Cards that came onto the table are kept for the same one day.
+// A card that left and came back within the day did not come in: its departure is dropped as well (build above).
+function joined(previous, sheet, now = Date.now(), before = []) {
+  const rows = previous?.storeSheet?.rows;
+  if (!rows?.length) return [];
+  const known = new Set(rows.map(row => row?.id)), away = new Map(before.map(row => [row.id, Date.parse(row.at)]));
+  const kept = (previous.storeSheet.joined || []).filter(row => now - Date.parse(row.at) < DAY && now >= Date.parse(row.at));
+  const noted = new Set(kept.map(row => row.id));
+  return (sheet?.rows || []).filter(row => row?.id && !known.has(row.id) && !noted.has(row.id) && !(now - away.get(row.id) < DAY))
+    .map(({id}) => ({id, at: new Date(now).toISOString(),
+      ...(away.has(id) && {last: new Date(away.get(id) + 9 * 3600000).toISOString().slice(0, 10)})})).concat(kept);
+}
+module.exports = {build, joined, earlier, watched, KEEP_DAYS, GRACE_DAYS};
