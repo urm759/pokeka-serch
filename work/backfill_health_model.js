@@ -73,7 +73,7 @@ function evaluate({ safeRuns = [], pokeRuns = [], safeProgress = {}, pokeProgres
     ["psaLinkage", "PSA紐づけ候補"], ["torecacamp", "トレカキャンプ"]]) {
     const stage = safeSources[source];
     if (!stage) continue;
-    if (stage.status === "manual-action-required" || stage.status === "stalled"
+    if (["manual-action-required", "manual-wait", "stalled"].includes(stage.status)
       || stage.status === "stopped" && /取得件数急減/.test(stage.reason || "")) {
       const reason = stage.reason || "保存済み位置から再開待ち";
       issues.push({ key: `safe:${source}:${stage.status}:${reason.replace(/\d+/g, "#")}`,
