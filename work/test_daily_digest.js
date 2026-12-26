@@ -697,6 +697,7 @@ for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date
 assert.equal(helpers.saleWindow('2027-02-20'),'2月中旬〜下旬');
 const worker=fs.readFileSync(path.join(__dirname,'../digest-sw.js'),'utf8');
 assert.match(page,/\.register\('\.\/digest-sw\.js',\{scope:'\.\/digest\.html'\}\)/);
+assert.match(fs.readFileSync(path.join(__dirname,'../store.html'),'utf8'),/\.register\('\.\/digest-sw\.js',\{scope:'\.\/store\.html'\}\)/);
 assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),/digest-sw|serviceWorker/);
 assert.match(worker,/cachePrefix = 'pokeka-digest-'/);
 assert.match(worker,/cacheVersion = \d/);

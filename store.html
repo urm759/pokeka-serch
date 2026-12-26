@@ -362,15 +362,22 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     Array.from(byId('cards').children).find(function(li){return li.dataset.id===button.dataset.add;})?.querySelector('.price').focus();
   });
 
+  // Opened once with a signal, the page and today's lines open without one (digest-sw.js).
+  function keepOffline(digest){
+    if(typeof navigator==='undefined'||!navigator.serviceWorker)return;
+    var sw=navigator.serviceWorker;
+    sw.register('./digest-sw.js',{scope:'./store.html'}).then(function(){return sw.ready;})
+      .then(function(ready){ready.active?.postMessage({type:'save-digest',digest:digest});}).catch(function(){});
+  }
   async function load(){
     try{
       var r=await fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('digest');
       var d=await r.json(),sheet=d.storeSheet;
       terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);
       byId('status').textContent=cards.length?'ラインは '+new Date(Date.parse(d.generatedAt)+9*3600000).toISOString().slice(5,16).replace('T',' ')+' の計算。見てほしいカードは店ごとに自動で選んでいます':'今日の早見表にカードがありません';
-      paintCards();
+      paintCards();keepOffline(d);
     }catch(e){
-      if(!cards.length)byId('status').textContent='読み込めませんでした。電波のある所で開き直してください（店に入る前に開いておけば、途中で切れても入力できます）';
+      if(!cards.length)byId('status').textContent='読み込めませんでした。電波のある所で一度開いてください（次からは電波が無くても開けます）';
     }
   }
   // The shop stays chosen only while its records are from today: next time the owner is somewhere else.
