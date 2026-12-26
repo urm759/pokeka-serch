@@ -89,8 +89,8 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   // These chains are shown only until that list exists.
   var SHOP_STORAGE='pokeka-store-shops-v1',FIRST_SHOPS=8;
   var SHOPS=['晴れる屋2','カードラボ','トレカキャンプ','福福トレカ','ホビーステーション','ドラゴンスター','ブックオフ','駿河屋'];
-  // Owner 12-26「美品と特価品の欄を追加」: one shop can have both at once, so each has its own price and its own 買った.
-  var KINDS=[{price:'price',label:'美品',bought:'bought'},{price:'sale',label:'特価品',bought:'boughtSale'}];
+  // Owner 12-26「美品と特価品の欄を追加」: one shop can have both at once, and several marked-down copies
+  // at different prices (「複数枚入力できるように」), so every copy has its own price and its own 買った. Slots: price, sale0, sale1, …
   // What a look in a shop can teach: is it under the line there, is it there at all, and has the shop kept an old price.
   var PICKS={shop:3,none:3,left:2},REST_DAYS=14,DAY=86400000,LOWEST=100;
   var byId=function(id){return document.getElementById(id);};
@@ -108,7 +108,18 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     try{localStorage.setItem(SHOP_STORAGE,JSON.stringify(shops));}catch(e){}
     globalThis.PokekaSync?.changed(SHOP_STORAGE);
   }
-  function priced(record){return KINDS.some(function(k){return record?.[k.price]>0;});}
+  // An emptied copy keeps its place while the row is open, so the fields after it do not change their number.
+  function copies(record){
+    return [{slot:'price',label:'美品',price:record?.price,bought:record?.bought}].concat((record?.sales||[]).map(function(s,i){return {slot:'sale'+i,label:'特価品',price:s.price,bought:s.bought};}));
+  }
+  function filled(record){return copies(record).filter(function(c){return c.price>0;});}
+  function withCopy(record,slot,change){
+    if(slot==='price')return change;
+    var sales=(record?.sales||[]).map(function(s){return {...s};}),i=Number(slot.slice(4));
+    while(sales.length<=i)sales.push({price:null,bought:false});
+    Object.assign(sales[i],change);
+    return {sales:sales};
+  }
   function split(key){var p=key.split('|');return {day:p[0],shop:p[1],id:p[2]};}
   function keyOf(id){return today()+'|'+shop+'|'+id;}
   function shopText(text){return String(text).normalize('NFKC').replace(/[|\s]+/g,' ').trim().slice(0,40);}
@@ -171,18 +182,22 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   function resultHtml(x,record){
     if(!record)return '';
     if(record.none)return 'この店には なかった';
-    return KINDS.filter(function(k){return record[k.price]>0;}).map(function(k){
-      var price=record[k.price],p=x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
+    var list=filled(record);
+    return list.map(function(k){
+      var price=k.price,p=x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
       if(p){
         state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':'<b class="within">'+label+'✓ ライン以下</b>':
           '<b class="over">'+label+'あと'+Math.ceil((1-p.line/price)*100)+'%引き</b>';
         text='<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'期待利益 <b'+(p.profit<0?' class="loss"':'')+'>'+yen(p.profit)+'</b></span>'+
           (Number.isFinite(p.annual)?'・<span>資金効率 <b'+(p.annual<0?' class="loss"':'')+'>年'+Math.round(p.annual)+'%</b></span>':'')+
-          // The hit rate is that of clean cards; the site knows nothing about the damage on this one.
-          (k.price==='sale'?'<small>PSA10の率が美品と同じなら</small>':'');
+          // The hit rate is that of clean cards; the site knows nothing about the damage. Said once, under the last copy.
+          (k.slot!=='price'&&k===list.at(-1)?'<small>特価品の数字は、PSA10の率が美品と同じなら</small>':'');
       }
-      return '<div><span class="head">'+state+'<button type="button" data-act="bought" data-kind="'+k.price+'" aria-pressed="'+!!record[k.bought]+'">買った</button></span>'+text+'</div>';
+      return '<div><span class="head">'+state+'<button type="button" data-act="bought" data-slot="'+k.slot+'" aria-pressed="'+!!k.bought+'">買った</button></span>'+text+'</div>';
     }).join('');
+  }
+  function fieldHtml(name,k){
+    return '<label>'+k.label+'<input class="price" data-slot="'+k.slot+'" inputmode="numeric" autocomplete="off" placeholder="円" aria-label="'+esc(name)+'の'+k.label+'の値段" value="'+(k.price>0?k.price.toLocaleString('ja-JP'):'')+'"></label>';
   }
   function cardHtml(x){
     var record=records[keyOf(x.id)],name=esc(names(x.name));
@@ -190,8 +205,9 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       '<div class="body"><div class="name">'+name+'</div><div class="facts">'+
       x.plans.map(function(p){return '<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'ライン <strong>'+yen(p.line)+'</strong></span>';}).join('・')+
       (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+'</div><div class="entry">'+
-      KINDS.map(function(k){var price=record?.[k.price];return '<label>'+k.label+'<input class="price" data-kind="'+k.price+'" inputmode="numeric" autocomplete="off" placeholder="円" aria-label="'+name+'の'+k.label+'の値段" value="'+(price>0?price.toLocaleString('ja-JP'):'')+'"></label>';}).join('')+
-      '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(priced(record)?' hidden':'')+'>なかった</button></div>'+
+      (record?.sales?.length?copies(record):copies({...record,sales:[{}]})).filter(function(k,i){return i<2||k.price>0;}).map(function(k){return fieldHtml(names(x.name),k);}).join('')+
+      '<button type="button" data-act="more"'+(record?.sales?.some(function(s){return s.price>0;})?'':' hidden')+'>＋特価品</button>'+
+      '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(filled(record).length?' hidden':'')+'>なかった</button></div>'+
       '<div class="result">'+resultHtml(x,record)+'</div></div></li>';
   }
   function usedShops(){
@@ -244,11 +260,10 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     all.forEach(function(e){
       var name=split(e[0]).shop,record=e[1],row=rows[name]||(rows[name]={none:0,price:[],sale:[],within:0,bought:0}),line=Math.max.apply(null,[0].concat((record.lines||[]).map(function(l){return l.line;})));
       if(record.none)row.none++;
-      KINDS.forEach(function(k){
-        if(!(record[k.price]>0))return;
-        row[k.price].push(line>0?record[k.price]/line-1:null);
-        if(record[k.bought])row.bought++;
-        if(k.price==='price'&&line>0&&record.price<=line)row.within++;
+      filled(record).forEach(function(k){
+        row[k.slot==='price'?'price':'sale'].push(line>0?k.price/line-1:null);
+        if(k.bought)row.bought++;
+        if(k.slot==='price'&&line>0&&k.price<=line)row.within++;
       });
     });
     byId('history').hidden=!all.length;
@@ -259,7 +274,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     };
     byId('history-list').innerHTML=usedShops().map(function(name){
       var r=rows[name];
-      return '<li><b>'+esc(name)+'</b> 美品 '+r.price.length+'件（ライン以下 '+r.within+'件）・特価品 '+r.sale.length+'件・買った '+r.bought+'件・なかった '+r.none+'件'+against('美品',r.price)+against('特価品',r.sale)+'</li>';
+      return '<li><b>'+esc(name)+'</b> 美品 '+r.price.length+'件（ライン以下 '+r.within+'件）・特価品 '+r.sale.length+'枚・買った '+r.bought+'枚・なかった '+r.none+'件'+against('美品',r.price)+against('特価品',r.sale)+'</li>';
     }).join('');
   }
   function store(id,change,settled){
@@ -280,15 +295,17 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     var record=records[keyOf(id)],x=cards.find(function(c){return c.id===id;})||{id:id,plans:[]};
     // Leaving a price field for 買った repaints the row first: the same text keeps the button, or the tap would be lost.
     var result=li.querySelector('.result'),html=resultHtml(x,record);if(result.shown!==html){result.innerHTML=html;result.shown=html;}
-    var none=li.querySelector('[data-act=none]');none.hidden=priced(record);none.setAttribute('aria-pressed',String(!!record?.none));
+    var none=li.querySelector('[data-act=none]');none.hidden=filled(record).length>0;none.setAttribute('aria-pressed',String(!!record?.none));
+    // One empty 特価品 field at a time: the next one is asked for once every field shown has its price.
+    li.querySelector('[data-act=more]').hidden=!record?.sales?.some(function(s){return s.price>0;})||Array.from(li.querySelectorAll('[data-slot^=sale].price')).some(function(field){return !field.value;});
   }
   function typed(input,settled){
-    var li=input.closest('li'),id=li.dataset.id,kind=KINDS.find(function(k){return k.price===input.dataset.kind;}),record=records[keyOf(id)];
+    var li=input.closest('li'),id=li.dataset.id,slot=input.dataset.slot,record=records[keyOf(id)];
     var digits=input.value.normalize('NFKC').replace(/[^0-9]/g,''),price=Number(digits),good=digits.length<=8&&price>=LOWEST;
-    if(good)store(id,{[kind.price]:price,none:false},settled);
-    else if(record?.[kind.price]>0){
-      var rest={...record,[kind.price]:null};
-      store(id,priced(rest)?{[kind.price]:null,[kind.bought]:false}:null,settled);
+    if(good)store(id,{...withCopy(record,slot,{price:price}),none:false},settled);
+    else if(copies(record).some(function(k){return k.slot===slot&&k.price>0;})){
+      var change=withCopy(record,slot,{price:null,bought:false});
+      store(id,filled({...record,...change}).length?change:null,settled);
     }
     if(settled)input.value=good?price.toLocaleString('ja-JP'):'';
     repaintRow(li,id);
@@ -329,8 +346,13 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   byId('cards').addEventListener('click',function(e){
     var button=e.target.closest('button[data-act]');if(!button)return;
     var li=button.closest('li'),id=li.dataset.id,record=records[keyOf(id)];
-    if(button.dataset.act==='none')store(id,record?.none?null:{none:true,price:null,sale:null},true);
-    else{var field=KINDS.find(function(k){return k.price===button.dataset.kind;}).bought;store(id,{[field]:!record?.[field]},true);}
+    if(button.dataset.act==='none')store(id,record?.none?null:{none:true,price:null,sales:[]},true);
+    else if(button.dataset.act==='more'){
+      var last=Math.max.apply(null,Array.from(li.querySelectorAll('[data-slot^=sale].price'),function(field){return Number(field.dataset.slot.slice(4));}));
+      button.insertAdjacentHTML('beforebegin',fieldHtml(li.querySelector('.name').textContent,{slot:'sale'+(last+1),label:'特価品'}));
+      button.hidden=true;button.previousElementSibling.querySelector('input').focus();
+      return;
+    }else{var copy=copies(record).find(function(k){return k.slot===button.dataset.slot;});store(id,withCopy(record,copy.slot,{bought:!copy.bought}),true);}
     repaintRow(li,id);
   });
   byId('search').addEventListener('input',searchCards);

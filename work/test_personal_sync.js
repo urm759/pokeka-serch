@@ -74,11 +74,12 @@ async function workerTests() {
   for (const name of privateKeys) assert.equal((await put({ [name]: { '': value(20, 'private') } })).status, 400, name);
   // The prices typed in the shops: a good one is kept, and the page never sends one the worker would refuse.
   const prices = 'pokeka-store-prices-v1', seen = '2026-12-26|晴れる屋2 大阪|pk-1';
-  const refused = { [seen]: { price: -1 }, '2026-12-26|a|b|pk-1': { price: 1 }, '12-26|a|pk-1': { price: 1 }, '2026-12-26|a|pk-2': { price: '9800' }, '2026-12-26|a|pk-5': { price: 1, sale: 0 } };
+  const refused = { [seen]: { price: -1 }, '2026-12-26|a|b|pk-1': { price: 1 }, '12-26|a|pk-1': { price: 1 }, '2026-12-26|a|pk-2': { price: '9800' }, '2026-12-26|a|pk-5': { price: 1, sales: [{ price: 0 }] },
+    '2026-12-26|a|pk-7': { price: 1, sales: {} }, '2026-12-26|a|pk-8': { price: 1, sales: [null] } };
   const shops = 'pokeka-store-shops-v1';
   assert.equal((await put({ [shops]: { '見本堂 1号店': value(20, { n: 3 }), 'ひとつ屋': value(20, { off: true }) } })).status, 200);
   for (const [id, record] of [['a|b', { n: 1 }], ['店'.repeat(41), { n: 1 }], ['a', 1]]) assert.equal((await put({ [shops]: { [id]: value(30, record) } })).status, 400, id);
-  assert.equal((await put({ [prices]: { '2026-12-26|a|pk-6': value(20, { price: null, sale: 700 }), [seen]: value(20, { price: 9800, bought: true }), '2026-12-26|a|pk-3': value(20, { price: null, none: true }) } })).status, 200);
+  assert.equal((await put({ [prices]: { '2026-12-26|a|pk-6': value(20, { price: null, sales: [{ price: 700 }, { price: null, bought: false }, { price: 900, bought: true }] }), [seen]: value(20, { price: 9800, bought: true }), '2026-12-26|a|pk-3': value(20, { price: null, none: true }) } })).status, 200);
   for (const [id, record] of Object.entries(refused)) assert.equal((await put({ [prices]: { [id]: value(30, record) } })).status, 400, id);
   const phone = browser(request, new Map([[keyStorage, key]]));
   phone.start(); await phone.wait();
