@@ -12,6 +12,7 @@
 .page-switch a{padding:4px 10px;color:var(--accent);text-decoration:none;border-bottom:2px solid transparent}
 .page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
 .page-switch a:hover{text-decoration:underline}
+@media (max-width:480px){.page-switch a{padding:4px 7px}}
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--accent:#2b5fab;--key-bg:#e8effa;--warn-bg:#fbf1d2;--warn:#6d5200;--loss:#b3261e;--loss-bg:#fdecea;--good-bg:#e6f4ea}
 @media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--accent:#8ab4f8;--key-bg:#1c2a40;--warn-bg:#3a3110;--warn:#f5d679;--loss:#ff9d94;--loss-bg:#40201d;--good-bg:#17301f}}
 *{box-sizing:border-box}
@@ -74,7 +75,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 </head>
 <body>
 <main>
-<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a><a href="./guide.html" aria-current="page">見方</a></nav>
+<nav class="page-switch" aria-label="ページ切り替え"><a href="./digest.html">日報</a><a href="./market.html">相場の推移</a><a href="./index.html">カード検索</a><a href="./store.html">店で入力</a><a href="./guide.html" aria-current="page">見方</a></nav>
 <h1>見方と、いくら稼げるか</h1>
 <nav class="toc" aria-label="目次"><a href="#money">いくら稼げる？</a><a href="#example">今日のカードで計算</a><a href="#digest">日報</a><a href="#market">相場の推移</a><a href="#search">カード検索</a></nav>
 

@@ -5,7 +5,12 @@ const cacheVersion = 3;
 const cacheName = cachePrefix + 'v' + cacheVersion;
 const pageUrl = new URL('digest.html', self.registration.scope).href;
 const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
-const syncUrl = new URL('personal-sync.js?v=1', self.registration.scope).href;
+// store.html registers this file for itself. In a shop the signal is often there but hopeless, so that page
+// does not wait for it longer than this when it has a saved copy, and waits in full only once per opening.
+const storeUrl = new URL('store.html', self.registration.scope).href;
+const PATIENCE = self.registration.scope === storeUrl ? 4000 : null;
+let hopelessUntil = 0;
+const syncUrl = new URL('personal-sync.js?v=2', self.registration.scope).href;
 let pendingSave = Promise.resolve();
 const digestCacheVersion = name => {
   const version = name.startsWith(cachePrefix) && name.slice(cachePrefix.length).match(/^v(\d+)$/);
@@ -16,6 +21,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     if (!await cache.match(pageUrl)) await cache.add(new Request(pageUrl, { cache: 'reload' }));
+    if (!await cache.match(storeUrl)) await cache.add(new Request(storeUrl, { cache: 'reload' })).catch(() => {});
     if (!await cache.match(syncUrl)) await cache.add(new Request(syncUrl, { cache: 'reload' })).catch(() => {});
     await self.skipWaiting();
   })());
@@ -25,7 +31,7 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 
 self.addEventListener('message', event => {
   const page = event.source?.url ? new URL(event.source.url) : null;
-  if (!page || page.origin + page.pathname !== pageUrl || event.data?.type !== 'save-digest') return;
+  if (!page || ![pageUrl, storeUrl].includes(page.origin + page.pathname) || event.data?.type !== 'save-digest') return;
   event.waitUntil(saveDigest(event.data.digest).catch(() => {}));
 });
 
@@ -36,10 +42,19 @@ self.addEventListener('fetch', event => {
   url.search = '';
   url.hash = '';
   const key = request.url === syncUrl ? syncUrl : url.href;
-  if (key !== pageUrl && key !== dataUrl && key !== syncUrl) return;
-  if (key === pageUrl && request.mode !== 'navigate') return;
-  event.respondWith(networkFirst(request, key));
+  if (![pageUrl, storeUrl, dataUrl, syncUrl].includes(key)) return;
+  if ((key === pageUrl || key === storeUrl) && request.mode !== 'navigate') return;
+  const answer = networkFirst(request, key);
+  if (PATIENCE !== null) event.waitUntil(answer.then(() => {}, () => {}));
+  event.respondWith(PATIENCE === null ? answer : withoutLongWait(answer, key));
 });
+
+async function withoutLongWait(answer, key) {
+  const late = new Promise(resolve => setTimeout(resolve, Date.now() < hopelessUntil ? 300 : PATIENCE));
+  const inTime = await Promise.race([answer, late]);
+  if (!inTime) hopelessUntil = Date.now() + 20000;
+  return inTime || await savedCopy(key) || answer;
+}
 
 async function deleteOlderCaches(cache) {
   if (!await cache.match(pageUrl) || !await cache.match(dataUrl)) return;
@@ -90,14 +105,17 @@ async function networkFirst(request, key) {
     }
     return response;
   } catch (error) {
-    const names = await caches.keys();
-    const old = names.filter(n => digestCacheVersion(n) !== null && digestCacheVersion(n) < cacheVersion)
-      .sort((a,b) => digestCacheVersion(b) - digestCacheVersion(a));
-    for (const name of [cacheName, ...old]) {
-      if (!names.includes(name)) continue;
-      const cached = await (await caches.open(name)).match(key);
-      if (cached) return cached;
-    }
-    return Response.error();
+    return await savedCopy(key) || Response.error();
+  }
+}
+
+async function savedCopy(key) {
+  const names = await caches.keys();
+  const old = names.filter(n => digestCacheVersion(n) !== null && digestCacheVersion(n) < cacheVersion)
+    .sort((a,b) => digestCacheVersion(b) - digestCacheVersion(a));
+  for (const name of [cacheName, ...old]) {
+    if (!names.includes(name)) continue;
+    const cached = await (await caches.open(name)).match(key);
+    if (cached) return cached;
   }
 }

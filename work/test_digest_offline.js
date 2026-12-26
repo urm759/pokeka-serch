@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
-const syncUrl = new URL('./personal-sync.js?v=1', pageUrl).href;
+const syncUrl = new URL('./personal-sync.js?v=2', pageUrl).href;
 const oldCard = {id:'pk-1', name:'保存済みカード', buy:15000, cap:10000};
 const expiryNote = 'PSA の納期・料金が変わりました（2026-12-07）：プライオリティ';
 const activeNote = 'PSA の納期・料金が変わりました（2026-12-08）：スタンダード';
@@ -43,6 +43,7 @@ async function network(request, init) {
   requests.push([request.url, init?.cache || request.cache]);
   if (offline) throw new Error('offline');
   if (request.url === syncUrl) return new Response('sync script');
+  if (new URL(request.url).pathname.endsWith('/store.html')) return new Response('store HTML');
   return new URL(request.url).pathname.endsWith('/digest.html') ? new Response('current HTML') : Response.json(digest);
 }
 
@@ -62,6 +63,44 @@ function workerEvent(type, options = {}) {
 
 function fetchDigest(url) {
   return workerEvent('fetch', {request:{url:new URL(url, pageUrl).href, method:'GET', mode:'same-origin'}});
+}
+
+// store.html has its own registration of the same file, and there a hopeless signal must not hold the page up.
+async function storePage() {
+  const storeUrl = new URL('./store.html', pageUrl).href, handlers = new Map(), saved = new Map(), waits = [];
+  let signal = 'good';
+  const fetch = async request => {
+    if (signal === 'none') throw new Error('offline');
+    if (signal === 'hopeless') return new Promise(() => {});
+    return network(request);
+  };
+  const store = {
+    async match(key) { return saved.get(key)?.clone(); },
+    async put(key, response) { saved.set(key, response.clone()); },
+    async add(request) { saved.set(request.url, await fetch(request)); },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'digest-sw.js'), 'utf8'), {
+    URL, Request, Response, fetch, setTimeout:(done, ms) => { waits.push(ms); setImmediate(done); },
+    caches:{ keys:async () => ['pokeka-digest-v3'], open:async () => store, delete:async () => true },
+    self:{ registration:{scope:storeUrl}, skipWaiting:async () => {}, clients:{claim:async () => {}},
+      addEventListener(type, callback) { handlers.set(type, callback); } },
+  });
+  const send = (type, event = {}) => {
+    let answer;
+    handlers.get(type)({...event, waitUntil(promise) { answer ??= promise; }, respondWith(promise) { answer = promise; }});
+    return answer;
+  };
+  const open = async () => (await send('fetch', {request:{url:storeUrl, method:'GET', mode:'navigate'}})).text();
+  const lines = async () => (await send('fetch', {request:{url:dataUrl+'?ts=1', method:'GET', mode:'same-origin'}})).json();
+  await send('install');
+  await send('message', {source:{url:storeUrl}, data:{type:'save-digest', digest:latest}});
+  for (signal of ['none', 'hopeless']) {
+    assert.equal(await open(), 'store HTML', 'the shop page opens with signal: ' + signal);
+    assert.deepEqual(await lines(), latest);
+  }
+  assert.deepEqual(waits, [4000, 4000, 4000, 300], 'the full wait happens once, not once per file');
+  signal = 'good';
+  assert.equal(await open(), 'store HTML');
 }
 
 async function run() {
@@ -105,6 +144,8 @@ async function run() {
   digest = latest;
   assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'storage failure leaves online data readable');
   storageUnavailable = false;
+
+  await storePage();
 
   const script = fs.readFileSync(path.join(root, 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
   const pageEvents = new Map();

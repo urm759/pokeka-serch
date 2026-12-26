@@ -72,6 +72,8 @@ on:
       - 'guide.html'
       - 'market.html'
       - 'work/test_guide_page.js'
+      - 'store.html'
+      - 'work/test_store_page.js'
       - 'styles.css'
       - 'exploration-metrics.js'
       - 'search-controls.js'
@@ -128,6 +130,7 @@ jobs:
           node work/test_external_wakeup.js
           node work/test_orphan_wakeup.js
           node work/test_guide_page.js
+          node work/test_store_page.js
           node work/test_market_page.js
           node work/test_published_capacity_origins.js
           node work/test_post_acquisition_verification.js

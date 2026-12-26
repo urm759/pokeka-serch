@@ -8,6 +8,11 @@
   const MAX_BYTES = 1024 * 1024;
   const WRITE_DELAY = 2000;
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  // day|shop|card. The worker refuses a whole batch over one bad record, so this has to be the same check.
+  const storePrice = (value, id) => isObject(value) && /^\d{4}-\d{2}-\d{2}\|[^|]{1,40}\|[a-z]+-\d+$/.test(id) &&
+    [value.price, ...(Array.isArray(value.sales ?? []) ? value.sales ?? [] : [{}]).map(copy => copy?.price)]
+      .every(price => price === null || (Number.isSafeInteger(price) && price > 0));
+  const storeShop = (value, id) => isObject(value) && /^[^|]{1,40}$/.test(id);
   const layouts = new Map([
     ['pokeka-buy-favorites-v1', ['ids', value => value === true]],
     ['pokeka-buy-favorite-quantities-v1', ['map', Number.isFinite]],
@@ -17,6 +22,8 @@
     ['pokeka-backtest-actual-results-v1', ['map', isObject]],
     ['pokeka-grade-observations-v1', ['map', isObject]],
     ['pokeka-challenge-purchases-v1', ['records', (value, id) => isObject(value) && value.key === id]],
+    ['pokeka-store-prices-v1', ['map', storePrice]],
+    ['pokeka-store-shops-v1', ['map', storeShop]],
     [QUICK_FILTERS, ['json', isObject]],
     ['pokeka-look-view', ['text', value => value === 'list' || value === 'gallery']],
     ['pokeka-digest-holdings', ['json', Array.isArray]],
