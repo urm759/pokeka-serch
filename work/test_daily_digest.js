@@ -281,7 +281,7 @@ for (const [rel, file] of [['icon', 'digest-icon-32.png'], ['apple-touch-icon', 
 }
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
 assert.deepEqual([...page.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]),
-  ['./personal-sync.js?v=1'], 'only the same-origin sync script is loaded');
+  ['./personal-sync.js?v=2'], 'only the same-origin sync script is loaded');
 
 {
   const {load} = require('./audit_search_profit_consistency');
@@ -697,6 +697,7 @@ for(const date of ['2026-04-20','2026-12-01'])assert.equal(helpers.seasonal(date
 assert.equal(helpers.saleWindow('2027-02-20'),'2月中旬〜下旬');
 const worker=fs.readFileSync(path.join(__dirname,'../digest-sw.js'),'utf8');
 assert.match(page,/\.register\('\.\/digest-sw\.js',\{scope:'\.\/digest\.html'\}\)/);
+assert.match(fs.readFileSync(path.join(__dirname,'../store.html'),'utf8'),/\.register\('\.\/digest-sw\.js',\{scope:'\.\/store\.html'\}\)/);
 assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),/digest-sw|serviceWorker/);
 assert.match(worker,/cachePrefix = 'pokeka-digest-'/);
 assert.match(worker,/cacheVersion = \d/);

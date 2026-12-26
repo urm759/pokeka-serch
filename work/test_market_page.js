@@ -15,7 +15,7 @@ const guide = fs.readFileSync(path.join(root, 'guide.html'), 'utf8');
 for (const [file, html] of [['digest', digest], ['market', page], ['index', index], ['guide', guide]]) {
   const menu = html.match(/<main[^>]*>\s*<nav class="page-switch"[^>]*>(.*?)<\/nav>/)[1];
   const links = [...menu.matchAll(/<a href="\.\/(\w+)\.html"( aria-current="page")?>([^<]+)<\/a>/g)];
-  assert.deepEqual(links.map(m => [m[1], m[3]]), [['digest', '日報'], ['market', '相場の推移'], ['index', 'カード検索'], ['guide', '見方']]);
+  assert.deepEqual(links.map(m => [m[1], m[3]]), [['digest', '日報'], ['market', '相場の推移'], ['index', 'カード検索'], ['store', '店で入力'], ['guide', '見方']]);
   assert.deepEqual(links.filter(m => m[2]).map(m => m[1]), [file]);
 }
 
