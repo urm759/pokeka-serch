@@ -5,7 +5,7 @@ const cacheVersion = 3;
 const cacheName = cachePrefix + 'v' + cacheVersion;
 const pageUrl = new URL('digest.html', self.registration.scope).href;
 const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
-const syncUrl = new URL('personal-sync.js?v=1', self.registration.scope).href;
+const syncUrl = new URL('personal-sync.js?v=2', self.registration.scope).href;
 let pendingSave = Promise.resolve();
 const digestCacheVersion = name => {
   const version = name.startsWith(cachePrefix) && name.slice(cachePrefix.length).match(/^v(\d+)$/);

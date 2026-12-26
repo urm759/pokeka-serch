@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
-const syncUrl = new URL('./personal-sync.js?v=1', pageUrl).href;
+const syncUrl = new URL('./personal-sync.js?v=2', pageUrl).href;
 const oldCard = {id:'pk-1', name:'保存済みカード', buy:15000, cap:10000};
 const expiryNote = 'PSA の納期・料金が変わりました（2026-12-07）：プライオリティ';
 const activeNote = 'PSA の納期・料金が変わりました（2026-12-08）：スタンダード';

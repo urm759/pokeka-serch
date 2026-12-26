@@ -281,7 +281,7 @@ for (const [rel, file] of [['icon', 'digest-icon-32.png'], ['apple-touch-icon', 
 }
 assert.match(page, /var esc=function/); assert.match(page, /safeUrl=function\(u\)\{try\{var x=new URL\(u\);return \/\^https:\$\//, 'only https links');
 assert.deepEqual([...page.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]),
-  ['./personal-sync.js?v=1'], 'only the same-origin sync script is loaded');
+  ['./personal-sync.js?v=2'], 'only the same-origin sync script is loaded');
 
 {
   const {load} = require('./audit_search_profit_consistency');

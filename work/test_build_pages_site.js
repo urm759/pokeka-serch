@@ -32,7 +32,7 @@ try {
   const expectedFiles = [
     'index.html', 'digest.html', 'psa-market-trial.html', 'digest-sw.js', 'personal-sync.js', 'app.js', 'styles.css',
     'assets/site-mark.svg', 'assets/digest-icon-32.png', 'assets/digest-touch-icon.png',
-    'market.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
+    'market.html', 'store.html', 'market-source-freshness.mjs', 'data/market-source-freshness.json',
     'data/daily-digest.json', 'data/ui/manifest.json', 'data/pokemon-cards.json',
     'data/holdings-economics.json', 'data/holdings-card-index.json',
     'data/candidate-entry.json', 'data/drop-guard-thresholds.json', 'work/digest-user-profiles.json',

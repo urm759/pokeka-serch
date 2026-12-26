@@ -72,6 +72,19 @@ async function workerTests() {
   assert.equal((await request('/sync', { method: 'PUT', authorization: 'different phrase', body: snapshot({}) })).status, 401);
   assert.equal((await request('/sync', { method: 'POST' })).status, 405);
   for (const name of privateKeys) assert.equal((await put({ [name]: { '': value(20, 'private') } })).status, 400, name);
+  // The prices typed in the shops: a good one is kept, and the page never sends one the worker would refuse.
+  const prices = 'pokeka-store-prices-v1', seen = '2026-12-26|晴れる屋2 大阪|pk-1';
+  const refused = { [seen]: { price: -1 }, '2026-12-26|a|b|pk-1': { price: 1 }, '12-26|a|pk-1': { price: 1 }, '2026-12-26|a|pk-2': { price: '9800' } };
+  assert.equal((await put({ [prices]: { [seen]: value(20, { price: 9800, bought: true }), '2026-12-26|a|pk-3': value(20, { price: null, none: true }) } })).status, 200);
+  for (const [id, record] of Object.entries(refused)) assert.equal((await put({ [prices]: { [id]: value(30, record) } })).status, 400, id);
+  const phone = browser(request, new Map([[keyStorage, key]]));
+  phone.start(); await phone.wait();
+  assert.equal(JSON.parse(phone.storage.get(prices))[seen].price, 9800);
+  const good = '2026-12-27|a|pk-4';
+  phone.edit(prices, JSON.stringify({ ...JSON.parse(phone.storage.get(prices)), '2026-12-27|a|pk-2': { price: '9800' }, '12-26|a|pk-1': { price: 1 }, [good]: { price: 5000 } }));
+  await phone.advance(2000);
+  assert.deepEqual(Object.keys(phone.requests.at(-1).body.items[prices]), [good]);
+  assert.equal((await get()).items[prices][good].value.price, 5000);
   for (const body of [
     '{"v":2,"items":{}}', '{"v":1,"items":[],"extra":0}',
     snapshot({ [funds]: { id: value(30, '100') } }),
