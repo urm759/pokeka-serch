@@ -8,7 +8,7 @@ const { test } = require('node:test');
 const root = path.join(__dirname, '..');
 const page = fs.readFileSync(path.join(root, 'store.html'), 'utf8');
 const { efficiency } = require('../exploration-metrics.js');
-const STORAGE = 'pokeka-store-prices-v1';
+const STORAGE = 'pokeka-store-prices-v1', SHOPS = 'pokeka-store-shops-v1';
 const NOW = Date.parse('2026-12-26T05:00:00Z');
 
 const DAYS = { priority: 80, value: 122 }, FEE = { priority: 12825, value: 5825 }, LABEL = { priority: 'プライオリティ', value: 'バリュー' };
@@ -30,10 +30,11 @@ const left = [1, 2, 3].map(i => ({ id: 'pk-5' + i, name: 'カード5' + i, price
 async function open({ storage = new Map(), sheet = { rows, left }, offline = false, now = NOW } = {}) {
   const nodes = {}, changed = [], clock = { now };
   const node = id => nodes[id] ||= { innerHTML: '', textContent: '', value: '', hidden: false, on: {}, children: [],
-    addEventListener(name, fn) { this.on[name] = fn; }, contains: () => false, focus() {} };
+    addEventListener(name, fn) { this.on[name] = fn; }, contains: () => false, focus() {}, setAttribute(k, v) { this[k] = v; } };
   class FixedDate extends Date { constructor(...args) { super(...(args.length ? args : [clock.now])); } static now() { return clock.now; } }
   let onSync, onStatus;
-  const context = { console, Math, Number, String, Object, Array, Set, JSON, Error, Date: FixedDate,
+  node('more').hidden = true;
+  const context = { console, Math, Number, String, Object, Array, Set, Map, JSON, Error, Date: FixedDate,
     document: { getElementById: node, activeElement: null }, window: { addEventListener() {} },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     PokekaSync: { changed: key => changed.push(key), start(fn, options) { onSync = fn; onStatus = options.status; } },
@@ -43,15 +44,17 @@ async function open({ storage = new Map(), sheet = { rows, left }, offline = fal
   const shown = () => [...nodes.cards.innerHTML.matchAll(/<li data-id="([^"]+)"/g)].map(m => m[1]);
   // One list row as the handlers see it.
   const line = id => {
-    const parts = { '.result': { innerHTML: '' }, '.price': { value: '' }, '[data-act=none]': { setAttribute(k, v) { this[k] = v; } }, '[data-act=bought]': { setAttribute(k, v) { this[k] = v; } } };
-    const li = { dataset: { id }, querySelector: s => parts[s] };
-    const input = parts['.price'];
-    input.closest = () => li; input.matches = () => true;
-    return { parts, type(text, settled = true) { input.value = text; nodes.cards.on[settled ? 'change' : 'input']({ target: input }); return parts['.result'].innerHTML; },
-      press(act) { nodes.cards.on.click({ target: { closest: () => ({ dataset: { act }, closest: () => li }) } }); return parts['.result'].innerHTML; } };
+    const parts = { '.result': { innerHTML: '' }, '[data-act=none]': { setAttribute(k, v) { this[k] = v; } } };
+    const li = { dataset: { id }, querySelector: s => parts[s] }, html = () => parts['.result'].innerHTML;
+    const field = kind => parts[kind] ||= { value: '', dataset: { kind }, closest: () => li, matches: () => true };
+    return { parts, field,
+      type(text, settled = true, kind = 'price') { field(kind).value = text; nodes.cards.on[settled ? 'change' : 'input']({ target: field(kind) }); return html(); },
+      press(act, kind) { nodes.cards.on.click({ target: { closest: () => ({ dataset: { act, kind }, closest: () => li }) } }); return html(); } };
   };
   return { nodes, storage, changed, clock, shown, line, sync: keys => onSync(new Set(keys)), status: s => onStatus(s),
-    saved: () => JSON.parse(storage.get(STORAGE) || '{}'), shop: name => nodes.shops.on.click({ target: { closest: () => ({ dataset: { shop: name } }) } }) };
+    saved: () => JSON.parse(storage.get(STORAGE) || '{}'), shop: name => nodes.shops.on.click({ target: { closest: () => ({ dataset: { shop: name } }) } }),
+    tap: (id, dataset = {}) => nodes[id].on.click({ target: { closest: () => ({ dataset }) } }),
+    find: text => { nodes['shop-name'].value = text; nodes['shop-name'].on.input(); } };
 }
 
 test('nothing is asked before the shop is tapped, and then the site has picked eight cards', async () => {
@@ -85,8 +88,8 @@ test('the price typed shows profit and efficiency by the formula of the site', a
     assert(html.includes('年' + Math.round(expected.annual) + '%'), html);
   };
   const under = card.type('８,０００'); check(8000, under); assert.match(under, /✓ ライン以下/);
-  assert.equal(card.parts['.price'].value, '8,000');
-  const over = card.type('12500'); check(12500, over); assert.match(over, /ラインまで あと20%引き/);
+  assert.equal(card.field('price').value, '8,000');
+  const over = card.type('12500'); check(12500, over); assert.match(over, /美品 ¥12,500 あと20%引き/);
   assert.match(card.type('3000'), /下限 ¥5,400 未満・安い理由を確認/);
   assert.match(card.type('30000'), /class="loss">−¥/);
 });
@@ -95,7 +98,7 @@ test('two plans: the better one at that price is named', async () => {
   const both = row('pk-61', 0, { ...above, plans: [plan('priority', 11000, 9000), plan('value', 10000, 9000)] });
   const p = await open({ sheet: { rows: [both] } });
   p.shop('カードラボ');
-  assert.match(p.line('pk-61').type('10500'), /✓ ライン以下<\/span><span>プライオリティ /);
+  assert.match(p.line('pk-61').type('10500'), /美品 ¥10,500 ✓ ライン以下<\/b>.*<\/span><span>プライオリティ /);
   const value = at('value', 10000, 9000, 9000).annual, priority = at('priority', 11000, 9000, 9000).annual;
   assert.match(p.line('pk-61').type('9000'), new RegExp('<span>' + (value > priority ? 'バリュー' : 'プライオリティ') + ' '));
 });
@@ -110,11 +113,14 @@ test('one record per day, shop and card, with what the site said then', async ()
   card.type('9800'); assert.deepEqual(p.changed, [STORAGE]);
   const { lines, online, group, psa10 } = p.saved()[key];
   assert.deepEqual({ lines, online, group, psa10 }, { lines: [{ plan: 'value', line: 10000 }], online: 12000, group: 'shop', psa10: 60000 });
-  assert.deepEqual([card.parts['[data-act=none]'].hidden, card.parts['[data-act=bought]'].hidden], [true, false]);
-  card.press('bought'); assert.equal(p.saved()[key].bought, true);
-  assert.match(p.nodes['history-list'].innerHTML, /カードラボ<\/b> 値段 1件・ライン以下 1件・買った 1件・なかった 0件<br>値段の真ん中は ラインより 2%安い/);
-  assert.match(card.press('none'), /なかった/);
-  assert.deepEqual([p.saved()[key].price, p.saved()[key].none, p.saved()[key].bought], [null, true, false]);
+  assert.equal(card.parts['[data-act=none]'].hidden, true);
+  const shown = card.parts['.result'].innerHTML; card.parts['.result'].innerHTML = shown + ' ';
+  card.type('9800'); assert.equal(card.parts['.result'].innerHTML, shown + ' ', 'the row is not repainted while its button is being tapped');
+  card.parts['.result'].innerHTML = shown;
+  card.press('bought', 'price'); assert.equal(p.saved()[key].bought, true);
+  assert.match(p.nodes['history-list'].innerHTML, /カードラボ<\/b> 美品 1件（ライン以下 1件）・特価品 0件・買った 1件・なかった 0件<br>美品の真ん中は ラインより 2%安い/);
+  card.type(''); assert.match(card.press('none'), /なかった/);
+  assert.deepEqual([p.saved()[key].price, p.saved()[key].sale, p.saved()[key].none], [null, null, true]);
   card.press('none'); assert.deepEqual(p.saved(), {}, 'a second tap takes it back');
   card.type('9800'); card.type(''); assert.deepEqual(p.saved(), {}, 'an emptied price is taken back');
   assert.equal(p.nodes.history.hidden, true);
@@ -143,9 +149,13 @@ test('a card seen today stays in the list, and rests for two weeks in that shop 
 
 test('a shop of the owner\'s own becomes a button, and other cards can be added', async () => {
   const p = await open();
-  p.nodes['shop-name'] = Object.assign(p.nodes['shop-name'] || {}, { value: ' まちの｜カード屋 ' });
-  p.nodes['shop-form'].on.submit({ preventDefault() {} });
-  assert.match(p.nodes.shops.innerHTML, /data-shop="まちの カード屋" aria-pressed="true"/, 'the separator of the key never gets into a name');
+  p.tap('shops', { other: '' });
+  assert.equal(p.nodes.more.hidden, false);
+  p.find(' まちの｜カード屋 ');
+  assert.equal(p.nodes['shop-new'].textContent, '＋「まちの カード屋」を足して選ぶ', 'the separator of the key never gets into a name');
+  p.tap('shop-new');
+  assert.match(p.nodes.shops.innerHTML, /data-shop="まちの カード屋" aria-pressed="true"/);
+  assert(p.changed.includes(SHOPS), 'the list is shared');
   p.line('pk-12').type('9900');
   const again = await open({ storage: p.storage, now: NOW + 86400000 });
   assert.match(again.nodes.shops.innerHTML, /^<button type="button" data-shop="まちの カード屋"/, 'the shops used come first');
@@ -154,6 +164,47 @@ test('a shop of the owner\'s own becomes a button, and other cards can be added'
   assert.match(p.nodes.found.innerHTML, /data-add="pk-14"/);
   p.nodes.found.on.click({ target: { closest: () => ({ dataset: { add: 'pk-14' } }) } });
   assert.equal(p.shown().at(-1), 'pk-14');
+});
+
+test('clean and marked-down cards have their own price and their own 買った', async () => {
+  const p = await open();
+  p.shop('カードラボ');
+  const card = p.line('pk-11'), key = '2026-12-26|カードラボ|pk-11';
+  assert.match(p.nodes.cards.innerHTML, /<label>美品<input class="price" data-kind="price"[^>]*><\/label><label>特価品<input class="price" data-kind="sale"/);
+  card.type('11000');
+  const both = card.type('8000', true, 'sale');
+  assert.match(both, /美品 ¥11,000 あと10%引き/);
+  assert.match(both, /特価品 ¥8,000 ✓ ライン以下.*PSA10の率が美品と同じなら/);
+  assert.equal((both.match(/>買った</g) || []).length, 2);
+  card.press('bought', 'sale');
+  assert.deepEqual([p.saved()[key].price, p.saved()[key].sale, p.saved()[key].bought, p.saved()[key].boughtSale], [11000, 8000, undefined, true]);
+  assert.match(p.nodes['history-list'].innerHTML, /美品 1件（ライン以下 0件）・特価品 1件・買った 1件・なかった 0件<br>美品の真ん中は ラインより 10%高い<br>特価品の真ん中は ラインより 20%安い/);
+  assert(!card.type('').includes('美品 ¥'), 'one price can be taken back alone');
+  assert.deepEqual([p.saved()[key].price, p.saved()[key].sale], [null, 8000]);
+  card.type('', true, 'sale'); assert.deepEqual(p.saved(), {});
+});
+
+test('the owner\'s list of branches: the usual ones first, the rest by chain, found by name, added and removed', async () => {
+  const list = Object.fromEntries([...Array.from({ length: 9 }, (_, i) => ['見本堂 ' + (i + 1) + '号店', { n: 9 - i }]), ['ひとつ屋', { n: 0 }], ['Two word 東店', { n: 0 }], ['Two word 西店', { n: 0 }]]);
+  const p = await open({ storage: new Map([[SHOPS, JSON.stringify(list)]]) });
+  const names = html => [...html.matchAll(/data-shop="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(names(p.nodes.shops.innerHTML), Array.from({ length: 8 }, (_, i) => '見本堂 ' + (i + 1) + '号店'), 'bought at most often');
+  p.tap('shops', { other: '' });
+  assert.match(p.nodes.chains.innerHTML, /<details><summary>見本堂 9店<\/summary>/);
+  assert.match(p.nodes.chains.innerHTML, /<summary>Two word 2店<\/summary>/);
+  assert(p.nodes.chains.innerHTML.endsWith('>ひとつ屋</button></div>') && !p.nodes.chains.innerHTML.includes('トレカキャンプ'));
+  p.find('見本堂９'); assert.deepEqual(names(p.nodes.chains.innerHTML), ['見本堂 9号店']);
+  p.find('ひとつ屋'); assert.equal(p.nodes['shop-new'].hidden, true, 'a shop on the list is not offered again');
+  p.find('');
+  p.tap('shop-remove'); assert.match(p.nodes.chains.innerHTML, />✕ ひとつ屋</);
+  p.tap('chains', { shop: 'ひとつ屋' }); assert(!p.nodes.chains.innerHTML.includes('ひとつ屋'));
+  p.tap('shop-remove');
+  p.tap('chains', { shop: '見本堂 9号店' });
+  assert.match(p.nodes.shops.innerHTML, /data-shop="見本堂 9号店" aria-pressed="true"/);
+  assert.equal(p.nodes.entry.hidden, false);
+  // Without a list of one's own the first shop added keeps the general chains.
+  const fresh = await open(); fresh.tap('shops', { other: '' }); fresh.find('新しい店'); fresh.tap('shop-new');
+  assert(JSON.parse(fresh.storage.get(SHOPS))['晴れる屋2'] && JSON.parse(fresh.storage.get(SHOPS))['新しい店']);
 });
 
 test('records from the other device are shown, and a lost connection keeps the typed ones', async () => {
@@ -179,4 +230,6 @@ test('published, linked from every page, and private', () => {
   // The only addresses the page talks to are its own data file and the owner's store in personal-sync.js.
   assert.deepEqual(page.match(/fetch\('[^']+/g), ["fetch('./data/daily-digest.json?ts="]);
   assert.match(page, /この端末に自動で保存/);
+  // Branches tell where the owner goes: the public file names chains only.
+  assert.doesNotMatch(page.match(/var SHOPS=(\[[^\]]*\])/)[1], /店'| /);
 });

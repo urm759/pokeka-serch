@@ -29,7 +29,7 @@ input{font-size:16px;min-height:44px;padding:4px 10px;min-width:0}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
 .shops{display:flex;flex-wrap:wrap;gap:6px}
 .shops button{max-width:100%;overflow-wrap:anywhere}
-form{display:flex;gap:6px;margin:6px 0 0}form input{flex:1}
+.shops+*{margin-top:8px}#more input{width:100%}#more details{border-top:1px solid var(--line);margin-top:6px}#more .shops{margin:4px 0 8px}#shop-new{margin-top:6px;width:100%;text-align:left;overflow-wrap:anywhere}
 ul{list-style:none;margin:0;padding:0}
 #cards>li{display:flow-root;padding:10px 0;border-top:1px solid var(--line)}
 #cards>li:first-child{border-top:0}
@@ -39,13 +39,13 @@ ul{list-style:none;margin:0;padding:0}
 .facts{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .facts span{white-space:nowrap}
 .facts strong{color:var(--accent);font-weight:900}
-.entry{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}
-.entry label{display:flex;align-items:center;gap:4px}
-.entry input{width:7.2em;font-size:18px;font-weight:700;text-align:right}
+.entry{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;margin:4px 0 0}
+.entry label{font-size:12px;color:var(--muted)}
+.entry input{display:block;width:5.4em;font-size:18px;font-weight:700;text-align:right}
 .entry button{padding:4px 10px;font-size:14px}
 .result{font-size:14px;margin:4px 0 0;font-variant-numeric:tabular-nums}
 .result:empty{display:none}
-.result span{white-space:nowrap}.result .state{display:block;white-space:normal}
+.result span{white-space:nowrap}.result .head{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal}.result>div+div{margin-top:4px}.result button{min-height:36px;padding:2px 10px;font-size:14px;flex:none}.result small{color:var(--muted);display:block}
 .within{color:var(--up);font-weight:700}.over{color:var(--accent);font-weight:700}.loss{color:var(--loss)}
 #found{margin:6px 0 0}#found button{display:block;width:100%;text-align:left;margin:4px 0 0}
 summary{cursor:pointer;font-weight:600;padding:6px 0}
@@ -61,7 +61,12 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
 <section aria-labelledby="shop-title">
 <h2 id="shop-title">今いる店を押す</h2>
 <div id="shops" class="shops"></div>
-<form id="shop-form" hidden><input id="shop-name" maxlength="40" autocomplete="off" placeholder="店の名前" aria-label="店の名前"><button type="submit">決定</button></form>
+<div id="more" hidden>
+<input id="shop-name" type="search" maxlength="40" autocomplete="off" placeholder="店の名前で探す・新しく足す" aria-label="店の名前で探す・新しく足す">
+<button id="shop-new" type="button" hidden></button>
+<div id="chains"></div>
+<button id="shop-remove" type="button" aria-pressed="false">一覧から店を消す</button>
+</div>
 </section>
 <section id="entry" aria-labelledby="entry-title" hidden>
 <h2 id="entry-title">見つけたカードの値段を打つ</h2>
@@ -80,17 +85,30 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   // Owner 12-26: the site picks the cards worth a look, the owner taps the shop and types the prices. Nothing else is asked.
   // The records stay in this browser and in the owner's own shared store (personal-sync.js); they are never published.
   var STORAGE='pokeka-store-prices-v1',TICKS='pokeka-checks-v1';
+  // The owner's own shops, with branches, are kept beside the records and never in this public file: they tell where the owner goes.
+  // These chains are shown only until that list exists.
+  var SHOP_STORAGE='pokeka-store-shops-v1',FIRST_SHOPS=8;
   var SHOPS=['晴れる屋2','カードラボ','トレカキャンプ','福福トレカ','ホビーステーション','ドラゴンスター','ブックオフ','駿河屋'];
+  // Owner 12-26「美品と特価品の欄を追加」: one shop can have both at once, so each has its own price and its own 買った.
+  var KINDS=[{price:'price',label:'美品',bought:'bought'},{price:'sale',label:'特価品',bought:'boughtSale'}];
   // What a look in a shop can teach: is it under the line there, is it there at all, and has the shop kept an old price.
   var PICKS={shop:3,none:3,left:2},REST_DAYS=14,DAY=86400000,LOWEST=100;
   var byId=function(id){return document.getElementById(id);};
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var yen=function(v){return (v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');};
   var today=function(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);};
-  var cards=[],terms={},records=read(),shop=null,choosing=false,extra=[],status='disconnected';
+  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected';
 
   function parse(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch(e){return fallback;}}
   function read(){var saved=parse(STORAGE,{});return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
+  function readShops(){var saved=parse(SHOP_STORAGE,{});return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
+  function saveShops(change){
+    shops=readShops();if(!Object.keys(shops).length)SHOPS.forEach(function(name){shops[name]={n:0};});
+    change(shops);
+    try{localStorage.setItem(SHOP_STORAGE,JSON.stringify(shops));}catch(e){}
+    globalThis.PokekaSync?.changed(SHOP_STORAGE);
+  }
+  function priced(record){return KINDS.some(function(k){return record?.[k.price]>0;});}
   function split(key){var p=key.split('|');return {day:p[0],shop:p[1],id:p[2]};}
   function keyOf(id){return today()+'|'+shop+'|'+id;}
   function shopText(text){return String(text).normalize('NFKC').replace(/[|\s]+/g,' ').trim().slice(0,40);}
@@ -153,21 +171,27 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   function resultHtml(x,record){
     if(!record)return '';
     if(record.none)return 'この店には なかった';
-    var p=x.plans.length?atPrice(x,record.price):null;if(!p)return '記録しました';
-    var state=p.within?p.minimum>1&&record.price<p.minimum?'<span class="state over">下限 '+yen(p.minimum)+' 未満・安い理由を確認</span>':'<span class="state within">✓ ライン以下</span>':
-      '<span class="state over">ラインまで あと'+Math.ceil((1-p.line/record.price)*100)+'%引き</span>';
-    return state+'<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'期待利益 <b'+(p.profit<0?' class="loss"':'')+'>'+yen(p.profit)+'</b></span>'+
-      (Number.isFinite(p.annual)?'・<span>資金効率 <b'+(p.annual<0?' class="loss"':'')+'>年'+Math.round(p.annual)+'%</b></span>':'');
+    return KINDS.filter(function(k){return record[k.price]>0;}).map(function(k){
+      var price=record[k.price],p=x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
+      if(p){
+        state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':'<b class="within">'+label+'✓ ライン以下</b>':
+          '<b class="over">'+label+'あと'+Math.ceil((1-p.line/price)*100)+'%引き</b>';
+        text='<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'期待利益 <b'+(p.profit<0?' class="loss"':'')+'>'+yen(p.profit)+'</b></span>'+
+          (Number.isFinite(p.annual)?'・<span>資金効率 <b'+(p.annual<0?' class="loss"':'')+'>年'+Math.round(p.annual)+'%</b></span>':'')+
+          // The hit rate is that of clean cards; the site knows nothing about the damage on this one.
+          (k.price==='sale'?'<small>PSA10の率が美品と同じなら</small>':'');
+      }
+      return '<div><span class="head">'+state+'<button type="button" data-act="bought" data-kind="'+k.price+'" aria-pressed="'+!!record[k.bought]+'">買った</button></span>'+text+'</div>';
+    }).join('');
   }
   function cardHtml(x){
-    var record=records[keyOf(x.id)],price=record?.price;
+    var record=records[keyOf(x.id)],name=esc(names(x.name));
     return '<li data-id="'+esc(x.id)+'">'+(/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img||'')?'<img src="'+esc(x.img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
-      '<div class="body"><div class="name">'+esc(names(x.name))+'</div><div class="facts">'+
+      '<div class="body"><div class="name">'+name+'</div><div class="facts">'+
       x.plans.map(function(p){return '<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'ライン <strong>'+yen(p.line)+'</strong></span>';}).join('・')+
-      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+'</div>'+
-      '<div class="entry"><label><input class="price" inputmode="numeric" autocomplete="off" aria-label="'+esc(names(x.name))+'の値段" value="'+(price?price.toLocaleString('ja-JP'):'')+'">円</label>'+
-      '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(price?' hidden':'')+'>なかった</button>'+
-      '<button type="button" data-act="bought" aria-pressed="'+!!record?.bought+'"'+(price?'':' hidden')+'>買った</button></div>'+
+      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+'</div><div class="entry">'+
+      KINDS.map(function(k){var price=record?.[k.price];return '<label>'+k.label+'<input class="price" data-kind="'+k.price+'" inputmode="numeric" autocomplete="off" placeholder="円" aria-label="'+name+'の'+k.label+'の値段" value="'+(price>0?price.toLocaleString('ja-JP'):'')+'"></label>';}).join('')+
+      '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(priced(record)?' hidden':'')+'>なかった</button></div>'+
       '<div class="result">'+resultHtml(x,record)+'</div></div></li>';
   }
   function usedShops(){
@@ -175,12 +199,34 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     Object.entries(records).forEach(function(e){var r=split(e[0]);last[r.shop]=Math.max(last[r.shop]||0,Date.parse(e[1].at)||0);});
     return Object.keys(last).sort(function(a,b){return last[b]-last[a];});
   }
+  // The shops used last come first, then the ones the owner has bought at most often.
+  function allShops(){
+    var list=usedShops(),own=Object.keys(shops).sort(function(a,b){return (Number(shops[b]?.n)||0)-(Number(shops[a]?.n)||0);});
+    (own.length?own:SHOPS).forEach(function(name){if(list.indexOf(name)<0)list.push(name);});
+    return list.filter(function(name){return !shops[name]?.off;});
+  }
+  function shopButton(name){return '<button type="button" data-shop="'+esc(name)+'" aria-pressed="'+(name===shop)+'">'+(removing?'✕ ':'')+esc(name)+'</button>';}
   function paintShops(){
     byId('shop-title').textContent=shop&&!choosing?'今いる店':'今いる店を押す';
-    if(shop&&!choosing){byId('shops').innerHTML='<button type="button" data-shop="'+esc(shop)+'" aria-pressed="true">'+esc(shop)+'</button><button type="button" data-change>店を変える</button>';return;}
-    var list=usedShops();SHOPS.concat(shop||[]).forEach(function(name){if(list.indexOf(name)<0)list.push(name);});
-    byId('shops').innerHTML=list.map(function(name){return '<button type="button" data-shop="'+esc(name)+'" aria-pressed="'+(name===shop)+'">'+esc(name)+'</button>';}).join('')+
-      '<button type="button" data-other>＋ ほかの店</button>';
+    if(shop&&!choosing){byId('more').hidden=true;byId('shops').innerHTML=shopButton(shop)+'<button type="button" data-change>店を変える</button>';return;}
+    var list=allShops();
+    byId('shops').innerHTML=list.slice(0,FIRST_SHOPS).map(shopButton).join('')+(byId('more').hidden?'<button type="button" data-other>＋ ほかの店</button>':'');
+    paintMore(list);
+  }
+  function plain(s){return String(s).normalize('NFKC').toLowerCase().replace(/[\s\/\-・:]/g,'');}
+  // A chain is the word before the branch, as the owner writes the shops: 「系列 支店」.
+  function paintMore(list){
+    var typedName=shopText(byId('shop-name').value),q=plain(typedName),chains=new Map();
+    list.filter(function(name){return !q||plain(name).indexOf(q)>=0;}).forEach(function(name){
+      var chain=name.split(' ')[0];if(!chains.has(chain))chains.set(chain,[]);chains.get(chain).push(name);});
+    var single=[],groups=[];
+    Array.from(chains).sort(function(a,b){return a[0].localeCompare(b[0],'ja');}).forEach(function(e){if(q||e[1].length===1)single=single.concat(e[1]);else groups.push(e);});
+    // 「Toreca camp」 is two words: show every word the branches share.
+    var title=function(e){var words=e[1][0].split(' '),n=1;while(n<words.length-1&&e[1].every(function(name){return name.split(' ')[n]===words[n];}))n++;return words.slice(0,n).join(' ');};
+    byId('chains').innerHTML=groups.map(function(e){return '<details><summary>'+esc(title(e))+' '+e[1].length+'店</summary><div class="shops">'+e[1].map(shopButton).join('')+'</div></details>';}).join('')+
+      (single.length?'<div class="shops">'+single.map(shopButton).join('')+'</div>':'');
+    var add=byId('shop-new');add.hidden=!typedName||list.some(function(name){return plain(name)===q;});add.textContent='＋「'+typedName+'」を足して選ぶ';
+    byId('shop-remove').setAttribute('aria-pressed',String(removing));byId('shop-remove').textContent=removing?'消すのをやめる':'一覧から店を消す';
   }
   function paintSaved(){
     var prefix=today()+'|'+shop+'|',done=Object.keys(records).filter(function(key){return key.indexOf(prefix)===0;}).length;
@@ -194,19 +240,26 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   }
   function middle(list){var s=list.slice().sort(function(a,b){return a-b;}),n=s.length;return n?(s[(n-1)>>1]+s[n>>1])/2:null;}
   function paintHistory(){
-    var shops={},all=Object.entries(records);
+    var rows={},all=Object.entries(records);
     all.forEach(function(e){
-      var r=split(e[0]),row=shops[r.shop]||(shops[r.shop]={seen:0,none:0,within:0,bought:0,gaps:[]}),line=Math.max.apply(null,[0].concat((e[1].lines||[]).map(function(l){return l.line;})));
-      if(e[1].none){row.none++;return;}
-      row.seen++;if(e[1].bought)row.bought++;
-      if(line>0){row.gaps.push(e[1].price/line-1);if(e[1].price<=line)row.within++;}
+      var name=split(e[0]).shop,record=e[1],row=rows[name]||(rows[name]={none:0,price:[],sale:[],within:0,bought:0}),line=Math.max.apply(null,[0].concat((record.lines||[]).map(function(l){return l.line;})));
+      if(record.none)row.none++;
+      KINDS.forEach(function(k){
+        if(!(record[k.price]>0))return;
+        row[k.price].push(line>0?record[k.price]/line-1:null);
+        if(record[k.bought])row.bought++;
+        if(k.price==='price'&&line>0&&record.price<=line)row.within++;
+      });
     });
     byId('history').hidden=!all.length;
     byId('history-count').textContent=all.length+'件';
+    var against=function(label,gaps){
+      var gap=middle(gaps.filter(function(v){return v!=null;}));
+      return gap==null?'':'<br>'+label+'の真ん中は ラインより '+(Math.round(gap*100)===0?'ほぼ同じ':Math.abs(Math.round(gap*100))+'%'+(gap>0?'高い':'安い'));
+    };
     byId('history-list').innerHTML=usedShops().map(function(name){
-      var r=shops[name],gap=middle(r.gaps);
-      return '<li><b>'+esc(name)+'</b> 値段 '+r.seen+'件・ライン以下 '+r.within+'件・買った '+r.bought+'件・なかった '+r.none+'件'+
-        (gap==null?'':'<br>値段の真ん中は ラインより '+(Math.round(gap*100)===0?'ほぼ同じ':Math.abs(Math.round(gap*100))+'%'+(gap>0?'高い':'安い')))+'</li>';
+      var r=rows[name];
+      return '<li><b>'+esc(name)+'</b> 美品 '+r.price.length+'件（ライン以下 '+r.within+'件）・特価品 '+r.sale.length+'件・買った '+r.bought+'件・なかった '+r.none+'件'+against('美品',r.price)+against('特価品',r.sale)+'</li>';
     }).join('');
   }
   function store(id,change,settled){
@@ -225,50 +278,59 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   }
   function repaintRow(li,id){
     var record=records[keyOf(id)],x=cards.find(function(c){return c.id===id;})||{id:id,plans:[]};
-    li.querySelector('.result').innerHTML=resultHtml(x,record);
-    // Once a price is in, 買った takes the place of なかった, so a row never needs a second line of buttons.
-    var none=li.querySelector('[data-act=none]');none.hidden=!!record?.price;none.setAttribute('aria-pressed',String(!!record?.none));
-    var bought=li.querySelector('[data-act=bought]');bought.hidden=!record?.price;bought.setAttribute('aria-pressed',String(!!record?.bought));
+    // Leaving a price field for 買った repaints the row first: the same text keeps the button, or the tap would be lost.
+    var result=li.querySelector('.result'),html=resultHtml(x,record);if(result.shown!==html){result.innerHTML=html;result.shown=html;}
+    var none=li.querySelector('[data-act=none]');none.hidden=priced(record);none.setAttribute('aria-pressed',String(!!record?.none));
   }
   function typed(input,settled){
-    var li=input.closest('li'),id=li.dataset.id,digits=input.value.normalize('NFKC').replace(/[^0-9]/g,''),price=Number(digits);
-    if(digits.length<=8&&price>=LOWEST)store(id,{price:price,none:false},settled);
-    else if(records[keyOf(id)]&&!records[keyOf(id)].none)store(id,null,settled);
-    if(settled)input.value=price>=LOWEST&&digits.length<=8?price.toLocaleString('ja-JP'):'';
+    var li=input.closest('li'),id=li.dataset.id,kind=KINDS.find(function(k){return k.price===input.dataset.kind;}),record=records[keyOf(id)];
+    var digits=input.value.normalize('NFKC').replace(/[^0-9]/g,''),price=Number(digits),good=digits.length<=8&&price>=LOWEST;
+    if(good)store(id,{[kind.price]:price,none:false},settled);
+    else if(record?.[kind.price]>0){
+      var rest={...record,[kind.price]:null};
+      store(id,priced(rest)?{[kind.price]:null,[kind.bought]:false}:null,settled);
+    }
+    if(settled)input.value=good?price.toLocaleString('ja-JP'):'';
     repaintRow(li,id);
   }
   function searchCards(){
-    var plain=function(s){return s.normalize('NFKC').toLowerCase().replace(/[\s\/\-・:]/g,'');};
     var q=plain(byId('search').value),shown=new Set(Array.from(byId('cards').children,function(li){return li.dataset.id;}));
     var hits=q?cards.filter(function(x){return !shown.has(x.id)&&plain(x.name).indexOf(q)>=0;}).slice(0,6):[];
     byId('found').innerHTML=hits.map(function(x){return '<button type="button" data-add="'+esc(x.id)+'">＋ '+esc(names(x.name))+'</button>';}).join('')||
       (q?'<p class="note">今日の早見表にはありません（上に出ているカードは除く）</p>':'');
   }
   function choose(name){
-    shop=shopText(name)||null;choosing=false;extra=[];byId('shop-form').hidden=true;byId('search').value='';byId('found').innerHTML='';
+    shop=shopText(name)||null;choosing=false;removing=false;extra=[];byId('more').hidden=true;byId('shop-name').value='';byId('search').value='';byId('found').innerHTML='';
     paintShops();paintCards();
   }
 
-  byId('shops').addEventListener('click',function(e){
-    var button=e.target.closest('button');if(!button)return;
-    if(button.dataset.change!==undefined){choosing=true;paintShops();}
-    else if(button.dataset.shop)choose(button.dataset.shop);
-    else{byId('shop-form').hidden=false;byId('shop-name').focus();}
+  function tapShop(e){
+    var button=e.target.closest('button'),data=button?.dataset;if(!data)return;
+    if(data.change!==undefined){choosing=true;paintShops();}
+    else if(data.other!==undefined){byId('more').hidden=false;paintShops();}
+    else if(!data.shop)return;
+    // Its records stay, so the name is only marked as gone.
+    else if(removing){saveShops(function(list){list[data.shop]={off:true};});paintShops();}
+    else choose(data.shop);
+  }
+  byId('shops').addEventListener('click',tapShop);
+  byId('chains').addEventListener('click',tapShop);
+  byId('shop-name').addEventListener('input',function(){paintMore(allShops());});
+  byId('shop-name').addEventListener('keydown',function(e){if(e.key==='Enter'&&!byId('shop-new').hidden)byId('shop-new').click();});
+  byId('shop-new').addEventListener('click',function(){
+    var name=shopText(byId('shop-name').value);if(!name)return;
+    saveShops(function(list){list[name]={n:0};});
+    choose(name);
   });
-  byId('shop-form').addEventListener('submit',function(e){
-    e.preventDefault();var name=shopText(byId('shop-name').value);if(!name)return;
-    byId('shop-name').value='';choose(name);
-  });
+  byId('shop-remove').addEventListener('click',function(){removing=!removing;paintShops();});
   byId('cards').addEventListener('input',function(e){if(e.target.matches('.price'))typed(e.target,false);});
   byId('cards').addEventListener('change',function(e){if(e.target.matches('.price'))typed(e.target,true);});
   byId('cards').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.matches('.price'))e.target.blur();});
   byId('cards').addEventListener('click',function(e){
     var button=e.target.closest('button[data-act]');if(!button)return;
     var li=button.closest('li'),id=li.dataset.id,record=records[keyOf(id)];
-    if(button.dataset.act==='none'){
-      if(!record?.none)li.querySelector('.price').value='';
-      store(id,record?.none?null:{none:true,price:null,bought:false},true);
-    }else store(id,{bought:!record?.bought},true);
+    if(button.dataset.act==='none')store(id,record?.none?null:{none:true,price:null,sale:null},true);
+    else{var field=KINDS.find(function(k){return k.price===button.dataset.kind;}).bought;store(id,{[field]:!record?.[field]},true);}
     repaintRow(li,id);
   });
   byId('search').addEventListener('input',searchCards);
@@ -295,8 +357,8 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   paintShops();paintHistory();load();
   window.addEventListener('online',function(){if(!cards.length)load();});
   globalThis.PokekaSync?.start(function(keys){
-    if(!keys.has(STORAGE)&&!keys.has(TICKS))return;
-    records=read();paintShops();paintHistory();
+    if(!keys.has(STORAGE)&&!keys.has(TICKS)&&!keys.has(SHOP_STORAGE))return;
+    records=read();shops=readShops();paintShops();paintHistory();
     if(!byId('entry').contains(document.activeElement))paintCards();
   },{status:function(next){status=next;if(shop)paintSaved();}});
 })();

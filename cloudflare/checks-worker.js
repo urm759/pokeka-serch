@@ -119,7 +119,8 @@ async function readCards(request) {
 
 // day|shop|card: the prices the owner types in the shops (store.html). The same check as in personal-sync.js.
 const storePrice = (value, id) => isObject(value) && /^\d{4}-\d{2}-\d{2}\|[^|]{1,40}\|[a-z]+-\d+$/.test(id) &&
-  (value.price === null || (Number.isSafeInteger(value.price) && value.price > 0));
+  [value.price, value.sale ?? null].every(price => price === null || (Number.isSafeInteger(price) && price > 0));
+const storeShop = (value, id) => isObject(value) && /^[^|]{1,40}$/.test(id);
 
 // Storage keys have to be enabled here and in personal-sync.js.
 const syncMaps = new Map([
@@ -132,6 +133,7 @@ const syncMaps = new Map([
   ['pokeka-grade-observations-v1', isObject],
   ['pokeka-challenge-purchases-v1', (value, id) => isObject(value) && value.key === id],
   ['pokeka-store-prices-v1', storePrice],
+  ['pokeka-store-shops-v1', storeShop],
 ]);
 const syncScalars = new Map([
   ['pokeka-quick-filter-preferences-v1', isObject],
