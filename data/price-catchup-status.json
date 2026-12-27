@@ -1,33 +1,35 @@
 {
-  "startedAt": "2026-12-26T15:23:43.771Z",
-  "runId": "51967604377",
+  "startedAt": "2026-12-27T13:24:08.347Z",
+  "runId": "52114992817",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8045628,
+  "ageMs": 8086406,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
-  "sourceFailures": [],
-  "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-26T15:39:33.235Z",
-  "durationMs": 949464,
+  "sourceFailures": [
+    "work/run_tracked_update.js"
+  ],
+  "acquisitionStatus": "partial-with-failure",
+  "endedAt": "2026-12-27T13:42:27.829Z",
+  "durationMs": 1099482,
   "outcomes": {
-    "baselineAt": "2026-12-26T15:23:43.771Z",
-    "commonCards": 13505,
-    "addedCards": 0,
+    "baselineAt": "2026-12-27T13:24:08.347Z",
+    "commonCards": 13508,
+    "addedCards": 2,
     "removedCards": 0,
-    "newlyAnalyzable": 0,
-    "lostAnalyzable": 0,
-    "filledCards": 1,
-    "filledItems": 1,
+    "newlyAnalyzable": 1,
+    "lostAnalyzable": 5,
+    "filledCards": 19,
+    "filledItems": 24,
     "sources": {
       "cardrush": {
-        "newLinked": 0,
-        "validAdded": 0,
-        "validLost": 0,
+        "newLinked": 1,
+        "validAdded": 1,
+        "validLost": 1,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
@@ -36,7 +38,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 65
+        "freshnessRecovered": 66
       },
       "yuyutei": {
         "newLinked": 0,
@@ -50,7 +52,7 @@
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 1
+        "freshnessRecovered": 55
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +68,9 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "psa9Evidence": 6
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"

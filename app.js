@@ -1916,9 +1916,23 @@ function fleaGapNote(card, reason) {
 // Owner 12-24: when only the purchase price is missing, show the profit at 今の最安 (any shop with stock) or, without one,
 // at ギリギリライン, and say which. Display only: the calculation, sorting, filters and verdicts still have no profit.
 const PURCHASE_PRICE_GAPS = /独立2店舗|1元以下|古値・日時不明|素体参考中央値未取得/;
+// Owner 12-27: shops that disagree on the price (one asks far more) also leave only the purchase price open. The trial runs on a
+// copy without that one mark; any other doubt (wrong card, disputed or quarantined data) keeps the dash, and the card stays on hold.
+function priceSplitTrial(card) {
+  const review = card.priceAggregation?.comparison, reasons = card.dataQuality?.manualReviewReasons || [];
+  const stale = reasons.some(reason => reason.startsWith("古値だけの価格乖離"));
+  if (!review?.conflicted && !stale || card.priceIntegrity?.disputed || card.identityReviewRequired || card.buybackAggregation?.conflicted
+    || decisionModel.hasBlockingDataAnomaly(card.dataQuality) || !reasons.every(reason => /^(?:新鮮な状態A価格の対立|古値だけの価格乖離)/.test(reason))) return null;
+  const prices = (review?.included || []).map(row => Number(row.value));
+  return { gap: prices.length > 1 ? `店の値段が ¥${fmt.format(Math.min(...prices))}〜¥${fmt.format(Math.max(...prices))} と食い違う` : "店の古い値段と開きが大きい",
+    card: { ...card, dataQuality: { ...card.dataQuality, manualReview: false, manualReviewReasons: [] },
+      priceAggregation: { ...card.priceAggregation, conflicted: false, comparison: { ...review, conflicted: false } } } };
+}
 function profitAlternative(card, stress, reason, sheet = null) {
   const gaps = String(reason || "").split("／").filter(Boolean);
-  if (!gaps.length || !gaps.every(gap => PURCHASE_PRICE_GAPS.test(gap))) return null;
+  const split = gaps.some(gap => /価格対立/.test(gap)) ? priceSplitTrial(card) : null;
+  if (!gaps.length || !gaps.every(gap => PURCHASE_PRICE_GAPS.test(gap) || split && /価格対立/.test(gap))) return null;
+  const base = split?.card || card;
   const at = price => {
     if (!(price > 0)) return null;
     // Same price trial as the ギリギリライン search; the render pass keeps one manual result per card, so stay outside it.
@@ -1926,12 +1940,14 @@ function profitAlternative(card, stress, reason, sheet = null) {
     efficiencyRenderPass = null;
     try {
       state.efficiencyManualPrice = price;
-      const result = cardEfficiency(card, undefined, undefined, undefined, "manual");
+      const result = cardEfficiency(base, undefined, undefined, undefined, "manual");
       return Number.isFinite(result?.profit) ? { price, profit: result.profit, roi: result.roi, annual: result.annual } : null;
     } finally { state.efficiencyManualPrice = manual; efficiencyRenderPass = pass; }
   };
   const offer = card.currentStoreOffer, line = sheet ? null : at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
   const money = value => signedExpectedMoney(value).text;
+  // With shops that disagree, only the price of a real shop is tried: the line is not published for a card on hold.
+  if (split) return now && { ...now, card: base, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}）で買った場合。${split.gap}ので、候補には入れていない。買う前に型番と状態を確認` };
   if (now) return { ...now, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}・1店だけの値段）で買った場合`
     + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}${lineAnnualText(line.annual)}` : "") };
   if (sheet) {
@@ -5821,7 +5837,7 @@ function periodEfficiencyRows(card,now=Date.now()) {
   const other=Number.isFinite(main.profit)?null:profitAlternative(card,sheetStressLine(card),main.reason,publishedSheetPlans(card));
   const price=other?.price??(Number.isFinite(main.profit)?main.purchasePrice:null);
   if(!(price>0))return {rows,note:null,gap:profitGapText(main.reason)};
-  const view=currentMarketView(card,true),flea=view.marketplaceFallback?{active:true}:marketplaceFallbackState(card,null);
+  const view=currentMarketView(other?.card||card,true),flea=view.marketplaceFallback?{active:true}:marketplaceFallbackState(card,null);
   const settings={feeRate:state.saleFeeRate,extra:state.saleExtraCost,deduction:state.buybackDeductionRate,travel:state.storeTravelCost,mode:state.buybackStoreMode,selected:state.selectedBuybackStores||[]};
   const at=policy=>explorationMetrics.observationPeriods.map((days,i)=>{
     const average=explorationMetrics.meanEfficiencyEconomics(state.psa10PeriodSummary,state.buybackObservationSummary,card,view,days,policy,settings,now);

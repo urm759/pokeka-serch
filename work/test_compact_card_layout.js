@@ -209,7 +209,7 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
   const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
   // 12-24: only a missing purchase price is replaced, by 今の最安 or else ギリギリライン, and the price used is named.
   {
-    const annualText = app.match(/function lineAnnualText[\s\S]*?\n\}\n/)[0], source = app.match(/const PURCHASE_PRICE_GAPS = [\s\S]*?\n\}\n/)[0] + annualText;
+    const annualText = app.match(/function lineAnnualText[\s\S]*?\n\}\n/)[0], source = app.match(/const PURCHASE_PRICE_GAPS = [\s\S]*?\nfunction profitAlternative[\s\S]*?\n\}\n/)[0] + annualText;
     const live = {efficiencyManualPrice: 123}, seen = [];
     const run = (offer, stress, reason, broken = false) => new Function('state', 'cardEfficiency', 'explorationMetrics', 'signedExpectedMoney', 'fmt',
       'let efficiencyRenderPass = "pass";' + source + ';return card => ({result: profitAlternative(card, ' + stress + ', ' + JSON.stringify(reason) + '), pass: efficiencyRenderPass});')(
@@ -237,6 +237,28 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
     for (const reason of ['中央値の価格対立・仕様照合保留', gap + '／PSA9価格が古い・日時不正', '買取出口データ不足・フリマへの自動切替なし', '', null])
       assert.equal(run(shop, 10681, reason).result, null, 'other gaps stay a dash: ' + reason);
     assert.equal(run(null, null, gap).result, null);
+    // 12-27: shops that disagree on the price are tried at 今の最安 too, but only when nothing else about the card is in doubt.
+    {
+      const splitReason = '中央値の価格対立・仕様照合保留', tried = [];
+      const base = {currentStoreOffer: {value: 15600, source: '見本店'}, dataQuality: {manualReview: true, manualReviewReasons: ['新鮮な状態A価格の対立 42%']},
+        priceAggregation: {comparison: {conflicted: true, included: [{value: 24000}, {value: 15600}]}}};
+      const trial = (changes = {}, why = splitReason) => new Function('state', 'cardEfficiency', 'explorationMetrics', 'signedExpectedMoney', 'fmt', 'decisionModel',
+        'let efficiencyRenderPass = null;' + source + ';return card => profitAlternative(card, 17500, ' + JSON.stringify(why) + ');')(
+        live, card => { tried.push(card); return {profit: 12540, roi: 59.8, annual: 175}; }, {offerPrice: row => row?.value ?? null}, value => ({text: '¥' + value}), {format: String},
+        {hasBlockingDataAnomaly: quality => Boolean(quality?.dataAnomaly)})({...base, ...changes});
+      const shown = trial();
+      assert.deepEqual([shown.price, shown.profit, shown.annual], [15600, 12540, 175]);
+      assert.match(shown.note, /今の最安 ¥15600（見本店）で買った場合。店の値段が ¥15600〜¥24000 と食い違うので、候補には入れていない/);
+      assert(tried.every(card => !card.dataQuality.manualReview && !card.priceAggregation.comparison.conflicted), 'the trial runs on a copy');
+      assert(base.dataQuality.manualReview && base.priceAggregation.comparison.conflicted, 'the card itself stays on hold');
+      assert(trial({}, splitReason + '／' + gap), 'a missing second price beside it changes nothing');
+      const stale = trial({dataQuality: {manualReview: true, manualReviewReasons: ['古値だけの価格乖離・再確認待ち（最新価格同士の対立は未確認）']}, priceAggregation: {conflicted: true, comparison: {conflicted: false, included: [{value: 15600}]}}});
+      assert.match(stale.note, /で買った場合。店の古い値段と開きが大きいので、候補には入れていない/, 'an old price far from the new one is the same case');
+      for (const changes of [{identityReviewRequired: true}, {priceIntegrity: {disputed: true}}, {buybackAggregation: {conflicted: true}}, {currentStoreOffer: null},
+        {dataQuality: {manualReviewReasons: ['新鮮な状態A価格の対立 42%', 'カード違い・型番違いの疑い']}}, {dataQuality: {dataAnomaly: true, manualReviewReasons: ['新鮮な状態A価格の対立 42%']}},
+        {priceAggregation: {comparison: {conflicted: false}}}]) assert.equal(trial(changes), null, JSON.stringify(changes));
+      assert.equal(trial({}, splitReason + '／PSA9価格が古い・日時不正'), null, 'another gap keeps the dash');
+    }
     assert.equal(run(shop, 10681, gap, true).result, null);
   }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
