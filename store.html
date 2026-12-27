@@ -31,6 +31,9 @@ input{font-size:16px;min-height:44px;padding:4px 10px;min-width:0}
 .shops button{max-width:100%;overflow-wrap:anywhere}
 .shops+*{margin-top:8px}#more input{width:100%}#more details{border-top:1px solid var(--line);margin-top:6px}#more .shops{margin:4px 0 8px}#shop-new{margin-top:6px;width:100%;text-align:left;overflow-wrap:anywhere}
 ul{list-style:none;margin:0;padding:0}
+/* Owner 12-27「保存されたかどうかわからない」: the line stays in view while the cards scroll under it. */
+#saved{position:sticky;top:0;z-index:1;margin:0 -10px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+#saved b{color:var(--up)}#saved b.failed{color:var(--loss)}#saved span{white-space:nowrap}
 #cards>li{display:flow-root;padding:10px 0;border-top:1px solid var(--line)}
 #cards>li:first-child{border-top:0}
 #cards img{float:left;width:60px;height:84px;object-fit:cover;margin:0 10px 0 0;border-radius:4px;background:var(--line)}
@@ -97,7 +100,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var yen=function(v){return (v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');};
   var today=function(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);};
-  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected';
+  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='';
 
   function parse(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch(e){return fallback;}}
   function read(){var saved=parse(STORAGE,{});return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
@@ -246,7 +249,8 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   }
   function paintSaved(){
     var prefix=today()+'|'+shop+'|',done=Object.keys(records).filter(function(key){return key.indexOf(prefix)===0;}).length;
-    byId('saved').textContent=(done?'今日 '+done+'枚 入力ずみ・':'')+(status==='synced'?'スマホとPCで共有ずみ':status==='disconnected'?'打つとこの端末に自動で保存（PCとの共有は日報の「共有」から）':'この端末に保存ずみ・共有はつながり次第');
+    byId('saved').innerHTML=!done&&!lastSaved?'打つと自動で保存します（保存ボタンはありません）':
+      '<b>✓ '+esc(lastSaved||'保存ずみ')+'</b>・<span>今日 '+done+'枚</span>・<span>'+(status==='synced'?'共有ずみ':status==='disconnected'?'この端末だけ（共有は日報の「共有」から）':'共有待ち（つながると自動で送る）')+'</span>';
   }
   function paintCards(){
     byId('entry').hidden=!shop||!cards.length;
@@ -287,9 +291,10 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     }else delete records[key];
     var ok=true;
     try{localStorage.setItem(STORAGE,JSON.stringify(records));}catch(e){ok=false;}
+    lastSaved=ok?names(x?.name||old?.name||id)+(change?' を保存':' を取り消し'):'';
     if(settled)globalThis.PokekaSync?.changed(STORAGE);
     paintSaved();paintHistory();
-    if(!ok)byId('saved').textContent='この端末に保存できませんでした。空き容量やプライベートモードを確かめてください';
+    if(!ok)byId('saved').innerHTML='<b class="failed">この端末に保存できませんでした。空き容量やプライベートモードを確かめてください</b>';
   }
   function repaintRow(li,id){
     var record=records[keyOf(id)],x=cards.find(function(c){return c.id===id;})||{id:id,plans:[]};
@@ -317,7 +322,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       (q?'<p class="note">今日の早見表にはありません（上に出ているカードは除く）</p>':'');
   }
   function choose(name){
-    shop=shopText(name)||null;choosing=false;removing=false;extra=[];byId('more').hidden=true;byId('shop-name').value='';byId('search').value='';byId('found').innerHTML='';
+    shop=shopText(name)||null;lastSaved='';choosing=false;removing=false;extra=[];byId('more').hidden=true;byId('shop-name').value='';byId('search').value='';byId('found').innerHTML='';
     paintShops();paintCards();
   }
 

@@ -110,6 +110,7 @@ test('one record per day, shop and card, with what the site said then', async ()
   const card = p.line('pk-11'), key = '2026-12-26|カードラボ|pk-11';
   card.type('9', false); assert.deepEqual(p.saved(), {}, 'a half-typed price is not kept');
   card.type('9800', false); assert.equal(p.saved()[key].price, 9800, 'kept while typing, in case the phone is locked');
+  assert.match(p.nodes.saved.innerHTML, /✓ [^<]+ を保存<\/b>・<span>今日 1枚/, 'the card just typed is named');
   assert.deepEqual(p.changed, [], 'sent only when the price is finished');
   card.type('9800'); assert.deepEqual(p.changed, [STORAGE]);
   const { lines, online, group, psa10 } = p.saved()[key];
@@ -234,8 +235,8 @@ test('records from the other device are shown, and a lost connection keeps the t
   p.shop('カードラボ');
   p.storage.set(STORAGE, JSON.stringify({ '2026-12-26|カードラボ|pk-12': { at: new Date(NOW).toISOString(), price: 7777 } }));
   p.sync([STORAGE]); assert.match(p.nodes.cards.innerHTML, /value="7,777"/);
-  p.status('synced'); assert.match(p.nodes.saved.textContent, /今日 1枚 入力ずみ・スマホとPCで共有ずみ/);
-  p.status('waiting'); assert.match(p.nodes.saved.textContent, /この端末に保存ずみ/);
+  p.status('synced'); assert.match(p.nodes.saved.innerHTML, /✓ 保存ずみ<\/b>・<span>今日 1枚<\/span>・<span>共有ずみ/);
+  p.status('waiting'); assert.match(p.nodes.saved.innerHTML, /保存ずみ<.*共有待ち（つながると自動で送る）/);
   const off = await open({ offline: true });
   assert.match(off.nodes.status.textContent, /読み込めませんでした/);
   assert.match(page, /<section id="entry"[^>]* hidden>/);
@@ -251,7 +252,8 @@ test('published, linked from every page, and private', () => {
   }
   // The only addresses the page talks to are its own data file and the owner's store in personal-sync.js.
   assert.deepEqual(page.match(/fetch\('[^']+/g), ["fetch('./data/daily-digest.json?ts="]);
-  assert.match(page, /この端末に自動で保存/);
+  assert.match(page, /打つと自動で保存します（保存ボタンはありません）/);
+  assert.match(page, /#saved\{position:sticky;top:0/, 'the line stays in view while the cards scroll');
   // Branches tell where the owner goes: the public file names chains only.
   assert.doesNotMatch(page.match(/var SHOPS=(\[[^\]]*\])/)[1], /店'| /);
 });
