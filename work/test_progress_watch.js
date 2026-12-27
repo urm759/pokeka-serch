@@ -128,3 +128,38 @@ test('vanished shop pages are an alert only when relinking falls behind or a sho
   assert.equal(links({ camp: camp.map(row => ({ ...row, observedAt: ago(24 * 20) })) }).torecacamp.status, 'ok', 'a stopped update is another alert');
   assert.equal(view({}).deadShopLinks.status, 'unknown');
 });
+
+test('a card that can be bought with every material but no profit is found, whatever hides it', () => {
+  const { gaps, assess } = require('./profit_display_watch');
+  const at = new Date(now - hour).toISOString();
+  const card = extra => ({ id: 'x', name: '見本 RR [SM9 001/095](拡張パック)', psa10: 48000, currentStoreOffer: { value: 15600, available: true, conditionAccepted: true, identityVerified: true, fresh: true, updatedAt: at, inventoryAt: at },
+    psa9Audit: { estimated: false, updatedAt: at }, buyLimits: { clean: { assumptions: { lowerGradePrice: 19000, hitRate: 0.69 }, buybackExit: {} } }, ...extra });
+  const api = extra => ({ now, cardEfficiency: () => ({ profit: null, annual: null, reason: '誰も知らない新しい理由' }), profitAlternative: () => null, sheetStressLine: () => null, publishedSheetPlans: () => null,
+    storeBuybackExitUsable: () => true, marketplaceFallbackState: () => ({ active: false }), hasCardMismatchSignal: () => false, ...extra });
+  const found = (one, two) => gaps([card(one)], api(two));
+  assert.equal(found().buyable, 1);
+  assert.deepEqual(found().gaps.map(row => row.reason), ['誰も知らない新しい理由']);
+  assert.equal(found({}, { cardEfficiency: () => ({ profit: 5000, annual: null }) }).gaps.length, 1, '資金効率 has to be there too');
+  assert.equal(found({}, { cardEfficiency: () => ({ profit: 5000, annual: 90 }) }).gaps.length, 0);
+  assert.equal(found({}, { profitAlternative: () => ({ profit: 5000, annual: 90 }) }).gaps.length, 0, 'the trial at 今の最安 counts as shown');
+  for (const [name, one, two] of [['PSA9 estimated', { psa9Audit: { estimated: true, updatedAt: at } }], ['PSA9 old', { psa9Audit: { estimated: false, updatedAt: ago(24 * 31) } }],
+    ['PSA10 old', { psa10ObservedAt: ago(24 * 31) }], ['disputed', { priceIntegrity: { disputed: true } }], ['identity', { identityReviewRequired: true }], ['buyback split', { buybackAggregation: { conflicted: true } }],
+    ['no exit', {}, { storeBuybackExitUsable: () => false }], ['wrong card', {}, { hasCardMismatchSignal: () => true }]]) {
+    assert.equal(found(one, two).gaps.length, 0, name + ' explains the dash');
+    assert.equal(Object.keys(found(one, two).explained).length, 1, name);
+  }
+  assert.equal(found({ currentStoreOffer: null }).buyable, 0);
+  // One day of patience, then an alert that names the cards; a count that cannot be made is not silence.
+  const gap = { buyable: 1230, shown: 385, gaps: 2, examples: [{ name: '見本 RR [SM9 001/095](拡張パック)' }] }, clean = { buyable: 1230, shown: 387, gaps: 0, examples: [] };
+  const good = assess(clean, null, now - 25 * hour);
+  assert.equal(good.status, 'ok');
+  assert.equal(assess(gap, good, now - 2 * hour).status, 'warn');
+  assert.equal(assess(gap, null, now).status, 'warn', 'the first count starts the clock');
+  assert.equal(assess({ error: 'x' }, good, now).status, 'stopped');
+  assert.equal(assess({ buyable: 0, gaps: 0 }, good, now).status, 'stopped');
+  assert.equal(assess(clean, assess(gap, good, now), now).status, 'ok');
+  const report = evaluate({ profitDisplay: gap, previous: { items: { profitDisplay: good } } }, now);
+  assert.match(issues(report).find(row => row.key.startsWith('progress-watch:profitDisplay:')).reason, /期待利益が出ていないカードがある（理由 2枚・見本 RR/);
+  assert.deepEqual(evaluate({ previous: report }, now).items.profitDisplay, report.items.profitDisplay, 'the alert step reads the saved count');
+  assert.equal(view({}).profitDisplay.status, 'unknown');
+});
