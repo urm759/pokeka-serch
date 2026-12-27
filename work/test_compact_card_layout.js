@@ -252,6 +252,8 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
       assert(tried.every(card => !card.dataQuality.manualReview && !card.priceAggregation.comparison.conflicted), 'the trial runs on a copy');
       assert(base.dataQuality.manualReview && base.priceAggregation.comparison.conflicted, 'the card itself stays on hold');
       assert(trial({}, splitReason + '／' + gap), 'a missing second price beside it changes nothing');
+      const stale = trial({dataQuality: {manualReview: true, manualReviewReasons: ['古値だけの価格乖離・再確認待ち（最新価格同士の対立は未確認）']}, priceAggregation: {conflicted: true, comparison: {conflicted: false, included: [{value: 15600}]}}});
+      assert.match(stale.note, /で買った場合。店の古い値段と開きが大きいので、候補には入れていない/, 'an old price far from the new one is the same case');
       for (const changes of [{identityReviewRequired: true}, {priceIntegrity: {disputed: true}}, {buybackAggregation: {conflicted: true}}, {currentStoreOffer: null},
         {dataQuality: {manualReviewReasons: ['新鮮な状態A価格の対立 42%', 'カード違い・型番違いの疑い']}}, {dataQuality: {dataAnomaly: true, manualReviewReasons: ['新鮮な状態A価格の対立 42%']}},
         {priceAggregation: {comparison: {conflicted: false}}}]) assert.equal(trial(changes), null, JSON.stringify(changes));

@@ -1920,10 +1920,11 @@ const PURCHASE_PRICE_GAPS = /独立2店舗|1元以下|古値・日時不明|素�
 // copy without that one mark; any other doubt (wrong card, disputed or quarantined data) keeps the dash, and the card stays on hold.
 function priceSplitTrial(card) {
   const review = card.priceAggregation?.comparison, reasons = card.dataQuality?.manualReviewReasons || [];
-  if (!review?.conflicted || card.priceIntegrity?.disputed || card.identityReviewRequired || card.buybackAggregation?.conflicted
-    || decisionModel.hasBlockingDataAnomaly(card.dataQuality) || !reasons.every(reason => reason.startsWith("新鮮な状態A価格の対立"))) return null;
-  const prices = (review.included || []).map(row => Number(row.value));
-  return { range: `¥${fmt.format(Math.min(...prices))}〜¥${fmt.format(Math.max(...prices))}`,
+  const stale = reasons.some(reason => reason.startsWith("古値だけの価格乖離"));
+  if (!review?.conflicted && !stale || card.priceIntegrity?.disputed || card.identityReviewRequired || card.buybackAggregation?.conflicted
+    || decisionModel.hasBlockingDataAnomaly(card.dataQuality) || !reasons.every(reason => /^(?:新鮮な状態A価格の対立|古値だけの価格乖離)/.test(reason))) return null;
+  const prices = (review?.included || []).map(row => Number(row.value));
+  return { gap: prices.length > 1 ? `店の値段が ¥${fmt.format(Math.min(...prices))}〜¥${fmt.format(Math.max(...prices))} と食い違う` : "店の古い値段と開きが大きい",
     card: { ...card, dataQuality: { ...card.dataQuality, manualReview: false, manualReviewReasons: [] },
       priceAggregation: { ...card.priceAggregation, conflicted: false, comparison: { ...review, conflicted: false } } } };
 }
@@ -1946,7 +1947,7 @@ function profitAlternative(card, stress, reason, sheet = null) {
   const offer = card.currentStoreOffer, line = sheet ? null : at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
   const money = value => signedExpectedMoney(value).text;
   // With shops that disagree, only the price of a real shop is tried: the line is not published for a card on hold.
-  if (split) return now && { ...now, card: base, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}）で買った場合。店の値段が ${split.range} と食い違うので、候補には入れていない。買う前に型番と状態を確認` };
+  if (split) return now && { ...now, card: base, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}）で買った場合。${split.gap}ので、候補には入れていない。買う前に型番と状態を確認` };
   if (now) return { ...now, note: `期待利益は 今の最安 ¥${fmt.format(now.price)}（${offer.source}・1店だけの値段）で買った場合`
     + (line && line.price !== now.price ? `。ギリギリライン ¥${fmt.format(line.price)} なら ${money(line.profit)}${lineAnnualText(line.annual)}` : "") };
   if (sheet) {

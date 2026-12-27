@@ -8,6 +8,7 @@ const { unpack } = require('./audit_completion_outcomes');
 const { withExpansion } = require('./gemrate-collector-extension/core');
 const { classify } = require('./gemrate_candidate_coverage');
 const pokecha = require('./update_pokecha_psa10');
+const profitDisplay = require('./profit_display_watch');
 
 const FILE = 'data/progress-watch.json';
 const HOUR = 3600000;
@@ -197,6 +198,7 @@ function evaluate(input, now, initialGemrateAt) {
     newCardLinks: newCardLinks(input.links || [], input.coverage, now),
     deadShopLinks: deadShopLinks(input.shopLinks || {}, now),
     pokecha: pokecha.watch(input.pokecha, now),
+    profitDisplay: profitDisplay.assess(input.profitDisplay, input.previous?.items?.profitDisplay, now),
     pagesPublication: publication(input.receipts, input.proof, now),
   } };
 }
@@ -209,6 +211,7 @@ const LABELS = {
   sourcePayload: 'みんトレ：48時間以上、中身が変わらないか確認できていない',
   dailyIndex: '日報の相場指数：比べられるのに出ていない',
   deadShopLinks: '店の商品ページ：リンク切れが直らずたまっている',
+  profitDisplay: 'カード検索：買えて材料もそろっているのに期待利益が出ていないカードがある',
   pokecha: 'ポケチャ（PSA10 の値段の控え・計算には使っていない）：記録が止まっている',
 };
 // Every item judged "stopped" becomes an alert, including items added later without a label.
@@ -232,14 +235,15 @@ function issues(report, reported = []) {
   return found;
 }
 
-function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
+// Counting the cards takes about 20 seconds, so only the saved report does it; the alert step reads the last result.
+function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt, measured = null) {
   const read = file => {
     try { return JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); }
     catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   };
   const links = [read('work/completion-outcomes-last.json')];
   for (let days = 9; days >= 0; days--) links.push(read(`work/completion-outcome-history/${jstDay(now - days * DAY)}.json`));
-  return evaluate({ previous: read(FILE), gemrate: read('data/gemrate-collector-config.json'),
+  return evaluate({ previous: read(FILE), profitDisplay: measured, gemrate: read('data/gemrate-collector-config.json'),
     digest: read('data/daily-digest.json'), gemrateReference: read('data/gemrate-reference-summary.json'),
     gemrateProgress: read('data/gemrate-expansion-progress.json'), gemrateReasons: read('work/gemrate-candidate-reasons.json'),
     gemrateCatalogById: new Map((read('data/card-catalog/index.json')?.cards ?? []).map(card => [card.id, card])),
@@ -253,7 +257,7 @@ function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGem
 }
 
 function build(root = path.join(__dirname, '..'), now = Date.now(), initialGemrateAt) {
-  const report = inspect(root, now, initialGemrateAt);
+  const report = inspect(root, now, initialGemrateAt, profitDisplay.tryMeasure(root, now));
   atomicWrite(path.join(root, FILE), report, 0);
   return report;
 }
