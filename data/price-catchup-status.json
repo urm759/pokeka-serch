@@ -1,42 +1,42 @@
 {
-  "startedAt": "2026-12-26T22:02:15.328Z",
-  "runId": "52015013630",
-  "event": "schedule",
+  "startedAt": "2026-12-27T00:24:09.013Z",
+  "runId": "52030978539",
+  "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 7662717,
+  "ageMs": 8477320,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-26T22:17:04.400Z",
-  "durationMs": 889072,
+  "endedAt": "2026-12-27T00:41:14.731Z",
+  "durationMs": 1025718,
   "outcomes": {
-    "baselineAt": "2026-12-26T22:02:15.328Z",
+    "baselineAt": "2026-12-27T00:24:09.013Z",
     "commonCards": 13505,
-    "addedCards": 0,
+    "addedCards": 3,
     "removedCards": 0,
-    "newlyAnalyzable": 0,
+    "newlyAnalyzable": 8,
     "lostAnalyzable": 2,
-    "filledCards": 1,
-    "filledItems": 1,
+    "filledCards": 33,
+    "filledItems": 36,
     "sources": {
       "cardrush": {
-        "newLinked": 0,
-        "validAdded": 0,
-        "validLost": 0,
+        "newLinked": 2,
+        "validAdded": 2,
+        "validLost": 2,
         "usableNet": 0,
         "freshnessRecovered": 0
       },
       "hareruya2": {
         "newLinked": 0,
-        "validAdded": 1,
+        "validAdded": 0,
         "validLost": 0,
-        "usableNet": 1,
-        "freshnessRecovered": 64
+        "usableNet": 0,
+        "freshnessRecovered": 72
       },
       "yuyutei": {
         "newLinked": 0,
@@ -48,9 +48,9 @@
       "torecacamp": {
         "newLinked": 0,
         "validAdded": 0,
-        "validLost": 0,
-        "usableNet": 0,
-        "freshnessRecovered": 0
+        "validLost": 2,
+        "usableNet": -2,
+        "freshnessRecovered": 28
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +66,10 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "buybackExitEvidence": 577,
+      "psa9Evidence": 14
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
