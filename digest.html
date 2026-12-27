@@ -158,7 +158,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
 /* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
 .store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list li[data-rank]::before{content:attr(data-rank) ". ";font-weight:bold}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
-.sheet-psa10,.sheet-use{white-space:nowrap}.sheet-economics{word-break:keep-all}.sheet-economics,.sheet-use{display:inline-block}
+.sheet-psa10,.sheet-use,.sheet-rate{white-space:nowrap}.sheet-psa10 small{font-size:12px}.sheet-economics{word-break:keep-all}.sheet-economics,.sheet-use{display:inline-block}
 /* iPhones zoom the page in, and leave it swaying sideways, when a field under 16px is touched. */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 @media (max-width:480px){
@@ -1112,7 +1112,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<span class="key-num">購入 <b>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+buy+'</a>':buy)+'</b></span> ／ '+
       (sheetRow?aiPurchaseLine(sheetRow,entry.plan):'<span class="key-num">上限 <b>'+yen(x.cap)+'</b></span>')+' <small>選定理由</small></summary>'+
       '<div class="row"><span>PSA10 今 <b>'+yen(x.psa10)+'</b> → '+x.horizon+'日後の見込み <b>'+yen(x.psa10Outlook)+'</b></span><span>30日 '+pctText(x.change30)+'・7日 '+pctText(x.change7)+'</span><span>取引 '+x.trades30+'件/30日</span></div>'+
-      '<div class="row"><span class="key-num">見込み利益 <b>'+yen(x.outlookProfit)+'</b></span><span>下振れしても <b>'+yen(x.downsideProfit)+'</b></span><span>PSA10率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource)+'）</span></div>'+
+      '<div class="row"><span class="key-num">見込み利益 <b>'+yen(x.outlookProfit)+'</b></span><span>下振れしても <b>'+yen(x.downsideProfit)+'</b></span><span>10取得率 '+Math.round(x.rate*100)+'%（'+esc(x.rateSource)+'）</span></div>'+
       '<div>'+trend+'</div><div class="reason">'+esc(x.profile)+'の候補から</div></details></li>';
   }
   function aiPicksHtml(a,profiles,groups){
@@ -1281,8 +1281,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var outOfStock=x.cap>0&&x.buy==null;
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'';
       var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
-      var rate=x.rate!=null?'率 <b>'+Math.round(x.rate*100)+'%</b>':'率 データなし';
-      var source=x.rate!=null&&x.rateSource?'<p>PSA10率の根拠：'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'</p>':'';
+      var rate='<span class="sheet-rate">10取得率 '+(x.rate!=null?'<b>'+Math.round(x.rate*100)+'%</b>':'データなし')+'</span>';
+      var source=x.rate!=null&&x.rateSource?'<p>10取得率の根拠：'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'</p>':'';
       var limits=x.limits||{},name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);
       var plans=x.plans||[];
@@ -1341,7 +1341,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var search=[name,x.name].concat(plans.map(function(p){return p.label;})).join(' ').normalize('NFKC').toLowerCase();
       // Small card image (lazy, from the site's image bucket); hidden if it cannot load, e.g. offline before first view.
       var img=sheetImg(x);
-      var facts='<span class="sheet-psa10">PSA10 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?'（7日 '+pctText(x.psa10Change7)+'）':'')+'</span>・'+rate;
+      var facts='<span class="sheet-psa10">PSA10 <b>'+yen(x.psa10)+'</b>'+(x.psa10Change7!=null?' <small>7日'+pctText(x.psa10Change7)+'</small>':'')+'</span> '+rate;
       var more=source+(x.cap===null?'':'<div class="row">'+(online?'<span>'+online+'</span>':'')+'<span>候補の判定上限 '+yen(x.cap)+'</span><span>'+esc((x.from||[]).join('・'))+'</span></div>'+need);
       var details=plans.map(function(p){return foldedLimits(p,multi&&p.label?esc(p.label):'');}).join('')+low30.folded+singleSourceFold(x.singleSource||plans.map(function(p){return p.singleSource;}).find(Boolean))+foldedEconomics;
       if(outOfStock)chips+=warningChip('sheetStock','通販在庫なし');

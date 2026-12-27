@@ -579,7 +579,7 @@ assert.doesNotMatch(helpers.headlineHtml({},[{lost:[]}],new Map(),new Map()),/�
   assert.match(listed.split('id="sheet-pk-2"')[1].split('</li>')[0],/（下限 ¥[\d,]+ 未満）・/);
   assert.match(shopLeft([{...long,plans:long.plans.map(p=>({...p,profit:5200,annual:131.4}))}]),/<\/strong><\/span> <span class="sheet-economics"[^>]*>期待利益 <b>¥5,200<\/b>・<span class="sheet-use">資金効率 <b class="use-good">◎年131%<\/b><\/span><\/span>/);
   // Owner 12-26「メガジガルデとか入りきってない」: a phone draws kana wider than a PC, so the line may wrap but is never cut off.
-  assert.match(page, /\.sheet-psa10,\.sheet-use\{white-space:nowrap\}\.sheet-economics\{word-break:keep-all\}\.sheet-economics,\.sheet-use\{display:inline-block\}/);
+  assert.match(page, /\.sheet-psa10,\.sheet-use,\.sheet-rate\{white-space:nowrap\}\.sheet-psa10 small\{font-size:12px\}\.sheet-economics\{word-break:keep-all\}\.sheet-economics,\.sheet-use\{display:inline-block\}/);
   assert.doesNotMatch(page, /\.sheet-economics[^{}]*\{[^}]*white-space:nowrap/);
   assert.doesNotMatch(shopLeft([long],[{id:gone.id,name:'戻った',plans:[],limits:{}}]),/storeSheetLeft"/,'back on the sheet');
   // A card that left マイ条件 but stays as a one-shop reference row says so in both places (owner 12-22).
@@ -634,6 +634,8 @@ assert.match(singleVisible, /ギリギリライン <strong>¥6,500<\/strong><\/s
 // Owner 12-24: too much on one card. The rate, the online cap and the minimum are folded; the efficiency took their place.
 assert.doesNotMatch(singleVisible, /期待利益率|通販の上限|下限/);
 assert.match(single, /<summary>詳しく<\/summary><div class="sheet-lines">期待利益率 2\.0%・<span class="sheet-online">通販の上限 <strong>¥5,000<\/strong><\/span><\/div><\/details>/);
+// Owner 12-28: a bare 「率」 did not say which rate it was, so the sheet names it 10取得率.
+assert.match(newSheet, /<details class="sheet-facts"><summary>.*?<span class="sheet-rate">10取得率 (?:<b>\d+%<\/b>|データなし)<\/span><\/summary>/);
 const foldedFacts = newSheet.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
 assert.match(foldedFacts, /^<div class="row"><span>今の最安 ¥5,000/);
 assert.match(foldedFacts, /今の最安 ¥5,000 で買うと .*期待利益 <b>¥900<\/b>（期待利益率 <b>9.0%<\/b>）/);
