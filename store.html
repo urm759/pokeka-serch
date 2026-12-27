@@ -22,7 +22,7 @@ main{max-width:720px;margin:0 auto;padding:8px 10px 40px}
 h1{font-size:20px;margin:8px 0}
 h2{font-size:16px;margin:0 0 6px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 10px}
-button,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px}
+button,input{font:inherit}button{color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px}
 button{min-height:44px;padding:4px 12px;cursor:pointer}
 button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:700}
 input{font-size:16px;min-height:44px;padding:4px 10px;min-width:0}
@@ -53,6 +53,11 @@ ul{list-style:none;margin:0;padding:0}
 #found{margin:6px 0 0}#found button{display:block;width:100%;text-align:left;margin:4px 0 0}
 summary{cursor:pointer;font-weight:600;padding:6px 0}
 /* iPhones zoom the page in when a field under 16px is touched. */
+/* Owner 12-28「入力欄は背景と同じ色だとわかりにくい」: a field to type in has its own fill and a clear edge; buttons keep the card's colour. */
+:root{--field:#e1e8f2;--field-line:#75808f;--field-hint:#56606e}
+@media (prefers-color-scheme: dark){:root{--field:#3a404a;--field-line:#98a1af;--field-hint:#c3cad4}}
+:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){color-scheme:light dark;color:var(--text);background:var(--field);border:1px solid var(--field-line);border-radius:8px}
+::placeholder{color:var(--field-hint);opacity:1}
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 #history li{padding:6px 0;border-top:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 </style>

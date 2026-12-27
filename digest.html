@@ -85,8 +85,8 @@ details.formal>summary{cursor:pointer;font-weight:600;padding:4px 0}details.form
 .chip.phase-slowing{background:var(--line);color:var(--text)}.chip.phase-bottom{background:var(--key-bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .lead .chip.phase{margin:0}
 .sheet-group h3{font-size:15px;color:var(--text);margin:18px 0 2px;padding-top:10px;border-top:2px solid var(--line)}.sheet-groups{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sheet-groups a{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);text-decoration:none}
-.store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
-.capacity input{font:inherit;width:9em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
+.store-sheet summary{cursor:pointer}.store-sheet input{font:inherit;width:100%;margin:6px 0;padding:6px 8px}
+.capacity input{font:inherit;width:9em;padding:2px 6px}
 .capacity .calc-inputs{gap:2px 6px;align-items:center;flex-wrap:nowrap}
 .calc-inputs label{display:flex;align-items:center;gap:3px;min-width:0;white-space:nowrap}
 .calc-inputs input{width:7.4em;min-width:0;padding-inline:3px;appearance:textfield}
@@ -145,7 +145,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .digest-recent ul{padding-left:18px}
 .analysis-link{font-size:12px}
 .chip .analysis-link{color:inherit;font-size:inherit}
-.check-remove,#check-image,#check-image-out button,#check-settings button,#check-settings input{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}
+.check-remove,#check-image,#check-image-out button,#check-settings button{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:4px 8px}#check-settings input{font:inherit;padding:4px 8px}
 .check-remove,.store-sheet .check-toggle{font-size:12px;margin:2px 0 2px 6px;min-height:32px;color:#626262;cursor:pointer}
 .store-sheet .check-toggle[aria-pressed="true"]{color:var(--accent);background:var(--key-bg);border-color:currentColor}
 /* Owner 12-21: a card marked 買う予定 gets a thin accent frame, quiet enough not to crowd the others. */
@@ -160,6 +160,11 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .store-sheet .name>.check-back{float:right;clear:right;margin:0 0 4px 8px;padding:6px 4px;font-size:12px;font-weight:normal}.store-sheet .name>.check-back[hidden]{display:none}#checked-list li[data-rank]::before{content:attr(data-rank) ". ";font-weight:bold}#checked-list .check-here{background:var(--key-bg);border-radius:6px}
 .sheet-psa10,.sheet-use,.sheet-rate{white-space:nowrap}.sheet-psa10 small{font-size:12px}.sheet-economics{word-break:keep-all}.sheet-economics,.sheet-use{display:inline-block}
 /* iPhones zoom the page in, and leave it swaying sideways, when a field under 16px is touched. */
+/* Owner 12-28「入力欄は背景と同じ色だとわかりにくい」: a field to type in has its own fill and a clear edge; buttons keep the card's colour. */
+:root{--field:#e1e8f2;--field-line:#75808f;--field-hint:#56606e}
+@media (prefers-color-scheme: dark){:root{--field:#3a404a;--field-line:#98a1af;--field-hint:#c3cad4}}
+:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){color-scheme:light dark;color:var(--text);background:var(--field);border:1px solid var(--field-line);border-radius:6px}
+::placeholder{color:var(--field-hint);opacity:1}
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 @media (max-width:480px){
   main{padding:8px 10px 32px}section{padding:10px}.row{font-size:13px}
