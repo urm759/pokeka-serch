@@ -4,8 +4,8 @@
   --card:#252c37;
   --card2:#202630;
   --panel:#2d3644;
-  --input:#3b475a;
-  --field-line:#9dabc0;
+  --input:#4c5b73;
+  --field-line:#bccadf;
   --line:#56657a;
   --control-line:#8493a8;
   --text:#e6e8ec;
@@ -1558,7 +1558,7 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .control-search-row .control{position:relative;z-index:1}
 .control-search-row{display:grid;gap:8px}
 .search-control label{display:block;width:max-content;max-width:100%;cursor:text}
-.search-control #qInput{display:block;width:100%;min-width:0;min-height:46px;padding:10px 12px;border-color:var(--field-line);border-radius:12px;background:var(--input);color:var(--text);font-family:inherit;font-size:16px;line-height:1.35;font-weight:700;box-sizing:border-box}
+.search-control #qInput{display:block;width:100%;min-width:0;min-height:38px;padding:5px 12px;border-color:var(--field-line);border-radius:12px;background:var(--input);color:var(--text);font-family:inherit;font-size:16px;line-height:1.35;font-weight:700;box-sizing:border-box}
 .search-control #qInput:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(125,211,252,.14)}
 .search-control>small:not(.control-help){margin:7px 0 0;font-size:10px}
 .diagnostic-control{display:inline-flex;align-items:center;gap:8px;width:max-content;max-width:100%;min-height:34px;padding:4px 8px;color:var(--muted);font-size:11px;line-height:1.4;cursor:pointer}
@@ -2092,8 +2092,8 @@ body[data-look-theme="light"] {
   --card:#fff;
   --card2:#f4f7f7;
   --panel:#eaf0f1;
-  --input:#d9e5f0;
-  --field-line:#6f8791;
+  --input:#c9d9e8;
+  --field-line:#4f6975;
   --line:#d6e1e3;
   --control-line:#a9bec4;
   --text:#172c34;
@@ -2394,3 +2394,4 @@ body[data-site-search="lookup"] #showAllCardsBtn { margin-top:6px; }
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}}
 /* Owner 12-28: a field to type in has its own fill and a clear edge, so it never looks like the card behind it. */
 :root body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea){background-color:var(--input);border-color:var(--field-line);color:var(--text)}
+:root body :is(input,textarea)::placeholder{color:var(--text);opacity:.8}
