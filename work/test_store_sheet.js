@@ -159,11 +159,12 @@ for (const cap of [9000, 5000]) {
     {id: 'user-value', url: '/?psaPlan=value', candidates: ['slow', 'quick', 'both'].map(id => row(id, cap))},
     {id: 'user-priority', url: '/?psaPlan=priority', candidates: [row('both', cap)]},
   ]}, new Map([
-    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
+    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04, missNet: 9450}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
     ['user-priority', {both: {stress: 10000, stressProfit: 3000, stressRoi: 40, stressAnnual: 180}}],
   ]));
   assert.deepEqual(byUse.rows.map(r => r.id), ['both', 'quick', 'slow']);
   assert.equal(byUse.rows[2].plans[0].stressAnnual, 150);
+  assert.deepEqual(byUse.rows.map(r => r.plans[0].missNet), [undefined, undefined, 9450], 'what a missed copy brings in reaches the guide');
 }
 {
   // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.
@@ -227,7 +228,7 @@ for (const plan of ['value', 'priority']) assert.match(page, new RegExp(`\\.chip
 // PSA10 now sits in the always-visible row, before the folded part.
 const sheetItem = page.match(/function item\(x\)\{[\s\S]*?\n    \}/)[0];
 assert.ok(sheetItem.indexOf('sheet-psa10') >= 0 && sheetItem.indexOf('sheet-psa10') < sheetItem.indexOf('<details class="sheet-facts">'), 'PSA10 now is shown unfolded');
-assert.match(sheetItem, /PSA10 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?'（7日 '\+pctText\(x\.psa10Change7\)/);
+assert.match(sheetItem, /PSA10 <b>'\+yen\(x\.psa10\)\+'<\/b>'\+\(x\.psa10Change7!=null\?' <small>7日'\+pctText\(x\.psa10Change7\)/);
 assert.match(page, /storeSheetHtml\(d\.storeSheet,profiles,d\.challengeRules,gained\)/);
 assert.match(page, /店頭用の上限早見表/);
 assert.match(page, /bindStoreSheet\(previous\)/);

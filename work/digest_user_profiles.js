@@ -12,10 +12,16 @@ const {readInputs} = require('./psa_plan_publication');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 const holdingsModel = require('./digest_holdings');
 
+// What a copy that misses PSA10 brings in, from the same model: guide.html shows the profit at lower PSA10 rates (display only).
+// The efficiency model counts the sale's shipping as money spent, so it is added back here to stay on the same basis.
+function missNetAt(api, card, search) {
+  return ownRateEconomics(api, card, search)?.lowerGradeNet + search.investment - search.purchasePrice - api.state.fee;
+}
 // The capital efficiency at the shown line, from the same evaluation that approved it. Display order only (owner 12-24).
 function sheetLimits(api, card, atPrice, challengeOnly) {
-  const limits = checkedSheetLimits(api, card, atPrice, challengeOnly), annual = limits.stress > 0 ? atPrice(limits.stress).search?.annual : null;
-  return Number.isFinite(annual) ? {...limits, stressAnnual: annual} : limits;
+  const limits = checkedSheetLimits(api, card, atPrice, challengeOnly), search = limits.stress > 0 ? atPrice(limits.stress).search : null;
+  const missNet = search ? missNetAt(api, card, search) : null;
+  return {...limits, ...(Number.isFinite(search?.annual) && {stressAnnual: search.annual}), ...(Number.isFinite(missNet) && {missNet: Math.round(missNet)})};
 }
 
 // The digest is public data. gapPct is reserved for overseas gaps and blocks publication
@@ -237,4 +243,4 @@ if (require.main === module) {
   const {profile, at, before, reportPrices, includeHoldings, sheetBefore} = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(evaluate(process.cwd(), profile, at, before, reportPrices, undefined, includeHoldings, sheetBefore)));
 }
-module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource, storeSheetStoreOnly};
+module.exports = {build, evaluate, refreshTarget, publicSingleShop, storeSheetSingleSource, storeSheetStoreOnly, missNetAt};

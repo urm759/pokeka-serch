@@ -46,6 +46,7 @@ thead th{border-top:0;font-size:12px;color:var(--muted);font-weight:600}
 td{white-space:nowrap}
 tr.here{background:var(--key-bg);font-weight:700}
 tr.here small{display:block;font-weight:400;color:var(--accent)}
+.drop td.loss{color:var(--loss)}
 .steps{list-style:none;margin:0;padding:0}
 .steps li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .steps li:first-child{border-top:0}
@@ -103,7 +104,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <p class="line"><span class="n">1</span>ギリギリライン <b>¥30,000</b></p>
 <p><span class="n">2</span>期待利益 <b>¥14,000</b>・<span class="n">3</span>資金効率 <b>年117%</b></p>
 <p><span class="n">4</span>今の最安 ¥27,800 トレカキャンプ</p>
-<p><span class="n">7</span>PSA10 ¥71,500（7日 +2%）・率 82%</p>
+<p><span class="n">7</span>PSA10 ¥71,500 <small>7日+2%</small> 10取得率 82%</p>
 </div>
 <dl class="items">
 <div><dt><span class="n">1</span>ギリギリライン</dt><dd><b>これより高く買わない線。</b>相場の下落も見込んだうえで、この値段で買っても平均で②③が見込める線です。安く買えた分は、そのまま利益に足されます。</dd></div>
@@ -113,12 +114,12 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <div><dt><span class="n">5</span>プライオリティ／バリュー</dt><dd>鑑定プラン。プライオリティは鑑定料が高く早く戻る、バリューは安いが遅い。金額はそのプランで出す前提です。</dd></div>
 <div><dt><span class="n">6</span>印の色</dt><dd><span class="mark red">赤</span> 赤字の注意　<span class="mark yellow">黄</span> PSA10の枚数が増えている（値下がりしやすい）　<span class="mark green">緑 ✓</span> 良い知らせ　<span class="mark gray">灰</span> 情報だけ</dd></div>
 <div><dt>PSA10の枚数 増え方</dt><dd>1か月で PSA10 が何%増えたか。<b>低いほうが安心</b>。多め＝取引のあるカードの上から4分の1、少なめ＝下から4分の1。「増えすぎ」は、1か月に100枚以上かつ取引の6倍以上、または月+16%以上。</dd></div>
-<div><dt><span class="n">7</span>PSA10・率</dt><dd>PSA10 の今の相場と、PSA10 になる割合。率が低いカードは、はずれ（PSA9以下）が多い前提で計算済みです。<span class="yard" data-yard="rate"></span></dd></div>
+<div><dt><span class="n">7</span>PSA10・10取得率</dt><dd>PSA10 の今の相場と、鑑定に出して PSA10 になる割合。10取得率が低いカードは、はずれ（PSA9以下）が多い前提で計算済みです。<span class="yard" data-yard="rate"></span></dd></div>
 </dl>
 <details class="more"><summary>ほかの言葉と欄</summary>
 <dl class="items">
 <div><dt>ギリギリラインの決まり方</dt><dd>期待利益率20%以上を守る上限。相場が下がったときの備え・PSA9 の損・買値の上限などで、もっと下がることがあります。買ってよいのは下限からラインまで（状態A・ポイントやクーポンを引いたあとの値段）。</dd></div>
-<div><dt>早見表の分け方</dt><dd><b>通販で今買える</b>＝ライン以下で売っている。<b>店で安ければ買える</b>＝通販はラインより高い。<b>通販に在庫なし</b>＝入荷や店で見つけたら。<b>表から外れた</b>＝通販の値段では条件に届かなくなったが、店でライン以下なら今も買える。どれも、ライン以下なら仕入れ対象です。</dd></div>
+<div><dt>早見表の分け方</dt><dd><b>通販で今買える</b>＝ライン以下で売っている。<b>店で安ければ買える</b>＝通販はラインより高い。<b>通販に在庫なし</b>＝入荷や店で見つけたら。<b>表から外れた</b>＝通販の値段では条件に届かなくなったが、店でライン以下なら今も買える。どれも、ライン以下なら仕入れ対象です。<br><b>朝9時〜20時は、朝の並びのまま</b>。金額は今のもので、朝から3%以上動いたカードだけ「朝の¥○から下がった」と出ます。</dd></div>
 <div><dt>店で安ければ</dt><dd><span class="mark green">緑 ✓ 最安の店なら届く</span>＝いちばん安い店でライン以下。<span class="mark blue">青 あと○%引き</span>＝その店の値段から○%安ければ届く。通販の値段では届かないだけで、ほかの条件は満たすカード。店でライン以下なら仕入れ対象。候補の枚数には数えません。</dd></div>
 <div><dt>通販の上限</dt><dd>通販で買うときの上限。現物を見られないぶん、ラインより低めです。</dd></div>
 <div><dt>⚠ PSA9≒PSA10／急に上がった</dt><dd>PSA9 の値段が怪しい印。PSA9 になったときの利益が高めに出ています。</dd></div>
@@ -136,6 +137,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <p class="note" style="margin:0 0 6px">1枚ずつの判断は早見表が先。ここは「いま多めに買うか、控えるか」の参考です。</p>
 <dl class="items">
 <div><dt>いまの全体相場</dt><dd>一番上のまとめ。総合の向き、7日・30日・91日の値動き、鑑定の量（短期・中期・長期）を並べています。鑑定の矢印は、緑＝PSA10 が増えにくい（値段の上げ要因）、黄土＝増えやすい。日報の見出しには、向きだけを1行で出します。</dd></div>
+<div><dt>グラフごとの評価</dt><dd>どのグラフも、すぐ上に「↑ 上昇傾向」「→ 横ばい」「↓ 下落傾向」などを出します。<b>矢印は線の向き、色は値段への影響</b>（緑＝上がりやすい、黄土＝下がりやすい、灰＝どちらでもない）。<span class="yard">例：出品数の推移が「↓ 減少傾向」で緑なら、売り物が減って値段が上がりやすい</span></dd></div>
 <div><dt>局面</dt><dd>下げ続き → 下げが鈍化 → <b>下げ止まりの印</b> → 反発。下げ続きの間は控えめ、下げ止まりの印からが買いやすい時期の目安。</dd></div>
 <div><dt>値動き（7日・30日・91日）</dt><dd>0 より上なら上げ、下なら下げ。7日は勢い、91日は売るころ（約3〜4か月後）に近い長さ。<span class="yard">例：91日 −10% なら、PSA10 ¥50,000 のカードが ¥45,000 になった感じ</span></dd></div>
 <div><dt>相場の水準</dt><dd>最初の日を100とした高さ。91.5 なら、そのころより 8.5% 安い。</dd></div>
@@ -151,8 +153,9 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <div><dt>値動き・水準の数え方</dt><dd>値動きは、値段が変わったカードの真ん中の変化率。水準は毎日の値動きをつないだ目安で、比べられるカードが200枚未満の日は線を切ります。</dd></div>
 <div><dt>鑑定の週比</dt><dd>直近7日の枚数を30日の週平均と比べた変化。±10%以上、PSA10率は±2ポイント以上で色が付きます。短期＝7日と30日、中期＝30日と75日、長期＝75日と200日の比べ。</dd></div>
 <div><dt>PSA10と素体の差</dt><dd>PSA10 の上乗せ率が7日前から何ポイント変わったか。0 より上なら差が広がり、鑑定に出す得が増えています。</dd></div>
-<div><dt>出品数と売れた数</dt><dd>同じカードどうしで比べた数。出品が減っていれば売り物が細っています。売れた数には再売買も入ります。</dd></div>
-<div><dt>売り切れるまでの日数の色</dt><dd>7日前より10%以上短いと緑、10%以上長いと黄土。</dd></div>
+<div><dt>評価の決め方</dt><dd>7日前との比べ。値段は ±0.5%、出品数の推移は ±3%、在庫の日数・候補の枚数・鑑定は ±10% より小さい動きを「横ばい」にします。「出品数と売れた数」は2本を合わせた総合の評価で、出品のわりに売れるほど「値上がりしやすい」（在庫の日数と同じ判定）。「値動きの推移」は、上のまとめと同じく7日と30日を合わせた判定。「全体」は、PSA10 1万円以上で30日に5件以上売れたカードで見ます。</dd></div>
+<div><dt>出品数と売れた数</dt><dd>PSA10 の件数。対象のカードは日によって増減するので、過去の日も<b>今日と同じカードにそろえた件数</b>にしています。出品が減っていれば売り物が細っています。売れた数には再売買も入ります。</dd></div>
+<div><dt>売り切れるまでの日数の色</dt><dd>日数＝出品数 ÷ 1日に売れた数（直近7日の平均）。新しい出品は数えないので、長さそのものより、前より短いか長いかを見ます。7日前より10%以上短いと緑、10%以上長いと黄土。</dd></div>
 </dl>
 </details>
 </section>
@@ -177,6 +180,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
 <details class="more"><summary>「詳しい分析」の中の言葉</summary>
 <dl class="items">
 <div><dt>参考・仮定</dt><dd>まだ確かめきれていない値段や、「もしも」の計算。これだけでは買う判断をしません。</dd></div>
+<div><dt>PSA10の値段なし</dt><dd>元のみんトレに、PSA10の値段がまだ出ていないカード（新しい弾に多い）。期待利益もギリギリラインも計算できません。買取店の値段があれば<b>「参考のライン」</b>を出します。買取店の一番高い値段をPSA10の値段として、日報と同じ下落と費用を引いた、赤字にならない買値の上限です。出品数や取引数を確かめられないので、候補には入れません。</dd></div>
 <div><dt>蓄積中・未取得</dt><dd>記録がまだ足りない。0 という意味ではありません。</dd></div>
 <div><dt>買取倍率</dt><dd>店の買取 ÷ 相場（減額や手数料を引く前）。1.0倍なら相場と同じ、1.1倍なら10%高い。0.9倍未満は弱め。</dd></div>
 <div><dt>在庫の減り</dt><dd>店の在庫の増減を数えたもの。売れた枚数そのものではありません。素体の減りが速いと、鑑定に出る枚数が増えやすいので赤くなります。</dd></div>
@@ -227,11 +231,26 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
       // 日報に載っている資金効率をそのまま使う。まだ載っていない日報では、同じ式で出す。
       var annual=Number.isFinite(p.stressAnnual)?p.stressAnnual:p.stressRoi*365/PLANS[p.plan].days;
       out.push({id:row.id,name:row.name,plan:p.plan,line:p.limits.stress,profit:p.stressProfit,roi:p.stressRoi,annual:annual,
-        days:Math.round(p.stressRoi*365/annual),cost:p.stressProfit/p.stressRoi*100,rate:Number.isFinite(row.rate)?row.rate*100:null,psa10:row.psa10});
+        days:Math.round(p.stressRoi*365/annual),cost:p.stressProfit/p.stressRoi*100,rate:Number.isFinite(row.rate)?row.rate*100:null,psa10:row.psa10,miss:p.missNet});
     });});
     // 納期が変わっても、日報に載った日数に合わせる。
     out.forEach(function(x){PLANS[x.plan].days=x.days;});
     return out.sort(function(a,b){return a.annual-b.annual;});
+  }
+  // 10取得率だけを変えたときの利益。今の率のとき、早見表の期待利益とちょうど同じになる。
+  function dropHtml(x){
+    var rate=x.rate/100,income=x.cost+x.profit;
+    if(!(rate>0&&rate<=1)||!Number.isFinite(x.miss))return '';
+    var hit=(income-(1-rate)*x.miss)/rate;
+    if(!(hit>x.miss))return '';
+    var row=function(label,r,now){
+      var profit=Math.round(r*hit+(1-r)*x.miss-x.cost),annual=Math.round(profit/x.cost*100*365/x.days),loss=profit<0;
+      var td='<td'+(loss?' class="loss"':'')+'>';
+      return '<tr'+(now?' class="here"':'')+'><th scope="row">'+label+(now?'<small>早見表の計算</small>':'')+'</th>'+td+(loss?'−':'')+yen(Math.abs(profit))+'</td>'+td+'年'+(loss?'−':'')+Math.abs(annual)+'%</td></tr>';};
+    var tens=[9,8,7,6,5,4,3,2,1].filter(function(n){return n*10<=x.rate-3;}).slice(0,3),even=(x.cost-x.miss)/(hit-x.miss)*10;
+    return '<h3>10取得率が下がると</h3><div class="drop"><table><thead><tr><th scope="col">10になった割合</th><th scope="col">期待利益（1枚）</th><th scope="col">資金効率</th></tr></thead><tbody>'+
+      row(Math.round(x.rate)+'%',rate,true)+tens.map(function(n){return row('10枚中 '+n+'枚',n/10);}).join('')+'</tbody></table></div>'+
+      '<p class="note">'+(even>0?'10枚中 <b>'+(Math.ceil(even*10-1e-6)/10).toFixed(1)+'枚</b>が損得ゼロの線。これより少ないと赤字です。':'1枚も10にならなくても、計算では赤字になりません。')+'ギリギリラインで買い、相場が今のままのときの金額です。相場が下がると、この線は上がります。</p>';
   }
   var picked='mid';
   function live(list){
@@ -246,7 +265,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
        ['資金効率','利益率 × 365日 ÷ '+x.days+'日','年'+Math.round(x.annual)+'%','key'],
        ['10万円ぶん買うと','1か月あたりにならして','約'+man(earn(100000,x.annual,x.days).month),'key']].map(function(s){
         return '<li'+(s[3]?' class="'+s[3]+'"':'')+'><span>'+s[0]+(s[1]?'<small>'+s[1]+'</small>':'')+'</span><b>'+s[2]+'</b></li>';}).join('')+'</ol>'+
-      '<p class="note">ギリギリラインより ¥1,000 安く買えれば、期待利益も ¥1,000 増えます。</p>';
+      '<p class="note">ギリギリラインより ¥1,000 安く買えれば、期待利益も ¥1,000 増えます。</p>'+dropHtml(x);
   }
   function yards(list){
     var text={profit:function(v){return yen(v);},annual:function(v){return '年'+Math.round(v)+'%';},roi:function(v){return Math.round(v)+'%';},rate:function(v){return Math.round(v)+'%';}};

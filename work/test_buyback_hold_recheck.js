@@ -126,7 +126,7 @@ function withdrawnRule(market) {
   assert.equal(exit([a,held]).usable,false,'one current store is not a confirmed exit');
   assert.equal(market.evaluateStoreDemand({rows:[a,b,held]}).best.buybackPrice,82000);
   const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
-  assert.equal(app.split('marketModel.buybackListingWithdrawn(').length-1,2,'exit rows and forecast blend share the rule');
+  assert.equal(app.split('marketModel.buybackListingWithdrawn(').length-1,3,'exit rows, forecast blend and the reference line share the rule');
 }
 function reports(result, externalFailure, expected) {
   const {child,stage} = result;

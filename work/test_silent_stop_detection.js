@@ -108,6 +108,16 @@ for (const file of ['post_publication_invariants.js', 'silent_stop_checks.js', '
 const yml = fs.readFileSync(path.join(ROOT, '.github/workflows/weekly-full-tests.yml'), 'utf8');
 assert.match(yml, /node work\/run_weekly_suite\.js/);
 assert.match(yml, /if: success\(\) \|\| failure\(\)/);
+{
+  // The full history outgrew the weekly time limit (2026-12-27); the job fetches only the commits its tests replay.
+  assert.doesNotMatch(yml, /fetch-depth:\s*0\b/, 'weekly job must not download the full history');
+  const fetched = [...yml.matchAll(/git fetch --no-tags --depth=1 origin ([0-9a-f]{40})\b/g)].map(m => m[1]);
+  for (const file of require('./run_weekly_suite').NEEDS_HISTORY) {
+    const refs = [...fs.readFileSync(path.join(__dirname, file), 'utf8').matchAll(/\bref: '([0-9a-f]{7,40})'/g)].map(m => m[1]);
+    assert(refs.length, file + ' names no commit');
+    for (const ref of refs) assert(fetched.some(sha => sha.startsWith(ref)), file + ' replays ' + ref + ', which the weekly job does not fetch');
+  }
+}
 console.log('PASS silent-stop detection: weekly result/stale, buyback observation stall, run-to-end weekly runner, post-publication invariants');
 
 // A dropped GitHub API connection is retried once; HTTP replies and timeouts are not retried.

@@ -200,7 +200,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
         profit: online != null && Number.isFinite(economics?.profit) ? Math.round(economics.profit) : null,
         roi: online != null && Number.isFinite(economics?.roi) ? economics.roi : null,
         stressProfit: Number.isFinite(limits?.stressProfit) ? limits.stressProfit : null,
-        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null, stressAnnual: limits?.stressAnnual,
+        stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null, stressAnnual: limits?.stressAnnual, missNet: limits?.missNet,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
         minimumBuy: limits?.minimumBuy,
         hitRate: Number.isFinite(limits?.hitRate) ? limits.hitRate : null, hitRateSource: limits?.hitRateSource || null,
@@ -229,7 +229,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       const plans = plansById.get(id) || new Map();
       if (plans.has(plan)) continue;
       const source = {plan, own: true, cap: null, buy: null, profit: null, roi: null,
-        stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null, stressAnnual: limits.stressAnnual,
+        stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null, stressAnnual: limits.stressAnnual, missNet: limits.missNet,
         limits: {store: amount(limits.store), online: amount(limits.online), stress: amount(limits.stress)},
         minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, ...(singleSource && {singleSource}), ...(storeOnly && {storeOnly})};
       plans.set(plan, {source, from: new Set(['マイ条件'])});
@@ -273,6 +273,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       cap: source.cap, limits: source.limits, buy: source.buy, profit: source.profit, roi: source.roi,
       stressProfit: source.stressProfit, stressRoi: source.stressRoi,
       ...(Number.isFinite(source.stressAnnual) && {stressAnnual: Math.round(source.stressAnnual * 10) / 10}),
+      ...(Number.isFinite(source.missNet) && {missNet: source.missNet}),
       ...(source.singleSource && {singleSource: source.singleSource}),
       ...(source.storeOnly && {storeOnly: source.storeOnly}),
     }));

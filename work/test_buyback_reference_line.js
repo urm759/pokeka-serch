@@ -1,0 +1,58 @@
+'use strict';
+// カード検索の「参考のライン」：PSA10 の値段がないカードだけ、買取店の値段で試算する。計算・候補・設定は変えない（利用者 12-28）
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { test } = require('node:test');
+const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8').replace(/\r\n/g, '\n');
+const code = app.slice(app.indexOf('const BUYBACK_REFERENCE_PLANS'), app.indexOf('function lineAnnualText('));
+const plans = [{ id: 'priority', name: 'プライオリティ', declaredValueMax: 250000, total: 12000, lock: 70 }, { id: 'value', name: 'バリュー', declaredValueMax: 80000, total: 5000, lock: 112 }];
+const quote = (shopId, price, extra = {}) => ({ shopId, shopName: shopId + '（郵送窓口）', price, ...extra });
+
+function run(rows, { card = {}, withdrawn = [], broken = false, line } = {}) {
+  const raw = { id: 'a', price: 1000, snkPsa10Price: null }, seen = [];
+  const state = { cards: [raw], buybackShops: Object.fromEntries(withdrawn.map(id => [id, { withdrawn: true }])), psaPlan: 'bulk', fee: 1, lockDays: 2,
+    exitPolicy: 'buyback', buybackDeductionRate: 3, buybackStoreMode: 'selected' };
+  const before = JSON.stringify(state);
+  const calc = given => { if (broken) throw Error('broken'); seen.push({ ...given, state: { ...state } }); return given; };
+  const threeLineLimits = given => ({ stress: line ? line(given, state) : given.snkPsa10Price / 2 - state.fee });
+  const api = new Function('state', 'calc', 'threeLineLimits', 'availablePsaPlans', 'psaPlanCosts', 'psaPlanLockDays', 'buybackCardMatched', 'marketModel', 'fmt', 'escapeHtml',
+    'let efficiencyRenderPass = "pass";' + code + ';return { buybackReference, buybackReferenceNote, pass: () => efficiencyRenderPass };')(
+    state, calc, threeLineLimits, () => plans, plan => ({ total: plan.total }), plan => plan.lock, (_, row) => !row.mismatch,
+    { buybackListingWithdrawn: meta => Boolean(meta?.withdrawn) }, new Intl.NumberFormat('ja-JP'), String);
+  const given = { id: 'a', psa10: 0, buybackAnalysis: { rows: [], referenceRows: rows }, ...card };
+  const call = name => { try { return api[name](given); } finally { assert.equal(JSON.stringify(state), before, 'settings and the card list are restored'); assert.equal(api.pass(), 'pass'); } };
+  return { result: call('buybackReference'), note: call('buybackReferenceNote'), seen };
+}
+
+test('the highest fresh quote is tried with both plans and the digest exit settings', () => {
+  const { result, note, seen } = run([quote('福', 47000), quote('ア', 48600)]);
+  assert.deepEqual(result, { price: 48600, shop: 'ア', plans: [{ label: 'プライオリティ', line: 12300 }, { label: 'バリュー', line: 19300 }] });
+  assert.match(note, /参考のライン：プライオリティ ¥12,300／バリュー ¥19,300</);
+  assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない/);
+  assert.deepEqual(seen.slice(0, 2).map(x => [x.price, x.snkPsa10Price, x.state.psaPlan, x.state.lockDays, x.state.exitPolicy, x.state.buybackDeductionRate, x.state.buybackStoreMode]),
+    [[1000, 48600, 'priority', 70, 'both', 5, 'all'], [1000, 48600, 'value', 112, 'both', 5, 'all']]);
+});
+
+test('a card with a PSA10 price, or without a usable quote, shows nothing', () => {
+  assert.equal(run([quote('福', 47000)], { card: { psa10: 50000 } }).note, '');
+  assert.equal(run([quote('福', 47000)], { card: { identityReviewRequired: true } }).note, '');
+  assert.equal(run([]).note, '');
+  const unusable = [quote('古', 60000, { stale: true }), quote('終', null, { listingActive: false }), quote('停', 60000, { listingActive: false }),
+    quote('違', 60000, { mismatch: true }), quote('隔', 60000, { quarantined: true }), quote('催', 60000, { campaign: true }), quote('消', 60000)];
+  assert.equal(run(unusable, { withdrawn: ['消'] }).note, '');
+  assert.equal(run([...unusable, quote('福', 47000)], { withdrawn: ['消'] }).result.price, 47000);
+});
+
+test('a plan over its declared value, a zero line and a missing line are told apart', () => {
+  assert.match(run([quote('福', 170000)]).note, /プライオリティ ¥73,000／バリュー 対象外（PSA10が8万円超）</);
+  assert.match(run([quote('福', 9000)], { line: () => 0 }).note, /プライオリティ 赤字にならない買値なし／バリュー 赤字にならない買値なし/);
+  assert.equal(run([quote('福', 9000)], { line: () => undefined }).note, '', 'no line can be worked out');
+});
+
+test('settings come back even when the trial fails', () => { assert.throws(() => run([quote('福', 47000)], { broken: true }), /broken/); });
+
+test('display only: the trial is used by the card face alone', () => {
+  assert.equal(app.split('buybackReference(').length - 1, 2, 'its own definition and the note');
+  assert.equal(app.split('buybackReferenceNote(').length - 1, 2, 'its own definition and the card face');
+  const face = app.slice(app.indexOf('function cardComparisonHtml('), app.indexOf('function compactCardName('));
+  assert.match(face, /noPsa10 \? "PSA10の値段なし" : "条件内の買値なし"/);
+  assert.match(face, /PSA10の値段がまだない（元のみんトレに出ていない）<\/p>\$\{buybackReferenceNote\(card\)\}/);
+});

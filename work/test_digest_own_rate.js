@@ -6,6 +6,7 @@ const decision = require('../decision-model');
 const currentMarket = require('../current-market-model');
 const { efficiency } = require('../exploration-metrics');
 const { ownRateEconomics } = require('./build_daily_digest');
+const { missNetAt } = require('./digest_user_profiles');
 
 const page = fs.readFileSync(path.join(__dirname, '../digest.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*)<\/script>/)[1].replace(/\}\)\(\);\s*$/, `
@@ -38,6 +39,13 @@ function scenario(exitPolicy, rows, marketplaceFallback = false) {
   const data = ownRateEconomics({state, currentMarketView: () => base.view}, calculated, base.efficiency);
   assert.equal(data.hitRate, 0.56);
   assert.equal(data.lowerGradeNet, 24000 * 0.9 - 450, 'PSA9 is capped at 80% of PSA10');
+  // 12-28: the guide shows the profit at lower PSA10 rates from the published miss proceeds. It must equal the site's own result.
+  const miss = missNetAt({state, currentMarketView: () => base.view}, calculated, base.efficiency), e = base.efficiency;
+  const hit = (e.investment + e.profit - (1 - official.hitRate) * miss) / official.hitRate;
+  for (const rate of [0.5, 0.3, 0.1]) {
+    const shown = rate * hit + (1 - rate) * miss - e.investment, site = siteAt(rate).efficiency.profit;
+    assert.ok(Math.abs(shown - site) <= 2, `${exitPolicy} ${rate}: ${shown} / ${site}`);
+  }
   return {data, siteAt, profit: Math.round(base.efficiency.profit)};
 }
 

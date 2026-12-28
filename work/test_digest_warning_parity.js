@@ -87,6 +87,7 @@ const dataLists = {
   'profiles[].entry.recentDepartures':'recent',
   'storeSheet.rows':['store-near','store-far'],
   'storeSheet.left':'store-left',
+  'storeSheet.hold.cards':null, // Only the morning order; each card is drawn from its current row.
   'storeSheet.joined':['headline-gained','headline-returned'],
   // The headline only explains why these candidates are not on the sheet; their own candidate rows carry the warnings.
   'storeSheet.missing':null,
@@ -131,6 +132,8 @@ const nonCardRows = [
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
   'vc==null', '<th scope="col">出し方',
   '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
+  '<b>買うとき</b>', '<b>買ったカード</b>', 'esc(c.name)+\'</b>：\'+c.n', '<b>分け方</b>', // how to submit
+  'class="sheet-gone"', // a morning card that dropped out: it says not to buy, so no buying caution applies
 ];
 // Scan all literal li/tr openings, including those embedded in longer templates.
 const rowTemplates = renderScript.split(/\r?\n/).flatMap(line => [...line.matchAll(/<(?:li|tr)(?=[\s'"+>$\x60])/g)]
