@@ -131,6 +131,7 @@ const nonCardRows = [
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
   'vc==null', '<th scope="col">出し方',
   '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
+  '<b>買うとき</b>', '<b>買ったカード</b>', 'esc(c.name)+\'</b>：\'+c.n', '<b>分け方</b>', // how to submit
 ];
 // Scan all literal li/tr openings, including those embedded in longer templates.
 const rowTemplates = renderScript.split(/\r?\n/).flatMap(line => [...line.matchAll(/<(?:li|tr)(?=[\s'"+>$\x60])/g)]
