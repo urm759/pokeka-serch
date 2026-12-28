@@ -290,10 +290,10 @@ assert.deepEqual([...page.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => m
   const {psa9LossReference} = load(app, '2026-12-14T00:00:00Z', {url});
   const card = {psa10: 150000, psa9Audit: {value: 148000, estimated: false, measurementType: 'aggregate'}};
   const result = psa9LossReference(card, 90000);
-  assert.ok(result.line.includes('+5,175円'));
+  assert.ok(result.line.includes('+4,780円'));
   assert.match(result.detail, /PSA9売価 120,000円/);
   assert.equal(card.psa9Audit.value, 148000, 'PSA9 warnings still read the unmodified aggregate');
-  assert.ok(psa9LossReference({...card, psa10: null}, 90000).line.includes('+30,375円'));
+  assert.ok(psa9LossReference({...card, psa10: null}, 90000).line.includes('+29,980円'));
 }
 
 

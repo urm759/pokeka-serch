@@ -25,6 +25,9 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const source = app.slice(app.indexOf('function usualConditionMatch('), app.indexOf('function renderUsualConditions('));
 const match = require('node:vm').runInNewContext(source + 'usualConditionMatch');
 const profiles = require('./digest-user-profiles.json').map(p => ({id:p.id,params:new URL(p.url).searchParams}));
+// Owner 2026-12-29: each plan is its own submission, and a submission holds 4.6 cards on average (October to December 2026),
+// so the fixed 3,950 yen is shared by 5 cards, not by the site's default of 10.
+assert.deepEqual(profiles.map(p => p.params.get('batch')), profiles.map(() => '5'));
 for (const plan of profiles) {
   const urlParams = new URLSearchParams(plan.params);
   urlParams.set('card','pk-2704');
