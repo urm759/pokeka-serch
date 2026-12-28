@@ -21,4 +21,30 @@ for(const variant of ['mirror','master-ball-mirror','metal','error','sar-style']
  assert.equal(require('./gemrate_identity_match').resolve([row],context,[changed],english,opts).mappings.length,0,'unknown processing cannot be matched from ordinary English name');
 }
 assert.notEqual(links.revision(s,[{...c,identityKey:'changed'}],english,[]),same);
+const fs=require('node:fs'),path=require('node:path'),{mock}=require('node:test');
+const read=fs.readFileSync;
+const catalog=mock.method(fs,'readFileSync', (file, ...args) => {
+ if(file===path.join('fixture','data/pokemon-cards.json'))return JSON.stringify([c]);
+ return read(file,...args);
+});
+const originalDate=Date;
+const registered={version:1,rule:links.RULE,legacyIds:['a',...Array.from({length:49},(_,i)=>'fixture-'+i)],automatic:{}};
+const summary={version:2,source:'GemRate',grader:'PSA',scope:'reviewed-csv-reference',
+ fields:['identityKey','psa10','total','sourceDate','sourceUrl'],
+ cards:{a:[c.identityKey,8,10,null,'https://www.gemrate.com/item-details?grader=psa']}};
+try{
+ for(const [today,tomorrow] of [['2027-01-01','2027-01-02'],['2027-05-12','2027-05-13']]){
+  for(const hour of ['00:00:00','08:59:59','09:00:00']){
+   const time=originalDate.parse(today+'T'+hour+'+09:00');
+   global.Date=class extends originalDate{
+    constructor(...args){super(...(args.length?args:[time]));}
+    static now(){return time;}
+   };
+   summary.cards.a[3]=today;
+   assert.equal(links.validatePublic('fixture',summary,registered),true);
+   summary.cards.a[3]=tomorrow;
+   assert.throws(()=>links.validatePublic('fixture',summary,registered),/Invalid public reference/);
+  }
+ }
+}finally{global.Date=originalDate;catalog.mock.restore();}
 console.log('PASS persistent exact identity reuse, count refresh, specification change hold, unresolved finish, source discrepancy and scoped replay');

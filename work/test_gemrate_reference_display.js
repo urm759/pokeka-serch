@@ -7,6 +7,11 @@ const row={source:'GemRate',grader:'PSA',cardId:card.id,identityKey:card.identit
 const options={audience:'private-preview',now:Date.parse('2026-10-24T00:00:00Z')};
 const frozen=JSON.stringify({card,row});
 assert.equal(reference(card,row,options).rate,80);
+for(const hour of ['00:00:00','08:59:59','09:00:00']){
+ const morning={...options,now:Date.parse('2026-10-23T'+hour+'+09:00')};
+ assert.equal(reference(card,row,morning).available,true);
+ assert.equal(reference(card,{...row,sourceUpdatedDate:'2026-10-24'},morning).available,false);
+}
 assert.equal(reference(card,{...row,gemratePsa10Rate:.1},options).rate,80,'derive rate from PSA-only counts, never a cached Gems rate');
 assert.equal(reference(card,{...row,psa10:0},options).rate,0,'observed zero is valid');
 for(const patch of [{grader:'CGC'},{total:0},{psa10:11},{psa10:null},{hold:true},{quarantined:true},

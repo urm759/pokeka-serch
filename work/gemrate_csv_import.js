@@ -41,6 +41,9 @@ function day(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(time)
     && new Date(time).toISOString().slice(0, 10) === value;
 }
+function jstDay(at) {
+  return new Date(Number(at) + 9 * 3600000).toISOString().slice(0, 10);
+}
 function key(row, context) {
   return JSON.stringify([context.language, context.set, context.year,
     row['Card #'], row.Name, row.Parallel]);
@@ -56,7 +59,7 @@ function validateContext(context, pathname) {
   if (context.grader !== 'PSA' || context.language !== 'Japanese'
     || !context.set || !Number.isInteger(context.year) || !day(context.sourceUpdatedDate)
     || !/^\d{4}-\d{2}-\d{2}T/.test(context.retrievedAt || '') || !Number.isFinite(Date.parse(context.retrievedAt))
-    || !context.contextProof || context.sourceUpdatedDate > new Date(Date.parse(context.retrievedAt) + 9 * 3600000).toISOString().slice(0, 10)) {
+    || !context.contextProof || context.sourceUpdatedDate > jstDay(Date.parse(context.retrievedAt))) {
     throw new Error('PSA/Japanese/export context and original source date evidence required');
   }
   return page;
@@ -133,4 +136,4 @@ function importTrendCsv(text, context, mappings) {
   return {version:1,mode:'private-offline-staging-only',accepted,quarantined,duplicates,
     csvSha256:crypto.createHash('sha256').update(text).digest('hex'),newOfficialObservations:0,publicRecords:0};
 }
-module.exports = { parseCsv, importCsv, importTrendCsv, key, count, validateContext };
+module.exports = { parseCsv, importCsv, importTrendCsv, key, count, validateContext, jstDay };
