@@ -1962,25 +1962,27 @@ function profitAlternative(card, stress, reason, sheet = null) {
 // calculation with the highest fresh quote as the PSA10 price (フリマ fee and the usual fall still taken off, so it is on the
 // strict side) and show the line as a reference. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
 // filters, verdicts and the digest are unchanged.
+// The exit settings are the digest's, not the page's own defaults, so the line does not come out higher than there.
 const BUYBACK_REFERENCE_PLANS = ["priority", "value"];
+const BUYBACK_REFERENCE_EXIT = { exitPolicy: "both", buybackDeductionRate: 5, buybackStoreMode: "all" };
 function buybackReference(card) {
   if (card.psa10 > 0 || card.identityReviewRequired) return null;
-  const quote = (card.buybackAnalysis?.rows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
+  const quote = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
     && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackCardMatched(card, row)
     && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price)[0];
   const raw = quote && state.cards.find(row => row.id === card.id);
   if (!raw) return null;
-  const pass = efficiencyRenderPass, { psaPlan, fee, lockDays } = state;
+  const pass = efficiencyRenderPass, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode } = state;
   efficiencyRenderPass = null;
   try {
     const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
       if (quote.price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
-      Object.assign(state, { psaPlan: plan.id, fee: psaPlanCosts(plan).total, lockDays: psaPlanLockDays(plan) });
+      Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan).total, lockDays: psaPlanLockDays(plan) });
       const line = threeLineLimits(calc({ ...raw, snkPsa10Price: Number(quote.price) })).stress;
       return { label: plan.name, line: Number.isFinite(line) ? line : null };
     });
-    return { price: Number(quote.price), shop: quote.shopName, plans };
-  } finally { Object.assign(state, { psaPlan, fee, lockDays }); efficiencyRenderPass = pass; }
+    return { price: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, ""), plans };
+  } finally { Object.assign(state, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode }); efficiencyRenderPass = pass; }
 }
 function buybackReferenceNote(card) {
   const reference = buybackReference(card);
