@@ -17,6 +17,27 @@ function add(row, listings, sold7) {
   row.sold7 += sold7;
 }
 
+// Owner 12-28 wants the plain counts on the chart. The set of cards with both records changes every day (1,485-1,858),
+// which moves the plain totals by itself. `same` is each past day put on today's cards: today's total times
+// (that day / today) over the cards both days have. Always measured against the newest day, never chained: chaining
+// day by day drifted 2-3% a week.
+const SAME_MIN_CARDS = 30;
+function sameCards(then, now, ids) {
+  const total = [0, 0], from = [0, 0], to = [0, 0];
+  let cards = 0;
+  for (const [id, today] of now) {
+    if (ids && !ids(id)) continue;
+    const past = then.get(id);
+    if (past) cards++;
+    for (const i of [0, 1]) {
+      total[i] += today[i];
+      if (past) { from[i] += past[i]; to[i] += today[i]; }
+    }
+  }
+  if (cards < SAME_MIN_CARDS || !to[0] || !to[1]) return null;
+  return { cards, listings: Math.round(total[0] * from[0] / to[0]), sold7: Math.round(total[1] * from[1] / to[1]) };
+}
+
 function aggregate(listings, trades, catalog) {
   const bands = new Map();
   for (const card of catalog) {
@@ -25,7 +46,7 @@ function aggregate(listings, trades, catalog) {
     bands.set(card.id, { proof: identity(card), key: PRICE_BANDS.find(([max]) => price < max)[1] });
   }
 
-  const days = new Map();
+  const days = new Map(), perCard = new Map();
   for (const [id, rows] of Object.entries(trades.cards)) {
     const band = bands.get(id);
     for (const [date, proof, sold7] of dailyObservations(rows)) {
@@ -35,13 +56,19 @@ function aggregate(listings, trades, catalog) {
       if (!days.has(date)) {
         const groups = Object.fromEntries(PRICE_BANDS.map(([, key]) => [key, totals()]));
         days.set(date, { date, ...totals(), groups });
+        perCard.set(date, new Map());
       }
+      perCard.get(date).set(id, [listing.psa.lower, sold7]);
       const day = days.get(date);
       add(day, listing.psa.lower, sold7);
       if (band?.proof === proof) add(day.groups[band.key], listing.psa.lower, sold7);
     }
   }
+  const newest = perCard.get([...days.keys()].sort().at(-1));
   for (const day of days.values()) {
+    const then = perCard.get(day.date);
+    day.same = sameCards(then, newest);
+    for (const [, key] of PRICE_BANDS) day.groups[key].same = sameCards(then, newest, id => bands.get(id)?.key === key);
     for (const row of [day, ...Object.values(day.groups)]) {
       if (row.sold7 > 0) row.daysOfStock = Math.round(row.listings * 70 / row.sold7) / 10;
     }
@@ -53,7 +80,12 @@ const OPEN_DAYS = 3;
 function keepPublished(fresh, kept) {
   const cut = fresh.days.at(-OPEN_DAYS)?.date;
   const frozen = new Map(kept.filter(d => cut && d.date < cut).map(d => [d.date, d]));
-  return { version: 1, days: fresh.days.map(d => frozen.get(d.date) || d) };
+  // The published totals of a finished day stay; `same` follows the newest day, so it is always the fresh one.
+  return { version: 1, days: fresh.days.map(d => {
+    const old = frozen.get(d.date);
+    return old ? { ...old, same: d.same, groups: Object.fromEntries(Object.entries(old.groups || {})
+      .map(([key, row]) => [key, { ...row, same: d.groups[key].same }])) } : d;
+  }) };
 }
 
 function build(root = ROOT) {
@@ -70,4 +102,4 @@ function build(root = ROOT) {
 }
 
 if (require.main === module) console.log('Sales history: ' + build().days.length + ' days');
-module.exports = { build, aggregate, keepPublished };
+module.exports = { build, aggregate, keepPublished, sameCards };
