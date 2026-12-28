@@ -1624,6 +1624,25 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+
       (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは今日の候補と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';
   }
+  // How to submit (owner 12-28), folded. One submission carries a fixed charge (data/psa-japan-services.json submissionFees),
+  // so a few cards are better sent with next week's; the break-even count follows today's 早見表 profit at the line.
+  var SUBMISSION_FEE=3950,submitRows=[];
+  function submitCount(profile){
+    var id=profile.plan.id||profile.id.replace(/^user-/,''),days=profile.plan.lockDays+SALE_DAYS+PAYOUT_DAYS;
+    var profits=submitRows.flatMap(function(row){return (row.plans||[]).filter(function(p){return p.plan===id&&p.stressProfit>0;}).map(function(p){return p.stressProfit;});}).sort(function(a,b){return a-b;});
+    if(!profits.length)return null;
+    var wait=profits[Math.floor(profits.length/2)]/days*7,n=Math.ceil(SUBMISSION_FEE/wait);
+    return n<=20?{name:planName(profile),n:n,wait:Math.round(wait/100)*100}:null;
+  }
+  function submitGuideHtml(profiles){
+    var counts=plannedProfiles(profiles).map(submitCount).filter(Boolean);
+    return '<details class="report-explanation" id="submit-guide"><summary>出し方の目安</summary><ul>'+
+      '<li><b>買うとき</b>：値段ではなく、資金効率の高い順</li>'+
+      '<li><b>買ったカード</b>：高い順に出してよい。安いカードも残さず出す（残すと資金が止まる）</li>'+
+      counts.map(function(c){return '<li><b>'+esc(c.name)+'</b>：'+c.n+'枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約'+yen(c.wait)+'）</li>';}).join('')+
+      '<li><b>分け方</b>：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで。赤字の割合は 1枚 約28%・5枚 2%・8枚 1%以下（過去4か月での試し）</li></ul>'+
+      (counts.length?'<p class="legend">枚数は、申込1回ごとの保険と事務手数料 '+yen(SUBMISSION_FEE)+' と、今日の早見表の利益（ギリギリラインで買った場合）を比べた目安</p>':'')+'</details>';
+  }
   function capacityHtml(profiles){
     var funds=loadFunds(),rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
     if(!rows.length)return '';
@@ -1642,8 +1661,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
           (r.todayAvg!=null?' placeholder="'+Math.round(r.todayAvg)+'"':'')+'> 円</label>';
       }).join('')+'<label>自分の PSA10 率（%） <input id="own-rate" type="number" inputmode="decimal" min="0" max="100" step="any" value="'+(ownRate==null?'':ownRate)+'"></label></div>'+
       '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p></details>';
-    // From the 2026-12-23 answer check (analysis/comove-20261223, four months of prices, PSA10 luck included).
-    var spread='<p class="legend">分け方の目安：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで。赤字の割合は 1枚 約28%・5枚 2%・8枚 1%以下（過去4か月での試し）</p>';
+    // The spread line comes from the 2026-12-23 answer check (analysis/comove-20261223, four months of prices, PSA10 luck included).
+    var spread=submitGuideHtml(profiles);
     // The page is public, so it holds no amount of its own (owner 12-22): without the funds typed here there is no result.
     if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+spread+
       '<p class="legend">資金を入れると、1週間に出せる枚数と月の利益を計算します。資金はこの端末に保存し、接続中はほかの端末と共有します。公開ページには載りません。</p></section>';
@@ -2000,6 +2019,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var returns=returnRows(d,profiles);
     var gained=gainedCards(d,own),notices=noticesHtml(d);
     var sheetRows=new Map((d.storeSheet?.rows||[]).map(function(row){return [row.id,row];}));
+    submitRows=d.storeSheet?.rows||[];
     var plansByCard=candidatePlans(own);
     holdingsContext={auditAt:d.auditAt,candidates:['user-priority','user-value'].map(function(id){
       return new Set((profiles.find(function(p){return p.id===id;})?.candidates||[]).map(function(c){return c.id;}));

@@ -23,6 +23,10 @@ function calculator() {
   return vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
     'return {allocation, monthly, needFor};})()', { localStorage: { getItem: () => null } });
 }
+function submitGuide(profiles, rows) {
+  return vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
+    'return function(profiles,rows){submitRows=rows;return submitGuideHtml(profiles);};})()', { localStorage: { getItem: () => null } })(profiles, rows);
+}
 const card = buy => ({ id: 'c' + buy, name: 'C' + buy, buy, cap: buy, store: 's', url: 'https://example.com/', fresh: true });
 const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
   { id: 'user-priority', name: 'マイ条件・プライオリティ', count: 2, candidates: [card(30000), card(50000)],
@@ -35,7 +39,19 @@ const digest = { generatedAt: '2026-12-07T06:00:00Z', profiles: [
 async function test() {
   const html = await render(digest);
   assert.match(html, /<h2>提出の配分（簡易計算）<\/h2>/);
-assert.match(html, /分け方の目安：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで/);
+  // How to submit: folded, with the spread rule; counts appear only when the 早見表 has profits for the plan.
+  const guide = html.match(/<details class="report-explanation" id="submit-guide"><summary>出し方の目安<\/summary>[\s\S]*?<\/details>/)[0];
+  assert.match(guide, /PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで/);
+  assert.match(guide, /資金効率の高い順[\s\S]*安いカードも残さず出す/);
+  assert.doesNotMatch(guide, /枚くらいから|NaN|undefined/);
+  const profits = (plan, values) => values.map((stressProfit, i) => ({ id: plan + i, plans: [{ plan, stressProfit }] }));
+  const counted = submitGuide(digest.profiles, [...profits('priority', [5000, 14430, 30000]), ...profits('value', [11214, null])]);
+  // priority: 14,430 / 101 days * 7 = 1,000 a week -> 3,950 / 1,000 = 4 cards; value: 11,214 / 157 * 7 = 500 -> 8 cards.
+  assert.match(counted, /<b>プライオリティ<\/b>：4枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約¥1,000）/);
+  assert.match(counted, /<b>バリュー<\/b>：8枚くらいから/);
+  assert.doesNotMatch(submitGuide(digest.profiles, profits('value', [100])), /枚くらいから/);
+  const charge = require('../data/psa-japan-services.json').submissionFees;
+  assert.equal(Number(script.match(/SUBMISSION_FEE=(\d+)/)[1]), charge.handlingFee + charge.insurance, 'the fixed charge follows the service data');
   const capacity = html.match(/<section class="capacity" id="capacity">[\s\S]*?<\/section>/)[0];
   const [front, folded] = capacity.split('<details class="report-explanation calc-conditions">');
   const inputIds = part => [...part.matchAll(/<input id="([^"]+)"/g)].map(match => match[1]);
