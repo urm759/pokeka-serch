@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { build, aggregate, keepPublished } = require('./build_market_sales_history');
+const { build, aggregate, keepPublished, sameCards } = require('./build_market_sales_history');
 const { listingDays } = require('./build_market_trend');
 const { identity } = require('./psa10_observation_evidence');
 
@@ -21,7 +21,7 @@ assert.deepEqual(rebuilt.days.slice(0, finished.length).map(total), finished.map
 assert(rebuilt.days.length >= published.days.length, 'local records keep every published day');
 assert.deepEqual(Object.keys(published).sort(), ['days', 'version']);
 assert.deepEqual(published.days.map(d => d.date), [...new Set(published.days.map(d => d.date))].sort());
-const fields = ['cards', 'daysOfStock', 'listings', 'sold7'];
+const fields = ['cards', 'daysOfStock', 'listings', 'same', 'sold7'];
 for (const { date, groups, ...day } of published.days) {
   assert.match(date, /^\d{4}-\d\d-\d\d$/);
   assert.deepEqual(Object.keys(groups).sort(), ['atLeast100k', 'under100k', 'under10k', 'under30k']);
@@ -30,7 +30,24 @@ for (const { date, groups, ...day } of published.days) {
     assert.deepEqual(Object.keys(row).sort(), fields);
     for (const key of ['cards', 'listings', 'sold7']) assert(Number.isSafeInteger(row[key]) && row[key] >= 0);
     assert.equal(row.daysOfStock, row.sold7 ? Math.round(row.listings * 70 / row.sold7) / 10 : null);
+    if (row.same) {
+      assert.deepEqual(Object.keys(row.same), ['cards', 'listings', 'sold7']);
+      assert(Object.values(row.same).every(v => Number.isSafeInteger(v) && v >= 0) && row.same.cards >= 30);
+    }
   }
+}
+
+{ // The newest day is its own yardstick; a card that is missing on one of the two days does not move the line.
+  const newest = published.days.at(-1);
+  assert.deepEqual(newest.same, { cards: newest.cards, listings: newest.listings, sold7: newest.sold7 });
+  const cards = (n, listings, sold7) => new Map(Array.from({ length: n }, (_, i) => ['c' + i, [listings, sold7]]));
+  const now = cards(40, 10, 4), then = cards(40, 20, 2);
+  assert.deepEqual(sameCards(then, now), { cards: 40, listings: 800, sold7: 80 });
+  then.delete('c0'); then.set('gone', [9999, 9999]);
+  assert.deepEqual(sameCards(then, now), { cards: 39, listings: 800, sold7: 80 }, 'coverage changes alone do not move it');
+  assert.deepEqual(sameCards(then, now, id => id !== 'c1'), { cards: 38, listings: 780, sold7: 78 }, 'one price band');
+  assert.equal(sameCards(cards(29, 1, 1), now), null, 'too few shared cards');
+  assert.equal(sameCards(cards(40, 1, 1), cards(40, 1, 0)), null, 'nothing sold today');
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sales-history-'));
@@ -84,10 +101,11 @@ try {
   const later = build(dir);
   assert.deepEqual(Object.values(later.days[1].groups).map(g => g.cards), [0, 0, 0, 4], 'open days follow today\'s prices');
   // Days older than the newest three keep what was published (price bands of that day); the newest three are rebuilt.
-  const day = (date, cards) => ({ date, cards });
+  const day = (date, cards) => ({ date, cards, same: cards, groups: { under10k: { cards, same: cards } } });
   const fresh = { days: ['11-11', '11-12', '11-13', '11-14', '11-15'].map(d => day(d, 9)) };
   const kept = ['11-11', '11-12', '11-13', '11-14'].map(d => day(d, 1));
   assert.deepEqual(keepPublished(fresh, kept).days.map(d => d.cards), [1, 1, 9, 9, 9]);
+  assert.deepEqual(keepPublished(fresh, kept).days[0], { date: '11-11', cards: 1, same: 9, groups: { under10k: { cards: 1, same: 9 } } });
   assert.deepEqual(keepPublished({ days: fresh.days.slice(0, 2) }, kept).days.map(d => d.cards), [9, 9]);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

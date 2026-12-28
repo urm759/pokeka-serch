@@ -223,6 +223,7 @@ function latest(elements, id) {
   const salesNow = sales.days.at(-1);
   function checkSales(row) {
     const text = latest(view, 'sales');
+    assert.doesNotMatch(section(view, 'sales'), /指数|100とした/, 'the lines are plain counts');
     assert(text.includes('出品 ' + row.listings.toLocaleString('ja-JP') + '件'));
     assert(text.includes('売れた数（7日） ' + row.sold7.toLocaleString('ja-JP') + '件'));
     assert(text.includes('対象 ' + row.cards.toLocaleString('ja-JP') + '種'));
@@ -238,10 +239,49 @@ function latest(elements, id) {
     date: '2026-12-' + date, listings: stock * 10, sold7: 70, cards: 5, daysOfStock: stock,
   })) });
   const stockHtml = section(salesPage, 'sales');
-  assert.match(stockHtml, /在庫 10\.1日分（7日前 10\.0日分）→ 横ばい/);
+  assert.match(stockHtml, /→ 横ばい<\/span><small>7日前 10\.0日分 → 今 10\.1日分</);
   assert.deepEqual([...stockHtml.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]),
     ['flat', 'flat', 'flat', 'up', 'down', 'flat', 'flat']);
   assert.match(section(await render([], undefined, null, null), 'sales'), /まだ記録がありません/);
+
+  // 利用者 12-28「グラフごとに上昇傾向？下落傾向？横ばい？みたいな評価がほしい」：どのグラフのすぐ上にも評価が1つある（局面と全体相場はそれ自体が判定）。
+  for (const [name, html] of Object.entries({ contents, premium: section(premiumView, 'premium') })) {
+    const parts = html.split('<div class="chart" ').slice(0, -1);
+    parts.forEach((part, i) => assert.match(i ? part.split('</svg>').at(-1) : part, /<p class="trend">/, name + ' chart ' + (i + 1) + ' has a verdict'));
+  }
+  assert.doesNotMatch(contents, /undefined|NaN/);
+  assert.doesNotMatch(section(view, 'sales'), /text-anchor="end">\+/, 'days and counts carry no plus sign');
+  const chips = html => [...html.matchAll(/<p class="trend">(?:<b>([^<]*)<\/b>)?<span class="chip trend-(\w+)">([^<]*)<\/span>(?:<small>([^<]*)<\/small>)?/g)].map(m => m.slice(1).filter(v => v !== undefined).join('|'));
+  { // 件数は「今日と同じカードにそろえた数」。合計は増えていても、同じカードで減っていれば減少傾向。色は値段への向き。
+    const row = (day, listings, sold7, same) => ({ date: '2026-12-' + day, cards: 5, listings, sold7, daysOfStock: null, same });
+    const page = await render([], undefined, null, { days: [row('21', 900, 100, { cards: 4, listings: 1100, sold7: 100 }), row('28', 1000, 110, { cards: 5, listings: 1000, sold7: 110 })] });
+    const html = section(page, 'sales');
+    assert.deepEqual(chips(html), ['総合|up|↑ 値上がりしやすい|7日で 出品 -9.1%・売れた数 +10%', 'up|↓ 品薄に向かう|7日前 77.0日分 → 今 63.6日分']);
+    assert.match(html, /text-anchor="end">0<\/text>/, 'counts start at zero, so heights compare');
+    const sales2 = async (listings, sold7) => chips(section(await render([], undefined, null, { days: [row('21', 1000, 100, null), row('28', listings, sold7, null)] }), 'sales')).map(c => c.split('|').slice(-2)[0]);
+    assert.deepEqual(await sales2(1100, 90), ['↓ 値下がりしやすい', '↑ 売れ残りが増える']);
+    assert.deepEqual(await sales2(1200, 120), ['→ 横ばい', '→ 横ばい'], 'both grew alike');
+    const alone = await render([], undefined, null, { days: [row('28', 1000, 110, null)] });
+    assert.match(section(alone, 'sales'), /まだ比べられません/);
+  }
+  { // 値段の評価は、上のまとめ・日報の見出しと同じ判定（マーケット全体は売れているカード）。
+    const day = (d, t7, t30, all) => ({ ...last, date: d, index: { all: 100 }, periods: [[7, t7], [30, t30]].map(([days, m]) => ({ days, targetDate: d, compareDate: '2026-12-01',
+      groups: { all: { compared: 500, updatedMedianPct: all, upPct: 5, downPct: 5 } }, traded: { compared: 500, medianPct: m, upPct: m > 0 ? 50 : 10, downPct: m > 0 ? 10 : 50 } })) });
+    const verdicts = async (...a) => chips(section(await render([], { groups: { all: '全体' }, days: [day('2026-12-28', ...a)] }), 'price-trend')).at(-1);
+    assert.equal(await verdicts(2.8, 0.6, 0), 'up|↑ 上昇傾向|7日 +2.8%・30日 +0.6%');
+    assert.equal(await verdicts(-3, -8, 0), 'down|↓ 下落傾向|7日 -3%・30日 -8%');
+    assert.equal(await verdicts(3, -8, 0), 'flat|→ 横ばい|7日 +3%・30日 -8%');
+  }
+  { // 鑑定は、減るほど値段の上げ要因。
+    const rows = [[-12, 12], [3, 3]].map(([submitted, psa10], i) => ({ date: '2026-12-1' + i, cards: 100, submitted: { pacePct: submitted }, psa10: { pacePct: psa10 }, gemRate: { recent: 80, long: 83 } }));
+    assert.deepEqual(chips(section(await render(rows.slice(0, 1)), 'grading')).map(c => c.split('|').slice(0, 2).join('|')), ['up|↓ 減少傾向', 'down|↑ 増加傾向', 'up|↓ 下がっている']);
+    assert.deepEqual(chips(section(await render(rows), 'grading')).map(c => c.split('|')[1]), ['→ 横ばい', '→ 横ばい', '↓ 下がっている']);
+  }
+  { // 枚数の少ない候補は、1枚の出入りだけでは動いたことにしない。
+    const at = (d, a, b) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count: a }, 'user-value': { count: b } } } });
+    const html = section(await render([], { groups: trend.groups, days: [at('2026-12-21', 7, 10), at('2026-12-28', 8, 21)] }), 'candidates');
+    assert.deepEqual(chips(html), ['プライオリティ|flat|→ 横ばい|7日で +1枚（今 8枚）', 'バリュー|flat|↑ 増加傾向|7日で +11枚（今 21枚）']);
+  }
 
   const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';
   function compare(keys) {
