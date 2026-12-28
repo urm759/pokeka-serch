@@ -78,6 +78,7 @@ h3{font-size:14px;margin:12px 0 2px}
   /* The arrow sits above its number: side by side the table is wider than a phone and the whole page sways. */
   .grade-table td .t{display:block;width:17px;margin:0 0 1px}
 }
+@media (max-width:340px){.grade-table th,.grade-table td{padding-right:2px}}
 </style>
 </head>
 <body>
@@ -174,7 +175,7 @@ h3{font-size:14px;margin:12px 0 2px}
     if(opts.decimals!=null)return String(r);
     if(opts.bars)return Math.abs(r)+'%';
     if(opts.plain)return Math.abs(v)>=10000?Number((v/1000).toFixed(1))+'千':r.toLocaleString('ja-JP');
-    return (opts.zero&&r>0?'+':'')+r+(opts.unit||'');
+    return (opts.zero&&!opts.floor0&&r>0?'+':'')+r+(opts.unit||'');
   }
   var charts={},chartId=0;
   function readout(id,i){
@@ -249,7 +250,7 @@ h3{font-size:14px;margin:12px 0 2px}
     var w=weekAgo(dates,values);if(!w)return trendLine(name,null);
     var dir=w.before===0?side(w.now,1):side(w.changePct,threshold);
     if(minimum&&Math.abs(w.now-w.before)<minimum)dir='flat';
-    return trendLine(name,dir,COUNT_WORDS,tone,w.days+'日前 '+count(w.before)+unit+' → '+count(w.now)+unit+(w.changePct===null?'':'（'+signed(w.changePct,'%')+'）'));
+    return trendLine(name,dir,COUNT_WORDS,tone,w.days+'日で '+(minimum||w.changePct===null?signed(w.now-w.before,unit):signed(w.changePct,'%'))+'（今 '+count(w.now)+unit+'）');
   }
   var newest=function(values){for(var i=values.length-1;i>=0;i--)if(Number.isFinite(values[i]))return values[i];return null;};
 
@@ -415,7 +416,7 @@ h3{font-size:14px;margin:12px 0 2px}
       countTrend('出品',dates,series[0].values,3,AGAINST,'件')+countTrend('売れた数',dates,series[1].values,5,WITH,'件')+
       legend(series)+lineChart(dates,series,{plain:true,floor0:true,zero:true,unit:'件',label:'出品数と売れた数',cards:cards})+
       heading('sales-stock','在庫が売り切れるまでの日数',true)+
-      trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → '+stockText(stock[i]))+
+      trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+
       lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
         return 'var(--'+(direction(i)||'flat')+')';
       }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards});
@@ -702,7 +703,7 @@ h3{font-size:14px;margin:12px 0 2px}
     var labels=data.groups||{};
     html+=heading('price-trend','値動きの推移')+'<div class="chips" role="group" aria-label="対象">'+GROUP_ORDER.filter(function(k){return labels[k];}).map(function(k){
       return '<button type="button" data-group="'+k+'" aria-pressed="'+(k===group)+'">'+esc(labels[k])+'</button>';}).join('')+'</div>'+
-      priceLevel(days)+'<p class="now"><b>値動き（何%動いたか）</b></p>'+trendLine('',lean&&lean.dir,PRICE_WORDS,WITH,lean&&[0,1,2].map(function(i){var x=g(last,i);return x?last.periods[i].days+'日 '+signed(x.updatedMedianPct,'%'):'';}).filter(Boolean).join('・'))+
+      priceLevel(days)+'<p class="now" style="margin-top:14px"><b>値動き（何%動いたか）</b></p>'+trendLine('',lean&&lean.dir,PRICE_WORDS,WITH,lean&&[0,1,2].map(function(i){var x=g(last,i);return x?last.periods[i].days+'日 '+signed(x.updatedMedianPct,'%'):'';}).filter(Boolean).join('・'))+
       '<div class="legend"><span><i style="background:var(--accent)"></i>7日</span><span><i style="background:var(--down)"></i>30日</span><span><i style="background:var(--muted)"></i>91日</span></div>'+
       lineChart(dates,[
         {label:'7日',color:'var(--accent)',values:days.map(function(d){var x=g(d,0);return x?x.updatedMedianPct:null;})},
@@ -755,7 +756,7 @@ h3{font-size:14px;margin:12px 0 2px}
     var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
     if(supplyDays.length>1){
       var supply=last.supply,supplyPct=supply&&supply.from>0?Math.round((supply.to/supply.from-1)*1000)/10:null;
-      html+=heading('listings','出品数の推移')+trendLine('',side(supplyPct,3),COUNT_WORDS,AGAINST,supply&&'7日前 '+count(supply.from)+'件 → '+count(supply.to)+'件（'+signed(supplyPct,'%')+'）')+lineChart(dates,[
+      html+=heading('listings','出品数の推移')+trendLine('',side(supplyPct,3),COUNT_WORDS,AGAINST,supply&&'7日で '+signed(supplyPct,'%')+'（今 '+count(supply.to)+'件）')+lineChart(dates,[
         {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
       ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">'+day(supplyDays[0].date)+'から</p></section>';
     }

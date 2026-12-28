@@ -239,7 +239,7 @@ function latest(elements, id) {
     date: '2026-12-' + date, listings: stock * 10, sold7: 70, cards: 5, daysOfStock: stock,
   })) });
   const stockHtml = section(salesPage, 'sales');
-  assert.match(stockHtml, /→ 横ばい<\/span><small>7日前 10\.0日分 → 10\.1日分</);
+  assert.match(stockHtml, /→ 横ばい<\/span><small>7日前 10\.0日分 → 今 10\.1日分</);
   assert.deepEqual([...stockHtml.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]),
     ['flat', 'flat', 'flat', 'up', 'down', 'flat', 'flat']);
   assert.match(section(await render([], undefined, null, null), 'sales'), /まだ記録がありません/);
@@ -250,12 +250,13 @@ function latest(elements, id) {
     parts.forEach((part, i) => assert.match(i ? part.split('</svg>').at(-1) : part, /<p class="trend">/, name + ' chart ' + (i + 1) + ' has a verdict'));
   }
   assert.doesNotMatch(contents, /undefined|NaN/);
+  assert.doesNotMatch(section(view, 'sales'), /text-anchor="end">\+/, 'days and counts carry no plus sign');
   const chips = html => [...html.matchAll(/<p class="trend">(?:<b>([^<]*)<\/b>)?<span class="chip trend-(\w+)">([^<]*)<\/span>(?:<small>([^<]*)<\/small>)?/g)].map(m => m.slice(1).filter(v => v !== undefined).join('|'));
   { // 件数は「今日と同じカードにそろえた数」。合計は増えていても、同じカードで減っていれば減少傾向。色は値段への向き。
     const row = (day, listings, sold7, same) => ({ date: '2026-12-' + day, cards: 5, listings, sold7, daysOfStock: null, same });
     const page = await render([], undefined, null, { days: [row('21', 900, 100, { cards: 4, listings: 1100, sold7: 100 }), row('28', 1000, 110, { cards: 5, listings: 1000, sold7: 110 })] });
     const html = section(page, 'sales');
-    assert.deepEqual(chips(html), ['出品|up|↓ 減少傾向|7日前 1,100件 → 1,000件（-9.1%）', '売れた数|up|↑ 増加傾向|7日前 100件 → 110件（+10%）', 'up|↓ 品薄に向かう|7日前 77.0日分 → 63.6日分']);
+    assert.deepEqual(chips(html), ['出品|up|↓ 減少傾向|7日で -9.1%（今 1,000件）', '売れた数|up|↑ 増加傾向|7日で +10%（今 110件）', 'up|↓ 品薄に向かう|7日前 77.0日分 → 今 63.6日分']);
     assert.match(html, /text-anchor="end">0<\/text>/, 'counts start at zero, so heights compare');
     const alone = await render([], undefined, null, { days: [row('28', 1000, 110, null)] });
     assert.match(section(alone, 'sales'), /まだ比べられません/);
@@ -276,7 +277,7 @@ function latest(elements, id) {
   { // 枚数の少ない候補は、1枚の出入りだけでは動いたことにしない。
     const at = (d, a, b) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count: a }, 'user-value': { count: b } } } });
     const html = section(await render([], { groups: trend.groups, days: [at('2026-12-21', 7, 10), at('2026-12-28', 8, 21)] }), 'candidates');
-    assert.deepEqual(chips(html), ['プライオリティ|flat|→ 横ばい|7日前 7枚 → 8枚（+14.3%）', 'バリュー|flat|↑ 増加傾向|7日前 10枚 → 21枚（+110%）']);
+    assert.deepEqual(chips(html), ['プライオリティ|flat|→ 横ばい|7日で +1枚（今 8枚）', 'バリュー|flat|↑ 増加傾向|7日で +11枚（今 21枚）']);
   }
 
   const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';
