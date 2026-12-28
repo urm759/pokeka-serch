@@ -53,6 +53,7 @@ async function open({ storage = new Map(), sheet = { rows, left }, offline = fal
       press(act, kind) { nodes.cards.on.click({ target: { closest: () => ({ dataset: { act, slot: kind }, closest: () => li, insertAdjacentHTML(place, markup) { const slot = markup.match(/data-slot="(\w+)"/)[1]; field(slot); this.previousElementSibling = { querySelector: () => ({ focus() { li.focused = slot; } }) }; } }) } }); return html(); } };
   };
   return { nodes, storage, changed, clock, shown, line, sync: keys => onSync(new Set(keys)), status: s => onStatus(s),
+    leave: (field, relatedTarget = null) => nodes.cards.on.focusout?.({ target: field, relatedTarget }),
     look: state => { doc.visibilityState = state; doc.visibilitychange(); },
     // Cards filled in as 「なかった」 by the page itself are looked at on their own, in the tests made for them.
     all: () => JSON.parse(storage.get(STORAGE) || '{}'),
@@ -270,6 +271,67 @@ test('one price fills the picked cards left empty as なかった, and only thos
   p.line('pk-12').type('9800'); assert(!auto().includes('pk-13'), 'left out for good');
   // The wrong shop: with the last price taken back nothing of it remains, the card marked by hand does.
   p.line('pk-12').type(''); assert.deepEqual(Object.keys(p.all()), ['2026-12-26|カードラボ|pk-11']);
+});
+
+test('a price edited across JST midnight stays on the painted day until the field loses focus', async () => {
+  const p = await open({ now: Date.parse('2026-12-31T14:59:59Z') });
+  p.shop('カードラボ');
+  const card = p.line('pk-11'), key = '2026-12-31|カードラボ|pk-11';
+  card.type('9800', false);
+  p.clock.now += 2000;
+  card.type('9900', false);
+  assert.match(p.nodes.days.innerHTML, /今日 12\/31/);
+  assert.deepEqual(Object.keys(p.all()), [key]);
+  card.type('9900');
+  p.leave(card.field('price'));
+  assert.equal(p.all()[key].price, 9900);
+  assert(Object.keys(p.all()).every(key => key.startsWith('2026-12-31|')));
+  assert.equal(p.nodes.entry.hidden, true, 'the overnight switch is made after editing');
+});
+
+test('card buttons act on the painted day across JST midnight', async () => {
+  for (const act of ['bought', 'none', 'more']) {
+    const p = await open({ now: Date.parse('2026-12-31T14:59:59Z') });
+    p.shop('カードラボ');
+    const card = p.line('pk-11'), key = '2026-12-31|カードラボ|pk-11';
+    if (act === 'bought') card.type('9800');
+    if (act === 'more') card.type('8000', true, 'sale0');
+    p.clock.now += 2000;
+    card.press(act, 'price');
+    if (act === 'bought') assert.equal(p.all()[key].bought, true);
+    if (act === 'none') assert.equal(p.all()[key].none, true);
+    if (act === 'more') {
+      assert.equal(card.li.focused, 'sale1');
+      card.type('7500', true, 'sale1');
+      p.leave(card.field('sale1'));
+      assert.equal(p.all()[key].sales[1].price, 7500);
+    }
+    assert(Object.keys(p.all()).every(key => key.startsWith('2026-12-31|')));
+    assert.equal(p.nodes.entry.hidden, true);
+  }
+});
+
+test('clearing a saved price shares the deletion on change or when the page is hidden', async () => {
+  for (const finish of ['change', 'hidden']) {
+    for (const slot of ['price', 'sale0']) {
+      const p = await open({ storage: new Map([[STORAGE, JSON.stringify({
+        '2026-12-25|カードラボ|pk-11': { name: 'カード', price: null, at: new Date(NOW).toISOString(), none: true }
+      })]]) });
+      p.tap('history-list', { visit: '2026-12-25|カードラボ' });
+      const card = p.line('pk-11');
+      card.type('9800', true, slot);
+      assert.deepEqual(p.changed.splice(0), [STORAGE]);
+      card.type('', false, slot);
+      assert.deepEqual(p.all(), {});
+      assert.deepEqual(p.changed, []);
+      if (finish === 'change') {
+        card.type('', true, slot);
+        assert.deepEqual(p.changed, [STORAGE]);
+      }
+      p.look('hidden');
+      assert.deepEqual(p.changed, [STORAGE]);
+    }
+  }
 });
 
 test('a phone put away with the last price still open fills the rest in', async () => {

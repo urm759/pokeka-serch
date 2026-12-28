@@ -1,4 +1,5 @@
 // Display-only projection. This module never supplies an assumed rate, POP delta, or search input.
+const { jstDay } = require('./gemrate_csv_import');
 const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function reference(card, row, {audience='public', now=Date.now(), staleAfterHours=168}={}) {
   const unavailable=reason=>({available:false,reason});
@@ -12,7 +13,7 @@ function reference(card, row, {audience='public', now=Date.now(), staleAfterHour
   try { specification=JSON.parse(row.identity); } catch {return unavailable('GemRate仕様根拠不足');}
   if (specification[0]!=='Japanese') return unavailable('GemRate言語不一致');
   const day=row.sourceUpdatedDate,at=Date.parse(day+'T00:00:00Z');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day||'')||!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==day||at>now)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day||'')||!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==day||day>jstDay(now))
     return unavailable('GemRate基準日未確認');
   if (!Number.isSafeInteger(row.psa10)||!Number.isSafeInteger(row.total)||row.total<=0||row.psa10<0||row.psa10>row.total)
     return unavailable('GemRate枚数確認待ち');
