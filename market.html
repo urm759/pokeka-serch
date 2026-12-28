@@ -411,9 +411,15 @@ h3{font-size:14px;margin:12px 0 2px}
     var stockText=function(n){return Number.isFinite(n)?n.toFixed(1)+'日分':'算出不可';};
     // 日数は短いほど品薄＝値段の上げ要因なので、direction の up（10%以上短い）は線では ↓。
     var line=tone==='up'?'down':tone==='down'?'up':tone;
+    // 利用者 12-28「出品数と売れた数はそれぞれで評価するんじゃなくて総合評価で」→ 2本の釣り合い（＝売り切れる日数）で1つにする。
+    // 下の日数と同じ判定なので、2つの評価が食い違うことはない。
+    var moves=series.map(function(s,k){
+      var week=weekAgo(dates,s.values);
+      return week&&week.changePct!==null?['出品','売れた数'][k]+' '+signed(week.changePct,'%'):'';
+    }).filter(Boolean).join('・');
     return chips+
       heading('sales-counts','出品数と売れた数',true)+
-      countTrend('出品',dates,series[0].values,3,AGAINST,'件')+countTrend('売れた数',dates,series[1].values,5,WITH,'件')+
+      trendLine('総合',tone,{up:'値上がりしやすい',down:'値下がりしやすい',flat:'横ばい'},WITH,moves&&'7日で '+moves)+
       legend(series)+lineChart(dates,series,{plain:true,floor0:true,zero:true,unit:'件',label:'出品数と売れた数',cards:cards})+
       heading('sales-stock','在庫が売り切れるまでの日数',true)+
       trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+

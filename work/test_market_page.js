@@ -256,8 +256,11 @@ function latest(elements, id) {
     const row = (day, listings, sold7, same) => ({ date: '2026-12-' + day, cards: 5, listings, sold7, daysOfStock: null, same });
     const page = await render([], undefined, null, { days: [row('21', 900, 100, { cards: 4, listings: 1100, sold7: 100 }), row('28', 1000, 110, { cards: 5, listings: 1000, sold7: 110 })] });
     const html = section(page, 'sales');
-    assert.deepEqual(chips(html), ['出品|up|↓ 減少傾向|7日で -9.1%（今 1,000件）', '売れた数|up|↑ 増加傾向|7日で +10%（今 110件）', 'up|↓ 品薄に向かう|7日前 77.0日分 → 今 63.6日分']);
+    assert.deepEqual(chips(html), ['総合|up|↑ 値上がりしやすい|7日で 出品 -9.1%・売れた数 +10%', 'up|↓ 品薄に向かう|7日前 77.0日分 → 今 63.6日分']);
     assert.match(html, /text-anchor="end">0<\/text>/, 'counts start at zero, so heights compare');
+    const sales2 = async (listings, sold7) => chips(section(await render([], undefined, null, { days: [row('21', 1000, 100, null), row('28', listings, sold7, null)] }), 'sales')).map(c => c.split('|').slice(-2)[0]);
+    assert.deepEqual(await sales2(1100, 90), ['↓ 値下がりしやすい', '↑ 売れ残りが増える']);
+    assert.deepEqual(await sales2(1200, 120), ['→ 横ばい', '→ 横ばい'], 'both grew alike');
     const alone = await render([], undefined, null, { days: [row('28', 1000, 110, null)] });
     assert.match(section(alone, 'sales'), /まだ比べられません/);
   }
