@@ -404,7 +404,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
     'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
   const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000, profit: 14310, annual: 90, loss: true}]], ['pk-4', [{label: 'バリュー', stress: 30000, profit: 9990, annual: 80}, {label: 'プライオリティ', stress: 40698, profit: 12000, annual: 120}]], ['pk-3', []]]);
-  const page = new Function('checkState', 'checkLines', 'checkPhotos', code + ';return {checkImageCards, wrapText, photoBox, imageLayout, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]));
+  const page = new Function('checkState', 'checkLines', 'checkPhotos', 'checkHold', code + ';return {checkImageCards, wrapText, photoBox, imageLayout, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]), new Map());
   const cards = page.checkImageCards();
   check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
     ['pk-3', '今日は無いカード', '001/100', 'pk-3']], 'best capital efficiency first, cards without a line last, unticked never');
