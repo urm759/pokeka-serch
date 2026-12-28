@@ -47,6 +47,6 @@ assert(!app.includes("prioritizeCandidateLayout"), "search settings stay at the 
 assert(markup.indexOf('id="purchaseHeadroomMinInput"') < markup.indexOf('<h1>'));
 assert(fs.readFileSync(path.join(root, "styles.css"), "utf8").includes(".shell>.hero{order:0}"));
 const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
-assert(styles.includes('.search-control #qInput') && styles.includes('min-height:46px'));
+assert(/\.search-control #qInput\{[^}]*min-height:38px/.test(styles));
 assert(styles.includes('.diagnostic-control #diagnosticSearchInput{flex:0 0 18px;width:18px'));
 console.log("safe checkpoint and compact candidate layout: ok");
