@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T20:29:55.502Z",
+  "generatedAt": "2026-12-28T20:40:37.769Z",
   "sourceLastSuccessAt": "2026-12-28T20:11:18.532Z",
   "monitoring": {
     "status": "observed",
-    "lastAttemptAt": "2026-12-28T19:19:57.459Z",
-    "lastSuccessAt": "2026-12-28T19:19:57.459Z",
-    "runId": "52366437916",
-    "url": "https://github.com/urm759/pokeka-serch/actions/runs/52366437916"
+    "lastAttemptAt": "2026-12-28T20:40:37.755Z",
+    "lastSuccessAt": "2026-12-28T20:40:37.755Z",
+    "runId": "52380362702",
+    "url": "https://github.com/urm759/pokeka-serch/actions/runs/52380362702"
   },
   "dailyOutcomes": [
+    {
+      "runId": "52375631505",
+      "attempt": 1,
+      "state": "success-no-receipt",
+      "publicVerifiedAt": null
+    },
     {
       "runId": "52359749692",
       "attempt": 1,
@@ -21,12 +27,6 @@
       "attempt": 1,
       "state": "published",
       "publicVerifiedAt": "2026-12-28T09:50:19.413Z"
-    },
-    {
-      "runId": "52185401838",
-      "attempt": 1,
-      "state": "success-no-receipt",
-      "publicVerifiedAt": null
     }
   ],
   "dailyOutcomeLabels": {},
@@ -64,8 +64,13 @@
     {
       "key": "source:snkrRaw:stale",
       "category": "鮮度未達・進捗停滞",
-      "url": "https://github.com/urm759/pokeka-serch/actions/runs/52265356588",
+      "url": "https://github.com/urm759/pokeka-serch/actions/runs/52375631505",
       "reason": "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）"
+    },
+    {
+      "key": "source:fukufuku:manual-wait",
+      "category": "確認が必要",
+      "reason": "福福トレカ通販: fetch failed"
     },
     {
       "key": "pc:psa:PC観測未受信",
@@ -122,6 +127,12 @@
       "category": "確認が必要",
       "url": null,
       "reason": "買取価格：48時間以上、正常に受け取れていない（torecabank slots A）"
+    },
+    {
+      "key": "daily-shop:fukufuku",
+      "category": "確認が必要",
+      "url": null,
+      "reason": "福福トレカ通販 取得停止・fetch failed"
     }
   ],
   "reasons": [
@@ -131,6 +142,7 @@
     "遊々亭: HTTP 403",
     "遊々亭: 更新期限超過（カード別鮮度 0%）",
     "スニダン素体A相場: 更新期限超過（カード別鮮度 0%）",
+    "福福トレカ通販: fetch failed",
     "PC側PSA: PC観測未受信 / 30時間以内の独立タスク観測なし。PC停止・観測起動失敗・未公開を区別して確認",
     "重要価格更新：設定2時間に対し実績成功間隔（直近最大）12.30時間。6時間の鮮度維持能力不足。未生成と長時間遅延は識別不能",
     "トレカバンクの一覧が3日続けて同じ時間帯で少ないため、新しい件数として受け入れ",
@@ -140,7 +152,8 @@
     "週次全テスト：最新の実行が cancelled（2026-12-27）。失敗したテスト名は実行の Summary に一覧",
     "自動処理「Refresh Cardrush Stock」が失敗したまま（続けて1回、最初 2026-08-23T05:39Z）",
     "自動処理「Yuyutei Known Product Evidence」が失敗したまま（続けて1回、最初 2026-11-11T11:55Z）",
-    "買取価格：48時間以上、正常に受け取れていない（torecabank slots A）"
+    "買取価格：48時間以上、正常に受け取れていない（torecabank slots A）",
+    "福福トレカ通販 取得停止・fetch failed"
   ],
   "detailUrl": "./data/update-health.json"
 }
