@@ -1958,6 +1958,38 @@ function profitAlternative(card, stress, reason, sheet = null) {
   return line && { ...line, note: `期待利益は ギリギリライン ¥${fmt.format(line.price)} で買えた場合（48時間以内に在庫を確かめた店がない）` };
 }
 
+// Owner 12-28: みんトレ has no PSA10 price yet for new sets, but a buyback shop may already quote the card. Try the usual
+// calculation with the highest fresh quote as the PSA10 price (フリマ fee and the usual fall still taken off, so it is on the
+// strict side) and show the line as a reference. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
+// filters, verdicts and the digest are unchanged.
+const BUYBACK_REFERENCE_PLANS = ["priority", "value"];
+function buybackReference(card) {
+  if (card.psa10 > 0 || card.identityReviewRequired) return null;
+  const quote = (card.buybackAnalysis?.rows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
+    && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackCardMatched(card, row)
+    && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price)[0];
+  const raw = quote && state.cards.find(row => row.id === card.id);
+  if (!raw) return null;
+  const pass = efficiencyRenderPass, { psaPlan, fee, lockDays } = state;
+  efficiencyRenderPass = null;
+  try {
+    const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
+      if (quote.price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
+      Object.assign(state, { psaPlan: plan.id, fee: psaPlanCosts(plan).total, lockDays: psaPlanLockDays(plan) });
+      const line = threeLineLimits(calc({ ...raw, snkPsa10Price: Number(quote.price) })).stress;
+      return { label: plan.name, line: Number.isFinite(line) ? line : null };
+    });
+    return { price: Number(quote.price), shop: quote.shopName, plans };
+  } finally { Object.assign(state, { psaPlan, fee, lockDays }); efficiencyRenderPass = pass; }
+}
+function buybackReferenceNote(card) {
+  const reference = buybackReference(card);
+  if (!reference || !reference.plans.some(plan => plan.line != null)) return "";
+  const text = reference.plans.filter(plan => plan.overDeclared || plan.line != null).map(plan => `${plan.label} ${plan.overDeclared
+    ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}` : "赤字にならない買値なし"}`).join("／");
+  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`買取店の値段 ¥${fmt.format(reference.price)}（${reference.shop}）をPSA10の値段として計算。候補には入れていない`)}</p>`;
+}
+
 function lineAnnualText(annual) {
   return Number.isFinite(annual) ? `・資金効率 年${Math.round(annual)}%` : "";
 }
@@ -1988,9 +2020,11 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
   if (other) annual = other.annual;
   const hasTrades = card.p10tv30 != null && card.p10tv30 !== "" && Number.isFinite(card.psaTx30d);
   const hasStress = Number.isFinite(stress) && stress > 0;
+  // Without a PSA10 price nothing can be worked out, whatever the shops say, so name that first.
+  const noPsa10 = !hasStress && !(card.psa10 > 0);
   // The first three decide a purchase, so they are drawn large; the rest supports them.
   const cells = [
-    ["ギリギリライン", "ギリギリライン", hasStress ? `¥${fmt.format(stress)}` : "条件内の買値なし", false, hasStress ? "lead" : "lead lead-text"],
+    ["ギリギリライン", "ギリギリライン", hasStress ? `¥${fmt.format(stress)}` : noPsa10 ? "PSA10の値段なし" : "条件内の買値なし", false, hasStress ? "lead" : "lead lead-text"],
     ["期待利益", "期待利益", profit.className === "value-unavailable" ? null : profit.text, profit.className === "negative", "lead"],
     ["期待利益率", "期待利益率", percent(roi), roi < 0, "lead"],
     ["資金効率/年", "期待資金効率（年換算）", percent(annual), annual < 0],
@@ -2003,6 +2037,7 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
   const basis = other ? `<p class="comparison-basis">${escapeHtml(other.note + planName)}</p>`
     : profit.className !== "value-unavailable" && view.purchasePrice > 0
     ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合${escapeHtml(planName)}</p>`
+    : profit.className === "value-unavailable" && noPsa10 ? `<p class="comparison-basis">期待利益が出ない理由：PSA10の値段がまだない（元のみんトレに出ていない）</p>${buybackReferenceNote(card)}`
     : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason) + fleaGapNote(card, reason))}</p>` : "";
   return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
     `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other, line, profit.className === "value-unavailable" ? null : view?.purchasePrice)}`;
