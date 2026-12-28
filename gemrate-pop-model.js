@@ -3,7 +3,15 @@
   const DAYS=[7,30,75,200],DAY=86400000;
   // Fewer days than this are not read as a monthly pace: 14 cards in 2 days became "210 a month" (owner 2026-12-25).
   const MONTHLY_MIN_SPAN=21;
-  function day(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
+  // The same few hundred dates are read tens of thousands of times, so each answer is kept.
+  const dayMemo=new Map();
+  function readDay(value){const at=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value?at:null;}
+  function day(value){
+    if(typeof value!=='string')return readDay(value);
+    let at=dayMemo.get(value);
+    if(at===undefined)dayMemo.set(value,at=readDay(value));
+    return at;
+  }
   // Short stand-in for a card's long identity text in the page's own copy of the data (53-bit, cyrb53).
   // It only has to notice that a saved row belongs to another print; the full text stays in the original file.
   function identityMark(text){
