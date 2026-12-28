@@ -46,6 +46,7 @@ thead th{border-top:0;font-size:12px;color:var(--muted);font-weight:600}
 td{white-space:nowrap}
 tr.here{background:var(--key-bg);font-weight:700}
 tr.here small{display:block;font-weight:400;color:var(--accent)}
+.drop td.loss{color:var(--loss)}
 .steps{list-style:none;margin:0;padding:0}
 .steps li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .steps li:first-child{border-top:0}
@@ -230,11 +231,26 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
       // 日報に載っている資金効率をそのまま使う。まだ載っていない日報では、同じ式で出す。
       var annual=Number.isFinite(p.stressAnnual)?p.stressAnnual:p.stressRoi*365/PLANS[p.plan].days;
       out.push({id:row.id,name:row.name,plan:p.plan,line:p.limits.stress,profit:p.stressProfit,roi:p.stressRoi,annual:annual,
-        days:Math.round(p.stressRoi*365/annual),cost:p.stressProfit/p.stressRoi*100,rate:Number.isFinite(row.rate)?row.rate*100:null,psa10:row.psa10});
+        days:Math.round(p.stressRoi*365/annual),cost:p.stressProfit/p.stressRoi*100,rate:Number.isFinite(row.rate)?row.rate*100:null,psa10:row.psa10,miss:p.missNet});
     });});
     // 納期が変わっても、日報に載った日数に合わせる。
     out.forEach(function(x){PLANS[x.plan].days=x.days;});
     return out.sort(function(a,b){return a.annual-b.annual;});
+  }
+  // 10取得率だけを変えたときの利益。今の率のとき、早見表の期待利益とちょうど同じになる。
+  function dropHtml(x){
+    var rate=x.rate/100,income=x.cost+x.profit;
+    if(!(rate>0&&rate<=1)||!Number.isFinite(x.miss))return '';
+    var hit=(income-(1-rate)*x.miss)/rate;
+    if(!(hit>x.miss))return '';
+    var row=function(label,r,now){
+      var profit=Math.round(r*hit+(1-r)*x.miss-x.cost),annual=Math.round(profit/x.cost*100*365/x.days),loss=profit<0;
+      var td='<td'+(loss?' class="loss"':'')+'>';
+      return '<tr'+(now?' class="here"':'')+'><th scope="row">'+label+(now?'<small>早見表の計算</small>':'')+'</th>'+td+(loss?'−':'')+yen(Math.abs(profit))+'</td>'+td+'年'+(loss?'−':'')+Math.abs(annual)+'%</td></tr>';};
+    var tens=[9,8,7,6,5,4,3,2,1].filter(function(n){return n*10<=x.rate-3;}).slice(0,3),even=(x.cost-x.miss)/(hit-x.miss)*10;
+    return '<h3>10取得率が下がると</h3><div class="drop"><table><thead><tr><th scope="col">10になった割合</th><th scope="col">期待利益（1枚）</th><th scope="col">資金効率</th></tr></thead><tbody>'+
+      row(Math.round(x.rate)+'%',rate,true)+tens.map(function(n){return row('10枚中 '+n+'枚',n/10);}).join('')+'</tbody></table></div>'+
+      '<p class="note">'+(even>0?'10枚中 <b>'+(Math.ceil(even*10-1e-6)/10).toFixed(1)+'枚</b>が損得ゼロの線。これより少ないと赤字です。':'1枚も10にならなくても、計算では赤字になりません。')+'ギリギリラインで買い、相場が今のままのときの金額です。相場が下がると、この線は上がります。</p>';
   }
   var picked='mid';
   function live(list){
@@ -249,7 +265,7 @@ tr.here small{display:block;font-weight:400;color:var(--accent)}
        ['資金効率','利益率 × 365日 ÷ '+x.days+'日','年'+Math.round(x.annual)+'%','key'],
        ['10万円ぶん買うと','1か月あたりにならして','約'+man(earn(100000,x.annual,x.days).month),'key']].map(function(s){
         return '<li'+(s[3]?' class="'+s[3]+'"':'')+'><span>'+s[0]+(s[1]?'<small>'+s[1]+'</small>':'')+'</span><b>'+s[2]+'</b></li>';}).join('')+'</ol>'+
-      '<p class="note">ギリギリラインより ¥1,000 安く買えれば、期待利益も ¥1,000 増えます。</p>';
+      '<p class="note">ギリギリラインより ¥1,000 安く買えれば、期待利益も ¥1,000 増えます。</p>'+dropHtml(x);
   }
   function yards(list){
     var text={profit:function(v){return yen(v);},annual:function(v){return '年'+Math.round(v)+'%';},roi:function(v){return Math.round(v)+'%';},rate:function(v){return Math.round(v)+'%';}};

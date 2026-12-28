@@ -61,6 +61,25 @@ test('an older digest and rows without a line are handled', async () => {
   assert.match(longer.nodes.plan.innerHTML, /バリュー 約150日/, 'a new PSA turnaround follows the digest');
 });
 
+// 12-28 利用者「作って」: 10取得率が下がったときの利益。今の率の行は早見表の期待利益と同じ。
+test('the profit at lower PSA10 rates starts from the sheet figure', async () => {
+  const table = async (rate, missNet) => {
+    const base = row('m', 'value', 30000, 5825, 14051);
+    const { nodes } = await open({ storeSheet: { rows: [{ ...base, rate, plans: [{ ...base.plans[0], missNet }] }] } });
+    return nodes.live.innerHTML.split('10取得率が下がると')[1];
+  };
+  const html = await table(.8, 9450);
+  // 使うお金 35,825・手もとに残る平均 49,876 → 10になったとき 59,982.5、外れたとき 9,450
+  assert.match(html, /<tr class="here"><th scope="row">80%<small>早見表の計算<\/small><\/th><td>¥14,051<\/td><td>年117%<\/td><\/tr>/);
+  assert.match(html, /10枚中 7枚<\/th><td>¥8,998<\/td><td>年75%<\/td>/);
+  assert.match(html, /10枚中 5枚<\/th><td class="loss">−¥1,109<\/td><td class="loss">年−9%<\/td>/);
+  assert.doesNotMatch(html, /10枚中 [894]枚/, 'three steps below the rate used');
+  assert.match(html, /10枚中 <b>5\.3枚<\/b>が損得ゼロの線。これより少ないと赤字/);
+  assert.match(await table(.565, 9450), /10枚中 5枚[\s\S]*4枚[\s\S]*3枚/);
+  assert.match(await table(.8, 36000), /1枚も10にならなくても、計算では赤字になりません/);
+  for (const [rate, miss] of [[.8, undefined], [undefined, 9450], [.8, 60000]]) assert.equal(await table(rate, miss), undefined, 'not shown without the figures');
+});
+
 // 利用者 12-24「見方のページあるなら検索ページとかには説明載せる必要ないよね」
 test('general explanations live only in the guide', () => {
   const screens = ['app.js', 'digest.html', 'market.html'].map(read).join('\n');
