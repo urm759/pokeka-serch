@@ -27,7 +27,8 @@ fs.rmSync(root, { recursive: true });
 const script = fs.readFileSync(path.join(__dirname, '..', 'digest.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1], elements = {}, rows = [], groups = [];
 const dividers = [{ hidden: false }];
 const page = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) + 'return {storeSheetHtml,bindStoreSheet,pressedSheetMode,sheetGroup};})()',
-  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: selector => selector === '.sheet-group' ? groups : selector === '.use-divider' ? dividers : rows } });
+  { URL, document: { getElementById: id => elements[id] || null, querySelectorAll: selector => selector === '.sheet-group' ? groups : selector === '.use-divider' ? dividers :
+    selector.startsWith('#storeSheet-now') ? rows.filter(row => row.parentNode.id === 'now' && !row.hidden && row.withinOnline).map(row => ({ closest: () => row })) : rows } });
 const html = page.storeSheetHtml(built, digest.profiles), item = id => html.match(new RegExp('<li id="sheet-' + id + '"[\\s\\S]*?</li>'))[0];
 // Owner 12-25「項目ごとに分けれない？」: one heading for each way to buy, and a link to each heading.
 const under = key => [...(html.match(new RegExp('<div id="storeSheet-' + key + '"[\\s\\S]*?</ul></div>'))?.[0] || '').matchAll(/<li id="sheet-([^"]+)"/g)].map(m => m[1]);
@@ -53,6 +54,21 @@ assert.doesNotMatch(item('yes') + item('none'), /need-off/); assert.doesNotMatch
 assert.doesNotMatch(item('bad'), /<a class="shop-link"|javascript:|新しくライン以下/);
 assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row => !row.buyNow) }, digest.profiles), /storeSheet-now|通販で今買える/, 'no empty heading');
 
+{ // The cap changes the price mark. The group and order still follow buyNow.
+  const row = (id, caps, stressAnnual) => ({ id, name: id, buyNow: { plans: ['priority', 'value'], fresh: true },
+    shopNow: { price: 9980, store: 'カードラボ' }, plans: caps.map((online, i) => ({
+      plan: ['priority', 'value'][i], label: ['プライオリティ', 'バリュー'][i], limits: { stress: 10000, online }, stressAnnual
+    })) });
+  const marked = page.storeSheetHtml({ rows: [row('no-cap', [null], 150), row('over-cap', [7000], 250),
+    row('two-ticks', [9980, 11000], 200), row('one-tick', [7000, 9980], 175)] }, []);
+  const group = marked.match(/<div id="storeSheet-now"[\s\S]*?<\/ul><\/div>/)[0];
+  const cards = [...group.matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g)];
+  assert.deepEqual(cards.map(card => card[1]), ['over-cap', 'two-ticks', 'one-tick', 'no-cap']);
+  assert.match(cards[0][0], /<div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥9,980 カードラボ（ライン以下・通販で買うなら ¥7,000 まで）<\/div>/);
+  assert.deepEqual(cards.map(card => (card[0].match(/class="within">✓ 今の最安/g) || []).length), [0, 2, 1, 1]);
+  assert.match(group, /ギリギリライン以下で売っています・うち通販の上限以内 <span id="storeSheetWithinOnline">3<\/span>枚（✓）/);
+}
+
 { // Owner 12-25「付けて」: a card new on the table says so and answers the 新規 button, whichever way it can be bought
   const shop = id => ({ id, name: id, storeOnly: { price: 1300, offPct: 24 }, shopNow: { price: 1300 }, limits: { stress: 1000 }, plans: [{ plan: 'value', label: 'バリュー', limits: { stress: 1000 }, storeOnly: { price: 1300, offPct: 24 } }] });
   const rows = [shop('came'), shop('back'), shop('stay'), { ...shop('blink'), singleSourceAdded: true }, shop('candidate')];
@@ -70,15 +86,32 @@ assert.doesNotMatch(page.storeSheetHtml({ ...built, rows: built.rows.filter(row 
     setAttribute: (k, v) => { e.attributes[k] = v; }, getAttribute: k => e.attributes[k] ?? null, hasAttribute: k => k in e.attributes, ...extra }; return e; };
   elements.storeSheetNew = listen();
   elements.storeSheetFilter = listen({ value: '' }); elements.storeSheetFar = { open: false }; elements.storeSheetNone = {};
+  elements.storeSheetWithinOnline = {};
   const add = (name, attribute, list) => { const li = listen({ parentNode: { id: list } }); li.attributes = { 'data-name': name, ...(attribute && { [attribute]: '' }) }; rows.push(li); };
   add('a', null, 'now'); add('b', 'data-gained', 'storeSheetFarList'); add('c', 'data-gained', 'shop'); add('d', null, 'shop');
+  rows[0].withinOnline = true;
   for (const key of ['now', 'shop']) groups.push({ key, hidden: false, querySelector: () => rows.find(li => li.parentNode.id === key && !li.hidden) || null });
   const headings = () => groups.filter(g => !g.hidden).map(g => g.key).join(' ');
   const shown = () => rows.filter(li => !li.hidden).map(li => li.attributes['data-name']).join('');
   page.bindStoreSheet({ query: '', farOpen: false, mode: 'storeSheetNew' });
   assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['bc', 'storeSheetNew', true, 'shop'], 'the choice survives a refresh of the page data');
   assert.equal(dividers[0].hidden, true, 'the ◎ divider counts the whole list, so it goes while only some cards are shown');
+  assert.equal(elements.storeSheetWithinOnline.textContent, 0);
   elements.storeSheetNew.click(); assert.deepEqual([shown(), page.pressedSheetMode(), elements.storeSheetFar.open, headings()], ['abcd', null, false, 'now shop']);
   assert.equal(dividers[0].hidden, false);
+  assert.equal(elements.storeSheetWithinOnline.textContent, 1);
+  const named = page.storeSheetHtml({ rows: [{ id: 'blue', name: 'ブルーの探索 SR[SM9b 061/054]',
+    plans: [{ plan: 'value', label: 'バリュー', limits: { stress: 10000 } }] }] }, []);
+  rows.length = 0;
+  const name = named.match(/<li id="sheet-blue"[^>]* data-name="([^"]+)"/)[1];
+  add(name, null, 'shop');
+  for (const query of ['061054', '061/054', '０６１／０５４', '061‑054', 'ブルーの探索 061', 'ブルーの探索 SR', 'SM9b 061/054', 'バリュー']) {
+    elements.storeSheetFilter.value = query;
+    elements.storeSheetFilter.on.input();
+    assert.equal(rows[0].hidden, false, query);
+  }
+  elements.storeSheetFilter.value = 'ブルーの探索 999';
+  elements.storeSheetFilter.on.input();
+  assert.equal(rows[0].hidden, true);
 }
 console.log('PASS buy now: within the plan range, one heading for each way to buy, safe shop links');
