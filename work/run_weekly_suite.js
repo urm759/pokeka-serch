@@ -5,7 +5,7 @@
 // by a screen change is found on the pull request and not on the next Sunday.
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
 
-// Replays a digest saved at an older commit; the pull request checkout has no history, the weekly one does.
+// Replays a digest saved at an older commit; the pull request checkout lacks it, the weekly job fetches that one commit.
 const NEEDS_HISTORY = ['test_review_table.js'];
 function remaining(root = path.join(__dirname, '..')) {
   const dir = path.join(root, '.github/workflows');
