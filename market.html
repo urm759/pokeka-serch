@@ -13,8 +13,8 @@
 .page-switch a[aria-current="page"]{color:var(--text);border-color:currentColor;font-weight:700}
 .page-switch a:hover{text-decoration:underline}
 @media (max-width:480px){.page-switch a{padding:4px 7px}}
-:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--accent:#2b5fab;--flat:#cfcfc8;--key-bg:#e8effa}
-@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--down:#f5c860;--accent:#8ab4f8;--flat:#5c5c56;--key-bg:#1c2a40}}
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e3e3de;--up:#1f7a3f;--down:#8a5a00;--accent:#2b5fab;--flat:#a5a59d;--key-bg:#e8effa}
+@media (prefers-color-scheme: dark){:root{--bg:#161615;--card:#20201e;--text:#ffffff;--muted:#c8c8c2;--line:#34342f;--up:#5cc584;--down:#f5c860;--accent:#8ab4f8;--flat:#75756d;--key-bg:#1c2a40}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 main{max-width:760px;margin:0 auto;padding:12px 10px 40px}
@@ -33,7 +33,7 @@ h3{font-size:14px;margin:12px 0 2px}
 .chips button[aria-pressed="true"]{background:var(--key-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
 .trend{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;font-size:13px;margin:0 0 6px;font-variant-numeric:tabular-nums}
 .trend b{font-weight:600}.trend small{font-size:12px;color:var(--muted)}
-.trend .chip{padding:1px 7px}.chip.trend-up{background:var(--good-bg);color:var(--up)}.chip.trend-down{background:var(--caution-bg);color:var(--down)}.chip.trend-flat{background:var(--line);color:var(--text)}
+.trend .chip{padding:1px 7px}.chip.trend-up{background:var(--good-bg);color:var(--up)}.chip.trend-down{background:var(--caution-bg);color:var(--down)}.chip.trend-flat{background:var(--flat);color:var(--text)}
 .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin:0 0 4px}
 .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .legend i.box{height:10px}
