@@ -159,11 +159,12 @@ for (const cap of [9000, 5000]) {
     {id: 'user-value', url: '/?psaPlan=value', candidates: ['slow', 'quick', 'both'].map(id => row(id, cap))},
     {id: 'user-priority', url: '/?psaPlan=priority', candidates: [row('both', cap)]},
   ]}, new Map([
-    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
+    ['user-value', {slow: {stress: 11000, stressProfit: 5000, stressRoi: 50, stressAnnual: 150.04, missNet: 9450}, quick: {stress: 11000, stressProfit: 4000, stressRoi: 35, stressAnnual: 160}, both: {stress: 11000, stressProfit: 3000, stressRoi: 30, stressAnnual: 90}}],
     ['user-priority', {both: {stress: 10000, stressProfit: 3000, stressRoi: 40, stressAnnual: 180}}],
   ]));
   assert.deepEqual(byUse.rows.map(r => r.id), ['both', 'quick', 'slow']);
   assert.equal(byUse.rows[2].plans[0].stressAnnual, 150);
+  assert.deepEqual(byUse.rows.map(r => r.plans[0].missNet), [undefined, undefined, 9450], 'what a missed copy brings in reaches the guide');
 }
 {
   // Online 10,000: within +20% of a 9,000 line, beyond +20% of 8,000; without a line the cap decides as before.
