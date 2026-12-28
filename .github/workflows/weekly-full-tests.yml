@@ -14,9 +14,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-        with:
-          # test_review_table.js replays a saved digest at an older main commit; a shallow clone lacks it.
-          fetch-depth: 0
+      - name: Fetch the one older commit replayed by test_review_table.js
+        # Only that commit: the full history took 15 of the 25 minutes on 2026-12-27.
+        run: git fetch --no-tags --depth=1 origin f3ddb75aeaa289671670d1cea7633dc6d337de1c
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
