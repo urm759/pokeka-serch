@@ -549,6 +549,8 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
       digest.storeSheet = storeSheet;
       storeSheet.joined = sheetDepartures.joined(previous, storeSheet, now, leftBefore);
       storeSheet.left = sheetBuilder.withImages(root, sheetDepartures.build(previous, storeSheet, new Map([...ownerByPlan].map(([plan, p]) => [plan, p.sheetStatus])), now, leftBefore));
+      const hold = require('./sheet_day_hold').build(previous, now);
+      if (hold) storeSheet.hold = hold;
     }
   } catch (error) {
     console.warn('::warning::store sheet not built: ' + error.message);
