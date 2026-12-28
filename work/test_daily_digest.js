@@ -408,8 +408,9 @@ setImmediate(async ()=>{
   assert.match(foreground, /PSA9の損が大きい.*ギリギリ/);
   const toc=foreground.match(/<nav id="digest-toc".*?<\/nav>/)[0];
   // Owner 12-18: the submission calculator keeps its own contents entry (「簡易計算がなくなってる」).
-  assert.match(toc, /#headline.*#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#store-sheet.*#plan-user-value/);
-  assert.match(foreground, /id="headline".*id="capacity".*id="return-season".*id="ai-picks".*id="store-sheet"/);
+  assert.match(toc, /#headline">見出し<\/a><a href="#store-sheet">早見表<\/a><a href="#capacity">提出の配分（簡易計算）.*#planning.*#ai-picks.*#plan-user-value/);
+  assert.match(foreground, /id="headline".*id="store-sheet".*id="capacity".*id="return-season".*id="ai-picks"/);
+  assert.match(foreground.match(/<section id="headline".*?<\/section>(<section[^>]*>)/)[1], /id="store-sheet"/);
   assert.doesNotMatch(toc, /#return-season/);
   const headline=foreground.match(/<section id="headline".*?<\/section>/)[0];
   // Owner 12-18: the day's changes are not folded.
@@ -665,7 +666,7 @@ for (const [roi, annual] of [[20, 91.25], [104, 311]]) {
 for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [9500, 8000, false], [8500, null, false]]) {
   const row = helpers.storeSheetHtml({rows:[{id:'net', name:'通販', buy, cap:9000, store:'店A',
     plans:[{plan:'value', limits:{stress:9000, online}, buy, stressProfit:3000, stressRoi:30}]}]}, []).match(/<li id="sheet-net".*?<\/li>/)[0].split('<details')[0];
-  assert.equal(row.includes('（通販の上限 ¥8,000 超え）'), said, buy + ' / ' + online);
+  assert.equal(row.includes('（ライン以下・通販で買うなら ¥8,000 まで）'), said, buy + ' / ' + online);
   assert.equal(row.includes('%引きで届く'), buy > 9000);
 }
 // The middle of today's rows is the yardstick for the efficiency.

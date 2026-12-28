@@ -113,6 +113,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var yen=function(v){return (v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');};
   var today=function(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);};
+  var calculationAt;
   var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='',lists=parse(LISTS,{}),pastDay=null,paintedDay=null;
 
   function parse(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch(e){return fallback;}}
@@ -235,14 +236,15 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     return plans.sort(function(a,b){return Number(b.within)-Number(a.within)||(a.within?(b.annual??b.profit)-(a.annual??a.profit):b.line-a.line);})[0];
   }
   function resultHtml(x,record){
-    if(!record)return '';
+    var gone=x.gone&&!isPast(),notice=gone?'<div><b class="over">今は対象外（買わない）</b></div>':'';
+    if(!record)return notice;
     // Filled in by itself it only lights the button: another line of text would move the rows under the owner's finger.
-    if(record.none)return record.auto?'':'この店には なかった';
-    var list=filled(record);
-    return list.map(function(k){
-      var price=k.price,p=x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
+    if(record.none)return notice+(record.auto?'':'この店には なかった');
+    var list=filled(record),stale=staleCalculation(Date.now()-calculationAt);
+    return notice+list.map(function(k){
+      var price=k.price,p=!gone&&x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
       if(p){
-        state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':'<b class="within">'+label+'✓ ライン以下</b>':
+        state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':(stale?'<b>'+label+'ライン以下（古い計算・要確認）</b>':'<b class="within">'+label+'✓ ライン以下</b>'):
           '<b class="over">'+label+'あと'+Math.ceil((1-p.line/price)*100)+'%引き</b>';
         text=p.profit==null?'':'<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'期待利益 <b'+(p.profit<0?' class="loss"':'')+'>'+yen(p.profit)+'</b></span>'+
           (Number.isFinite(p.annual)?'・<span>資金効率 <b'+(p.annual<0?' class="loss"':'')+'>年'+Math.round(p.annual)+'%</b></span>':'')+
@@ -260,7 +262,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     return '<li data-id="'+esc(x.id)+'">'+(/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img||'')?'<img src="'+esc(x.img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
       '<div class="body"><div class="name">'+name+'</div><div class="facts">'+
       x.plans.map(function(p){return '<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'ライン <strong>'+yen(p.line)+'</strong></span>';}).join('・')+
-      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+(x.gone&&!isPast()?'<br><b class="over">今は早見表から外れています（ラインは外れる前）</b>':'')+'</div><div class="entry">'+
+      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+'</div><div class="entry">'+
       (record?.sales?.length?copies(record):copies({...record,sales:[{}]})).filter(function(k,i){return i<2||k.price>0;}).map(function(k){return fieldHtml(names(x.name),k);}).join('')+
       '<button type="button" data-act="more"'+(record?.sales?.some(function(s){return s.price>0;})?'':' hidden')+'>＋特価品</button>'+
       '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(filled(record).length?' hidden':'')+'>なかった</button></div>'+
@@ -315,6 +317,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       'この日にこの端末で出した一覧がないので、「なかった」は自動では入りません'+(list?'。ラインは今日の計算です':'');
   }
   function paintCards(){
+    paintCalculationStatus();
     // The list of today is on the screen even before, or without, the newest digest.
     var ready=shop&&(cards.length||lists[visit()]);
     byId('entry').hidden=!ready;
@@ -386,6 +389,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     if(!ok)byId('saved').innerHTML='<b class="failed">この端末に保存できませんでした。空き容量やプライベートモードを確かめてください</b>';
   }
   function repaintRow(li,id){
+    paintCalculationStatus();
     var record=records[keyOf(id)],x=cardOf(id);
     // Leaving a price field for 買った repaints the row first: the same text keeps the button, or the tap would be lost.
     var result=li.querySelector('.result'),html=resultHtml(x,record);if(result.shown!==html){result.innerHTML=html;result.shown=html;}
@@ -404,9 +408,20 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     if(settled)input.value=good?price.toLocaleString('ja-JP'):'';
     repaintRow(li,id);
   }
+  function cardSearchKey(s){return plain(s).replace(/[‐‑–—]/g,'');}
   function searchCards(){
-    var q=plain(byId('search').value),shown=new Set(Array.from(byId('cards').children,function(li){return li.dataset.id;}));
-    var hits=q?cards.filter(function(x){return !shown.has(x.id)&&plain(x.name).indexOf(q)>=0;}).slice(0,6):[];
+    var value=byId('search').value,q=cardSearchKey(value),shown=new Set(Array.from(byId('cards').children,function(li){return li.dataset.id;}));
+    var hits=[],extraHits=[];
+    if(q){
+      var original=plain(value),words=value.trim().split(/\s+/).map(cardSearchKey).filter(Boolean);
+      cards.forEach(function(x){
+        if(shown.has(x.id))return;
+        if(plain(x.name).includes(original)){hits.push(x);return;}
+        var name=cardSearchKey(x.name);
+        if(name.includes(q)||words.length>1&&words.every(function(word){return name.includes(word);}))extraHits.push(x);
+      });
+    }
+    hits=hits.concat(extraHits).slice(0,6);
     byId('found').innerHTML=hits.map(function(x){return '<button type="button" data-add="'+esc(x.id)+'">＋ '+esc(names(x.name))+'</button>';}).join('')||
       (q?'<p class="note">今日の早見表にはありません（上に出ているカードは除く）</p>':'');
   }
@@ -492,17 +507,32 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     sw.register('./digest-sw.js',{scope:'./store.html'}).then(function(){return sw.ready;})
       .then(function(ready){ready.active?.postMessage({type:'save-digest',digest:digest});}).catch(function(){});
   }
+  function staleCalculation(age){return !isPast()&&(!Number.isFinite(age)||age>DAY);}
+  function paintCalculationStatus(){
+    if(calculationAt===undefined)return;
+    var text,age=Date.now()-calculationAt,reopen='電波のある所で開き直してください';
+    if(cards.length){
+      text='ラインは '+new Date(calculationAt+9*3600000).toISOString().slice(5,16).replace('T',' ')+' の計算。見てほしいカードは店ごとに自動で選んでいます';
+      if(staleCalculation(age))text+='・'+Math.floor(age/3600000)+'時間前の計算です。'+reopen;
+    }else if(Number.isFinite(calculationAt))text='今日の早見表にカードがありません';
+    else if(shop&&lists[visit()]){
+      text='最新の計算は読み込めませんでした。前に出した一覧でそのまま入力できます';
+      if(staleCalculation(age))text+='・計算の時刻がわかりません。'+reopen;
+    }else text='読み込めませんでした。電波のある所で一度開いてください（次からは電波が無くても開けます）';
+    if(byId('status').textContent!==text)byId('status').textContent=text;
+  }
   async function load(){
     try{
       var r=await fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('digest');
-      var d=await r.json(),sheet=d.storeSheet;
-      terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);
-      byId('status').textContent=cards.length?'ラインは '+new Date(Date.parse(d.generatedAt)+9*3600000).toISOString().slice(5,16).replace('T',' ')+' の計算。見てほしいカードは店ごとに自動で選んでいます':'今日の早見表にカードがありません';
+      var d=await r.json(),sheet=d.storeSheet,at=Date.parse(d.generatedAt);
+      if(!Number.isFinite(at))throw new Error('generatedAt');
+      terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);calculationAt=at;
+      paintCalculationStatus();
       // Not under the owner's typing: the newer lines come with the next repaint.
       if(!byId('entry').contains(document.activeElement))paintCards();
       keepOffline(d);
     }catch(e){
-      if(!cards.length)byId('status').textContent=shop&&lists[visit()]?'最新の計算は読み込めませんでした。前に出した一覧でそのまま入力できます':'読み込めませんでした。電波のある所で一度開いてください（次からは電波が無くても開けます）';
+      if(!cards.length){calculationAt=NaN;paintCalculationStatus();}
     }
   }
   // The shop stays chosen for the day: next time the owner is somewhere else.

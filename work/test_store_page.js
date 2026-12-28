@@ -27,7 +27,7 @@ const left = [1, 2, 3].map(i => ({ id: 'pk-5' + i, name: 'カード5' + i, price
   plans: [{ plan: 'value', label: 'バリュー', line: 10000, minimumBuy: 5400, profit: 7000 - i, annual: 100 - i }] }))
   .concat({ id: 'pk-59', name: '条件に届かなくなったカード' });
 
-async function open({ storage = new Map(), sheet = { rows, left }, offline = false, now = NOW } = {}) {
+async function open({ storage = new Map(), sheet = { rows, left }, offline = false, now = NOW, generatedAt = NOW } = {}) {
   const nodes = {}, changed = [], clock = { now }, doc = {};
   const node = id => nodes[id] ||= { innerHTML: '', textContent: '', value: '', hidden: false, on: {}, children: [],
     addEventListener(name, fn) { this.on[name] = fn; }, contains: () => false, focus() {}, setAttribute(k, v) { this[k] = v; } };
@@ -38,7 +38,7 @@ async function open({ storage = new Map(), sheet = { rows, left }, offline = fal
     document: Object.assign(doc, { getElementById: node, activeElement: null, visibilityState: 'visible', addEventListener(name, fn) { this[name] = fn; } }), window: { addEventListener() {} },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     PokekaSync: { changed: key => changed.push(key), start(fn, options) { onSync = fn; onStatus = options.status; } },
-    fetch: async () => { if (offline) throw Error('offline'); return { ok: true, json: async () => ({ generatedAt: new Date(NOW).toISOString(), storeSheet: sheet }) }; } };
+    fetch: async () => { if (offline) throw Error('offline'); return { ok: true, json: async () => ({ generatedAt: new Date(generatedAt).toISOString(), storeSheet: sheet }) }; } };
   vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], context);
   await new Promise(resolve => setImmediate(resolve));
   const shown = () => [...nodes.cards.innerHTML.matchAll(/<li data-id="([^"]+)"/g)].map(m => m[1]);
@@ -171,6 +171,20 @@ test('a shop of the owner\'s own becomes a button, and other cards can be added'
   assert.equal(p.shown().at(-1), 'pk-14');
 });
 
+test('card search finds the number with or without separators and a name with its number', async () => {
+  const blue = row('pk-blue', 7000, { ...above, name: 'ブルーの探索 SR[SM9b 061/054]' });
+  const p = await open({ sheet: { rows: [...rows, blue], left } });
+  p.shop('カードラボ');
+  for (const query of ['061054', '061/054', '０６１／０５４', '061‑054', 'ブルーの探索 061', 'ブルーの探索 SR', 'SM9b 061/054']) {
+    p.nodes.search.value = query;
+    p.nodes.search.on.input();
+    assert.match(p.nodes.found.innerHTML, /data-add="pk-blue"/, query);
+  }
+  p.nodes.search.value = 'ブルーの探索 999';
+  p.nodes.search.on.input();
+  assert.doesNotMatch(p.nodes.found.innerHTML, /data-add="pk-blue"/);
+});
+
 test('clean and marked-down cards have their own price and their own 買った', async () => {
   const p = await open();
   p.shop('カードラボ');
@@ -277,11 +291,30 @@ test('the cards picked for a shop stay the same all day, with the newest line', 
   const q = await open(evening); q.shop('カードラボ');
   assert.deepEqual(q.shown().sort(), [...morning].sort());
   const row11 = q.nodes.cards.innerHTML.split('<li ').find(part => part.includes('"pk-11"')), row21 = q.nodes.cards.innerHTML.split('<li ').find(part => part.includes('"pk-21"'));
-  assert.match(row11, /¥9,500/); assert(!row11.includes('今は早見表から外れています'));
-  assert.match(row21, /¥10,000.*今は早見表から外れています/);
+  assert.match(row11, /¥9,500/); assert.doesNotMatch(row11, /今は対象外/);
+  assert.match(row21, /¥10,000.*今は対象外（買わない）/);
+  const gone = q.line('pk-21');
+  for (const price of ['9000', '3000', '13000']) {
+    const html = gone.type(price);
+    assert.match(html, /今は対象外（買わない）/);
+    assert.doesNotMatch(html, /✓|下限|あと\d+%引き|期待利益|資金効率/);
+    assert.match(html, /data-act="bought" data-slot="price"/);
+  }
+  gone.type('8000', true, 'sale0');
+  gone.press('more');
+  const sale = gone.type('7500', true, 'sale1');
+  assert.match(sale, /data-act="bought" data-slot="sale1"/);
+  gone.press('bought', 'sale1');
+  const record = q.saved()['2026-12-26|カードラボ|pk-21'];
+  assert.equal(record.price, 13000);
+  assert.deepEqual(record.sales[1], { price: 7500, bought: true });
   q.shop('晴れる屋2'); assert(q.shown().includes('pk-19'), 'another shop has a list of its own');
   const next = await open({ ...evening, now: NOW + 86400000 }); next.shop('カードラボ');
   assert(next.shown().includes('pk-19'), 'a new day, a new list');
+  next.tap('days', { day: '2026-12-26' });
+  const past = next.line('pk-21').type('9000');
+  assert.match(past, /✓ ライン以下.*期待利益/);
+  assert.doesNotMatch(past, /今は対象外/);
 });
 
 // 12-28 利用者「その日は途中で消えないようにできない？仕入れしてる最中に消えたら嫌だし」
@@ -296,8 +329,11 @@ test('nothing on the screen is lost when the phone reloads the page, with or wit
     assert.deepEqual(q.shown(), shown);
     if (more.offline) {
       assert.match(q.nodes.status.textContent, /前に出した一覧でそのまま入力できます/);
-      assert(!q.nodes.cards.innerHTML.includes('今は早見表から外れています'));
-      assert.match(q.line('pk-11').type('9800'), /✓ ライン以下.*期待利益 <b>¥9,100/);
+      assert.doesNotMatch(q.nodes.cards.innerHTML, /今は対象外/);
+      assert.match(q.nodes.status.textContent, /電波のある所で開き直してください/);
+      const html = q.line('pk-11').type('9800');
+      assert.match(html, /ライン以下（古い計算・要確認）.*期待利益 <b>¥9,100/);
+      assert.doesNotMatch(html, /class="within"|✓/);
       assert.equal(Object.values(q.all()).filter(r => r.auto).length, 7, 'the card added by hand is not filled in');
       q.line('pk-11').type('');
     }
@@ -308,6 +344,25 @@ test('nothing on the screen is lost when the phone reloads the page, with or wit
   const q = await open(late); q.shop('カードラボ'); q.tap('days', { day: '2026-12-26' });
   const again = await open(late);
   assert.match(again.nodes.saved.innerHTML, /12\/26の分/); assert.deepEqual(again.shown(), shown);
+});
+
+test('only today warns about calculations older than 24 hours', async () => {
+  const hour = 3600000;
+  const current = await open({ generatedAt: NOW - 24 * hour });
+  current.shop('カードラボ');
+  assert.equal(current.nodes.status.textContent, 'ラインは 12-25 14:00 の計算。見てほしいカードは店ごとに自動で選んでいます');
+  assert.match(current.line('pk-11').type('9800'), /class="within">美品 ¥9,800 ✓ ライン以下/);
+  const stale = await open({ storage: current.storage, generatedAt: NOW - 25 * hour });
+  assert.match(stale.nodes.status.textContent, /・25時間前の計算です。電波のある所で開き直してください$/);
+  const result = stale.nodes.cards.innerHTML.split('<li ').find(row => row.startsWith('data-id="pk-11"'));
+  assert.match(result, /美品 ¥9,800 ライン以下（古い計算・要確認）/);
+  assert.doesNotMatch(result, /class="within"|✓/);
+  assert.match(stale.line('pk-11').type('12500'), /あと20%引き/);
+  stale.tap('days', { day: '2026-12-25' });
+  assert.doesNotMatch(stale.nodes.status.textContent, /電波のある所で開き直してください/);
+  assert.match(stale.line('pk-11').type('9800'), /class="within">美品 ¥9,800 ✓ ライン以下/);
+  stale.tap('days', { day: '2026-12-26' });
+  assert.match(stale.nodes.status.textContent, /・25時間前の計算です/);
 });
 
 // 12-28 利用者「次の日に前日のを入力したい場合とか修正したいときは？」
