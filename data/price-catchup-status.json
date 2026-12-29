@@ -1,28 +1,30 @@
 {
-  "startedAt": "2026-12-29T01:53:54.329Z",
-  "runId": "52428637903",
-  "event": "workflow_dispatch",
-  "route": "通常価格更新",
+  "startedAt": "2026-12-29T04:59:25.577Z",
+  "runId": "52452722577",
+  "event": "schedule",
+  "route": "既存監視ジョブの空白補完",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8065551,
-  "minimumIntervalMs": 7200000,
+  "ageMs": 11102512,
+  "minimumIntervalMs": 9000000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
-  "sourceFailures": [],
-  "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-29T02:08:17.041Z",
-  "durationMs": 862712,
+  "sourceFailures": [
+    "work/run_tracked_update.js"
+  ],
+  "acquisitionStatus": "partial-with-failure",
+  "endedAt": "2026-12-29T05:16:40.823Z",
+  "durationMs": 1035246,
   "outcomes": {
-    "baselineAt": "2026-12-29T01:53:54.329Z",
+    "baselineAt": "2026-12-29T04:59:25.577Z",
     "commonCards": 13520,
-    "addedCards": 0,
+    "addedCards": 3,
     "removedCards": 0,
-    "newlyAnalyzable": 0,
-    "lostAnalyzable": 0,
-    "filledCards": 2,
-    "filledItems": 2,
+    "newlyAnalyzable": 4,
+    "lostAnalyzable": 1,
+    "filledCards": 17,
+    "filledItems": 20,
     "sources": {
       "cardrush": {
         "newLinked": 0,
@@ -32,11 +34,11 @@
         "freshnessRecovered": 0
       },
       "hareruya2": {
-        "newLinked": 1,
-        "validAdded": 1,
+        "newLinked": 0,
+        "validAdded": 0,
         "validLost": 0,
-        "usableNet": 1,
-        "freshnessRecovered": 62
+        "usableNet": 0,
+        "freshnessRecovered": 56
       },
       "yuyutei": {
         "newLinked": 0,
@@ -46,11 +48,11 @@
         "freshnessRecovered": 0
       },
       "torecacamp": {
-        "newLinked": 0,
-        "validAdded": 0,
+        "newLinked": 1,
+        "validAdded": 1,
         "validLost": 0,
-        "usableNet": 0,
-        "freshnessRecovered": 0
+        "usableNet": 1,
+        "freshnessRecovered": 10
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +68,9 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "psa9Evidence": 6
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
