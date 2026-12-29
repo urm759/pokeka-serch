@@ -50,7 +50,7 @@ async function originalFailure(){
 async function startupReads(filterSet,mismatchAt){
  const from=source.indexOf('// Bound parallel reads;'),to=source.indexOf('state.updateStatus = await',from);assert(from>0&&to>from);
  const seen=[],names=Array.from({length:30},(_,i)=>'file-'+i);let open=0,most=0;
- const ctx=vm.createContext({initialFiles:names,uiDataInvalid:false,uiDataError:null,verifiedListingFields:['listingCurrentMax'],Error,
+ const ctx=vm.createContext({initialFiles:names,earlyChunks:[7],uiDataInvalid:false,uiDataError:null,verifiedListingFields:['listingCurrentMax'],Error,
   document:{getElementById:id=>id==='listingCurrentMaxInput'?{value:filterSet?'50':''}:null},parseOptionalNumber:v=>v==null||v===''?null:Number(v),
   fetchJsonMaybe:async url=>{seen.push(url);most=Math.max(most,++open);await new Promise(r=>setImmediate(r));open--;if(url.includes('/'+mismatchAt+'.'))ctx.uiDataInvalid=true;},
   loadPsa10RateRef:async()=>{seen.push('rate');},ensureVerifiedListingReferences:async(cards,force)=>{assert(!cards.length&&force);seen.push('listing');}});
@@ -61,6 +61,7 @@ async function startupReads(filterSet,mismatchAt){
  assert.equal(most,Number(limit[1]),'files do not wait for the previous group');
  assert.deepEqual(seen.filter(x=>x.includes('file-')).sort(),names.map(x=>'./data/'+x+'.json').sort());
  assert(seen.includes('./data/gemrate-reference-summary.json')&&seen.includes('rate'));
+  assert(seen.includes('./data/card-catalog/chunks/007.json'),'files of the cards found by name are read side by side');
  assert.equal(seen.filter(x=>x==='listing').length,filterSet?1:0,'the listing file is read early only when a listing filter is set');
  assert.equal(new Set(seen).size,seen.length,'nothing is read twice');
 }

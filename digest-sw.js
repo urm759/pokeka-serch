@@ -10,7 +10,8 @@ const dataUrl = new URL('data/daily-digest.json', self.registration.scope).href;
 const storeUrl = new URL('store.html', self.registration.scope).href;
 const PATIENCE = self.registration.scope === storeUrl ? 4000 : null;
 let hopelessUntil = 0;
-const syncUrl = new URL('personal-sync.js?v=2', self.registration.scope).href;
+const syncPath = new URL('personal-sync.js', self.registration.scope).href;
+const syncUrl = syncPath + '?v=3';
 let pendingSave = Promise.resolve();
 const digestCacheVersion = name => {
   const version = name.startsWith(cachePrefix) && name.slice(cachePrefix.length).match(/^v(\d+)$/);
@@ -39,10 +40,12 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || request.headers?.has('Authorization')) return;
   const url = new URL(request.url);
+  // Cached pages can still reference the previous script URL.
+  const script = url.origin + url.pathname === syncPath && /^\?v=\d+$/.test(url.search);
   url.search = '';
   url.hash = '';
-  const key = request.url === syncUrl ? syncUrl : url.href;
-  if (![pageUrl, storeUrl, dataUrl, syncUrl].includes(key)) return;
+  const key = script ? request.url : url.href;
+  if (!script && ![pageUrl, storeUrl, dataUrl].includes(key)) return;
   if ((key === pageUrl || key === storeUrl) && request.mode !== 'navigate') return;
   const answer = networkFirst(request, key);
   if (PATIENCE !== null) event.waitUntil(answer.then(() => {}, () => {}));

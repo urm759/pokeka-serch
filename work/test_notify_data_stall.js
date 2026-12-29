@@ -42,13 +42,36 @@ assert.equal(makeNotice(runs(null, null), [], now), null);
 
 // run(): comments into the open issue, or creates it when missing.
 const posted = [];
-const fake = (issue, comments) => ({ runs: () => runs(6.5, 14), findOpen: () => issue, comments: () => comments,
+const fake = (issue, comments) => ({ runs: () => runs(6.5, 14), observation: () => null, findOpen: () => issue, comments: () => comments,
   create: () => 256, comment: (n, body) => posted.push([n, body]) });
 assert.equal(run(fake(256, []), now), true);
 assert.equal(posted[0][0], 256);
 assert.equal(run(fake(256, [bot(posted[0][1])]), now), false);
 assert.equal(run(fake(undefined, []), now), true);
 assert.equal(posted[1][0], 256);
+
+// The observation timestamp is independent of prices and of the watchdog's run conclusion.
+const monitor = lastSuccessAt => ({ status: 'observed', lastSuccessAt, lastAttemptAt: at(0.1),
+  lastMonitorRun: { conclusion: 'failure' } });
+let notices = [];
+const observe = (observation, comments = [], successes = runs(0.5, 1)) => run({
+  runs: () => successes, observation: () => observation, findOpen: () => 256,
+  comments: () => comments, comment: (number, body) => notices.push(body),
+}, now);
+assert.equal(observe(monitor(at(6))), false, 'exactly six hours is not older than six hours');
+assert.equal(observe(monitor(at(0.5))), false, 'a recent successful observation can end in failure');
+assert.equal(observe({ status: 'observed', lastAttemptAt: at(12) }), false, 'no guess without a successful observation');
+assert.equal(observe(monitor(at(6.5))), true, 'fresh price updates do not hide a stopped watchdog');
+const monitorStall = notices[0];
+assert.match(monitorStall, /^@urm759 ⚠ 見張りの観測が止まっています/);
+assert.equal(observe(monitor(at(6.5)), [bot(monitorStall)]), false, 'the same stop is reported once');
+assert.equal(observe(monitor(at(0.5)), [bot(monitorStall), bot(stall)], runs(6.5, 14)), true);
+const monitorBack = notices[1];
+assert.match(monitorBack, /^@urm759 ✓ 見張りの観測が再開しました/);
+assert.equal(observe(monitor(at(0.5)), [bot(monitorStall), bot(stall), bot(monitorBack)], runs(6.5, 14)), false);
+notices = [];
+assert.equal(observe(monitor(at(7)), [], runs(6.5, 14)), true);
+assert.equal(notices.length, 2, 'both independent stops are reported');
 
 // Workflow: hourly + after Priority/Daily, GitHub API only, shares the digest-notify lock.
 const yml = fs.readFileSync(path.join(__dirname, '../.github/workflows/notify-data-stall.yml'), 'utf8');

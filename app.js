@@ -4466,7 +4466,7 @@ async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, 
     const verifyStart = performance.now();
     const raw = new TextEncoder().encode(text);
     if (expected) {
-      const canonical = new TextEncoder().encode(text.replace(/\r\n/g, "\n"));
+      const canonical = text.includes("\r\n") ? new TextEncoder().encode(text.replace(/\r\n/g, "\n")) : raw;
       const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", canonical))].map(v => v.toString(16).padStart(2, "0")).join("");
       if (digest !== expected) throw new Error(`公開版が切り替わりました。再読込してください: ${file}`);
     }
@@ -4656,13 +4656,35 @@ async function loadCatalogEntries(entries, { query = false } = {}) {
   }
 }
 
+// Opened for a name search: the name index arrives first, so a card can be found while the calculation inputs are still
+// on the way. Names only, in the same order and count as the result; dropped once the first calculated result is drawn.
+let earlyNameIndex = null;
+function earlyNameMatches(query) {
+  if (!compactSearch(query)) return [];
+  return catalogIndexAdapter.fromSearchAndCompletion(searchIndexModel.search(earlyNameIndex, query, { limit: Infinity }), {})
+    .filter(entry => !isForeignEdition(entry));
+}
+function renderEarlyNames() {
+  if (!earlyNameIndex || uiDataInvalid || searchRuntime.bootError) return;
+  const query = els.qInput.value.trim(); // state.q is filled only when the first calculation starts
+  if (!siteLookupMode || !query) { els.grid.replaceChildren(); return; }
+  const matches = earlyNameMatches(query), shown = matches.slice(0, siteSearchLimit);
+  els.grid.innerHTML = shown.length ? `<ul class="early-names">${shown.map(entry => {
+    const end = entry.name.indexOf(']') + 1 || entry.name.length;
+    return `<li data-early-row><strong>${escapeHtml(entry.name.slice(0, end))}</strong> <small>${escapeHtml(entry.name.slice(end))}</small><span>価格・利益は計算中</span></li>`;
+  }).join('')}</ul>` : '';
+  if (els.resultProgress) els.resultProgress.textContent = !matches.length ? '一致するカードはありません'
+    : matches.length > shown.length ? `${fmt.format(shown.length)}枚を表示・ほか ${fmt.format(matches.length - shown.length)}枚・価格と利益は計算中`
+    : `${fmt.format(matches.length)}枚・価格と利益は計算中`;
+}
+
 let catalogQueryTimer = null;
 function scheduleCatalogQueryLoad({ redraw = true } = {}) {
   clearTimeout(catalogQueryTimer);
   const requestId = ++state.searchRequestId;
   searchRuntime.queryError = null;
   searchRuntime.queryPending = false;
-  if (!searchRuntime.booted) return;
+  if (!searchRuntime.booted) { renderEarlyNames(); return; }
   const query = state.q;
   const scope = state.catalogScope;
   if (!query || !state.catalogIndex.length && !siteLookupMode) {
@@ -4672,6 +4694,7 @@ function scheduleCatalogQueryLoad({ redraw = true } = {}) {
   }
   searchRuntime.queryPending = true;
   searchResultStatus('loading');
+  if (earlyNameIndex) renderEarlyNames();
   catalogQueryTimer = setTimeout(async () => {
     try {
       await loadCatalogEntries(catalogIndexMatches(scope, query, siteLookupMode), { query: true });
@@ -7889,15 +7912,15 @@ async function ensurePsa10RateRef(cards) {
 async function ensureGemRateReference(cards) {
   const revision=uiDataManifest?.revision||'legacy';
   if(gemRateReferenceRevision!==revision){gemRateReferenceRevision=revision;gemRateReferencePayload=null;gemRateReferenceRequest=null;gemRateReferenceFailed=false;}
-  const ids=uiDataManifest?.referenceDisplayIds||[];
-  if(!cards.some(c=>ids.includes(c.id)))return;
+  const ids=uiDataManifest?.referenceDisplayIds||[],known=new Set(ids);
+  if(!cards.some(c=>known.has(c.id)))return;
   if(!gemRateReferenceRequest)gemRateReferenceRequest=fetchJsonMaybe('./data/gemrate-reference-summary.json').then(data=>{
     if(!data||!((data.version===1&&data.scope==='received-csv-reference-50'&&ids.length===50)||(data.version===2&&data.scope==='reviewed-csv-reference'))||data.source!=='GemRate'||data.grader!=='PSA'
       ||!data.cards||Array.isArray(data.cards)||Object.keys(data.cards).length!==ids.length
-      ||Object.keys(data.cards).some(id=>!ids.includes(id)))throw Error('Reference summary incompatible');
+      ||Object.keys(data.cards).some(id=>!known.has(id)))throw Error('Reference summary incompatible');
     if(data.population&&(data.population.version!==1||data.population.rule!=='same-source-exact-print-dated-v1'
       ||!window.GemRatePopModel||!data.population.cards||Object.keys(data.population.cards).length!==ids.length
-      ||Object.entries(data.population.cards).some(([id,p])=>!ids.includes(id)||!window.GemRatePopModel.valid(data.cards[id],p))))throw Error('GemRate observation summary incompatible');
+      ||Object.entries(data.population.cards).some(([id,p])=>!known.has(id)||!window.GemRatePopModel.valid(data.cards[id],p))))throw Error('GemRate observation summary incompatible');
     if(gemRateReferenceRevision===revision)gemRateReferencePayload=data;
   }).catch(()=>{if(gemRateReferenceRevision===revision)gemRateReferenceFailed=true;});
   await gemRateReferenceRequest;if(gemRateReferenceRevision!==revision)return;
@@ -9024,6 +9047,7 @@ function renderContent() {
     els.loadMoreBtn.hidden = siteLookupMode || individualId !== null || visibleCards.length >= enriched.length;
   }
 
+  earlyNameIndex = null;
   state.cardById = Object.create(null);
   const markupCache = markupCacheFor(calculated);
   const markupStarted = performance.now();
@@ -10187,9 +10211,21 @@ async function init() {
       "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "floor-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
+    if (siteLookupMode) {
+      const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");
+      if (Array.isArray(names?.cards) && catalogIndexAdapter) {
+        earlyNameIndex = searchIndexModel.hydrate(names.cards);
+        renderEarlyNames();
+      }
+    }
+    // The cards found by name need their own files as well. Reading them side by side saves the wait after everything else:
+    // the same files, each read once, because loadCatalogChunk then finds them already fetched.
+    const earlyChunks = earlyNameIndex ? [...new Set(earlyNameMatches(els.qInput.value.trim()).slice(0, 250)
+      .map(entry => Number(entry.chunk)).filter(Number.isInteger))] : [];
     // Bound parallel reads; each financial input must still pass the pinned hash.
     const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
     startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
+    for (const chunk of earlyChunks) startupReads.push(() => fetchJsonMaybe(`./data/card-catalog/chunks/${String(chunk).padStart(3, '0')}.json`, { catalogChunk: true }));
     // A listing-count filter needs this file before any result can be shown.
     if (verifiedListingFields.some(key => parseOptionalNumber(document.getElementById(key + 'Input')?.value) != null)) {
       startupReads.push(() => ensureVerifiedListingReferences([], true));
@@ -10223,7 +10259,7 @@ async function init() {
     state.operationalLimitHistory = await fetchJsonMaybe("./data/operational-limit-history.json") || Object.create(null);
     state.catalogManifest = await fetchJsonMaybe("./data/card-catalog/manifest.json");
     const searchIndexPayload = await fetchJsonMaybe("./data/card-catalog/search-index.json");
-    state.searchIndex = Array.isArray(searchIndexPayload?.cards) ? searchIndexModel.hydrate(searchIndexPayload.cards) : [];
+    state.searchIndex = earlyNameIndex || (Array.isArray(searchIndexPayload?.cards) ? searchIndexModel.hydrate(searchIndexPayload.cards) : []);
     if (state.searchIndex.length && state.catalogCompletion?.cards && catalogIndexAdapter) {
       state.catalogIndex = catalogIndexAdapter.fromSearchAndCompletion(state.searchIndex, state.catalogCompletion.cards);
     } else {

@@ -125,9 +125,9 @@ const settle = async () => { await new Promise(resolve => setImmediate(resolve))
 let now = Date.parse('2026-12-21T12:00:00Z');
 
 function browser(request, storage = new Map(), online = true) {
-  const timers = new Map(), events = new Map(), requests = [], paints = [];
+  const timers = new Map(), events = new Map(), requests = [], paints = [], statuses = [];
   const pending = new Set();
-  let id = 0, holdPut, failNextPut;
+  let id = 0, holdPut, failNextPut, metaFull;
   const host = {
     document: { addEventListener: (name, fn) => events.set(name, fn), visibilityState: 'visible' },
     addEventListener: (name, fn) => events.set(name, fn),
@@ -136,7 +136,10 @@ function browser(request, storage = new Map(), online = true) {
       get length() { return storage.size; },
       key: i => [...storage.keys()][i] ?? null,
       getItem: key => storage.get(key) ?? null,
-      setItem: (key, val) => storage.set(key, val),
+      setItem(key, val) {
+        if (key === meta && metaFull) throw new DOMException('Storage full', 'QuotaExceededError');
+        storage.set(key, val);
+      },
       removeItem: key => storage.delete(key),
     },
     setTimeout: (fn, delay) => { timers.set(++id, [now + delay, fn]); return id; },
@@ -162,8 +165,9 @@ function browser(request, storage = new Map(), online = true) {
   const sync = createSync(host);
   const wait = async () => { await Promise.all(pending); await settle(); };
   return {
-    storage, requests, paints, host, wait, sync,
-    start() { sync.start(keys => paints.push([...keys]), { url: endpoint }); },
+    storage, requests, paints, statuses, host, wait, sync,
+    start() { sync.start(keys => paints.push([...keys]), { url: endpoint, status: value => statuses.push(value) }); },
+    metaFull(value) { metaFull = value; },
     edit(key, raw) { if (raw === null) storage.delete(key); else storage.set(key, raw); sync.changed(key); },
     emit(name, event) { events.get(name)?.(event); },
     holdPut(promise) { holdPut = promise; },
@@ -284,12 +288,47 @@ async function clientTests() {
   assert.equal(JSON.parse(saved.get('sync')).items[results][pk2].value.grade, 'PSA10');
 }
 
+async function quotaTests() {
+  const { request, saved } = await fixture();
+  const store = 'pokeka-store-prices-v1', id = '2026-12-19|カードラボ|pk-1';
+  const phone = browser(request, new Map([[keyStorage, key]]));
+  phone.start();
+  await phone.wait();
+  assert.equal(phone.statuses.at(-1), 'synced');
+  phone.metaFull(true);
+  phone.edit(store, JSON.stringify({ [id]: { price: 8900 } }));
+  assert.equal(phone.statuses.at(-1), 'waiting');
+  assert.equal(JSON.parse(phone.storage.get(store))[id].price, 8900);
+  await phone.advance(5000);
+  assert.deepEqual(phone.requests.map(row => row.method), ['GET']);
+  phone.metaFull(false);
+  await phone.advance(15000);
+  assert.equal(JSON.parse(saved.get('sync')).items[store][id].value.price, 8900);
+  assert.equal(phone.statuses.at(-1), 'synced');
+
+  let release;
+  phone.holdPut(new Promise(resolve => { release = resolve; }));
+  phone.edit(store, JSON.stringify({ [id]: { price: 9000 } }));
+  await phone.advance(2000);
+  phone.metaFull(true);
+  phone.edit(store, '{}');
+  release();
+  await phone.wait();
+  assert.equal(phone.statuses.at(-1), 'waiting');
+  assert.deepEqual(JSON.parse(phone.storage.get(store)), {});
+  phone.metaFull(false);
+  await phone.advance(15000);
+  assert.equal(JSON.parse(saved.get('sync')).items[store][id].deleted, true);
+  assert.equal(phone.statuses.at(-1), 'synced');
+}
+
 async function run() {
   const originalNow = Date.now;
   Date.now = () => now;
   try {
     await workerTests();
     await clientTests();
+    await quotaTests();
     console.log('PASS personal sync record merges, tombstones, auth, CORS, size, debounce, offline retry and device-local keys');
   } finally { Date.now = originalNow; }
 }
