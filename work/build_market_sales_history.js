@@ -128,21 +128,27 @@ function rawHistory({ dates, byDate }, listings) {
     base.psa10 ??= level.psa10;
     days.set(date, { date, cards: raw.length, raw: Math.round(level.raw / base.raw * 10000) / 100, psa10: Math.round(level.psa10 / base.psa10 * 10000) / 100 });
   }
-  // Raw listings, put on today's cards in the same way as `sameCards`.
+  // Owner 12-29 「PSA10と素体の出品数の比較」: listings of both on the same cards, put on today's cards as in `sameCards`.
+  // A card whose raw count is only a lower bound is left out of both.
   const listed = [...listings.keys()].sort(), today = listings.get(listed.at(-1));
   for (const date of listed) {
-    let cards = 0, from = 0, to = 0, total = 0;
+    const from = [0, 0], to = [0, 0], total = [0, 0];
+    let cards = 0;
     for (const [id, now] of today) {
-      if (!now.raw?.exact) continue;
-      total += now.raw.lower;
+      if (!now.raw?.exact || !now.psa?.exact) continue;
+      total[0] += now.raw.lower;
+      total[1] += now.psa.lower;
       const then = listings.get(date).get(id);
-      if (!then?.raw?.exact || then.proof !== now.proof) continue;
+      if (!then?.raw?.exact || !then.psa?.exact || then.proof !== now.proof) continue;
       cards++;
-      from += then.raw.lower;
-      to += now.raw.lower;
+      from[0] += then.raw.lower;
+      to[0] += now.raw.lower;
+      from[1] += then.psa.lower;
+      to[1] += now.psa.lower;
     }
-    if (cards < LEVEL_MIN_CARDS || !to) continue;
-    days.set(date, { ...(days.get(date) || { date }), listings: Math.round(total * from / to), listed: cards });
+    if (cards < LEVEL_MIN_CARDS || !to[0] || !to[1]) continue;
+    const [rawListings, psaListings] = total.map((sum, i) => Math.round(sum * from[i] / to[i]));
+    days.set(date, { ...(days.get(date) || { date }), listings: rawListings, psaListings, listed: cards });
   }
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

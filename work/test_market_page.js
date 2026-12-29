@@ -275,7 +275,7 @@ function latest(elements, id) {
   { // これまでの向き：3つの分類 × 7日・30日・91日。下のグラフと同じ数字・同じ基準で決める。
     const shift = n => new Date(Date.parse('2026-12-28') - n * 864e5).toISOString().slice(0, 10);
     const stock = (n, listings) => ({ date: shift(n), cards: 5, listings, sold7: 700, same: null, daysOfStock: listings / 100 });
-    const rawDay = (n, raw, listings) => ({ date: shift(n), cards: 300, raw, psa10: 100, ...(listings && { listings, listed: 900 }) });
+    const rawDay = (n, raw, listings) => ({ date: shift(n), cards: 300, raw, psa10: 100, ...(listings && { listings, psaListings: listings === 960 ? 2100 : 2000, listed: 900 }) });
     const period = (days, pct, up, down) => ({ days, compareDate: '2026-11-01', targetDate: '2026-11-01', groups: {}, traded: { compared: 500, medianPct: pct, upPct: up, downPct: down } });
     const market = { groups: { all: '全体' }, days: [{ ...last, date: shift(0), periods: [period(7, 2.4, 52, 14), period(30, 0, 46, 45), period(91, -6, 20, 60)] }] };
     const page = await render([], market, null, { days: [stock(30, 1000), stock(7, 1200), stock(0, 1050)],
@@ -284,9 +284,9 @@ function latest(elements, id) {
     assert.deepEqual(cells, ['up|↑ 上昇|+14.3%', 'flat|→ 横ばい|-4.8%', '記録待ち',
       'up|↑ 上昇|+2.4%', 'flat|→ 横ばい|0%', 'down|↓ 下落|-6%',
       'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'down|↓ 下落|-5%']);
-    assert.deepEqual(chips(section(page, 'raw')), ['flat|→ 横ばい|7日 -0.4%・30日 -0.1%・91日 -5%', 'up|↓ 減少傾向|7日で -4%（今 960件）']);
+    assert.deepEqual(chips(section(page, 'raw')), ['素体|flat|→ 横ばい|7日 -0.4%・30日 -0.1%・91日 -5%', '素体|up|↓ 減少傾向|7日で -4%', 'PSA10|down|↑ 増加傾向|7日で +5%']);
     const falling = await render([], market, null, { days: [], raw: [rawDay(30, 100), rawDay(7, 99), rawDay(0, 97)] });
-    assert.deepEqual(chips(section(falling, 'raw')), ['down|↓ 下落傾向|7日 -2%・30日 -3%']);
+    assert.deepEqual(chips(section(falling, 'raw')), ['素体|down|↓ 下落傾向|7日 -2%・30日 -3%']);
     const none = await render([], market, null, { days: [] });
     assert.doesNotMatch(none.list.innerHTML, /id="raw"|toc-part">素体/, 'no empty part');
     assert.match(section(none, 'direction'), /素体[\s\S]*記録待ち/);

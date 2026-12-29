@@ -479,22 +479,26 @@ h3{font-size:14px;margin:12px 0 2px}
       }).join('')+'</tr>';}).join('')+'</tbody></table>';
   }
   function rawSection(heading){
-    var priced=rawDays.filter(function(d){return Number.isFinite(d.raw);}),listed=rawDays.filter(function(d){return Number.isFinite(d.listings);});
-    var html=heading('raw','素体の推移');
+    var priced=rawDays.filter(function(d){return Number.isFinite(d.raw);}),listed=rawDays.filter(function(d){return d.listings>0&&d.psaListings>0;});
+    var html=heading('raw','素体とPSA10の比べ');
     if(priced.length){
       // 向きは、PSA10 の値動きと同じく7日と30日を合わせて決める（食い違えば横ばい）。
       var moves=TERMS.map(rawMove),set=new Set(moves.slice(0,2).filter(Boolean).map(function(m){return m.dir;}));
       var dir=!set.size?null:set.has('up')===set.has('down')?'flat':set.has('up')?'up':'down';
       var series=[{label:'素体',color:'var(--accent)',values:priced.map(function(d){return d.raw;})},{label:'PSA10',color:'var(--muted)',width:1.5,values:priced.map(function(d){return d.psa10;})}];
-      html+=heading('raw-price','素体の値段（最初の日＝100）',true)+
-        trendLine('',dir,PRICE_WORDS,WITH,moves.map(function(m,i){return m?TERMS[i]+'日 '+signed(m.pct,'%'):'';}).filter(Boolean).join('・'))+
-        legend(series)+lineChart(priced.map(function(d){return d.date;}),series,{decimals:1,maxGapDays:14,label:'素体の値段',cards:priced.map(function(d){return d.cards;})});
+      html+=heading('raw-price','値段の比べ（最初の日＝100）',true)+
+        trendLine('素体',dir,PRICE_WORDS,WITH,moves.map(function(m,i){return m?TERMS[i]+'日 '+signed(m.pct,'%'):'';}).filter(Boolean).join('・'))+
+        legend(series)+lineChart(priced.map(function(d){return d.date;}),series,{decimals:1,maxGapDays:14,label:'素体とPSA10の値段',cards:priced.map(function(d){return d.cards;})});
     }
     if(listed.length){
-      var dates=listed.map(function(d){return d.date;}),values=listed.map(function(d){return d.listings;}),week=weekAgo(dates,values);
-      html+=heading('raw-listings','素体の出品数',true)+
-        trendLine('',week&&side(week.changePct,3),COUNT_WORDS,AGAINST,week&&week.days+'日で '+signed(week.changePct,'%')+'（今 '+count(week.now)+'件）')+
-        lineChart(dates,[{label:'出品',color:'var(--accent)',values:values}],{plain:true,floor0:true,zero:true,unit:'件',label:'素体の出品数',cards:listed.map(function(d){return d.listed;})});
+      // 利用者 12-29「PSA10と素体の出品数の比較」。成約数は、素体だけの確かな記録がないので並べない。
+      var dates=listed.map(function(d){return d.date;}),lines=[['素体','listings','var(--accent)'],['PSA10','psaListings','var(--muted)']].map(function(x){
+        var counts=listed.map(function(d){return d[x[1]];});
+        return {label:x[0],color:x[2],width:x[0]==='PSA10'?1.5:undefined,week:weekAgo(dates,counts),values:counts.map(function(v){return Math.round(v/counts[0]*1000)/10;})};
+      });
+      html+=heading('raw-listings','出品数の比べ（最初の日＝100）',true)+
+        lines.map(function(l){return trendLine(l.label,l.week&&side(l.week.changePct,3),COUNT_WORDS,AGAINST,l.week&&l.week.days+'日で '+signed(l.week.changePct,'%'));}).join('')+
+        legend(lines)+lineChart(dates,lines,{decimals:1,maxGapDays:14,label:'素体とPSA10の出品数',cards:listed.map(function(d){return d.listed;})});
     }
     return html+'</section>';
   }
