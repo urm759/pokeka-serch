@@ -802,6 +802,11 @@ function psaPlanSubmissionProblem() {
   return window.PsaPlanModel?.submissionProblem?.(plan, Date.now()) || null;
 }
 
+// Cards the owner really puts in one submission (same numbers as work/digest-user-profiles.json, held together by
+// test_usual_submission). Only a search opened without conditions starts from these: the formal conditions and their
+// audits keep the number they were approved with.
+const USUAL_SUBMISSION = { priority: 3, value: 6 };
+
 function psaPlanCosts(plan) {
   return window.PsaPlanModel.costs(state.psaServices, plan, state.submissionCount, state.ccCards);
 }
@@ -4991,6 +4996,7 @@ function readUrl() {
   if (minAnnualEfficiency != null && minAnnualEfficiency >= 0) els.minAnnualEfficiencyInput.value = String(minAnnualEfficiency);
   if (maxCapitalShare != null && maxCapitalShare >= 0) els.maxCapitalShareInput.value = String(maxCapitalShare);
   if (submissionCount != null && submissionCount > 0) els.submissionCountInput.value = String(submissionCount);
+  else if (siteLookupMode && USUAL_SUBMISSION[state.psaPlan]) els.submissionCountInput.value = String(USUAL_SUBMISSION[state.psaPlan]);
   if (gradingReserve != null && gradingReserve >= 0) els.gradingReserveInput.value = String(gradingReserve);
   if (saleFeeRate != null && saleFeeRate >= 0) els.saleFeeRateInput.value = String(saleFeeRate);
   if (saleExtraCost != null && saleExtraCost >= 0) els.saleExtraCostInput.value = String(saleExtraCost);
@@ -10782,7 +10788,9 @@ els.includeAggressiveInput?.addEventListener("change", () => {
 els.ccMemberInput?.addEventListener("change", syncFromUI);
 els.ccCardsInput?.addEventListener("change", syncFromUI);
 els.psaPlanInput.addEventListener("change", () => {
+  const untouched = Number(els.submissionCountInput.value) === USUAL_SUBMISSION[state.psaPlan];
   state.psaPlan = els.psaPlanInput.value;
+  if (untouched && USUAL_SUBMISSION[state.psaPlan]) els.submissionCountInput.value = String(USUAL_SUBMISSION[state.psaPlan]);
   state.psaFeeFromUrl = null;
   applyPsaPlan({ updateLockDays: true });
   syncFromUI();
