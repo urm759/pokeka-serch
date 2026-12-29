@@ -336,7 +336,10 @@ function checkPublishedSheet({storeSheet, profiles}) {
   const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft"')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
-  assert.equal(items.size, storeSheet.rows.length);
+  // From 9:00 to 20:00 a card that left the table during the day keeps its place as "do not buy" (first seen 12-29).
+  const gone = [...items].filter(([, item]) => item.includes('途中で対象外になった・買わない')).map(([id]) => id);
+  for (const id of gone) assert.ok(storeSheet.hold?.cards.some(card => card.id === id) && !storeSheet.rows.some(row => row.id === id), id+' left during the day');
+  assert.equal(items.size, storeSheet.rows.length + gone.length);
   for (const row of storeSheet.rows) {
     const item = items.get(row.id);
     assert.ok(item, row.id);
