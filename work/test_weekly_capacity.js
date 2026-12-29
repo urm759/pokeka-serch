@@ -64,6 +64,9 @@ async function test() {
   assert.match(table(even(12), null), /<td>—<\/td><\/tr>/, 'no figure for more cards than the table has');
   assert.equal(table(even(4), null), ''); assert.equal(table([], null), '');
   const better = table(even(20), 90); assert.ok(times(better)[1][0] < found[1][0]); assert.match(better, /自分の率 90%で計算/);
+  // Where more cards stop helping. At 90% the exact chances are 10, 1, 2.8, 0.4, 0.9, 0.1% ...: flat from 4 (5 or 6 within the sampling error).
+  const flat = Number(better.match(/ほぼ横ばいになる枚数：<b>バリュー (\d+)枚<\/b>/)?.[1]); assert.ok(flat >= 4 && flat <= 6, 'flat from ' + flat);
+  assert.doesNotMatch(lossTable, /横ばい/, 'still falling at 20 cards: no figure'); assert.doesNotMatch(table(even(5), null), /横ばい/);
   const charge = require('../data/psa-japan-services.json').submissionFees;
   assert.equal(Number(script.match(/SUBMISSION_FEE=(\d+)/)[1]), charge.handlingFee + charge.insurance, 'the fixed charge follows the service data');
   const capacity = html.match(/<section class="capacity" id="capacity">[\s\S]*?<\/section>/)[0];
