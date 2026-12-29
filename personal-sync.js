@@ -77,7 +77,8 @@
   function createSync(host) {
     let endpoint, onChange, onStatus, key, timer, running, ready = false, started = false;
     let retryDelay = 5000, retryAt = 0, generation = 0, notifyTimer;
-    const storageChanges = new Set();
+    const storageChanges = new Set(), uncaptured = new Set();
+    let initialKeys = new Set();
     const storage = () => host.localStorage;
     const connectedKey = () => {
       try {
@@ -117,6 +118,15 @@
       }
       if (changed) saveItems(items);
       return changed;
+    }
+
+    // Retry reading the current local values before sending or applying any remote state.
+    function captureChanges() {
+      const initial = initialKeys.size > 0 && capture(initialKeys, true);
+      initialKeys.clear();
+      const changed = uncaptured.size > 0 && capture(uncaptured);
+      uncaptured.clear();
+      return initial || changed;
     }
 
     function merge(remote) {
@@ -175,10 +185,11 @@
       let pending = false, retry = false;
       running = true;
       try {
+        captureChanges();
         const items = readItems();
         const body = write && ready ? pendingBody(items) : null;
         if (write && ready && !body) {
-          if (hasPending(items)) onStatus('large');
+          onStatus(hasPending(items) ? 'large' : 'synced');
           return;
         }
         const headers = { Authorization: 'Bearer ' + passphrase };
@@ -196,6 +207,7 @@
         }
         const remote = await res.json();
         if (!active()) return;
+        captureChanges();
         pending = merge(remote);
         ready = true;
         retryDelay = 5000;
@@ -238,9 +250,10 @@
       onStatus = status;
       try {
         const local = storage();
-        const keys = new Set([...layouts.keys(), ...Object.keys(readItems())]);
-        for (let i = 0; i < local.length; i++) keys.add(local.key(i));
-        capture(keys, true);
+        initialKeys = new Set(layouts.keys());
+        for (let i = 0; i < local.length; i++) initialKeys.add(local.key(i));
+        for (const key of Object.keys(readItems())) initialKeys.add(key);
+        captureChanges();
       } catch { /* The pages keep working without storage access. */ }
       host.addEventListener('storage', event => {
         if (event.key === KEY) connectionChanged();
@@ -273,12 +286,20 @@
         try { return Boolean(readItems()[key]?.[id]?.pulled); } catch { return false; }
       },
       changed(...keys) {
+        for (const key of keys) {
+          initialKeys.delete(key);
+          uncaptured.add(key);
+        }
         try {
-          if (capture(keys) && started) {
+          if (captureChanges() && started) {
             onStatus(key ? 'waiting' : 'disconnected');
             if (ready) schedule(WRITE_DELAY);
           }
-        } catch { /* The original localStorage write still works. */ }
+        } catch {
+          if (!started) return;
+          onStatus(key ? 'waiting' : 'disconnected');
+          if (!timer && !running) schedule(retryDelay, false);
+        }
       },
     };
   }

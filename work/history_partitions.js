@@ -69,12 +69,36 @@ function referencedFiles(root, file) {
   return isPartitioned(manifest) ? [...new Set(Array.from(partFiles(file, manifest.parts), ([,,relative]) => relative))] : [];
 }
 
-function loadParts(file, parts, read) {
+function verifiedPart(name, relative, read) {
+  const text = read(relative);
+  if (text === undefined || digest(text) !== name.slice(0, -5)) throw Error('Incomplete or damaged history part: ' + relative);
+  return parse(text);
+}
+
+// One process that reads the same history many times (finalize_update_status.js) may keep the parts it
+// has already verified. Only the parts are kept, frozen: every readHistory still returns its own
+// collections, and the index and each part's size and time on disk are checked again.
+const SHARED = new Set(['work/market_stability_history.json', 'work/buyback-price-observations.json']);
+let keptParts = null;
+function keepVerifiedParts(keep = true) { keptParts = keep ? new Map() : null; }
+function freeze(value) {
+  if (value && typeof value === 'object') { for (const key in value) freeze(value[key]); Object.freeze(value); }
+  return value;
+}
+function keptPart(root, name, relative, read) {
+  const target = path.resolve(root, relative), stat = fs.statSync(target, {throwIfNoEntry: false});
+  const stamp = stat && [stat.size, stat.mtimeMs, stat.ino].join('|'), kept = keptParts.get(target);
+  if (stamp && kept?.stamp === stamp) return kept.edits;
+  const edits = freeze(verifiedPart(name, relative, read));
+  keptParts.set(target, {stamp, edits});
+  return edits;
+}
+
+function loadParts(file, parts, read, part = verifiedPart) {
   const buckets = new Map(Object.keys(parts).map(key => [key, new Map()]));
   for (const [key, name, relative] of partFiles(file, parts)) {
-    const groups = buckets.get(key), text = read(relative);
-    if (text === undefined || digest(text) !== name.slice(0, -5)) throw Error('Incomplete or damaged history part: ' + relative);
-    for (const [group, offset, remove, added] of parse(text)) {
+    const groups = buckets.get(key);
+    for (const [group, offset, remove, added] of part(name, relative, read)) {
       const rows = groups.get(group) || [];
       if (offset < 0 || remove < 0 || offset + remove > rows.length) throw Error('Invalid history edit: ' + relative);
       groups.set(group, rows.slice(0, offset).concat(added, rows.slice(offset + remove)));
@@ -99,15 +123,16 @@ function assemble(file, index, buckets) {
   }) };
 }
 
-function from(file, read, fallback) {
+function from(file, read, fallback, part) {
   const text = read(file);
   if (text === undefined) return fallback;
   const value = parse(text);
   if (!isPartitioned(value)) return value;
-  return assemble(file, value.index, loadParts(file, value.parts, read));
+  return assemble(file, value.index, loadParts(file, value.parts, read, part));
 }
 
-const readHistory = (root, file, fallback = {}) => from(file, disk(root), fallback);
+const readHistory = (root, file, fallback = {}) => from(file, disk(root), fallback,
+  keptParts && SHARED.has(file) ? (...args) => keptPart(root, ...args) : undefined);
 function gitReader(root, ref) {
   return name => {
     const spec = ref.endsWith(':') ? ref + name : ref + ':' + name;
@@ -223,4 +248,4 @@ function save(root, file, value, { previousRef = null } = {}) {
   atomicWrite(path.join(root, file), text);
 }
 
-module.exports = { SCHEMAS, isPartitioned, supports, directory, referencedFiles, from, readHistory, writeHistory, atRef };
+module.exports = { SCHEMAS, isPartitioned, supports, directory, referencedFiles, from, readHistory, writeHistory, atRef, keepVerifiedParts };

@@ -62,9 +62,10 @@ function validatePublic(root,summary,registered){
    if(!Array.isArray(r)||r.length!==5||!card||!enabled(s)||card.language!=='ja'||card.identityReviewRequired||!matcher.eligibleCard(card,s)||r[0]!==card.identityKey||r[4]!==fingerprint(card,english[id])||!s.automaticReference.parallels.includes(r[3])||printed?.number!==Number(r[2])||printed?.denominator!==s.denominator||printed?.set!==matcher.normalizedSetCode(s.setCode))throw Error('Unproven automatic public identity '+id);
    allow.add(id);
  }
+ const today=csv.jstDay(Date.now());
  for(const [id,row]of Object.entries(summary.cards||{})){
    if(Array.isArray(row)&&superseded(id,row[0]))continue;
-   const card=cards.get(id);if(!allow.has(id)||!card||row[0]!==card.identityKey||row.length!==5||!Number.isSafeInteger(row[1])||!Number.isSafeInteger(row[2])||row[2]<=0||row[1]<0||row[1]>row[2]||!validDay(row[3])||row[3]>new Date().toISOString().slice(0,10))throw Error('Invalid public reference '+id);
+   const card=cards.get(id);if(!allow.has(id)||!card||row[0]!==card.identityKey||row.length!==5||!Number.isSafeInteger(row[1])||!Number.isSafeInteger(row[2])||row[2]<=0||row[1]<0||row[1]>row[2]||!validDay(row[3])||row[3]>today)throw Error('Invalid public reference '+id);
    const url=new URL(row[4]);if(url.protocol!=='https:'||!['gemrate.com','www.gemrate.com'].includes(url.hostname)||url.pathname!=='/item-details'||url.searchParams.get('grader')!=='psa')throw Error('Invalid public source');
    if(registered.automatic[id]){const s=setOf(sets,registered.automatic[id][1],card);if(url.searchParams.get('set_name')!==s.set||url.searchParams.get('year')!==String(s.year)||url.searchParams.get('category')!=='tcg-cards')throw Error('Wrong public set scope');}
  }

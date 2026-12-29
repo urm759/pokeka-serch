@@ -25,6 +25,9 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const source = app.slice(app.indexOf('function usualConditionMatch('), app.indexOf('function renderUsualConditions('));
 const match = require('node:vm').runInNewContext(source + 'usualConditionMatch');
 const profiles = require('./digest-user-profiles.json').map(p => ({id:p.id,params:new URL(p.url).searchParams}));
+// Owner 2026-12-29: each plan is its own submission, and the fixed 3,950 yen is shared by the cards in it. Since バリュー
+// reopened on 2026-10-30 it held 5.9 cards on average and プライオリティ 2.8.
+assert.deepEqual(Object.fromEntries(profiles.map(p => [p.id, p.params.get('batch')])), {'user-priority': '3', 'user-value': '6'});
 for (const plan of profiles) {
   const urlParams = new URLSearchParams(plan.params);
   urlParams.set('card','pk-2704');

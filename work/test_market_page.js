@@ -177,24 +177,15 @@ function latest(elements, id) {
     'weekly-movement': '値動きの広がり',
     'group-comparison': '強い価格帯・弱い価格帯',
     'daily-movement': '急な上げ下げの合図',
-    premium: '鑑定の上乗せ幅',
     'bottom-watch': '価格帯ごとの底打ち',
-    listings: '売り物の量',
     sales: '品薄か売れ残りか',
     buyback: '店の強気・弱気',
     candidates: '買える候補の多さ',
     grading: '新しい PSA10 の量',
+    direction: '7日・30日・91日前との比べ',
+    raw: '仕入れ値の流れ',
   };
-  // 全部の日が 0 の間、上乗せ幅のグラフは出ない。動いた日があれば出る。
-  const premiumMoved = rows => rows.some(d => Math.abs(d.periods?.[0]?.raw?.premiumDeltaPp) > 0);
-  assert.equal(contents.includes('id="premium"'), premiumMoved(trend.days));
-  const withPremium = structuredClone(trend), flatPremium = structuredClone(trend);
-  withPremium.days.filter(d => Number.isFinite(d.periods?.[0]?.raw?.premiumDeltaPp)).at(-1).periods[0].raw.premiumDeltaPp = 1.5;
-  for (const d of flatPremium.days) if (d.periods?.[0]?.raw) d.periods[0].raw.premiumDeltaPp = 0;
-  const premiumView = await render([], withPremium);
-  assert.doesNotMatch((await render([], flatPremium)).list.innerHTML, /id="premium"/);
   for (const [id, role] of Object.entries(expectedRoles)) {
-    if (id === 'premium') { assert.match(section(premiumView, id), new RegExp('chart-role">' + role + '<')); continue; }
     const badges = [...section(view, id).matchAll(/<span class="chart-role">([^<]*)<\/span>/g)];
     assert.deepEqual(badges.map(badge => badge[1]), [role], id);
   }
@@ -204,12 +195,17 @@ function latest(elements, id) {
   assert.equal(new Set(targets).size, targets.length);
   assert.equal((contents.match(/href="#market-toc">↑目次/g) || []).length, targets.length);
   assert.equal(targets.length, (contents.match(/<h[23]>/g) || []).length);
-  assert.deepEqual(targets.slice(targets.indexOf('sales'), targets.indexOf('buyback') + 1),
-    ['sales', 'sales-counts', 'sales-stock', 'buyback']);
+  // 利用者 12-29：全体相場・PSA10・素体の3つに分ける。目次も同じ順。
+  assert.deepEqual([...contents.matchAll(/<p class="part"[^>]*>([^<]*)<\/p>|<section id="([^"]+)"/g)].map(m => m[1] || m[2]).filter(v => v !== 'market'),
+    ['direction', '全体相場', 'phase', 'sales', 'candidates', 'PSA10', 'price-trend', 'weekly-movement', 'buyback', 'grading', '素体', 'raw', 'group-comparison', 'daily-movement', 'bottom-watch']);
+  assert.deepEqual([...toc.matchAll(/<b class="toc-part">([^<]*)</g)].map(m => m[1]), ['全体相場', 'PSA10', '素体']);
+  assert.deepEqual(targets.slice(targets.indexOf('sales'), targets.indexOf('candidates')),
+    ['sales', 'sales-counts', 'sales-stock', ...(sales.days.some(d => d.flow) ? ['sales-flow'] : [])]);
+  assert.deepEqual(targets.slice(targets.indexOf('raw'), targets.indexOf('group-comparison')), ['raw', 'raw-price', 'raw-listings']);
   // よく見るグラフは開いたまま、ときどき見るものは「ほかのグラフ」に畳む。
   const folded = contents.slice(contents.indexOf('id="more-charts"'));
   assert(contents.includes('id="more-charts"><summary>ほかのグラフ（' + (folded.match(/<section /g) || []).length + '）</summary>'));
-  for (const id of ['group-comparison', 'daily-movement', 'bottom-watch', 'listings']) assert(folded.includes('id="' + id + '"'), id);
+  for (const id of ['group-comparison', 'daily-movement', 'bottom-watch']) assert(folded.includes('id="' + id + '"'), id);
   for (const id of ['phase', 'price-trend', 'weekly-movement', 'sales', 'buyback', 'candidates', 'grading']) assert(!folded.includes('<section id="' + id + '"'), id);
   assert.match(contents, /<details class="fold" id="toc-fold"><summary>目次<\/summary><nav id="market-toc"/);
   // 目盛りは 1・2・5 の倍数。
@@ -241,11 +237,11 @@ function latest(elements, id) {
   const stockHtml = section(salesPage, 'sales');
   assert.match(stockHtml, /→ 横ばい<\/span><small>7日前 10\.0日分 → 今 10\.1日分</);
   assert.deepEqual([...stockHtml.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]),
-    ['flat', 'flat', 'flat', 'up', 'down', 'flat', 'flat']);
+    ['flat', 'flat', 'flat', 'up', 'down', 'down', 'flat'], '12-10 has no record seven days before and is read against 12-02, as in the table above');
   assert.match(section(await render([], undefined, null, null), 'sales'), /まだ記録がありません/);
 
   // 利用者 12-28「グラフごとに上昇傾向？下落傾向？横ばい？みたいな評価がほしい」：どのグラフのすぐ上にも評価が1つある（局面と全体相場はそれ自体が判定）。
-  for (const [name, html] of Object.entries({ contents, premium: section(premiumView, 'premium') })) {
+  for (const [name, html] of Object.entries({ contents })) {
     const parts = html.split('<div class="chart" ').slice(0, -1);
     parts.forEach((part, i) => assert.match(i ? part.split('</svg>').at(-1) : part, /<p class="trend">/, name + ' chart ' + (i + 1) + ' has a verdict'));
   }
@@ -264,6 +260,55 @@ function latest(elements, id) {
     const alone = await render([], undefined, null, { days: [row('28', 1000, 110, null)] });
     assert.match(section(alone, 'sales'), /まだ比べられません/);
   }
+  { // 利用者 12-29「新規出品と成約が逆転したら合図」：成約1件あたりの新規出品。1より上は出品が多い＝値下がり側の色。
+    const flow = (day, sold, fresh) => ({ date: '2026-12-' + day, cards: 40, listings: 1000, sold7: sold, daysOfStock: null, same: null, flow: fresh === null ? null : { cards: 40, sold, fresh } });
+    const read = async (...days) => section(await render([], undefined, null, { days }), 'sales').split('id="sales-flow"')[1];
+    const html = await read(flow('21', 700, 595), flow('28', 700, 840));
+    assert.deepEqual(chips(html), ['down|出品のほうが多い|7日前 0.85 → 今 1.20（1日 新規120・成約100）']);
+    assert.match(html, /stroke-dasharray="3 3"/, 'the turning point 1.0 is drawn');
+    assert.deepEqual([...html.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]), ['up', 'down']);
+    assert.deepEqual(chips(await read(flow('28', 700, 630))), ['up|成約のほうが多い|今 0.90（1日 新規90・成約100）']);
+    assert.deepEqual(chips(await read(flow('28', 700, 700))).map(c => c.split('|')[1]), ['つり合い']);
+    assert.match((await read(flow('21', 700, 700), flow('28', 10, null))), /まだ比べられません/, 'an unknown newest day is not judged from an old one');
+    assert.equal(await read(flow('28', 700, null)), undefined, 'no figure, no empty chart');
+  }
+  { // これまでの向き：3つの分類 × 7日・30日・91日。下のグラフと同じ数字・同じ基準で決める。
+    const shift = n => new Date(Date.parse('2026-12-28') - n * 864e5).toISOString().slice(0, 10);
+    const stock = (n, listings) => ({ date: shift(n), cards: 5, listings, sold7: 700, same: null, daysOfStock: listings / 100 });
+    const rawDay = (n, raw, listings) => ({ date: shift(n), cards: 300, raw, psa10: 100, ...(listings && { listings, psaListings: listings === 960 ? 2100 : 2000, listed: 900 }) });
+    const period = (days, pct, up, down) => ({ days, compareDate: '2026-11-01', targetDate: '2026-11-01', groups: {}, traded: { compared: 500, medianPct: pct, upPct: up, downPct: down } });
+    const market = { groups: { all: '全体' }, days: [{ ...last, date: shift(0), periods: [period(7, 2.4, 52, 14), period(30, 0, 46, 45), period(91, -6, 20, 60)] }] };
+    const page = await render([], market, null, { days: [stock(30, 1000), stock(7, 1200), stock(0, 1050)],
+      raw: [rawDay(91, 100), rawDay(30, 95.1, 1000), rawDay(7, 95.4, 1000), rawDay(0, 95, 960)] });
+    const cells = [...section(page, 'direction').matchAll(/<td(?: class="wait")?>(?:<span class="chip trend-(\w+)">([^<]*)<\/span><small class="now">)?([^<]*)/g)].map(m => m.slice(1).filter(Boolean).join('|'));
+    assert.deepEqual(cells, ['up|↑ 上昇|+14.3%', 'flat|→ 横ばい|-4.8%', '記録待ち',
+      'up|↑ 上昇|+2.4%', 'flat|→ 横ばい|0%', 'down|↓ 下落|-6%',
+      'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'up|↓ 下落|-5%'], 'raw cards are the cost: cheaper is green');
+    assert.deepEqual(chips(section(page, 'raw')), ['総合|flat|→ 横ばい|下の線の PSA10÷素体 7日 +0.4%・30日 +0.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +9.4%（素体 -4%・PSA10 +5%）'], 'the figure is that of the two lines drawn, not of the table above (+2.4%)');
+    const falling = await render([], market, null, { days: [], raw: [rawDay(30, 100), rawDay(7, 99), rawDay(0, 97)] });
+    assert.deepEqual(chips(section(falling, 'raw')), ['総合|up|↑ 上昇傾向|下の線の PSA10÷素体 7日 +2.1%・30日 +3.1%']);
+    const calm = structuredClone(market);
+    for (const p of calm.days[0].periods) Object.assign(p.traded, { medianPct: 0, upPct: 40, downPct: 40 });
+    const slide = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 99, 1000), rawDay(0, 97, 900)] });
+    assert.deepEqual(chips(section(slide, 'raw')), ['総合|up|↑ 上昇傾向|下の線の PSA10÷素体 7日 +2.1%・30日 +3.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +11.1%（素体 -10%・PSA10 0%）']);
+    const dearer = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 100, 1000), rawDay(0, 105, 1100)] });
+    assert.deepEqual(chips(section(dearer, 'raw')), ['総合|down|↓ 下落傾向|下の線の PSA10÷素体 7日 -4.8%・30日 -4.8%', '総合|up|↓ 減少傾向|PSA10÷素体 7日 -9.1%（素体 +10%・PSA10 0%）']);
+    assert.match(section(dearer, 'direction'), /素体[\s\S]*trend-down">↑ 上昇/);
+    const none = await render([], market, null, { days: [] });
+    assert.doesNotMatch(none.list.innerHTML, /id="raw"|toc-part">素体/, 'no empty part');
+    assert.match(section(none, 'direction'), /素体[\s\S]*記録待ち/);
+  }
+  { // 買取倍率：7日で1.5ポイント以上動いたら向きを出す。記録のない間は値動きだけ。
+    const at = (date, pct) => ({ ...last, date, buyback: { asOf: date, compareDate: '2026-12-01', compared: 9, medianPct: 1.8 }, buybackRatio: pct ? { pct, cards: 450 } : undefined });
+    const read = async (...days) => section(await render([], { groups: trend.groups, days }), 'buyback');
+    const verdict = async (a, b) => chips(await read(at('2026-12-21', a), at('2026-12-28', b)))[0];
+    assert.equal(await verdict(98.7, 96.6), 'down|↓ 下落傾向|7日前 98.7% → 今 96.6%');
+    assert.equal(await verdict(96, 97.5), 'up|↑ 上昇傾向|7日前 96.0% → 今 97.5%');
+    assert.equal(await verdict(98.7, 97.6), 'flat|→ 横ばい|7日前 98.7% → 今 97.6%');
+    const without = await read(at('2026-12-21'), at('2026-12-28'));
+    assert.doesNotMatch(without, /買取倍率/);
+    assert.deepEqual(chips(without), ['up|↑ 上昇傾向|7日前から +1.8%']);
+  }
   { // 値段の評価は、上のまとめ・日報の見出しと同じ判定（マーケット全体は売れているカード）。
     const day = (d, t7, t30, all) => ({ ...last, date: d, index: { all: 100 }, periods: [[7, t7], [30, t30]].map(([days, m]) => ({ days, targetDate: d, compareDate: '2026-12-01',
       groups: { all: { compared: 500, updatedMedianPct: all, upPct: 5, downPct: 5 } }, traded: { compared: 500, medianPct: m, upPct: m > 0 ? 50 : 10, downPct: m > 0 ? 10 : 50 } })) });
@@ -281,6 +326,14 @@ function latest(elements, id) {
     const at = (d, a, b) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count: a }, 'user-value': { count: b } } } });
     const html = section(await render([], { groups: trend.groups, days: [at('2026-12-21', 7, 10), at('2026-12-28', 8, 21)] }), 'candidates');
     assert.deepEqual(chips(html), ['プライオリティ|flat|→ 横ばい|7日で +1枚（今 8枚）', 'バリュー|flat|↑ 増加傾向|7日で +11枚（今 21枚）']);
+    // 鑑定費を割る枚数を変えた日より前とは比べない。7日たてばまた比べる。
+    const on = (d, count, batch) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count, batch }, 'user-value': { count, batch } } } });
+    const counts = async (...days) => section(await render([], { groups: trend.groups, days }), 'candidates');
+    const fresh = await counts(on('2026-12-22', 20, 10), on('2026-12-28', 20, 10), on('2026-12-29', 9, 3));
+    assert.deepEqual(chips(fresh), ['プライオリティ|flat|まだ比べられません', 'バリュー|flat|まだ比べられません']);
+    assert.match(fresh, /12\/29 に鑑定費の計算を変えたので、7日たつまで比べません/);
+    const week = await counts(on('2026-12-28', 20, 10), on('2026-12-29', 9, 3), on('2027-01-05', 12, 3));
+    assert.equal(chips(week)[0], 'プライオリティ|flat|↑ 増加傾向|7日で +3枚（今 12枚）'); assert.doesNotMatch(week, /計算を変えた/);
   }
 
   const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';
@@ -319,10 +372,6 @@ function latest(elements, id) {
   const spiked = await render([], spike);
   assert.equal((section(spiked, 'daily-movement').match(/<polygon/g) || []).length, 1);
   assert(latest(spiked, 'daily-movement').includes('上がった 60%'));
-
-  const deltas = withPremium.days.map(d => d.periods?.[0]?.raw?.premiumDeltaPp).filter(Number.isFinite);
-  assert.equal((section(premiumView, 'premium').match(/<circle /g) || []).length, deltas.length);
-  assert(latest(premiumView, 'premium').includes(pct(deltas.at(-1)).replace('%', 'pt')));
 
   // 移動した列、0枚の日、以前の履歴（プラン列なし）も表示できる。
   const plans = { columns: ['plan', 'cap'], days: [

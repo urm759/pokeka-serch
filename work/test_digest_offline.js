@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const pageUrl = 'https://example.test/pokeka-serch/digest.html';
 const dataUrl = new URL('./data/daily-digest.json', pageUrl).href;
-const syncUrl = new URL('./personal-sync.js?v=2', pageUrl).href;
+const syncUrl = new URL('./personal-sync.js?v=3', pageUrl).href;
+const oldSyncUrl = new URL('./personal-sync.js?v=2', pageUrl).href;
 const oldCard = {id:'pk-1', name:'保存済みカード', buy:15000, cap:10000};
 const expiryNote = 'PSA の納期・料金が変わりました（2026-12-07）：プライオリティ';
 const activeNote = 'PSA の納期・料金が変わりました（2026-12-08）：スタンダード';
@@ -108,6 +109,7 @@ async function run() {
   await legacy.put(pageUrl, new Response('previous HTML'));
   await legacy.put(dataUrl, Response.json(old,{headers:cachedAt}));
   await caches.open('other-service');
+  await (await caches.open('pokeka-digest-v3')).put(oldSyncUrl, new Response('previous sync script'));
   await workerEvent('install');
   await workerEvent('activate');
 
@@ -138,6 +140,7 @@ async function run() {
   offline = true;
   assert.deepEqual(await (await fetchDigest(dataUrl)).json(), latest, 'offline uses the most recently saved version');
   assert.equal(await (await fetchDigest(syncUrl)).text(), 'sync script', 'offline edits can be queued by the cached script');
+  assert.equal(await (await fetchDigest(oldSyncUrl)).text(), 'previous sync script', 'a cached page can still load its previous script URL');
   assert.equal(await (await workerEvent('fetch', {request:{url:pageUrl, method:'GET', mode:'navigate'}})).text(), 'current HTML');
   offline = false;
   storageUnavailable = true;

@@ -26,7 +26,16 @@
   // start day and (value, days) runs; (null, days) marks missing days. Decoding
   // rebuilds the same pairs, so every consumer still sees the original rows.
   const DAY_MS = 86400000;
-  const dayAt = (start, offset) => new Date(Date.parse(start + 'T00:00:00Z') + offset * DAY_MS).toISOString().slice(0, 10);
+  // Every card repeats the same dates, so the text of each day is made once.
+  const dayTexts = new Map(), dayStarts = new Map();
+  const dayAt = (start, offset) => {
+    let from = dayStarts.get(start);
+    if (from === undefined) dayStarts.set(start, from = Date.parse(start + 'T00:00:00Z'));
+    const at = from + offset * DAY_MS;
+    let text = dayTexts.get(at);
+    if (text === undefined) dayTexts.set(at, text = new Date(at).toISOString().slice(0, 10));
+    return text;
+  };
   function dateSeries(v) {
     if (!Array.isArray(v) || v.length < 2) return null;
     let previous = -1;

@@ -2349,6 +2349,10 @@ body[data-site-search="lookup"] .look-result-controls .look-view { display:none;
 body[data-site-search="lookup"] .look-result-controls { flex:0 0 auto; order:1; margin:0 0 8px; }
 body[data-site-search="lookup"] .load-more-wrap { order:3; padding:0; text-align:left; }
 body[data-site-search="lookup"] #resultProgress:empty { display:none; }
+.early-names { list-style:none; margin:0; padding:0; }
+.early-names li { padding:9px 11px; border-bottom:1px solid var(--line, rgba(128,128,128,.35)); overflow-wrap:anywhere; }
+.early-names small, .early-names span { color:var(--muted); font-size:12px; }
+.early-names span { display:block; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] > .row { grid-template-columns:minmax(0, 1fr); }
 body[data-site-search="lookup"] #grid > .row > .thumb { display:none; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] .headline { padding-inline-start:0; }

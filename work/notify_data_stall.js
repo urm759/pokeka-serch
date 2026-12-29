@@ -1,6 +1,7 @@
 // Owner 12-13: data updates stopped for ~10 hours before anyone noticed (the alert sat among old warnings in #211).
 // When no Priority or Daily run has succeeded on main for 6 hours, write one @urm759 comment in the digest
-// notification issue; write one more when updates resume. GitHub API only (no shop or source requests).
+// notification issue; write one more when updates resume. Also check the last published watchdog observation.
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
@@ -14,6 +15,7 @@ const WORKFLOWS = [
   { file: 'daily-fast-update.yml', label: 'Daily（毎日の更新）' },
 ];
 const MARK = /^<!-- data-stall: (.+) -->$/m;
+const MONITOR_MARK = /^<!-- monitor-stall: (.+) -->$/m;
 const HOUR = 3600000;
 
 function jst(iso) {
@@ -21,10 +23,10 @@ function jst(iso) {
   return t.slice(5, 10) + ' ' + t.slice(11, 16);
 }
 
-function previousState(comments) {
+function previousState(comments, pattern = MARK) {
   for (const comment of comments.slice().reverse()) {
     if (comment.user?.login !== 'github-actions[bot]') continue;
-    const marker = comment.body?.match(MARK);
+    const marker = comment.body?.match(pattern);
     if (!marker) continue;
     try {
       const state = JSON.parse(marker[1]);
@@ -62,6 +64,31 @@ function makeNotice(runs, comments = [], now = new Date()) {
   return null;
 }
 
+function makeMonitorNotice(observation, comments, now) {
+  const last = observation?.lastSuccessAt;
+  const time = Date.parse(last);
+  if (!Number.isFinite(time) || time > now.getTime()) return null;
+  const hours = (now.getTime() - time) / HOUR;
+  const previous = previousState(comments, MONITOR_MARK);
+  const mark = state => '\n\n<!-- monitor-stall: ' + JSON.stringify({ state, lastSuccess: last, at: now.toISOString() }) + ' -->';
+  if (hours > STALL_HOURS) {
+    if (previous?.state === 'stalled' && time <= Date.parse(previous.lastSuccess)) return null;
+    return '@urm759 ⚠ 見張りの観測が止まっています（最後に観測成功 ' + jst(last) + '・' + Math.floor(hours) + '時間前）' + mark('stalled');
+  }
+  if (previous?.state === 'stalled' && time > Date.parse(previous.lastSuccess)) {
+    return '@urm759 ✓ 見張りの観測が再開しました（' + jst(last) + ' に観測成功）' + mark('ok');
+  }
+  return null;
+}
+
+function readObservation() {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data/monitor-observation.json'), 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 function github() {
   const repo = 'repos/{owner}/{repo}';
   function api(endpoint, ...args) {
@@ -76,6 +103,7 @@ function github() {
   const list = endpoint => api(endpoint, '--paginate', '--slurp').flat();
   const pick = run => run && { at: run.updated_at || run.created_at, conclusion: run.conclusion, url: run.html_url };
   return {
+    observation: readObservation,
     runs: () => WORKFLOWS.map(({ file, label }) => ({
       label,
       lastSuccess: pick(api('actions/workflows/' + file + '/runs?branch=main&status=success&per_page=1').workflow_runs?.[0]),
@@ -94,14 +122,16 @@ function github() {
 function run(gh, now = new Date()) {
   const runs = gh.runs();
   const number = gh.findOpen();
-  const notice = makeNotice(runs, number ? gh.comments(number) : [], now);
-  if (!notice) return false;
-  gh.comment(number ?? gh.create(), notice);
+  const comments = number ? gh.comments(number) : [];
+  const notices = [makeNotice(runs, comments, now), makeMonitorNotice(gh.observation(), comments, now)].filter(Boolean);
+  if (!notices.length) return false;
+  const issue = number ?? gh.create();
+  for (const notice of notices) gh.comment(issue, notice);
   return true;
 }
 
 module.exports = { makeNotice, run, STALL_HOURS };
 
 if (require.main === module) {
-  console.log(run(github()) ? 'データ更新の停止・再開を通知しました' : '通知対象なし');
+  console.log(run(github()) ? 'データ更新・見張りの停止または再開を通知しました' : '通知対象なし');
 }

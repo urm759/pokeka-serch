@@ -48,12 +48,39 @@ const onlyReportedAlerts = jobs => jobs.length > 0 && jobs.every(job => {
   return job.conclusion === 'failure' && steps.length > 0 && steps.every(step => step.name === ALERT_STEP);
 });
 
-function watchdogIssues(runs, readJobs) {
+// GitHub ends a job that hits its timeout-minutes as "cancelled", the same word as a stop by hand. A cancelled
+// job that ran for its whole limit was cut off (12-29 catchup, 25 minutes), so it is told apart by its length.
+function jobLimits(workflow) {
+  const limits = {};
+  for (const block of workflow.replace(/\r\n/g, '\n').split(/\n  (?=[a-zA-Z_][\w-]*:\n)/).slice(1)) {
+    const minutes = block.match(/\n    timeout-minutes: (\d+)/);
+    if (minutes) limits[block.split(':')[0]] = Number(minutes[1]);
+  }
+  return limits;
+}
+const cutOffJobs = (jobs, limits) => jobs.filter(job => job.conclusion === 'cancelled'
+  && Date.parse(job.completed_at) - Date.parse(job.started_at) >= (limits[job.name] || Infinity) * 60000)
+  .map(job => job.name).sort();
+
+const STOPS_READ = 5;
+function watchdogIssues(runs, readJobs, limits = {}) {
   const failed = conclusion => ['failure', 'timed_out'].includes(conclusion);
-  const latest = runs.filter(r => Number.isSafeInteger(r.id) && r.head_branch === 'main'
-      && ['schedule', 'workflow_run', 'workflow_dispatch'].includes(r.event)
-      && r.status === 'completed' && r.conclusion !== 'cancelled')
-    .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+  const completed = runs.filter(r => Number.isSafeInteger(r.id) && r.head_branch === 'main'
+      && ['schedule', 'workflow_run', 'workflow_dispatch'].includes(r.event) && r.status === 'completed')
+    .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt);
+  // Every stop since the last finished run is looked at: a short stop by hand right after must not hide a cut-off.
+  const stops = Object.keys(limits).length ? completed.slice(0, completed.findIndex(r => r.conclusion !== 'cancelled') >>> 0).slice(0, STOPS_READ) : [];
+  for (const stop of stops) {
+    let names = [];
+    try { names = cutOffJobs(readJobs(stop.id), limits); }
+    catch (error) { console.log(`::warning::cancelled watchdog jobs not read: ${String(error.message).slice(0, 200)}`); }
+    if (names.length) return [{
+      key: `watchdog:time-limit:${names.map(encodeURIComponent).join(',')}`,
+      reason: `Data Update Health Watchdog が時間の上限で打ち切られました。対象は ${names.map(name => `${name}（${limits[name]}分）`).join('、')} です。`,
+      url: stop.html_url,
+    }];
+  }
+  const latest = completed.find(r => r.conclusion !== 'cancelled');
   if (!latest || !failed(latest.conclusion)) return [];
 
   let names = [];
@@ -86,7 +113,8 @@ function run({ root = ROOT, exec = spawnSync, dryRun = process.argv.includes('--
     // issue already carries and still deliver the other alerts (11-30: an oversized run list stopped them all).
     try {
       extra.push(...watchdogIssues(completedRuns('watch-data-health.yml', 30),
-        id => actions(`runs/${id}/jobs?per_page=100`).jobs));
+        id => actions(`runs/${id}/jobs?per_page=100`).jobs,
+        jobLimits(fs.readFileSync(path.join(ROOT, '.github/workflows/watch-data-health.yml'), 'utf8'))));
     } catch (error) {
       console.log(`::warning::watchdog run check skipped: ${String(error.message).slice(0, 300)}`);
       const openKeys = String(listed[0]?.body || '').match(MARK)?.[1]?.split('|') || [];
@@ -109,7 +137,7 @@ function run({ root = ROOT, exec = spawnSync, dryRun = process.argv.includes('--
   return step;
 }
 
-module.exports = { plan, run, pagesIssues, watchdogIssues, LABEL, TITLE };
+module.exports = { plan, run, pagesIssues, watchdogIssues, jobLimits, LABEL, TITLE };
 if (require.main === module) {
   const withPages = process.argv.includes('--with-pages');
   try { run({withPages}); } catch (error) {

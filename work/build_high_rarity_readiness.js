@@ -87,8 +87,8 @@ function build(root=ROOT) {
     else result.requiredAvailability.identityOrUrlReview++;
   }
   result.availabilityNote='件数はカード×必須項目で重複あり。公開一括取得へ接続しても、取得元に値が存在する保証はない。未取得をデータなしへ変換しない。PC経路は認証・稼働の確認が必要。';
-  const routes={};
-  for(const id of result.srFamily.ids) for(const r of require('./completion_routes').routes(queue.cards?.[id]||{})) {
+  const routes={},completionRoutes=require('./completion_routes'),permissions=completionRoutes.savedPermissions();
+  for(const id of result.srFamily.ids) for(const r of completionRoutes.routes(queue.cards?.[id]||{},permissions)) {
     const key=r.source+':'+r.mode;routes[key]=(routes[key]||0)+1;
   }
   result.routes=routes;result.sourceAt=source.updatedAt;result.generatedAt=new Date().toISOString();

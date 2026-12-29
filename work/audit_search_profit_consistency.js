@@ -10,7 +10,7 @@ function inputs() {
   for (const match of html.matchAll(/<input\b([^>]*)>|<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
     const tag = match[1] || match[2], id = attr(tag, 'id'); if (!id) continue;
     const options = [...(match[3] || '').matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g)];
-    const selected = options.find(m => /\bselected\b/.test(m[1])) || options[0];
+    const selected = options.find(m => /(?:^|\s)selected\b/.test(m[1])) || options[0]; // not value="selected"
     map.set(id, {value:match[1] != null ? attr(tag, 'value') || '' : attr(selected?.[1] || '', 'value') || '',
       checked:/\bchecked\b/.test(tag), classList:{toggle(){}}, textContent:'',innerHTML:'',dataset:{}});
   }

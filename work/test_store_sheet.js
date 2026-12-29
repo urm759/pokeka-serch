@@ -267,7 +267,7 @@ assert.match(builder, /store sheet not built/, 'a failure must not stop the dail
   const [pricedVisible, pricedDetails] = pricedHtml.split('<details class="sheet-facts">');
   assert.equal((pricedVisible.match(/class="check-toggle"/g)||[]).length, 1);
   assert.match(pricedVisible, /プライオリティ<\/strong>.*¥39,000<\/strong><\/span> .*¥7,800<\/b><\/span><\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2 <span class="need-off">あと16%引きで届く<\/span><\/div>/);
-  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now">今の最安 ¥46,000 晴れる屋2（通販の上限 ¥35,500 超え）<\/div>/);
+  assert.match(pricedVisible, /バリュー<\/strong>.*¥46,000<\/strong><\/span> .*¥12,000<\/b>.*<\/div><div class="sheet-lines sheet-now sheet-over-line">今の最安 ¥46,000 晴れる屋2（ライン以下・通販で買うなら ¥35,500 まで）<\/div>/);
   assert.doesNotMatch(pricedVisible, /¥2,000|25\.0%|¥3,000|26\.0%|で買うと/);
   assert.match(pricedDetails, /今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥3,000<\/b>（期待利益率 <b>26\.0%<\/b>）/);
   assert.match(pricedDetails, /^<summary>.*<\/summary>.*プライオリティ.*今の最安 ¥46,000 晴れる屋2 で買うと .*期待利益 <b>¥2,000<\/b>（期待利益率 <b>25\.0%<\/b>）/);
@@ -336,7 +336,14 @@ function checkPublishedSheet({storeSheet, profiles}) {
   const items = new Map(Array.from(rendered.split('<div id="storeSheetLeft"')[0].matchAll(/<li id="sheet-([^"]+)"[\s\S]*?<\/li>/g),
     match => [match[1], match[0]]));
   const yen = value => Number.isFinite(value) ? '¥' + Math.round(value).toLocaleString('ja-JP') : '—';
-  assert.equal(items.size, storeSheet.rows.length);
+  // From 9:00 to 20:00 a card that left the table during the day keeps its morning place (first seen 12-29). It says
+  // "do not buy", or, when only today's online price took it off, it is the row that is still good at the line in a shop.
+  const gone = [...items].filter(([id]) => !storeSheet.rows.some(row => row.id === id));
+  for (const [id, item] of gone) {
+    assert.ok(storeSheet.hold?.cards.some(card => card.id === id), id+' was on the morning table');
+    assert.ok(item.includes('途中で対象外になった・買わない') || item.includes('data-card-list="store-left"') && storeSheet.left?.some(card => card.id === id), id+' says why it stays');
+  }
+  assert.equal(items.size, storeSheet.rows.length + gone.length);
   for (const row of storeSheet.rows) {
     const item = items.get(row.id);
     assert.ok(item, row.id);

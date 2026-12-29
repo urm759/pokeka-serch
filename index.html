@@ -14,7 +14,7 @@
 #market-source-note{margin:0 0 6px;color:var(--muted);font-size:12px}
   </style>
   <link rel="icon" href="./assets/site-mark.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css?v=20261228-field3" integrity="sha384-KB+9ry5YKN1vY2DxsUW4rFTNGmOoKV+y3j5w3c3R2BPWWuTMs1w0eEtW4sOc9Ld9" />
+  <link rel="stylesheet" href="./styles.css?v=20261229-early-names" integrity="sha384-3HQOOarR457V1B+85SCjspWQj+v2LCiN3X5GjRf8AuHItgz/It8lOTY0pAH+fg4m" />
 </head>
 <body data-look-theme="dark" data-site-search="lookup">
   <main class="shell">
@@ -693,7 +693,7 @@
           <label class="control">
             <span>同時提出予定枚数</span>
             <input id="submissionCountInput" type="number" min="1" step="1" value="10" />
-            <small class="control-help">今回まとめてPSAへ出す予定枚数。返却時に必要な鑑定費の計算に使います。</small>
+            <small class="control-help">1回の申込で出す枚数。申込ごとの手数料をこの枚数で割って鑑定費に足し、返却時に必要な鑑定費の計算にも使います。</small>
           </label>
           <label class="control">
             <span>返却時の鑑定費予備資金</span>
@@ -1065,17 +1065,19 @@
     </section>
   </main>
 
+  <!-- The first view (names and lines) runs before the calculation is read. -->
+  <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
+  <script src="./catalog-index-adapter.js?v=20260927-v1"></script>
+  <script src="./quick-look.js?v=1"></script>
   <script src="./decision-model.js?v=20261223-recent-rate" integrity="sha384-X5tpSRw4Z0fckkmTelpqGWTsTQJ3OczZkTOVvtqApJXhKV8v6Q9mU0xnJFgvKuPZ"></script>
   <script src="./price-integrity.js?v=20261018-observation75-v1"></script>
   <script src="./grade-calibration.js?v=20260924-v1"></script>
-  <script src="./search-index-model.js?v=20261015-trade-demand-v2"></script>
   <script src="./backtest-model.js?v=20260901-backtest-v2"></script>
   <script src="./market-analysis.js?v=20261123-absence-note"></script>
   <script src="./snkr-raw-flip-model.js?v=20260920-raw-flip-v1"></script>
   <script src="./raw-psa9-gap-model.js?v=20260929-trial-v2"></script>
   <script src="./purchase-ratio-model.js?v=20261214-psa9-cap" integrity="sha384-+gs4VspecbTMDNi31UxrH9x7M7yQLDV3RmPEizEiuy6OZ86dYs6hxaaYiKAPYFtp"></script>
   <script src="./candidate-visibility.js?v=20260927-v1"></script>
-  <script src="./catalog-index-adapter.js?v=20260927-v1"></script>
   <script src="./limit-display-model.js?v=20261101-guide80-stock" integrity="sha384-8Dj6kDpEE3qaB2GDuQxLasEtKnLuSX6XyReYUMyFlxwX5pxAKUg2ywbaygvn2vJ6"></script>
   <script src="./return-horizon-model.js?v=20261222-psa-plan-source" integrity="sha384-5VRJjhMuIkS28WinDmSR3jc07aeFJYvyAoEktd3jsKKwNUEyD5O/zagjQPhZfcYJ"></script>
   <script src="./floor-learning-model.js?v=1" integrity="sha384-64ZAKvUNJYori768nTy37ld5DOO71AVQk1s2vtNqJ/lie7xzbMLPJBFP210ymhkg"></script>
@@ -1085,7 +1087,7 @@
   <script src="./update-health-model.js?v=20261221-source-freeze"></script>
   <script src="./update-health-banner.js?v=20261221-source-freeze"></script>
   <script src="./current-market-model.js?v=20261214-psa9-cap" integrity="sha384-4n568To+yehhew+URgpdhkV4NsnmXGIf/BrGUYqZ6hBCiZh8GHlg0iq6eHKhsRhg"></script>
-  <script src="./ui-data-codec.js?v=20261224-daily-rows"></script>
+  <script src="./ui-data-codec.js?v=20261229-day-memo"></script>
   <script src="./psa-plan-model.js?v=20261222-psa-plan-source" integrity="sha384-RCYI5Cs86KZDntCP7lqYKEcMKTsin6HUfHCdVEet7nNDdYMFNck/XZ+9eKmnvzvm"></script>
   <script src="./keyed-card-renderer.js?v=20261102-identity-reuse"></script>
   <a class="return-to-filters" href="#searchSettingsDisclosure">検索条件へ</a>
@@ -1093,11 +1095,11 @@
   <script src="./exploration-metrics.js?v=20261223-settings-pass" integrity="sha384-vikaPHbUAR6Wjwol+SEk56dL2FADJjdEqFidUtfGyITOR0riZ2zq2c/UFggrTuMQ"></script>
   <script src="./search-controls.js?v=20261203-drop-guard-recovery" integrity="sha384-TWCLHxULnEX8olArrzlxEP6AF/OOfhinjxIgkiDlPjBLkP0115hjvxJgI24peto1"></script>
   <script src="./settings-disclosure.js?v=20261011-disclosure-v1"></script>
-  <script src="./gemrate-pop-model.js?v=20261225-pop-span" integrity="sha384-dSRkT7WBGWZOqo4ZGpLKHdBxZ2W+x4iAZJ8KhREYt7nRQKe5VZlQgo6M+6h7zwC6"></script>
+  <script src="./gemrate-pop-model.js?v=20261229-day-memo" integrity="sha384-GcwjSX7WTlnR2bGvWy+FEdpnSckfrmlkzbw8KVXoYlq0WWdjH405sHmYEiCSewTD"></script>
   <script src="./challenge-tier-model.js?v=20261222-psa-plan-source" integrity="sha384-2qgThd880VKJhmPzmROz7tDidI4sZE4ySeQ3morOtwDN3onZ9mfvOiXkkDiQlG1v"></script>
   <script src="./drop-guard-recovery.js?v=20261203-drop-guard-recovery" integrity="sha384-joFPNdRU6ZD7aX2BfTUbq5M8vKIEVnNTNt9/FmSmtcrN2YoJN58/6RmTv6G5nXeK"></script>
-  <script src="./personal-sync.js?v=2"></script>
+  <script src="./personal-sync.js?v=3"></script>
   <script src="./sheet-limits-model.js?v=20261223-line-guard" integrity="sha384-WFJl4pd4yOgynt43iBNOwOYaQdQBW2Y7+U8ojbN2EyQBXalcy39W77uige4MnGuc"></script>
-  <script src="./app.js?v=20261228-buyref2" integrity="sha384-hqAt2+jfsit8Z3jQMPTfBDymYOz+H8DKDJyTK03ITXjeclrUqTxx6pz13W7sKrna"></script>
+  <script src="./app.js?v=20261230-buyback-note" integrity="sha384-hqBwA4mJht3Ezd1l+FCXmXBZ+sZpoWGFQ1uf1/K60nzNAZ5Loc3sxVr6PVzT3dzW"></script>
 </body>
 </html>

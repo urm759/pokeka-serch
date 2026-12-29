@@ -22,6 +22,8 @@ const {state, candidateSearchResults, candidateBoundaryBounds} = vm.runInNewCont
     explorationMetrics,
     decisionModel,
     cardSearchExclusions: card => card.profit >= 5000 ? [] : card.reasons || ['利益条件'],
+    withSettingsPass: run => run(),
+    passesCardSearch: card => card.profit >= 5000,
     computeCardSearchExclusions: (card, options, bounds) => card.profit >= bounds.minExpectedProfitFilter ? [] : ['利益条件'],
     buildShareUrl: () => new URL('https://example.invalid/?preset=specified&sort=profit&candidateBoundary=1'),
     localStorage:{getItem:()=>null,setItem(){}},

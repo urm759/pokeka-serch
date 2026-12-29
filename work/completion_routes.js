@@ -24,12 +24,13 @@ function itemState(detail, key) {
   return Array.isArray(value) ? { status: value[0], lastAttemptAt: value[1], lastSuccessAt: value[2], retryCount: value[3], reason: value[4], nextRetryAt: value[5] } : { status: value };
 }
 function needs(detail, key) { return itemState(detail, key).status !== "取得済み"; }
-function routes(detail, permissions) {
-  if (!permissions) {
-    const root = require('node:path').join(__dirname, '..');
-    permissions = { psaAllowed: require('./psa_access_policy').decision(require('./psa_access_policy').read(root)).allowed,
-      overseasAllowed: require('./overseas_access_policy').allowed(root), overseasCancelled:require('./overseas_access_policy').cancelled(root) };
-  }
+// Reads the permission records. Loops over many cards read them once and pass the result to routes().
+function savedPermissions() {
+  const root = require('node:path').join(__dirname, '..');
+  return { psaAllowed: require('./psa_access_policy').decision(require('./psa_access_policy').read(root)).allowed,
+    overseasAllowed: require('./overseas_access_policy').allowed(root), overseasCancelled:require('./overseas_access_policy').cancelled(root) };
+}
+function routes(detail, permissions = savedPermissions()) {
   return Object.keys(ROUTES).filter((key) => needs(detail, key)
     && !(permissions.overseasCancelled&&['pokedata','pokedataAuthenticated'].includes(ROUTES[key][0]))).map((key) => {
     const [source, mode, reason] = ROUTES[key], state = itemState(detail, key);
@@ -65,4 +66,4 @@ function failureState(old = {}, record, now = Date.now()) {
     nextRetryAt: success ? new Date(now + 2 * 86400000).toISOString() : retry.nextRetryAt,
     resumeCondition: success ? null : retry.resumeCondition };
 }
-module.exports = { REQUIRED, ROUTES, itemState, needs, routes, failureState };
+module.exports = { REQUIRED, ROUTES, itemState, needs, savedPermissions, routes, failureState };

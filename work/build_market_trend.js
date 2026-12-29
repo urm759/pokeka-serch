@@ -217,6 +217,37 @@ function buybackDays(input, through) {
   return days;
 }
 
+// Owner 12-29 「買取倍率も大切」: the best shop offer against that day's PSA10 price, middle of the cards that really
+// trade (same cards as the headline). Shops come and go; on 10-14〜12-29 fixing the shops moved it by 2 points or less.
+// A shop not read yet today keeps its latest list of the last three days, the same limit as the buyback on the cards.
+const RATIO_MIN_CARDS = 100;
+function recentQuotes(days, date) {
+  const seen = new Set(), quotes = new Map();
+  for (const back of [0, -1, -2]) {
+    const day = days.get(shift(date, back)) || [], shops = new Set();
+    for (const [key, offer] of day) {
+      const shop = key.split('|')[0];
+      if (seen.has(shop)) continue;
+      shops.add(shop);
+      quotes.set(key, offer);
+    }
+    for (const shop of shops) seen.add(shop);
+  }
+  return quotes;
+}
+function buybackRatio(quotes, prices) {
+  const best = new Map(), ratios = [];
+  for (const [key, offer] of quotes || []) {
+    const id = key.split('|')[1];
+    best.set(id, Math.max(best.get(id) || 0, offer));
+  }
+  for (const [id, offer] of best) {
+    const now = prices?.get(id);
+    if (now?.price >= TRADED.minPrice && now.trades30 >= TRADED.minTrades30) ratios.push(offer * 100 / now.price);
+  }
+  return ratios.length < RATIO_MIN_CARDS ? null : { pct: round(median(ratios)), cards: ratios.length };
+}
+
 function buybackTrend(days, dates, date) {
   const asOf = dates.findLast(value => value <= date);
   if (!asOf) return null;
@@ -238,7 +269,15 @@ function candidateStates(previous, current) {
   return [...states.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function candidateTrend(date, saved, states, archived) {
+// The owner's searches count the grading fee with a number of cards per submission. Changing that number moves the candidates by
+// itself (12-29: 10 -> 3 and 6), so every day keeps its number and days with different ones are not compared.
+const BATCH_CHANGED = '2026-12-29', BATCH_BEFORE = 10;
+function ownBatches(root) {
+  const batch = row => Number(new URL(row.url).searchParams.get('batch'));
+  return Object.fromEntries((read(root, 'work/digest-user-profiles.json') || []).filter(row => row.url && batch(row) > 0).map(row => [row.id, batch(row)]));
+}
+
+function candidateTrend(date, saved, states, archived, batches = () => ({})) {
   const compareDate = shift(date, -7);
   const current = states.get(date), before = states.get(compareDate);
   const general = saved.get(date), prior = saved.get(compareDate);
@@ -252,10 +291,12 @@ function candidateTrend(date, saved, states, archived) {
     compareDate,
     profiles: Object.fromEntries(Object.entries(PROFILE_LABELS).map(([id, label]) => {
       const ids = current?.ids[id], previous = before?.ids[id], old = archived?.profiles?.[id];
-      const value = ids && previous ? change(ids, previous)
+      const batch = batches(date)[id], recounted = ids && previous && batch !== batches(compareDate)[id];
+      const value = recounted ? { count: ids.length, delta: null, gained: null, lost: null, recounted: true }
+        : ids && previous ? change(ids, previous)
         : ids && ids.length !== old?.count ? { count: ids.length, delta: null, gained: null, lost: null }
         : old || { count: null, delta: null, gained: null, lost: null };
-      return [id, { label, ...value }];
+      return [id, { label, ...value, ...(batch && { batch }) }];
     })),
     general: compatible ? change(general.ids, prior.ids)
       : general && (prior || general.ids.length !== archived?.general?.count) ? { count: general.ids.length, delta: null, gained: null, lost: null }
@@ -449,6 +490,8 @@ function build(root = ROOT, now = Date.now(), profileStates) {
   }]));
   const states = new Map((profileStates || read(root, 'data/daily-digest.json')?.marketCandidateHistory || []).map(row => [row.date, row]));
   const days = [], byReportDate = new Map(), markets = new Map();
+  const usual = ownBatches(root), batches = day => Object.fromEntries(Object.entries(usual).map(([id, now]) => [id, day === date ? now
+    : past.get(day)?.candidates?.profiles?.[id]?.batch ?? (day < BATCH_CHANGED ? BATCH_BEFORE : now)]));
   const levels = {};
   for (let day = archived?.days?.[0]?.date < start ? archived.days[0].date : start; day <= date; day = shift(day, 1)) {
     const old = past.get(day), asOf = dates.findLast(value => value <= day);
@@ -492,14 +535,16 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
       (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
     const latestBuyback = buybackTrend(buybacks, buybackDates, day);
+    const ratio = latestBuyback?.asOf === day ? buybackRatio(recentQuotes(buybacks, day), byDate.get(day)) : null;
     const pace = day === date ? gradingPace(root, now) : old?.grading ?? null;
     const gemRead = pace && gemRateRead(pace);
     const midWords = pace && midRead(pace);
     const grading = pace && { ...pace, read: gradingRead(pace, markets.get(asOf).phase?.key), ...(gemRead && { gemRead }), ...(midWords && { midRead: midWords }) };
     const report = {
       date: day, ...markets.get(asOf), stale: asOf !== day, index: index || priceIndex(levels, null),
-      candidates: candidateTrend(day, candidates, states, old?.candidates),
+      candidates: candidateTrend(day, candidates, states, old?.candidates, batches),
       buyback: latestBuyback?.compareDate || !old?.buyback ? latestBuyback : old.buyback,
+      ...(ratio && { buybackRatio: ratio }),
       ...(next && { nextRelease: { date: next, daysAway: (Date.parse(next) - Date.parse(day)) / DAY } }),
       ...(grading && { grading }),
     };
@@ -536,4 +581,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };
+module.exports = { build, candidateTrend, buybackRatio, recentQuotes, candidateStates, listingDays, marketDays, TRADED, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };

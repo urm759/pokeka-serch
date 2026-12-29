@@ -98,6 +98,9 @@ test('names match the real screens, and the page stays private and local', () =>
     assert(app.includes(`["${name}", `), name + ' is still the card search label');
     assert(terms.includes(name), name + ' is explained');
   }
+  assert.match(page, /<dt>早見表の分け方<\/dt><dd>.*?通販で今買える.*?ライン以下.*?✓の枚数/);
+  assert.match(page, /<dt>通販の上限<\/dt><dd>.*?上限がない.*?緑の✓/);
+  assert.doesNotMatch(page, /通販の上限 超え/);
   for (const name of ['ギリギリライン', '今の最安', '通販の上限', '期待利益', '資金効率']) assert(digest.includes(name) && page.includes(name), name);
   for (const name of ['局面', '値動き', '在庫が売り切れるまでの日数', '買取の値動き', 'マイ条件の候補数', '鑑定の推移']) assert(market.includes(name) && page.includes(name), name);
   for (const id of [...page.matchAll(/href="#([^"]+)"/g)].map(m => m[1])) assert(page.includes(`id="${id}"`), id);

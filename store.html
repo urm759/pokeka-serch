@@ -91,7 +91,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
 <p id="status" class="note" role="status">読み込み中…</p>
 <section id="history" hidden><details><summary>これまでの記録 <span id="history-count"></span></summary><ul id="history-list"></ul></details></section>
 </main>
-<script src="./personal-sync.js?v=2"></script>
+<script src="./personal-sync.js?v=3"></script>
 <script>
 (function(){
   'use strict';
@@ -113,7 +113,8 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var yen=function(v){return (v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');};
   var today=function(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);};
-  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='',lists=parse(LISTS,{}),pastDay=null,paintedDay=null;
+  var calculationAt;
+  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='',lists=parse(LISTS,{}),pastDay=null,paintedDay=null,paintedToday=null,pendingPrice=false,openingSale=false;
 
   function parse(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch(e){return fallback;}}
   function read(){var saved=parse(STORAGE,{});return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
@@ -138,8 +139,11 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   }
   function split(key){var p=key.split('|');return {day:p[0],shop:p[1],id:p[2]};}
   // Owner 12-28「次の日に前日のを入力したい場合とか修正したいときは？」: the day being filled in, today unless another one is picked.
-  function openDay(){return pastDay&&pastDay<today()?pastDay:today();}
-  function isPast(){return openDay()!==today();}
+  function selectedDay(now){return pastDay&&pastDay<now?pastDay:now;}
+  // All edits and their follow-up writes belong to the visit painted on screen.
+  function openDay(){return paintedDay||selectedDay(today());}
+  function isPast(){return openDay()!==(paintedToday||today());}
+  function dayChanged(){return shop&&paintedDay&&paintedDay!==selectedDay(today());}
   function dayText(day){return Number(day.slice(5,7))+'/'+Number(day.slice(8,10));}
   function visit(){return openDay()+'|'+shop;}
   function keyOf(id){return visit()+'|'+id;}
@@ -177,7 +181,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       var asked=x.storeOnly&&!x.storeOnly.soldOut?x.storeOnly.price:null,online=x.shopNow?.price??asked??x.buy;
       var plans=(x.plans||[]).filter(function(p){return p.limits?.stress>0&&Number.isFinite(p.stressProfit);}).map(function(p){
         return {plan:p.plan,label:p.label,line:p.limits.stress,profit:p.stressProfit,annual:p.stressAnnual,minimum:p.minimumBuy};});
-      return {id:x.id,name:x.name,img:x.img,psa10:x.psa10,online:online>0?online:null,plans:plans,risky:!!x.risks?.length,
+      return {id:x.id,name:x.name,img:x.img,psa10:x.psa10,online:online>0?online:null,plans:plans,risky:!!x.risks?.length,passed:!!x.risks?.includes('サイト判定は見送り'),
         group:x.buyNow?'now':!(online>0)?'none':plans.every(function(p){return online>p.line;})?'shop':'now'};
     }),seen=new Set(list.map(function(x){return x.id;}));
     (sheet?.left||[]).forEach(function(x){
@@ -235,14 +239,15 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     return plans.sort(function(a,b){return Number(b.within)-Number(a.within)||(a.within?(b.annual??b.profit)-(a.annual??a.profit):b.line-a.line);})[0];
   }
   function resultHtml(x,record){
-    if(!record)return '';
+    var gone=x.gone&&!isPast(),notice=gone?'<div><b class="over">今は対象外（買わない）</b></div>':x.passed&&!isPast()?'<div><b class="over">今は見送りの判定（買う前に日報で確認）</b></div>':'';
+    if(!record)return notice;
     // Filled in by itself it only lights the button: another line of text would move the rows under the owner's finger.
-    if(record.none)return record.auto?'':'この店には なかった';
-    var list=filled(record);
-    return list.map(function(k){
-      var price=k.price,p=x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
+    if(record.none)return notice+(record.auto?'':'この店には なかった');
+    var list=filled(record),stale=staleCalculation(Date.now()-calculationAt);
+    return notice+list.map(function(k){
+      var price=k.price,p=!gone&&x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
       if(p){
-        state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':'<b class="within">'+label+'✓ ライン以下</b>':
+        state=p.within?p.minimum>1&&price<p.minimum?'<b class="over">'+label+'下限 '+yen(p.minimum)+' 未満・安い理由を確認</b>':(stale?'<b>'+label+'ライン以下（古い計算・要確認）</b>':x.passed&&!isPast()?'<b>'+label+'ライン以下・ただし見送りの判定</b>':'<b class="within">'+label+'✓ ライン以下</b>'):
           '<b class="over">'+label+'あと'+Math.ceil((1-p.line/price)*100)+'%引き</b>';
         text=p.profit==null?'':'<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'期待利益 <b'+(p.profit<0?' class="loss"':'')+'>'+yen(p.profit)+'</b></span>'+
           (Number.isFinite(p.annual)?'・<span>資金効率 <b'+(p.annual<0?' class="loss"':'')+'>年'+Math.round(p.annual)+'%</b></span>':'')+
@@ -260,7 +265,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     return '<li data-id="'+esc(x.id)+'">'+(/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img||'')?'<img src="'+esc(x.img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
       '<div class="body"><div class="name">'+name+'</div><div class="facts">'+
       x.plans.map(function(p){return '<span>'+(x.plans.length>1?esc(p.label)+' ':'')+'ライン <strong>'+yen(p.line)+'</strong></span>';}).join('・')+
-      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+(x.gone&&!isPast()?'<br><b class="over">今は早見表から外れています（ラインは外れる前）</b>':'')+'</div><div class="entry">'+
+      (x.online?'・<span>通販 '+yen(x.online)+'</span>':'')+'</div><div class="entry">'+
       (record?.sales?.length?copies(record):copies({...record,sales:[{}]})).filter(function(k,i){return i<2||k.price>0;}).map(function(k){return fieldHtml(names(x.name),k);}).join('')+
       '<button type="button" data-act="more"'+(record?.sales?.some(function(s){return s.price>0;})?'':' hidden')+'>＋特価品</button>'+
       '<button type="button" data-act="none" aria-pressed="'+!!record?.none+'"'+(filled(record).length?' hidden':'')+'>なかった</button></div>'+
@@ -306,7 +311,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       '<b>✓ '+esc(lastSaved||'保存ずみ')+'</b>・<span>'+(past?'':'今日 ')+'値段 '+(here.length-none)+'枚</span>・<span>なかった '+none+'枚</span>・<span>'+(status==='synced'?'共有ずみ':status==='disconnected'?'この端末だけ（共有は日報の「共有」から）':'共有待ち（つながると自動で送る）')+'</span>');
   }
   function paintDays(){
-    var now=today(),before=new Date(Date.parse(now)-DAY).toISOString().slice(0,10),day=openDay(),other=day!==now&&day!==before,input=byId('day-other');
+    var now=paintedToday,before=new Date(Date.parse(now)-DAY).toISOString().slice(0,10),day=openDay(),other=day!==now&&day!==before,input=byId('day-other');
     var button=function(value,text,on){return '<button type="button" data-day="'+value+'" aria-pressed="'+on+'">'+text+'</button>';};
     byId('days').innerHTML=button(now,'今日 '+dayText(now),day===now)+button(before,'昨日 '+dayText(before),day===before)+button('other',other?dayText(day):'ほかの日',other);
     input.max=now;if(other){input.hidden=false;input.value=day;}else{input.hidden=true;input.value='';}
@@ -315,12 +320,14 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       'この日にこの端末で出した一覧がないので、「なかった」は自動では入りません'+(list?'。ラインは今日の計算です':'');
   }
   function paintCards(){
+    paintedToday=today();paintedDay=shop?selectedDay(paintedToday):null;
+    paintCalculationStatus();
     // The list of today is on the screen even before, or without, the newest digest.
     var ready=shop&&(cards.length||lists[visit()]);
     byId('entry').hidden=!ready;
     if(!ready)return;
     byId('cards').innerHTML=chosen().map(cardHtml).join('');
-    paintedDay=openDay();saveNow();paintDays();paintSaved();
+    saveNow();paintDays();paintSaved();
   }
   function middle(list){var s=list.slice().sort(function(a,b){return a-b;}),n=s.length;return n?(s[(n-1)>>1]+s[n>>1])/2:null;}
   function paintHistory(){
@@ -374,6 +381,18 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   function write(){
     try{localStorage.setItem(STORAGE,JSON.stringify(records));return true;}catch(e){return false;}
   }
+  function sharePrices(){
+    pendingPrice=false;
+    globalThis.PokekaSync?.changed(STORAGE);
+  }
+  function settlePrices(){
+    records=read();
+    if(fillMissing()&&write()){
+      pendingPrice=true;
+      paintSaved();paintHistory();Array.from(byId('cards').children).forEach(paintNone);
+    }
+    if(pendingPrice)sharePrices();
+  }
   function store(id,change,settled){
     var x=cardOf(id);
     records=read();
@@ -381,11 +400,12 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     if(settled&&fillMissing())Array.from(byId('cards').children).forEach(paintNone);
     var ok=write();
     lastSaved=ok?names(x.name)+(change?' を保存':' を取り消し'):'';
-    if(settled)globalThis.PokekaSync?.changed(STORAGE);
+    if(ok){if(settled)sharePrices();else pendingPrice=true;}
     paintSaved();paintHistory();
     if(!ok)byId('saved').innerHTML='<b class="failed">この端末に保存できませんでした。空き容量やプライベートモードを確かめてください</b>';
   }
   function repaintRow(li,id){
+    paintCalculationStatus();
     var record=records[keyOf(id)],x=cardOf(id);
     // Leaving a price field for 買った repaints the row first: the same text keeps the button, or the tap would be lost.
     var result=li.querySelector('.result'),html=resultHtml(x,record);if(result.shown!==html){result.innerHTML=html;result.shown=html;}
@@ -401,22 +421,36 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       var change=withCopy(record,slot,{price:null,bought:false});
       store(id,filled({...record,...change}).length?change:null,settled);
     }
+    else if(settled&&pendingPrice)settlePrices();
     if(settled)input.value=good?price.toLocaleString('ja-JP'):'';
     repaintRow(li,id);
   }
+  function cardSearchKey(s){return plain(s).replace(/[‐‑–—]/g,'');}
   function searchCards(){
-    var q=plain(byId('search').value),shown=new Set(Array.from(byId('cards').children,function(li){return li.dataset.id;}));
-    var hits=q?cards.filter(function(x){return !shown.has(x.id)&&plain(x.name).indexOf(q)>=0;}).slice(0,6):[];
+    var value=byId('search').value,q=cardSearchKey(value),shown=new Set(Array.from(byId('cards').children,function(li){return li.dataset.id;}));
+    var hits=[],extraHits=[];
+    if(q){
+      var original=plain(value),words=value.trim().split(/\s+/).map(cardSearchKey).filter(Boolean);
+      cards.forEach(function(x){
+        if(shown.has(x.id))return;
+        if(plain(x.name).includes(original)){hits.push(x);return;}
+        var name=cardSearchKey(x.name);
+        if(name.includes(q)||words.length>1&&words.every(function(word){return name.includes(word);}))extraHits.push(x);
+      });
+    }
+    hits=hits.concat(extraHits).slice(0,6);
     byId('found').innerHTML=hits.map(function(x){return '<button type="button" data-add="'+esc(x.id)+'">＋ '+esc(names(x.name))+'</button>';}).join('')||
       (q?'<p class="note">今日の早見表にはありません（上に出ているカードは除く）</p>':'');
   }
   function choose(name){
+    if(pendingPrice)settlePrices();
     shop=shopText(name)||null;lastSaved='';choosing=false;removing=false;extra=[];byId('more').hidden=true;byId('shop-name').value='';byId('search').value='';byId('found').innerHTML='';
     paintShops();paintCards();
   }
 
   function chooseDay(day){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today())return;
+    if(pendingPrice)settlePrices();
     pastDay=day===today()?null:day;lastSaved='';extra=[];byId('search').value='';byId('found').innerHTML='';
     paintCards();
   }
@@ -440,11 +474,15 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     var button=e.target.closest('button[data-visit]');if(!button)return;
     var to=split(button.dataset.visit);pastDay=to.day===today()?null:to.day;choose(to.shop);byId('entry').scrollIntoView?.();
   });
+  function rollDay(){
+    if(!dayChanged())return;
+    if(pendingPrice)settlePrices();
+    shop=null;lastSaved='';extra=[];paintShops();paintCards();load();
+  }
   document.addEventListener('visibilitychange',function(){
-    // Put away with the last price still in its field: the rest is filled in now, there may be no later.
-    if(document.visibilityState==='hidden'){records=read();if(fillMissing()&&write()){globalThis.PokekaSync?.changed(STORAGE);paintSaved();paintHistory();Array.from(byId('cards').children).forEach(paintNone);}return;}
-    // Left open overnight: yesterday's shop and list must not take today's prices.
-    if(shop&&paintedDay&&paintedDay!==openDay()){shop=null;lastSaved='';extra=[];paintShops();paintCards();load();}
+    // Put away with the last price still in its field: there may be no later change event.
+    if(document.visibilityState==='hidden'){settlePrices();return;}
+    rollDay();
   });
   byId('shops').addEventListener('click',tapShop);
   byId('chains').addEventListener('click',tapShop);
@@ -459,6 +497,13 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   byId('cards').addEventListener('input',function(e){if(e.target.matches('.price'))typed(e.target,false);});
   byId('cards').addEventListener('change',function(e){if(e.target.matches('.price'))typed(e.target,true);});
   byId('cards').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.matches('.price'))e.target.blur();});
+  byId('cards').addEventListener('focusout',function(e){
+    if(e.target.matches('.price')&&!openingSale&&!e.relatedTarget?.matches('button[data-act]'))rollDay();
+  });
+  byId('cards').addEventListener('mousedown',function(e){
+    // Keep the row in place until the card button's click can act on the displayed visit.
+    if(dayChanged()&&document.activeElement?.matches('.price')&&e.target.closest('button[data-act]'))e.preventDefault();
+  });
   byId('cards').addEventListener('click',function(e){
     var button=e.target.closest('button[data-act]');if(!button)return;
     var li=button.closest('li'),id=li.dataset.id,record=records[keyOf(id)];
@@ -469,16 +514,19 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       store(id,record?.none?null:{none:true,price:null,sales:[]},true);
     }
     else if(button.dataset.act==='more'){
+      if(pendingPrice)settlePrices();
       var last=Math.max.apply(null,Array.from(li.querySelectorAll('[data-slot^=sale].price'),function(field){return Number(field.dataset.slot.slice(4));}));
       button.insertAdjacentHTML('beforebegin',fieldHtml(li.querySelector('.name').textContent,{slot:'sale'+(last+1),label:'特価品'}));
-      button.hidden=true;button.previousElementSibling.querySelector('input').focus();
+      button.hidden=true;openingSale=true;
+      button.previousElementSibling.querySelector('input').focus();openingSale=false;
       return;
     }else{var copy=copies(record).find(function(k){return k.slot===button.dataset.slot;});store(id,withCopy(record,copy.slot,{bought:!copy.bought}),true);}
-    repaintRow(li,id);
+    repaintRow(li,id);rollDay();
   });
   byId('search').addEventListener('input',searchCards);
   byId('found').addEventListener('click',function(e){
     var button=e.target.closest('button[data-add]');if(!button)return;
+    if(dayChanged()){rollDay();return;}
     extra.push(button.dataset.add);
     var list=lists[visit()];if(list)(list.added||(list.added=[])).push(cardOf(button.dataset.add));
     byId('search').value='';byId('found').innerHTML='';paintCards();
@@ -492,17 +540,32 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     sw.register('./digest-sw.js',{scope:'./store.html'}).then(function(){return sw.ready;})
       .then(function(ready){ready.active?.postMessage({type:'save-digest',digest:digest});}).catch(function(){});
   }
+  function staleCalculation(age){return !isPast()&&(!Number.isFinite(age)||age>DAY);}
+  function paintCalculationStatus(){
+    if(calculationAt===undefined)return;
+    var text,age=Date.now()-calculationAt,reopen='電波のある所で開き直してください';
+    if(cards.length){
+      text='ラインは '+new Date(calculationAt+9*3600000).toISOString().slice(5,16).replace('T',' ')+' の計算。見てほしいカードは店ごとに自動で選んでいます';
+      if(staleCalculation(age))text+='・'+Math.floor(age/3600000)+'時間前の計算です。'+reopen;
+    }else if(Number.isFinite(calculationAt))text='今日の早見表にカードがありません';
+    else if(shop&&lists[visit()]){
+      text='最新の計算は読み込めませんでした。前に出した一覧でそのまま入力できます';
+      if(staleCalculation(age))text+='・計算の時刻がわかりません。'+reopen;
+    }else text='読み込めませんでした。電波のある所で一度開いてください（次からは電波が無くても開けます）';
+    if(byId('status').textContent!==text)byId('status').textContent=text;
+  }
   async function load(){
     try{
       var r=await fetch('./data/daily-digest.json?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('digest');
-      var d=await r.json(),sheet=d.storeSheet;
-      terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);
-      byId('status').textContent=cards.length?'ラインは '+new Date(Date.parse(d.generatedAt)+9*3600000).toISOString().slice(5,16).replace('T',' ')+' の計算。見てほしいカードは店ごとに自動で選んでいます':'今日の早見表にカードがありません';
+      var d=await r.json(),sheet=d.storeSheet,at=Date.parse(d.generatedAt);
+      if(!Number.isFinite(at))throw new Error('generatedAt');
+      terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);calculationAt=at;
+      paintCalculationStatus();
       // Not under the owner's typing: the newer lines come with the next repaint.
-      if(!byId('entry').contains(document.activeElement))paintCards();
+      if(!dayChanged()&&!byId('entry').contains(document.activeElement))paintCards();
       keepOffline(d);
     }catch(e){
-      if(!cards.length)byId('status').textContent=shop&&lists[visit()]?'最新の計算は読み込めませんでした。前に出した一覧でそのまま入力できます':'読み込めませんでした。電波のある所で一度開いてください（次からは電波が無くても開けます）';
+      if(!cards.length){calculationAt=NaN;paintCalculationStatus();}
     }
   }
   // The shop stays chosen for the day: next time the owner is somewhere else.
@@ -515,7 +578,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   globalThis.PokekaSync?.start(function(keys){
     if(!keys.has(STORAGE)&&!keys.has(TICKS)&&!keys.has(SHOP_STORAGE))return;
     records=read();shops=readShops();paintShops();paintHistory();
-    if(!byId('entry').contains(document.activeElement))paintCards();
+    if(!dayChanged()&&!byId('entry').contains(document.activeElement))paintCards();
   },{status:function(next){status=next;if(shop)paintSaved();}});
 })();
 </script>

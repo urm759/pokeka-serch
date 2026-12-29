@@ -27,7 +27,7 @@ const left = [1, 2, 3].map(i => ({ id: 'pk-5' + i, name: 'カード5' + i, price
   plans: [{ plan: 'value', label: 'バリュー', line: 10000, minimumBuy: 5400, profit: 7000 - i, annual: 100 - i }] }))
   .concat({ id: 'pk-59', name: '条件に届かなくなったカード' });
 
-async function open({ storage = new Map(), sheet = { rows, left }, offline = false, now = NOW } = {}) {
+async function open({ storage = new Map(), sheet = { rows, left }, offline = false, now = NOW, generatedAt = NOW } = {}) {
   const nodes = {}, changed = [], clock = { now }, doc = {};
   const node = id => nodes[id] ||= { innerHTML: '', textContent: '', value: '', hidden: false, on: {}, children: [],
     addEventListener(name, fn) { this.on[name] = fn; }, contains: () => false, focus() {}, setAttribute(k, v) { this[k] = v; } };
@@ -38,7 +38,7 @@ async function open({ storage = new Map(), sheet = { rows, left }, offline = fal
     document: Object.assign(doc, { getElementById: node, activeElement: null, visibilityState: 'visible', addEventListener(name, fn) { this[name] = fn; } }), window: { addEventListener() {} },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     PokekaSync: { changed: key => changed.push(key), start(fn, options) { onSync = fn; onStatus = options.status; } },
-    fetch: async () => { if (offline) throw Error('offline'); return { ok: true, json: async () => ({ generatedAt: new Date(NOW).toISOString(), storeSheet: sheet }) }; } };
+    fetch: async () => { if (offline) throw Error('offline'); return { ok: true, json: async () => ({ generatedAt: new Date(generatedAt).toISOString(), storeSheet: sheet }) }; } };
   vm.runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], context);
   await new Promise(resolve => setImmediate(resolve));
   const shown = () => [...nodes.cards.innerHTML.matchAll(/<li data-id="([^"]+)"/g)].map(m => m[1]);
@@ -53,6 +53,7 @@ async function open({ storage = new Map(), sheet = { rows, left }, offline = fal
       press(act, kind) { nodes.cards.on.click({ target: { closest: () => ({ dataset: { act, slot: kind }, closest: () => li, insertAdjacentHTML(place, markup) { const slot = markup.match(/data-slot="(\w+)"/)[1]; field(slot); this.previousElementSibling = { querySelector: () => ({ focus() { li.focused = slot; } }) }; } }) } }); return html(); } };
   };
   return { nodes, storage, changed, clock, shown, line, sync: keys => onSync(new Set(keys)), status: s => onStatus(s),
+    leave: (field, relatedTarget = null) => nodes.cards.on.focusout?.({ target: field, relatedTarget }),
     look: state => { doc.visibilityState = state; doc.visibilitychange(); },
     // Cards filled in as 「なかった」 by the page itself are looked at on their own, in the tests made for them.
     all: () => JSON.parse(storage.get(STORAGE) || '{}'),
@@ -171,6 +172,20 @@ test('a shop of the owner\'s own becomes a button, and other cards can be added'
   assert.equal(p.shown().at(-1), 'pk-14');
 });
 
+test('card search finds the number with or without separators and a name with its number', async () => {
+  const blue = row('pk-blue', 7000, { ...above, name: 'ブルーの探索 SR[SM9b 061/054]' });
+  const p = await open({ sheet: { rows: [...rows, blue], left } });
+  p.shop('カードラボ');
+  for (const query of ['061054', '061/054', '０６１／０５４', '061‑054', 'ブルーの探索 061', 'ブルーの探索 SR', 'SM9b 061/054']) {
+    p.nodes.search.value = query;
+    p.nodes.search.on.input();
+    assert.match(p.nodes.found.innerHTML, /data-add="pk-blue"/, query);
+  }
+  p.nodes.search.value = 'ブルーの探索 999';
+  p.nodes.search.on.input();
+  assert.doesNotMatch(p.nodes.found.innerHTML, /data-add="pk-blue"/);
+});
+
 test('clean and marked-down cards have their own price and their own 買った', async () => {
   const p = await open();
   p.shop('カードラボ');
@@ -258,6 +273,67 @@ test('one price fills the picked cards left empty as なかった, and only thos
   p.line('pk-12').type(''); assert.deepEqual(Object.keys(p.all()), ['2026-12-26|カードラボ|pk-11']);
 });
 
+test('a price edited across JST midnight stays on the painted day until the field loses focus', async () => {
+  const p = await open({ now: Date.parse('2026-12-31T14:59:59Z') });
+  p.shop('カードラボ');
+  const card = p.line('pk-11'), key = '2026-12-31|カードラボ|pk-11';
+  card.type('9800', false);
+  p.clock.now += 2000;
+  card.type('9900', false);
+  assert.match(p.nodes.days.innerHTML, /今日 12\/31/);
+  assert.deepEqual(Object.keys(p.all()), [key]);
+  card.type('9900');
+  p.leave(card.field('price'));
+  assert.equal(p.all()[key].price, 9900);
+  assert(Object.keys(p.all()).every(key => key.startsWith('2026-12-31|')));
+  assert.equal(p.nodes.entry.hidden, true, 'the overnight switch is made after editing');
+});
+
+test('card buttons act on the painted day across JST midnight', async () => {
+  for (const act of ['bought', 'none', 'more']) {
+    const p = await open({ now: Date.parse('2026-12-31T14:59:59Z') });
+    p.shop('カードラボ');
+    const card = p.line('pk-11'), key = '2026-12-31|カードラボ|pk-11';
+    if (act === 'bought') card.type('9800');
+    if (act === 'more') card.type('8000', true, 'sale0');
+    p.clock.now += 2000;
+    card.press(act, 'price');
+    if (act === 'bought') assert.equal(p.all()[key].bought, true);
+    if (act === 'none') assert.equal(p.all()[key].none, true);
+    if (act === 'more') {
+      assert.equal(card.li.focused, 'sale1');
+      card.type('7500', true, 'sale1');
+      p.leave(card.field('sale1'));
+      assert.equal(p.all()[key].sales[1].price, 7500);
+    }
+    assert(Object.keys(p.all()).every(key => key.startsWith('2026-12-31|')));
+    assert.equal(p.nodes.entry.hidden, true);
+  }
+});
+
+test('clearing a saved price shares the deletion on change or when the page is hidden', async () => {
+  for (const finish of ['change', 'hidden']) {
+    for (const slot of ['price', 'sale0']) {
+      const p = await open({ storage: new Map([[STORAGE, JSON.stringify({
+        '2026-12-25|カードラボ|pk-11': { name: 'カード', price: null, at: new Date(NOW).toISOString(), none: true }
+      })]]) });
+      p.tap('history-list', { visit: '2026-12-25|カードラボ' });
+      const card = p.line('pk-11');
+      card.type('9800', true, slot);
+      assert.deepEqual(p.changed.splice(0), [STORAGE]);
+      card.type('', false, slot);
+      assert.deepEqual(p.all(), {});
+      assert.deepEqual(p.changed, []);
+      if (finish === 'change') {
+        card.type('', true, slot);
+        assert.deepEqual(p.changed, [STORAGE]);
+      }
+      p.look('hidden');
+      assert.deepEqual(p.changed, [STORAGE]);
+    }
+  }
+});
+
 test('a phone put away with the last price still open fills the rest in', async () => {
   const p = await open(); p.shop('カードラボ');
   p.look('hidden'); assert.deepEqual(p.all(), {});
@@ -269,6 +345,15 @@ test('a phone put away with the last price still open fills the rest in', async 
   assert.equal(p.nodes.entry.hidden, true, 'left open overnight: the shop is asked for again');
 });
 
+// 12-29: a card picked in the morning can be passed over by the site later in the day. Its price is still compared, never in green.
+test('a card the site now passes over is not shown as a buy', async () => {
+  const p = await open(); p.shop('カードラボ'); assert.match(p.line('pk-11').type('9000'), /class="within"[^<]*✓ ライン以下/);
+  const later = rows.map(r => r.id === 'pk-11' ? { ...r, risks: ['サイト判定は見送り'] } : r);
+  const q = await open({ storage: p.storage, sheet: { rows: later, left }, now: NOW + 5 * 3600000 }); q.shop('カードラボ');
+  const html = q.line('pk-11').type('9000');
+  assert.match(html, /今は見送りの判定/); assert.match(html, /ライン以下・ただし見送りの判定/); assert.doesNotMatch(html, /✓|within/);
+});
+
 // 12-28 利用者「ピックアップされてるカードって同じ日でいきなり変更されることある？」
 test('the cards picked for a shop stay the same all day, with the newest line', async () => {
   const p = await open(); p.shop('カードラボ'); const morning = p.shown();
@@ -277,11 +362,30 @@ test('the cards picked for a shop stay the same all day, with the newest line', 
   const q = await open(evening); q.shop('カードラボ');
   assert.deepEqual(q.shown().sort(), [...morning].sort());
   const row11 = q.nodes.cards.innerHTML.split('<li ').find(part => part.includes('"pk-11"')), row21 = q.nodes.cards.innerHTML.split('<li ').find(part => part.includes('"pk-21"'));
-  assert.match(row11, /¥9,500/); assert(!row11.includes('今は早見表から外れています'));
-  assert.match(row21, /¥10,000.*今は早見表から外れています/);
+  assert.match(row11, /¥9,500/); assert.doesNotMatch(row11, /今は対象外/);
+  assert.match(row21, /¥10,000.*今は対象外（買わない）/);
+  const gone = q.line('pk-21');
+  for (const price of ['9000', '3000', '13000']) {
+    const html = gone.type(price);
+    assert.match(html, /今は対象外（買わない）/);
+    assert.doesNotMatch(html, /✓|下限|あと\d+%引き|期待利益|資金効率/);
+    assert.match(html, /data-act="bought" data-slot="price"/);
+  }
+  gone.type('8000', true, 'sale0');
+  gone.press('more');
+  const sale = gone.type('7500', true, 'sale1');
+  assert.match(sale, /data-act="bought" data-slot="sale1"/);
+  gone.press('bought', 'sale1');
+  const record = q.saved()['2026-12-26|カードラボ|pk-21'];
+  assert.equal(record.price, 13000);
+  assert.deepEqual(record.sales[1], { price: 7500, bought: true });
   q.shop('晴れる屋2'); assert(q.shown().includes('pk-19'), 'another shop has a list of its own');
   const next = await open({ ...evening, now: NOW + 86400000 }); next.shop('カードラボ');
   assert(next.shown().includes('pk-19'), 'a new day, a new list');
+  next.tap('days', { day: '2026-12-26' });
+  const past = next.line('pk-21').type('9000');
+  assert.match(past, /✓ ライン以下.*期待利益/);
+  assert.doesNotMatch(past, /今は対象外/);
 });
 
 // 12-28 利用者「その日は途中で消えないようにできない？仕入れしてる最中に消えたら嫌だし」
@@ -296,8 +400,11 @@ test('nothing on the screen is lost when the phone reloads the page, with or wit
     assert.deepEqual(q.shown(), shown);
     if (more.offline) {
       assert.match(q.nodes.status.textContent, /前に出した一覧でそのまま入力できます/);
-      assert(!q.nodes.cards.innerHTML.includes('今は早見表から外れています'));
-      assert.match(q.line('pk-11').type('9800'), /✓ ライン以下.*期待利益 <b>¥9,100/);
+      assert.doesNotMatch(q.nodes.cards.innerHTML, /今は対象外/);
+      assert.match(q.nodes.status.textContent, /電波のある所で開き直してください/);
+      const html = q.line('pk-11').type('9800');
+      assert.match(html, /ライン以下（古い計算・要確認）.*期待利益 <b>¥9,100/);
+      assert.doesNotMatch(html, /class="within"|✓/);
       assert.equal(Object.values(q.all()).filter(r => r.auto).length, 7, 'the card added by hand is not filled in');
       q.line('pk-11').type('');
     }
@@ -308,6 +415,25 @@ test('nothing on the screen is lost when the phone reloads the page, with or wit
   const q = await open(late); q.shop('カードラボ'); q.tap('days', { day: '2026-12-26' });
   const again = await open(late);
   assert.match(again.nodes.saved.innerHTML, /12\/26の分/); assert.deepEqual(again.shown(), shown);
+});
+
+test('only today warns about calculations older than 24 hours', async () => {
+  const hour = 3600000;
+  const current = await open({ generatedAt: NOW - 24 * hour });
+  current.shop('カードラボ');
+  assert.equal(current.nodes.status.textContent, 'ラインは 12-25 14:00 の計算。見てほしいカードは店ごとに自動で選んでいます');
+  assert.match(current.line('pk-11').type('9800'), /class="within">美品 ¥9,800 ✓ ライン以下/);
+  const stale = await open({ storage: current.storage, generatedAt: NOW - 25 * hour });
+  assert.match(stale.nodes.status.textContent, /・25時間前の計算です。電波のある所で開き直してください$/);
+  const result = stale.nodes.cards.innerHTML.split('<li ').find(row => row.startsWith('data-id="pk-11"'));
+  assert.match(result, /美品 ¥9,800 ライン以下（古い計算・要確認）/);
+  assert.doesNotMatch(result, /class="within"|✓/);
+  assert.match(stale.line('pk-11').type('12500'), /あと20%引き/);
+  stale.tap('days', { day: '2026-12-25' });
+  assert.doesNotMatch(stale.nodes.status.textContent, /電波のある所で開き直してください/);
+  assert.match(stale.line('pk-11').type('9800'), /class="within">美品 ¥9,800 ✓ ライン以下/);
+  stale.tap('days', { day: '2026-12-26' });
+  assert.match(stale.nodes.status.textContent, /・25時間前の計算です/);
 });
 
 // 12-28 利用者「次の日に前日のを入力したい場合とか修正したいときは？」
