@@ -124,7 +124,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-body{overflow:hidden}
 #img-zoom{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);cursor:zoom-out}#img-zoom[hidden]{display:none}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
-.sheet-economics .loss{color:var(--loss)}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.sheet-hold{margin:8px 0;font-size:14px;line-height:1.7}.sheet-morning{font-size:13px;font-weight:700}.sheet-gone .sheet-img{opacity:.45}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
+.sheet-economics .loss{color:var(--loss)}#loss-flat{margin:6px 0;font-size:14px}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.sheet-hold{margin:8px 0;font-size:14px;line-height:1.7}.sheet-morning{font-size:13px;font-weight:700}.sheet-gone .sheet-img{opacity:.45}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
 @media (prefers-color-scheme: dark){.use-good{background:#bef264;color:#1a2e05}}
 .sheet-lines strong{white-space:nowrap}
 /* Blue marks the numbers a purchase is judged by; red stays for losses only. */
@@ -1694,17 +1694,18 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   // Owner 12-29「純粋に提出枚数のことだよね」: how often a whole submission ends in a loss, by its number of cards, when today's cards are
   // bought at the line. Only the grading luck is drawn; the small figure is the same with every sale 20% lower. Fixed seed, display only.
   // One pass gives every count up to LOSS_MOST. 横ばい = from there on, five more cards lower the chance by less than one point.
-  var LOSS_COUNTS=[1,5,8,12,20],LOSS_TRIALS=4000,LOSS_MOST=40,lossCache=null;
-  function lossTimes(cards,keep,seed){
-    var most=Math.min(LOSS_MOST,cards.length),bad=Array(most+1).fill(0),order=cards.slice(),next=function(){seed=seed*16807%2147483647;return seed/2147483647;};
+  var LOSS_COUNTS=[1,5,8,12,20],LOSS_TRIALS=12000,LOSS_MOST=40,lossCache=null;
+  function lossTimes(cards,seed){
+    var most=Math.min(LOSS_MOST,cards.length),now=Array(most+1).fill(0),down=now.slice(),order=cards.slice(),next=function(){seed=seed*16807%2147483647;return seed/2147483647;};
     for(var t=0;t<LOSS_TRIALS;t++){
-      var sum=0;
+      var sales=0,cost=0;
       for(var i=0;i<most;i++){
         var j=i+Math.floor(next()*(order.length-i)),card=order[j];order[j]=order[i];order[i]=card;
-        sum+=(next()<card.rate?card.win:card.miss)*keep-card.cost;if(sum<0)bad[i+1]++;
+        sales+=next()<card.rate?card.win:card.miss;cost+=card.cost;if(sales<cost)now[i+1]++;if(sales*0.8<cost)down[i+1]++;
       }
     }
-    return bad.map(function(n){return n/LOSS_TRIALS*100;});
+    var chance=function(n){return n/LOSS_TRIALS*100;};
+    return {now:now.map(chance),down:down.map(chance)};
   }
   function flatFrom(chances){
     var from=null;
@@ -1719,7 +1720,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         var cost=p.stressProfit/p.stressRoi*100;
         return {cost:cost,miss:p.missNet,win:(p.stressProfit+cost-(1-row.rate)*p.missNet)/row.rate,rate:ownRate==null?row.rate:ownRate/100};});});
       if(cards.length<5)return null;
-      var now=lossTimes(cards,1,7),down=lossTimes(cards,0.8,7);
+      var chances=lossTimes(cards,7),now=chances.now,down=chances.down;
       return {name:planName(profile),flat:flatFrom(now),cells:LOSS_COUNTS.map(function(count){return cards.length<count?null:[now[count],down[count]];})};
     }).filter(Boolean);
     lossCache={rows:submitRows,rate:ownRate,value:value};
