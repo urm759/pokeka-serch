@@ -10272,11 +10272,11 @@ async function init() {
     // found by name need their own files as well, each read once, because loadCatalogChunk then finds them already fetched.
     if (siteLookupMode && window.QuickLook) startupReads.unshift(async () => {
       const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");
-      if (!Array.isArray(names?.cards)) return;
+      if (!Array.isArray(names?.cards) || uiDataInvalid) return;
       earlyNameIndex = window.QuickLook.hydrate(names.cards);
       renderEarlyNames();
       const chunks = new Set(window.QuickLook.matches(earlyNameIndex, els.qInput.value.trim()).slice(0, 250).map(entry => Number(entry.chunk)).filter(Number.isInteger));
-      await Promise.all([...chunks].map(chunk => fetchJsonMaybe(`./data/card-catalog/chunks/${String(chunk).padStart(3, '0')}.json`, { catalogChunk: true })));
+      startupReads.unshift(...[...chunks].map(chunk => () => fetchJsonMaybe(`./data/card-catalog/chunks/${String(chunk).padStart(3, '0')}.json`, { catalogChunk: true })));
     });
     // A listing-count filter needs this file before any result can be shown.
     if (verifiedListingFields.some(key => parseOptionalNumber(document.getElementById(key + 'Input')?.value) != null)) {

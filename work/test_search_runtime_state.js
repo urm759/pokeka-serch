@@ -47,12 +47,14 @@ async function originalFailure(){
  await ctx.run('./data/a.json');await ctx.run('./data/b.json');assert(ctx.uiDataInvalid);assert.match(displayed,/a.json HTTP 503/,'later load failures and generic version guards retain the first concrete cause');assert.equal(ctx.uiDataError.message,displayed);
 }
 // The startup files are read side by side (bounded), each once, and a version mismatch stops the start.
-async function startupReads(filterSet,mismatchAt){
+async function startupReads(filterSet,mismatchAt,byName=true){
  const from=source.indexOf('// Bound parallel reads;'),to=source.indexOf('state.updateStatus = await',from);assert(from>0&&to>from);
  const seen=[],names=Array.from({length:30},(_,i)=>'file-'+i);let open=0,most=0;
- const ctx=vm.createContext({initialFiles:names,earlyChunks:[7],uiDataInvalid:false,uiDataError:null,verifiedListingFields:['listingCurrentMax'],Error,
+ const ctx=vm.createContext({initialFiles:names,siteLookupMode:byName,earlyNameIndex:null,renderEarlyNames:()=>{},els:{qInput:{value:' ピカ '}},Set,
+  window:{QuickLook:{hydrate:cards=>cards,matches:(cards,q)=>{assert.equal(q,'ピカ');return cards;}}},uiDataInvalid:false,uiDataError:null,verifiedListingFields:['listingCurrentMax'],Error,
   document:{getElementById:id=>id==='listingCurrentMaxInput'?{value:filterSet?'50':''}:null},parseOptionalNumber:v=>v==null||v===''?null:Number(v),
-  fetchJsonMaybe:async url=>{seen.push(url);most=Math.max(most,++open);await new Promise(r=>setImmediate(r));open--;if(url.includes('/'+mismatchAt+'.'))ctx.uiDataInvalid=true;},
+  fetchJsonMaybe:async url=>{seen.push(url);most=Math.max(most,++open);await new Promise(r=>setImmediate(r));open--;if(url.includes('/'+mismatchAt+'.'))ctx.uiDataInvalid=true;
+   if(url.includes('search-index'))return {cards:[{chunk:7},{chunk:7},{chunk:12}]};},
   loadPsa10RateRef:async()=>{seen.push('rate');},ensureVerifiedListingReferences:async(cards,force)=>{assert(!cards.length&&force);seen.push('listing');}});
  const limit=source.match(/const STARTUP_PARALLEL_READS = (\d+);/);assert(limit);
  const run=vm.runInContext('(async()=>{const STARTUP_PARALLEL_READS='+limit[1]+';'+source.slice(from,to)+'})',ctx);
@@ -61,7 +63,8 @@ async function startupReads(filterSet,mismatchAt){
  assert.equal(most,Number(limit[1]),'files do not wait for the previous group');
  assert.deepEqual(seen.filter(x=>x.includes('file-')).sort(),names.map(x=>'./data/'+x+'.json').sort());
  assert(seen.includes('./data/gemrate-reference-summary.json')&&seen.includes('rate'));
-  assert(seen.includes('./data/card-catalog/chunks/007.json'),'files of the cards found by name are read side by side');
+ assert.deepEqual(seen.filter(x=>x.includes('/chunks/')),byName?['./data/card-catalog/chunks/007.json','./data/card-catalog/chunks/012.json']:[],'files of the cards found by name are read side by side');
+ if(byName)assert(seen[0].includes('search-index')&&seen.indexOf('./data/card-catalog/chunks/012.json')<seen.indexOf('./data/file-29.json'),'the names come first and hold up nothing');
  assert.equal(seen.filter(x=>x==='listing').length,filterSet?1:0,'the listing file is read early only when a listing filter is set');
  assert.equal(new Set(seen).size,seen.length,'nothing is read twice');
 }
@@ -77,4 +80,4 @@ function oneDrawPerChange(){
  ctx.run({redraw:false});assert.equal(draws,0);assert.equal(ctx.searchRuntime.queryPending,false);assert.equal(ctx.searchRuntime.queryError,null);assert.equal(state.searchRequestId,1,'older requests are still cancelled');
  ctx.run();assert.equal(draws,1);
 }
-(async()=>{oneDrawPerChange();await startupReads(true);await startupReads(false);await startupReads(true,'file-0');await deferredCase(true);await deferredCase(false);await sharedChunk();await originalFailure();console.log('PASS loading/zero/error separation, exact-version deferred listing search, shared concurrent shard completion, first HTTP cause retention, read-only URL comparison and live-monitor unknown/error distinction');})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{oneDrawPerChange();await startupReads(true);await startupReads(false);await startupReads(true,'file-0');await startupReads(false,undefined,false);await deferredCase(true);await deferredCase(false);await sharedChunk();await originalFailure();console.log('PASS loading/zero/error separation, exact-version deferred listing search, shared concurrent shard completion, first HTTP cause retention, read-only URL comparison and live-monitor unknown/error distinction');})().catch(e=>{console.error(e);process.exitCode=1});
