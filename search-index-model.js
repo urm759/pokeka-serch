@@ -58,6 +58,29 @@
     return tokens.length && tokens.every((token) => text.includes(token)) ? 350 : -1;
   }
 
+  // Owner 2026-12-30: 「リザードン 011」 must not show another card because its pack is called リザードンVSTAR vs …, or because
+  // 011 sits inside 201/165. Each step only applies while a card is left, so a pack name or a part of a number still finds cards.
+  function focus(ranked, parts) {
+    const words = parts.normalized.split(" ").filter(word => compact(word));
+    // プロモ and ミラー are kinds of a print, written in some names and only in the pack text of others.
+    const names = words.filter(word => /[\u3040-\u30ff\u3400-\u9fff]/.test(word)).map(compact).filter(word => !/^プロモ|ミラ$/.test(word));
+    const numbers = words.filter(word => /^\d{1,3}$/.test(word)).map(Number);
+    const keep = (items, test) => { const kept = items.filter(({entry}) => test(entry)); return kept.some(({entry}) => (entry.j || "ja") === "ja") ? kept : items; };
+    const all = words.map(compact);
+    let left = keep(ranked, entry => { const text = String(entry.k || compact(`${entry.n || ""} ${entry.no || ""}`)); return all.every(word => text.includes(word)); });
+    if (names.length) left = keep(left, entry => {
+      const full = String(entry.n || ""), pack = full.slice(full.indexOf("]") + 1), title = pack.match(/[「『](.+)[」』]/);
+      if (title && compact(title[1]) === parts.compacted || names.length > 1 && compact(pack).includes(parts.compacted)) return true;
+      const name = compact(`${full.split(/[:：\[]/)[0]} ${(entry.a || []).join(" ")}`);
+      return names.some(word => name.includes(word));
+    });
+    if (numbers.length) left = keep(left, entry => {
+      const printed = new Set((normalize(`${entry.n || ""} ${entry.no || ""}`).match(/[0-9a-z]+/g) || []).filter(part => /^\d+$/.test(part)).map(Number));
+      return numbers.every(number => printed.has(number));
+    });
+    return left;
+  }
+
   function search(entries, query, options = {}) {
     const parts = queryParts(query);
     const limit = Math.max(1, Number(options.limit || 250));
@@ -73,7 +96,7 @@
       .filter((item) => item.score >= 0)
       .sort((left, right) => right.score - left.score || String(left.entry.n || "").localeCompare(String(right.entry.n || ""), "ja"));
     const exact = ranked.filter((item) => item.score >= 1000);
-    return (exact.length ? exact : ranked)
+    return (exact.length ? exact : focus(ranked, parts))
       .slice(0, limit)
       .map((item) => item.entry);
   }
