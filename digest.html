@@ -1693,18 +1693,23 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   }
   // Owner 12-29「純粋に提出枚数のことだよね」: how often a whole submission ends in a loss, by its number of cards, when today's cards are
   // bought at the line. Only the grading luck is drawn; the small figure is the same with every sale 20% lower. Fixed seed, display only.
-  var LOSS_COUNTS=[1,5,8,12,20],LOSS_TRIALS=4000,lossCache=null;
-  function lossTimes(cards,count,keep,seed){
-    var bad=0,order=cards.slice(),next=function(){seed=seed*16807%2147483647;return seed/2147483647;};
+  // One pass gives every count up to LOSS_MOST. 横ばい = from there on, five more cards lower the chance by less than one point.
+  var LOSS_COUNTS=[1,5,8,12,20],LOSS_TRIALS=4000,LOSS_MOST=40,lossCache=null;
+  function lossTimes(cards,keep,seed){
+    var most=Math.min(LOSS_MOST,cards.length),bad=Array(most+1).fill(0),order=cards.slice(),next=function(){seed=seed*16807%2147483647;return seed/2147483647;};
     for(var t=0;t<LOSS_TRIALS;t++){
       var sum=0;
-      for(var i=0;i<count;i++){
+      for(var i=0;i<most;i++){
         var j=i+Math.floor(next()*(order.length-i)),card=order[j];order[j]=order[i];order[i]=card;
-        sum+=(next()<card.rate?card.win:card.miss)*keep-card.cost;
+        sum+=(next()<card.rate?card.win:card.miss)*keep-card.cost;if(sum<0)bad[i+1]++;
       }
-      if(sum<0)bad++;
     }
-    return bad/LOSS_TRIALS*100;
+    return bad.map(function(n){return n/LOSS_TRIALS*100;});
+  }
+  function flatFrom(chances){
+    var from=null;
+    for(var n=chances.length-6;n>=1&&chances[n]-chances[n+5]<1;n--)from=n;
+    return from;
   }
   function lossRows(profiles){
     if(lossCache&&lossCache.rows===submitRows&&lossCache.rate===ownRate)return lossCache.value;
@@ -1713,8 +1718,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         return p.plan===id&&p.stressProfit>0&&p.stressRoi>0&&p.missNet>0&&row.rate>0&&row.rate<=1;}).map(function(p){
         var cost=p.stressProfit/p.stressRoi*100;
         return {cost:cost,miss:p.missNet,win:(p.stressProfit+cost-(1-row.rate)*p.missNet)/row.rate,rate:ownRate==null?row.rate:ownRate/100};});});
-      return cards.length<5?null:{name:planName(profile),cells:LOSS_COUNTS.map(function(count){
-        return cards.length<count?null:[1,0.8].map(function(keep){return lossTimes(cards,count,keep,7);});})};
+      if(cards.length<5)return null;
+      var now=lossTimes(cards,1,7),down=lossTimes(cards,0.8,7);
+      return {name:planName(profile),flat:flatFrom(now),cells:LOSS_COUNTS.map(function(count){return cards.length<count?null:[now[count],down[count]];})};
     }).filter(Boolean);
     lossCache={rows:submitRows,rate:ownRate,value:value};
     return value;
@@ -1722,9 +1728,10 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   function lossTableHtml(profiles){
     var rows=lossRows(profiles),times=function(v){return v<0.5?'1%未満':Math.round(v)+'%';};
     if(!rows.length)return '';
+    var flat=rows.filter(function(r){return r.flat;}).map(function(r){return '<b>'+esc(r.name)+' '+r.flat+'枚</b>';}).join('・');
     return '<h3>何枚出すと赤字になりにくいか</h3><div class="market-scroll"><table id="loss-table"><thead><tr><th scope="col">提出の合計</th>'+LOSS_COUNTS.map(function(n){return '<th scope="col">'+n+'枚</th>';}).join('')+'</tr></thead><tbody>'+
       rows.map(function(r){return '<tr><th scope="row">'+esc(r.name)+'</th>'+r.cells.map(function(c){return '<td>'+(c?'<b>'+times(c[0])+'</b><br><small>'+times(c[1])+'</small>':'—')+'</td>';}).join('')+'</tr>';}).join('')+
-      '</tbody></table></div><p class="legend">提出した分を全部合わせて赤字になる確率。今日の早見表のカードをギリギリラインで買った場合。<b>下の小さい数字は、相場が2割下がったとき</b>'+(ownRate==null?'':'。自分の率 '+ownRate+'%で計算')+'</p>';
+      '</tbody></table></div>'+(flat?'<p id="loss-flat">ほぼ横ばいになる枚数：'+flat+'<br><small>ここから5枚足しても、確率は1%も下がりません</small></p>':'')+'<p class="legend">提出した分を全部合わせて赤字になる確率。今日の早見表のカードをギリギリラインで買った場合。<b>下の小さい数字は、相場が2割下がったとき</b>（2026年8〜12月の記録で一番大きい下げに近い）'+(ownRate==null?'':'。自分の率 '+ownRate+'%で計算')+'</p>';
   }
   function capacityHtml(profiles){
     var funds=loadFunds(),rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
