@@ -811,12 +811,14 @@ h3{font-size:14px;margin:12px 0 2px}
       var candidates=PLAN_SERIES.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){
         var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;
       })};});
+      var recounted='';
       html+=heading('candidates','マイ条件の候補数')+candidates.map(function(s,i){
         // 鑑定費を割る枚数を変えた日より前とは比べない（線はそのまま残す）。
         var batch=days.map(function(d){return d.candidates?.profiles?.[PLAN_SERIES[i][0]]?.batch;}),now=newest(batch),from=batch.findIndex(function(b,k){return b===now&&batch.slice(k).every(function(x){return x===undefined||x===now;});});
         var changed=now!==null&&batch.some(function(b){return b!==undefined&&b!==now;}),values=changed?s.values.map(function(v,k){return k<from?null:v;}):s.values;
-        return countTrend(s.label,dates,values,10,NEUTRAL,'枚',2)+(changed&&!weekAgo(dates,values)?'<p class="wait">'+day(dates[from])+' に鑑定費の計算を変えたので、7日たつまで比べません</p>':'');
-      }).join('')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
+        if(changed&&!weekAgo(dates,values))recounted='<p class="wait">'+day(dates[from])+' に鑑定費の計算を変えたので、7日たつまで比べません</p>';
+        return countTrend(s.label,dates,values,10,NEUTRAL,'枚',2);
+      }).join('')+recounted+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
     }
 
     // PSA10
