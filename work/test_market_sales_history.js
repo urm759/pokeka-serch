@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { build, aggregate, keepPublished, sameCards } = require('./build_market_sales_history');
+const { build, aggregate, keepPublished, sameCards, weekFlow } = require('./build_market_sales_history');
 const { listingDays } = require('./build_market_trend');
 const { identity } = require('./psa10_observation_evidence');
 
@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const published = require('../data/market-sales-history.json');
 const through = require('../data/market-trend.json').date;
 const rebuilt = aggregate(listingDays(root, through), require('./psa10-trade-observations.json'), require('../data/pokemon-cards.json'));
-const total = ({ date, cards, listings, sold7, daysOfStock }) => ({ date, cards, listings, sold7, daysOfStock });
+const total = ({ date, cards, listings, sold7, daysOfStock, flow }) => ({ date, cards, listings, sold7, daysOfStock, flow });
 // Whole-market totals do not depend on price bands, so every published day must be reproducible from local records.
 // Price-band rows keep the catalog price of the day they were written and are not rebuilt later.
 // The newest published day is still filling: price refreshes add that day's trades and listings between daily
@@ -21,7 +21,7 @@ assert.deepEqual(rebuilt.days.slice(0, finished.length).map(total), finished.map
 assert(rebuilt.days.length >= published.days.length, 'local records keep every published day');
 assert.deepEqual(Object.keys(published).sort(), ['days', 'version']);
 assert.deepEqual(published.days.map(d => d.date), [...new Set(published.days.map(d => d.date))].sort());
-const fields = ['cards', 'daysOfStock', 'listings', 'same', 'sold7'];
+const fields = ['cards', 'daysOfStock', 'flow', 'listings', 'same', 'sold7'];
 for (const { date, groups, ...day } of published.days) {
   assert.match(date, /^\d{4}-\d\d-\d\d$/);
   assert.deepEqual(Object.keys(groups).sort(), ['atLeast100k', 'under100k', 'under10k', 'under30k']);
@@ -30,6 +30,12 @@ for (const { date, groups, ...day } of published.days) {
     assert.deepEqual(Object.keys(row).sort(), fields);
     for (const key of ['cards', 'listings', 'sold7']) assert(Number.isSafeInteger(row[key]) && row[key] >= 0);
     assert.equal(row.daysOfStock, row.sold7 ? Math.round(row.listings * 70 / row.sold7) / 10 : null);
+    if (row.flow) {
+      assert.deepEqual(Object.keys(row.flow), ['cards', 'sold', 'fresh']);
+      assert(Object.values(row.flow).every(Number.isSafeInteger) && row.flow.cards >= 30 && row.flow.sold >= 70);
+      // Price bands of a finished day may differ from the bands `flow` was first counted with; the whole market cannot.
+      if (row === day) assert(row.flow.cards <= row.cards && row.flow.sold <= row.sold7);
+    }
     if (row.same) {
       assert.deepEqual(Object.keys(row.same), ['cards', 'listings', 'sold7']);
       assert(Object.values(row.same).every(v => Number.isSafeInteger(v) && v >= 0) && row.same.cards >= 30);
@@ -48,6 +54,21 @@ for (const { date, groups, ...day } of published.days) {
   assert.deepEqual(sameCards(then, now, id => id !== 'c1'), { cards: 38, listings: 780, sold7: 78 }, 'one price band');
   assert.equal(sameCards(cards(29, 1, 1), now), null, 'too few shared cards');
   assert.equal(sameCards(cards(40, 1, 1), cards(40, 1, 0)), null, 'nothing sold today');
+}
+
+{ // New listings of a week = change in listings + sold, on cards seen on both days with the same identity and an exact count.
+  const now = new Map(Array.from({ length: 40 }, (_, i) => ['c' + i, [10, 4, 'p']]));
+  const before = new Map(Array.from({ length: 40 }, (_, i) => ['c' + i, { psa: { lower: 12, exact: true }, proof: 'p' }]));
+  assert.deepEqual(weekFlow(now, before), { cards: 40, sold: 160, fresh: 80 });
+  before.set('c0', { psa: { lower: 999, exact: false }, proof: 'p' });
+  before.set('c1', { psa: { lower: 999, exact: true }, proof: 'other' });
+  before.set('c2', { psa: null, proof: 'p' });
+  before.delete('c3');
+  assert.deepEqual(weekFlow(now, before), { cards: 36, sold: 144, fresh: 72 });
+  assert.deepEqual(weekFlow(now, before, id => id !== 'c9'), { cards: 35, sold: 140, fresh: 70 }, 'one price band');
+  assert.equal(weekFlow(new Map([...now].slice(0, 33)), before), null, 'too few cards');
+  assert.equal(weekFlow(new Map([...now].map(([id, r]) => [id, [r[0], 1, r[2]]])), before), null, 'too few sales');
+  assert.equal(weekFlow(now, undefined), null, 'no record a week before');
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sales-history-'));
@@ -105,7 +126,13 @@ try {
   const fresh = { days: ['11-11', '11-12', '11-13', '11-14', '11-15'].map(d => day(d, 9)) };
   const kept = ['11-11', '11-12', '11-13', '11-14'].map(d => day(d, 1));
   assert.deepEqual(keepPublished(fresh, kept).days.map(d => d.cards), [1, 1, 9, 9, 9]);
-  assert.deepEqual(keepPublished(fresh, kept).days[0], { date: '11-11', cards: 1, same: 9, groups: { under10k: { cards: 1, same: 9 } } });
+  assert.deepEqual(keepPublished(fresh, kept).days[0], { date: '11-11', cards: 1, same: 9, flow: null, groups: { under10k: { cards: 1, same: 9, flow: null } } });
+  { // A finished day published before `flow` existed takes it once; afterwards the published one stays.
+    const flowed = structuredClone(fresh), old = structuredClone(kept);
+    for (const d of flowed.days) d.flow = d.groups.under10k.flow = 7;
+    old[1].flow = old[1].groups.under10k.flow = 3;
+    assert.deepEqual(keepPublished(flowed, old).days.map(d => [d.flow, d.groups.under10k.flow]), [[7, 7], [3, 3], [7, 7], [7, 7], [7, 7]]);
+  }
   assert.deepEqual(keepPublished({ days: fresh.days.slice(0, 2) }, kept).days.map(d => d.cards), [9, 9]);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

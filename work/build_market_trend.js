@@ -217,6 +217,37 @@ function buybackDays(input, through) {
   return days;
 }
 
+// Owner 12-29 「買取倍率も大切」: the best shop offer against that day's PSA10 price, middle of the cards that really
+// trade (same cards as the headline). Shops come and go; on 10-14〜12-29 fixing the shops moved it by 2 points or less.
+// A shop not read yet today keeps its latest list of the last three days, the same limit as the buyback on the cards.
+const RATIO_MIN_CARDS = 100;
+function recentQuotes(days, date) {
+  const seen = new Set(), quotes = new Map();
+  for (const back of [0, -1, -2]) {
+    const day = days.get(shift(date, back)) || [], shops = new Set();
+    for (const [key, offer] of day) {
+      const shop = key.split('|')[0];
+      if (seen.has(shop)) continue;
+      shops.add(shop);
+      quotes.set(key, offer);
+    }
+    for (const shop of shops) seen.add(shop);
+  }
+  return quotes;
+}
+function buybackRatio(quotes, prices) {
+  const best = new Map(), ratios = [];
+  for (const [key, offer] of quotes || []) {
+    const id = key.split('|')[1];
+    best.set(id, Math.max(best.get(id) || 0, offer));
+  }
+  for (const [id, offer] of best) {
+    const now = prices?.get(id);
+    if (now?.price >= TRADED.minPrice && now.trades30 >= TRADED.minTrades30) ratios.push(offer * 100 / now.price);
+  }
+  return ratios.length < RATIO_MIN_CARDS ? null : { pct: round(median(ratios)), cards: ratios.length };
+}
+
 function buybackTrend(days, dates, date) {
   const asOf = dates.findLast(value => value <= date);
   if (!asOf) return null;
@@ -492,6 +523,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
     const next = Object.values(release.sets || {}).filter(row => isDate(row.date) && row.date > day &&
       (row.checkedAt || release.checkedAt || '') <= day).map(row => row.date).sort()[0];
     const latestBuyback = buybackTrend(buybacks, buybackDates, day);
+    const ratio = latestBuyback?.asOf === day ? buybackRatio(recentQuotes(buybacks, day), byDate.get(day)) : null;
     const pace = day === date ? gradingPace(root, now) : old?.grading ?? null;
     const gemRead = pace && gemRateRead(pace);
     const midWords = pace && midRead(pace);
@@ -500,6 +532,7 @@ function build(root = ROOT, now = Date.now(), profileStates) {
       date: day, ...markets.get(asOf), stale: asOf !== day, index: index || priceIndex(levels, null),
       candidates: candidateTrend(day, candidates, states, old?.candidates),
       buyback: latestBuyback?.compareDate || !old?.buyback ? latestBuyback : old.buyback,
+      ...(ratio && { buybackRatio: ratio }),
       ...(next && { nextRelease: { date: next, daysAway: (Date.parse(next) - Date.parse(day)) / DAY } }),
       ...(grading && { grading }),
     };
@@ -536,4 +569,4 @@ if (require.main === module) {
   const result = build();
   console.log(result ? JSON.stringify({ date: result.date, asOf: result.asOf, phase: result.phase }) : 'No saved market observations');
 }
-module.exports = { build, candidateStates, listingDays, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };
+module.exports = { build, buybackRatio, recentQuotes, candidateStates, listingDays, PRICE_BANDS, INDEX_MIN_PAIRS, gradingPace, gradingRead, gemRateRead, midRead, trendLabels };

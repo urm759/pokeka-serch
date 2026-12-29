@@ -38,6 +38,23 @@ function sameCards(then, now, ids) {
   return { cards, listings: Math.round(total[0] * from[0] / to[0]), sold7: Math.round(total[1] * from[1] / to[1]) };
 }
 
+// Owner 12-29 「新規出品と成約が逆転したら合図」: no source publishes new listings, so they are estimated as
+// (listings now - 7 days ago) + sold in those 7 days, on the cards seen on both days. Withdrawn listings stay
+// subtracted, so `fresh` can be below zero for a thin group. Too few cards or sales give no figure.
+const FLOW_MIN_SOLD = 70;
+function weekFlow(now, before, ids) {
+  let cards = 0, sold = 0, fresh = 0;
+  for (const [id, [listed, sold7, proof]] of now) {
+    if (ids && !ids(id)) continue;
+    const past = before?.get(id);
+    if (!past?.psa?.exact || past.proof !== proof) continue;
+    cards++;
+    sold += sold7;
+    fresh += sold7 + listed - past.psa.lower;
+  }
+  return cards >= SAME_MIN_CARDS && sold >= FLOW_MIN_SOLD ? { cards, sold, fresh } : null;
+}
+
 function aggregate(listings, trades, catalog) {
   const bands = new Map();
   for (const card of catalog) {
@@ -58,7 +75,7 @@ function aggregate(listings, trades, catalog) {
         days.set(date, { date, ...totals(), groups });
         perCard.set(date, new Map());
       }
-      perCard.get(date).set(id, [listing.psa.lower, sold7]);
+      perCard.get(date).set(id, [listing.psa.lower, sold7, proof]);
       const day = days.get(date);
       add(day, listing.psa.lower, sold7);
       if (band?.proof === proof) add(day.groups[band.key], listing.psa.lower, sold7);
@@ -67,8 +84,14 @@ function aggregate(listings, trades, catalog) {
   const newest = perCard.get([...days.keys()].sort().at(-1));
   for (const day of days.values()) {
     const then = perCard.get(day.date);
+    const weekBefore = listings.get(new Date(Date.parse(day.date) - 7 * 86400000).toISOString().slice(0, 10));
     day.same = sameCards(then, newest);
-    for (const [, key] of PRICE_BANDS) day.groups[key].same = sameCards(then, newest, id => bands.get(id)?.key === key);
+    day.flow = weekFlow(then, weekBefore);
+    for (const [, key] of PRICE_BANDS) {
+      const inBand = id => bands.get(id)?.key === key;
+      day.groups[key].same = sameCards(then, newest, inBand);
+      day.groups[key].flow = weekFlow(then, weekBefore, inBand);
+    }
     for (const row of [day, ...Object.values(day.groups)]) {
       if (row.sold7 > 0) row.daysOfStock = Math.round(row.listings * 70 / row.sold7) / 10;
     }
@@ -81,10 +104,12 @@ function keepPublished(fresh, kept) {
   const cut = fresh.days.at(-OPEN_DAYS)?.date;
   const frozen = new Map(kept.filter(d => cut && d.date < cut).map(d => [d.date, d]));
   // The published totals of a finished day stay; `same` follows the newest day, so it is always the fresh one.
+  // `flow` was added on 12-29: a day published before that takes the fresh one once, then keeps it.
+  const flow = (old, now) => (old.flow === undefined ? now.flow : old.flow) ?? null;
   return { version: 1, days: fresh.days.map(d => {
     const old = frozen.get(d.date);
-    return old ? { ...old, same: d.same, groups: Object.fromEntries(Object.entries(old.groups || {})
-      .map(([key, row]) => [key, { ...row, same: d.groups[key].same }])) } : d;
+    return old ? { ...old, same: d.same, flow: flow(old, d), groups: Object.fromEntries(Object.entries(old.groups || {})
+      .map(([key, row]) => [key, { ...row, same: d.groups[key].same, flow: flow(row, d.groups[key]) }])) } : d;
   }) };
 }
 
@@ -102,4 +127,4 @@ function build(root = ROOT) {
 }
 
 if (require.main === module) console.log('Sales history: ' + build().days.length + ' days');
-module.exports = { build, aggregate, keepPublished, sameCards };
+module.exports = { build, aggregate, keepPublished, sameCards, weekFlow };

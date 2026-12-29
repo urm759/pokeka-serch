@@ -129,6 +129,7 @@ h3{font-size:14px;margin:12px 0 2px}
       hi=Math.max(1,hi);lo=-hi;
     }
     if(opts.zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}
+    if(opts.base!=null){lo=Math.min(lo,opts.base);hi=Math.max(hi,opts.base);}
     if(hi===lo){hi+=1;lo-=1;}
     var pad=(hi-lo)*0.08;hi+=pad;if(!(opts.zero&&lo===0)&&!opts.floor0)lo-=pad;if(opts.floor0)lo=Math.max(0,lo);
     var x=function(t){return t0===t1?(L+W-R)/2:L+(t-t0)/(t1-t0)*(W-L-R);};
@@ -139,6 +140,7 @@ h3{font-size:14px;margin:12px 0 2px}
         '<text x="'+(L-4)+'" y="'+(y(v)+3).toFixed(1)+'" text-anchor="end">'+esc(signedAxis(v,opts))+'</text>';
     });
     if(opts.zero&&lo<0&&hi>0)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
+    if(opts.base!=null)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(opts.base).toFixed(1)+'" y2="'+y(opts.base).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
     Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1])).forEach(function(i){
       out+='<text x="'+x(times[i]).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+day(dates[i])+'</text>';
     });
@@ -217,7 +219,6 @@ h3{font-size:14px;margin:12px 0 2px}
     'daily-movement':'急な上げ下げの合図',
     premium:'鑑定の上乗せ幅',
     'bottom-watch':'価格帯ごとの底打ち',
-    listings:'売り物の量',
     sales:'品薄か売れ残りか',
     buyback:'店の強気・弱気',
     candidates:'買える候補の多さ',
@@ -231,7 +232,7 @@ h3{font-size:14px;margin:12px 0 2px}
   function trendLine(name,dir,words,tone,reason){
     var label=name?'<b>'+esc(name)+'</b>':'';
     if(!dir)return '<p class="trend">'+label+'<span class="chip trend-flat">まだ比べられません</span></p>';
-    return '<p class="trend">'+label+'<span class="chip trend-'+(dir==='flat'?'flat':tone[dir]||'flat')+'">'+ARROW[dir]+' '+words[dir]+'</span>'+(reason?'<small>'+esc(reason)+'</small>':'')+'</p>';
+    return '<p class="trend">'+label+'<span class="chip trend-'+(dir==='flat'?'flat':tone[dir]||'flat')+'">'+(words.state?'':ARROW[dir]+' ')+words[dir]+'</span>'+(reason?'<small>'+esc(reason)+'</small>':'')+'</p>';
   }
   var WITH={up:'up',down:'down'},AGAINST={up:'down',down:'up'},NEUTRAL={};
   var side=function(value,threshold){return !Number.isFinite(value)?null:value>=threshold?'up':value<=-threshold?'down':'flat';};
@@ -383,6 +384,7 @@ h3{font-size:14px;margin:12px 0 2px}
       }).join('')+'</div>';
     var dates=salesDays.map(function(d){return d.date;});
     var rows=salesDays.map(function(d){return salesGroup==='all'?d:d.groups[salesGroup];});
+    var flows=rows.map(function(r){return r.flow&&r.flow.sold>0?r.flow:null;});
     // 対象のカードは日によって増減するので、今日と同じカードにそろえた件数を描く（作り方は build_market_sales_history.js）。
     // そろえた件数がまだない古い記録では、その日の合計のまま。
     rows=rows.map(function(r){
@@ -425,7 +427,23 @@ h3{font-size:14px;margin:12px 0 2px}
       trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+
       lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
         return 'var(--'+(direction(i)||'flat')+')';
-      }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards});
+      }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards})+
+      flowChart(heading,dates,flows);
+  }
+
+  // 利用者 12-29「1日の新規出品数と成約数が逆転したら合図」。1より上＝新しく出る数のほうが多い（値下がりしやすい）。
+  // 新規出品は推定（出品の増減＋売れた数）。作り方は build_market_sales_history.js の weekFlow。
+  function flowChart(heading,dates,flows){
+    var ratio=flows.map(function(f){return f?Math.round(f.fresh*100/f.sold)/100:null;});
+    if(!ratio.some(Number.isFinite))return '';
+    var i=flows.length-1,f=flows[i],week=weekAgo(dates,ratio);
+    var state=function(v){return !Number.isFinite(v)?null:v>=1.05?'up':v<=0.95?'down':'flat';};
+    return heading('sales-flow','新規出品と成約の比',true)+
+      trendLine('',state(ratio[i]),{state:true,up:'出品のほうが多い',down:'成約のほうが多い',flat:'つり合い'},AGAINST,
+        f&&(week&&week.at===i?week.days+'日前 '+week.before.toFixed(2)+' → ':'')+'今 '+ratio[i].toFixed(2)+'（1日 新規'+count(Math.round(f.fresh/7))+'・成約'+count(Math.round(f.sold/7))+'）')+
+      lineChart(dates,[{label:'比',color:'var(--muted)',width:1,values:ratio,pointColor:function(v){
+        return 'var(--'+({up:'down',down:'up'}[state(v)]||'flat')+')';
+      }}],{base:1,decimals:2,label:'新規出品と成約の比',cards:flows.map(function(f){return f?f.cards:null;})});
   }
 
   // 12-25 利用者「相場の分析はここに固めたい」→ 日報の全体相場をここへ移した。数字は日報と同じ記録（daily-digest.json）を読む。
@@ -733,8 +751,18 @@ h3{font-size:14px;margin:12px 0 2px}
     var bbDays=days.filter(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct);});
     if(bbDays.length>1){
       var offer=bbDays[bbDays.length-1].buyback.medianPct;
-      html+=heading('buyback','買取の値動き（7日）')+trendLine('',side(offer,0.5),PRICE_WORDS,WITH,'7日前から '+signed(offer,'%'))+lineChart(dates,[
-        {label:'買取',color:'var(--up)',values:days.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
+      html+=heading('buyback','買取');
+      // 記録が始まった日から描く（前の空いた期間で線がつぶれないように）。
+      var shown=days.slice(days.findIndex(function(d){return d.buybackRatio||d===bbDays[0];})),shownDates=shown.map(function(d){return d.date;});
+      var rates=shown.map(function(d){return d.buybackRatio?d.buybackRatio.pct:null;}),rateWeek=weekAgo(shownDates,rates);
+      if(rates.some(Number.isFinite)){
+        var rateMove=rateWeek&&Math.round((rateWeek.now-rateWeek.before)*10)/10;
+        html+=heading('buyback-ratio','買取倍率（一番高い店 ÷ PSA10相場）',true)+
+          trendLine('',rateWeek&&side(rateMove,1.5),PRICE_WORDS,WITH,rateWeek&&rateWeek.days+'日前 '+rateWeek.before.toFixed(1)+'% → 今 '+rateWeek.now.toFixed(1)+'%')+
+          lineChart(shownDates,[{label:'買取倍率',color:'var(--accent)',values:rates}],{unit:'%',rate:true,label:'買取倍率',cards:shown.map(function(d){return d.buybackRatio?d.buybackRatio.cards:null;})});
+      }
+      html+=heading('buyback-move','買取の値動き（7日）',true)+trendLine('',side(offer,0.5),PRICE_WORDS,WITH,'7日前から '+signed(offer,'%'))+lineChart(shownDates,[
+        {label:'買取',color:'var(--up)',values:shown.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
       ],{unit:'%',zero:true,label:'買取の値動き'})+'</section>';
     }
 
@@ -758,14 +786,6 @@ h3{font-size:14px;margin:12px 0 2px}
     if(days.some(function(d){return Math.abs(d.periods?.[0]?.raw?.premiumDeltaPp)>0;}))html+=heading('premium','PSA10と素体の差の変化')+premiumChart(days)+'</section>';
     html+=heading('bottom-watch','底値圏のカードの数')+bottomChart(bottomHistory)+'</section>';
 
-    // 4. 出品数
-    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
-    if(supplyDays.length>1){
-      var supply=last.supply,supplyPct=supply&&supply.from>0?Math.round((supply.to/supply.from-1)*1000)/10:null;
-      html+=heading('listings','出品数の推移')+trendLine('',side(supplyPct,3),COUNT_WORDS,AGAINST,supply&&'7日で '+signed(supplyPct,'%')+'（今 '+count(supply.to)+'件）')+lineChart(dates,[
-        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
-      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">'+day(supplyDays[0].date)+'から</p></section>';
-    }
     html=main+'<details class="fold" id="more-charts"'+(moreOpen?' open':'')+'><summary>ほかのグラフ（'+(links.length-mainLinks)+'）</summary>'+html+'</details>';
 
     var list=document.getElementById('list');

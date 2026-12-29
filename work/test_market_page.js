@@ -179,7 +179,6 @@ function latest(elements, id) {
     'daily-movement': '急な上げ下げの合図',
     premium: '鑑定の上乗せ幅',
     'bottom-watch': '価格帯ごとの底打ち',
-    listings: '売り物の量',
     sales: '品薄か売れ残りか',
     buyback: '店の強気・弱気',
     candidates: '買える候補の多さ',
@@ -205,11 +204,11 @@ function latest(elements, id) {
   assert.equal((contents.match(/href="#market-toc">↑目次/g) || []).length, targets.length);
   assert.equal(targets.length, (contents.match(/<h[23]>/g) || []).length);
   assert.deepEqual(targets.slice(targets.indexOf('sales'), targets.indexOf('buyback') + 1),
-    ['sales', 'sales-counts', 'sales-stock', 'buyback']);
+    ['sales', 'sales-counts', 'sales-stock', ...(sales.days.some(d => d.flow) ? ['sales-flow'] : []), 'buyback']);
   // よく見るグラフは開いたまま、ときどき見るものは「ほかのグラフ」に畳む。
   const folded = contents.slice(contents.indexOf('id="more-charts"'));
   assert(contents.includes('id="more-charts"><summary>ほかのグラフ（' + (folded.match(/<section /g) || []).length + '）</summary>'));
-  for (const id of ['group-comparison', 'daily-movement', 'bottom-watch', 'listings']) assert(folded.includes('id="' + id + '"'), id);
+  for (const id of ['group-comparison', 'daily-movement', 'bottom-watch']) assert(folded.includes('id="' + id + '"'), id);
   for (const id of ['phase', 'price-trend', 'weekly-movement', 'sales', 'buyback', 'candidates', 'grading']) assert(!folded.includes('<section id="' + id + '"'), id);
   assert.match(contents, /<details class="fold" id="toc-fold"><summary>目次<\/summary><nav id="market-toc"/);
   // 目盛りは 1・2・5 の倍数。
@@ -263,6 +262,29 @@ function latest(elements, id) {
     assert.deepEqual(await sales2(1200, 120), ['→ 横ばい', '→ 横ばい'], 'both grew alike');
     const alone = await render([], undefined, null, { days: [row('28', 1000, 110, null)] });
     assert.match(section(alone, 'sales'), /まだ比べられません/);
+  }
+  { // 利用者 12-29「新規出品と成約が逆転したら合図」：成約1件あたりの新規出品。1より上は出品が多い＝値下がり側の色。
+    const flow = (day, sold, fresh) => ({ date: '2026-12-' + day, cards: 40, listings: 1000, sold7: sold, daysOfStock: null, same: null, flow: fresh === null ? null : { cards: 40, sold, fresh } });
+    const read = async (...days) => section(await render([], undefined, null, { days }), 'sales').split('id="sales-flow"')[1];
+    const html = await read(flow('21', 700, 595), flow('28', 700, 840));
+    assert.deepEqual(chips(html), ['down|出品のほうが多い|7日前 0.85 → 今 1.20（1日 新規120・成約100）']);
+    assert.match(html, /stroke-dasharray="3 3"/, 'the turning point 1.0 is drawn');
+    assert.deepEqual([...html.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]), ['up', 'down']);
+    assert.deepEqual(chips(await read(flow('28', 700, 630))), ['up|成約のほうが多い|今 0.90（1日 新規90・成約100）']);
+    assert.deepEqual(chips(await read(flow('28', 700, 700))).map(c => c.split('|')[1]), ['つり合い']);
+    assert.match((await read(flow('21', 700, 700), flow('28', 10, null))), /まだ比べられません/, 'an unknown newest day is not judged from an old one');
+    assert.equal(await read(flow('28', 700, null)), undefined, 'no figure, no empty chart');
+  }
+  { // 買取倍率：7日で1.5ポイント以上動いたら向きを出す。記録のない間は値動きだけ。
+    const at = (date, pct) => ({ ...last, date, buyback: { asOf: date, compareDate: '2026-12-01', compared: 9, medianPct: 1.8 }, buybackRatio: pct ? { pct, cards: 450 } : undefined });
+    const read = async (...days) => section(await render([], { groups: trend.groups, days }), 'buyback');
+    const verdict = async (a, b) => chips(await read(at('2026-12-21', a), at('2026-12-28', b)))[0];
+    assert.equal(await verdict(98.7, 96.6), 'down|↓ 下落傾向|7日前 98.7% → 今 96.6%');
+    assert.equal(await verdict(96, 97.5), 'up|↑ 上昇傾向|7日前 96.0% → 今 97.5%');
+    assert.equal(await verdict(98.7, 97.6), 'flat|→ 横ばい|7日前 98.7% → 今 97.6%');
+    const without = await read(at('2026-12-21'), at('2026-12-28'));
+    assert.doesNotMatch(without, /買取倍率/);
+    assert.deepEqual(chips(without), ['up|↑ 上昇傾向|7日前から +1.8%']);
   }
   { // 値段の評価は、上のまとめ・日報の見出しと同じ判定（マーケット全体は売れているカード）。
     const day = (d, t7, t30, all) => ({ ...last, date: d, index: { all: 100 }, periods: [[7, t7], [30, t30]].map(([days, m]) => ({ days, targetDate: d, compareDate: '2026-12-01',
