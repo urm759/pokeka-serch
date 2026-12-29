@@ -290,7 +290,8 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
       const rows = [{buybackPrice: 34000}, {buybackPrice: 28000}, {buybackPrice: 25800}, {buybackPrice: 90000, stale: true}, {buybackPrice: 80000, fulfilment: 'store'}, {buybackPrice: 70000, campaign: true}];
       assert.equal(basis(rows, 21797), '今の買取 ¥28000・上がったばかりなので控えめに ¥21797 で計算');
       assert.equal(basis(rows, 21797, '買取店', {buybackStoreMode: 'all'}), '今の買取 ¥31000・上がったばかりなので控えめに ¥21797 で計算');
-      for (const args of [[rows, 27000], [rows, 21797, 'フリマ'], [rows, null], [rows.slice(0, 1), 21797]]) assert.equal(basis(...args), '');
+      assert.equal(basis(rows, 27000), '今の買取 ¥28000・控えめに ¥27000 で計算', 'a small gap is named too, without calling it a sharp rise');
+      for (const args of [[rows, 27800], [rows, 28000], [rows, 21797, 'フリマ'], [rows, null], [rows.slice(0, 1), 21797]]) assert.equal(basis(...args), '');
     }
   }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');

@@ -8621,6 +8621,7 @@ function lookSparkline(card) {
 
 // Owner 12-29 (ナンジャモ 350/190): the sale to a shop is counted at the lowest of today's price and its 7- and 30-day averages,
 // so after a sharp rise it is far below what the shops pay today. Both figures are named, or the row looks like stale data.
+// Owner 12-30 (ミュウex 208/165): smaller gaps too, from 1%; below that the two figures are the same for a purchase.
 function buybackBasisNote(card, exitLabel) {
   const exit = card.buyLimits?.clean?.buybackExit;
   if (!/^買取店/.test(exitLabel || "") || !(exit?.grossCurrent > 0)) return "";
@@ -8629,7 +8630,8 @@ function buybackBasisNote(card, exitLabel) {
     && Number(row.buybackPrice) > 0 && (mode === "selected" ? (state.selectedBuybackStores || []).includes(row.shopId) : mode === "all" || row.fulfilment !== "store")).map(row => Number(row.buybackPrice)).sort((a, b) => a - b);
   if (prices.length < 2) return "";
   const half = prices.length / 2, today = Number.isInteger(half) ? (prices[half - 1] + prices[half]) / 2 : prices[Math.floor(half)];
-  return today >= exit.grossCurrent * 1.1 ? `今の買取 ¥${fmt.format(Math.round(today))}・上がったばかりなので控えめに ¥${fmt.format(exit.grossCurrent)} で計算` : "";
+  if (today < exit.grossCurrent * 1.01) return "";
+  return `今の買取 ¥${fmt.format(Math.round(today))}・${today >= exit.grossCurrent * 1.1 ? "上がったばかりなので" : ""}控えめに ¥${fmt.format(exit.grossCurrent)} で計算`;
 }
 
 function lookBreakdown(view, efficiency, assumedRate, offer, saleNote = "", trial = null) {
