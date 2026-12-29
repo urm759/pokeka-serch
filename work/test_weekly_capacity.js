@@ -54,11 +54,12 @@ async function test() {
   const even = n => Array.from({ length: n }, (_, i) => ({ id: 'e' + i, rate: 0.6, plans: [{ plan: 'value', stressProfit: 2000, stressRoi: 10, missNet: 10000 }] }));
   const table = (rows, rate) => vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
     'return function(profiles,rows,rate){submitRows=rows;ownRate=rate;return lossTableHtml(profiles);};})()', { localStorage: { getItem: () => null } })(digest.profiles, rows, rate);
-  const times = html => [...html.matchAll(/<b>(\d+)回(?:未満)?<\/b><br><small>(\d+)回/g)].map(m => [Number(m[1]), Number(m[2])]);
+  const times = html => [...html.matchAll(/<b>(\d+)%(?:未満)?<\/b><br><small>(\d+)%/g)].map(m => [Number(m[1]), Number(m[2])]);
   const lossTable = table(even(20), null), found = times(lossTable);
   // Exact binomial: 1 card 40%; 5 cards lose with two 10s or fewer 31.7%; 20 cards with nine or fewer 12.8%.
   assert.equal(found.length, 5); [[0, 40], [1, 31.7], [4, 12.8]].forEach(([i, exact]) => assert.ok(Math.abs(found[i][0] - exact) <= 2.5, i + ': ' + found[i][0]));
   assert.ok(found.every(([now, down]) => down >= now), 'a falling market never helps');
+  assert.match(lossTable, /全部合わせて赤字になる確率/); assert.doesNotMatch(lossTable, /\d回/); // owner 12-29: a probability, not a count
   assert.equal(lossTable, table(even(20), null), 'the same table gives the same figures every time');
   assert.match(table(even(12), null), /<td>—<\/td><\/tr>/, 'no figure for more cards than the table has');
   assert.equal(table(even(4), null), ''); assert.equal(table([], null), '');
