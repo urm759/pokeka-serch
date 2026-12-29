@@ -1,8 +1,10 @@
-const { readHistory } = require('./history_partitions');
+const { readHistory, keepVerifiedParts } = require('./history_partitions');
 const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
+// About twenty readers below open the same two histories. Verify each stored part once per run.
+keepVerifiedParts();
 const OUTPUT = path.join(ROOT, "data", "update-status.json");
 require('./confirmed_camp_products').build(ROOT);
 const HISTORY_OUTPUT = path.join(ROOT, "data", "update-history.json");

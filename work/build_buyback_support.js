@@ -41,14 +41,20 @@ function joined(observations, history, cards, source, now = Date.now(), windowDa
   }
   return { rows, audit };
 }
-function baseline(target, peers, commonIds) {
+const cardKey = row => row.physicalIdentity || row.id;
+// One row per physical card, in first-seen order. Leaving one card out does not change the others' rows.
+function peerCards(rows) {
+  const unique = new Map();
+  for (const row of rows) { if (!unique.has(cardKey(row))) unique.set(cardKey(row), []); unique.get(cardKey(row)).push(row); }
+  return [...unique.values()].map(same => ({...same[0], ratio: market.median(same.map(r => r.ratio))}));
+}
+// `cards`: peerCards() of the target's own shop, day and price band, when the caller already has it.
+function baseline(target, peers, commonIds, cards = null) {
   // The subject never contributes to its own normal rate. A price outlier is only
   // separated from the peer baseline, not from the subject's valid offer.
-  const key = r => r.physicalIdentity || r.id, unique = new Map();
-  for (const row of peers.filter(r => key(r) !== key(target) && r.shop === target.shop && r.date === target.date && r.band === target.band)) {
-    if (!unique.has(key(row))) unique.set(key(row),[]); unique.get(key(row)).push(row);
-  }
-  const own = [...unique.values()].map(rows=>({...rows[0],ratio:market.median(rows.map(r=>r.ratio))})), common = own.filter(r => commonIds.has(key(r)));
+  const key = cardKey;
+  const own = (cards || peerCards(peers.filter(r => r.shop === target.shop && r.date === target.date && r.band === target.band)))
+    .filter(r => key(r) !== key(target)), common = own.filter(r => commonIds.has(key(r)));
   const useCommon = common.length >= 3, selected = useCommon ? common : own;
   const marked = market.markRatioOutliers(selected.map(r => ({ ...r, marketRatio: r.ratio, valid: true, stale: false })));
   const trusted = marked.filter(r => !r.outlier), count = trusted.length;
@@ -78,11 +84,12 @@ function aggregate(rows, source, cards, now = Date.now()) {
   for (const [shop, meta] of Object.entries(source.shops || {})) output.shops[shop] = {
     name: meta.name, fulfilment: meta.fulfilment || 'mail', merchantId: meta.merchantId || shop,
     permission: meta.acquisitionPermission || null, stopped: stopped(meta) };
-  const detail = {}, byCardShop = new Map();
+  const detail = {}, byCardShop = new Map(), peersOf = new Map(), commonOf = new Map();
   for (const row of rows) {
-    const peers = groups.get([row.shop, row.date, row.band].join('|')) || [];
-    const commonIds = new Set([...(common.get([row.date, row.band].join('|')) || [])].filter(([, shops]) => shops.size >= 2).map(([id]) => id));
-    row.baseline = baseline(row, peers, commonIds);
+    const group = [row.shop, row.date, row.band].join('|'), cohort = [row.date, row.band].join('|');
+    if (!peersOf.has(group)) peersOf.set(group, peerCards(groups.get(group) || []));
+    if (!commonOf.has(cohort)) commonOf.set(cohort, new Set([...(common.get(cohort) || [])].filter(([, shops]) => shops.size >= 2).map(([id]) => id)));
+    row.baseline = baseline(row, null, commonOf.get(cohort), peersOf.get(group));
     row.premium = row.baseline[0] > 0 ? (row.ratio / row.baseline[0] - 1) * 100 : null;
     const key = [row.id, row.shop].join('|'); if (!byCardShop.has(key)) byCardShop.set(key, []); byCardShop.get(key).push(row);
     (detail[row.id] ||= []).push(row);

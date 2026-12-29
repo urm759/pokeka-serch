@@ -40,6 +40,35 @@ try {
     assert.deepEqual([file, ...history.referencedFiles(root,file)], files);
     assert.deepEqual(files.map(modifiedAt), before);
   }
+  // Keeping verified parts in one process changes speed only, never the values or the checks.
+  history.keepVerifiedParts();
+  try {
+    for (const [file,value] of data) {
+      const one = history.readHistory(root,file), two = history.readHistory(root,file);
+      assert.equal(JSON.stringify(one),JSON.stringify(value));
+      assert.equal(JSON.stringify(two),JSON.stringify(value));
+      const field = history.SCHEMAS[file][0];
+      assert.notEqual(one[field],two[field]);
+    }
+    const rows = history.readHistory(root,market).cards.last;
+    rows.push(['2026-12-09',9]); // a reader's own collection
+    assert.equal(JSON.stringify(history.readHistory(root,market)),JSON.stringify(data[2][1]));
+    assert.throws(() => { 'use strict'; rows[0][1] = 99; }, TypeError); // the kept rows themselves
+    assert.throws(() => rows[0].push(1), TypeError);
+    // A later save in the same process is visible, and a part that changed on disk is still refused.
+    history.writeHistory(root,market,{dates, cards:{...cards, last:[...cards.last,['2026-12-05',8]]}});
+    assert.equal(history.readHistory(root,market).cards.last.at(-1)[1],8);
+    history.writeHistory(root,market,data[2][1]);
+    assert.equal(JSON.stringify(history.readHistory(root,market)),JSON.stringify(data[2][1]));
+    const kept = history.referencedFiles(root,market)[0], good = bytes(kept);
+    fs.writeFileSync(path.join(root,kept),good + ' ');
+    assert.throws(() => history.readHistory(root,market), /Incomplete or damaged history part/);
+    fs.unlinkSync(path.join(root,kept));
+    assert.throws(() => history.readHistory(root,market), /Incomplete or damaged history part/);
+    fs.writeFileSync(path.join(root,kept),good);
+    assert.equal(JSON.stringify(history.readHistory(root,market)),JSON.stringify(data[2][1]));
+  } finally { history.keepVerifiedParts(false); }
+
   // A legacy collection with an unexpected shape must survive a failed round trip.
   const unsupported = {shops:{shop:{card:[{price:1}]}}};
   const originalBuyback = bytes(buyback);

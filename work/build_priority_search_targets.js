@@ -4,13 +4,13 @@ const departures=require('./profile_departure_audit');
 const entry=require('./candidate_entry');
 const {onlineEconomics,storeSheetPlanLimits}=require('./build_daily_digest');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
-function routeNeededFields(detail,fields) {
+function routeNeededFields(detail,fields,permissions) {
   const next={...detail,i:{...detail?.i},e:[...(detail?.e||[])]};
   for(const key of fields) {
     if(['psa9Evidence','buybackExitEvidence'].includes(key))next.e[['psa9Evidence','buybackExitEvidence'].indexOf(key)]=0;
     else if(!require('./completion_routes').needs(next,key))next.i[key]='定期再確認';
   }
-  const result=require('./completion_routes').routes(next).filter(r=>fields.includes(r.key));
+  const result=require('./completion_routes').routes(next,permissions).filter(r=>fields.includes(r.key));
   if(fields.includes('referenceMedian'))result.push({key:'referenceMedian',source:'domesticShops',mode:'採用元の個別再確認・通常巡回と共有'});
   return result;
 }
@@ -70,6 +70,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
   const tradeReceipt=fs.existsSync(tradeReceiptFile)?JSON.parse(fs.readFileSync(tradeReceiptFile,'utf8')):null;
   const priceEvidence=JSON.parse(fs.readFileSync(path.join(ROOT,'data/state-a-price-evidence.json'),'utf8'));
   const priceAudit=JSON.parse(fs.readFileSync(path.join(ROOT,'data/state-a-price-audit.json'),'utf8'));
+  const routePermissions=require('./completion_routes').savedPermissions();
   const inspected=new Set(inspectIds),allExclusions={},inspectedRows={};
   const scope={catalog:cards.length,unknownPriceCards:0,confirmedPriceFailures:0,identityHeld:0,qualified:0,completionProspects:0,notSelected:0};
   for(const c of cards) {
@@ -122,7 +123,7 @@ function evaluate(profile,at,overlay={},inspectIds=[],calculationCache=null,opti
       metrics:require('./profile_candidate_evidence').cardFacts(api,c),
       ...(selected&&{onlineEconomics:options.storeSheet ? onlineEconomics(api,c,e) : null,conditionMargin:api.candidateConditionMargin(c),soldOutBasis:api.candidateSoldOutBasis(c,e)}),
       completionPlan});
-    if(prospect)for(const route of routeNeededFields(completion.cards?.[c.id],fields)) {
+    if(prospect)for(const route of routeNeededFields(completion.cards?.[c.id],fields,routePermissions)) {
       const requirement=completionPlan.requirements.find(r=>r.field===route.key);
       (routes[route.source]||=[]).push({id:c.id,field:route.key,mode:route.mode,priority:discoveryPriority.score,
         automatic:requirement?.automatic,sourceTargets:requirement?.targets});
@@ -161,6 +162,7 @@ function build(root=ROOT,at=new Date().toISOString()) {
     psaAccess:require('./psa_access_policy').decision(require('./psa_access_policy').read(root)),
     linkage:Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root,'work/psa-linkage-all.json'),'utf8')).rows.map(r=>[r.cardId,r])),
     psaProgress:JSON.parse(fs.readFileSync(path.join(root,'work/psa-fetch-progress.json'),'utf8')),now:Date.parse(at)};
+  const routePermissions=require('./completion_routes').savedPermissions();
   const inspectFor=p=>[...(previous.profiles.find(r=>r.id===p.id)?.urlsMatched||[]),...Object.keys(previous.restockAudit?.outstanding||{}),...(previous.freshnessRecovery||[]).filter(r=>r.profile===p.id).map(r=>r.id),...priorDepartures.filter(r=>r.profile===p.id).map(r=>r.id)];
   const definitions=require('./search_profile_variants').searchModeProfiles(config);
   require('./search_profile_variants').saveMedianProfiles(root,config);
@@ -235,7 +237,7 @@ function build(root=ROOT,at=new Date().toISOString()) {
       const params=new URL(definitions.find(d=>d.id===p.urlOnly.id).url).searchParams;
       const plan=require('./profile_completion_routes').prospectPlan(card,departureAudit.repair.fields,{...repairContext,
         storeMode:params.get('buybackStores')||'mail',selected:(params.get('selectedStores')||'').split(','),repairTargets:departureAudit.repair.sourceTargets});
-      for(const route of routeNeededFields(completion.cards?.[id]||{},departureAudit.repair.fields)) {
+      for(const route of routeNeededFields(completion.cards?.[id]||{},departureAudit.repair.fields,routePermissions)) {
         const requirement=plan.requirements.find(r=>r.field===route.key);
         targets.repairRequests.push({id,profile:p.urlOnly.id,field:route.key,source:route.source,mode:route.mode,
           automatic:requirement?.automatic===true,sourceTargets:requirement?.targets,stopReason:requirement?.reason||requirement?.state||null,
