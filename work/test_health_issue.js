@@ -86,6 +86,17 @@ assert.deepEqual(watchdogIssues([cutRun, recoveredRun], () => [stopped('catchup'
 assert.deepEqual(watchdogIssues([cutRun, recoveredRun], () => { throw Error('HTTP 503'); }, limits), [], 'unreadable jobs fall back to the last finished run');
 assert.deepEqual(watchdogIssues([watchRun(cutRun.id + 1, 'success'), cutRun], () => assert.fail('recovered runs need no lookup'), limits), []);
 
+{ // 12-29: a short stop by hand right after a cut-off run must not hide it; a finished run in between does clear it.
+  const shortStop = watchRun(cutRun.id + 1, 'cancelled'), read = [];
+  const jobsOf = id => { read.push(id); return [stopped('catchup', id === cutRun.id ? limits.catchup + 0.1 : 1)]; };
+  const hidden = watchdogIssues([shortStop, cutRun, recoveredRun], jobsOf, limits);
+  assert.equal(hidden.length, 1); assert.equal(hidden[0].url, cutRun.html_url); assert.deepEqual(read, [shortStop.id, cutRun.id]);
+  assert.deepEqual(watchdogIssues([watchRun(cutRun.id + 2, 'cancelled'), watchRun(cutRun.id + 1, 'success'), cutRun], jobsOf, limits), []);
+  read.length = 0;
+  assert.deepEqual(watchdogIssues(Array.from({length: 9}, (_, i) => watchRun(cutRun.id + 1 + i, 'cancelled')), jobsOf, limits), []);
+  assert.equal(read.length, 5, 'a row of stops costs at most five reads');
+}
+
 const timedOut = watchdogIssues([watchRun(23, 'timed_out')], () => [
   publicationFailure,
   {name: 'catchup', conclusion: 'timed_out'},
