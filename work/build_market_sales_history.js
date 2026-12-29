@@ -2,7 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { atomicWrite } = require('./acquisition_retry');
-const { listingDays, PRICE_BANDS } = require('./build_market_trend');
+const { readHistory } = require('./history_partitions');
+const { listingDays, marketDays, TRADED, PRICE_BANDS } = require('./build_market_trend');
 const { identity } = require('./psa10_observation_evidence');
 const { dailyObservations } = require('./psa10_trade_statistics');
 
@@ -99,6 +100,53 @@ function aggregate(listings, trades, catalog) {
   return { version: 1, days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
+// Owner 12-29 「予測はしなくていい。過去のデータから把握したい」: the past of raw cards beside PSA10. Each day is compared
+// with the newest day on the cards both have, never chained day by day, and put on a scale where the first day is 100.
+// The cards are chosen as in the headline (1万円以上 then, 30日5件以上 now): asking for sales on both days keeps only the
+// survivors and turned PSA10's 91 days from +5% into +17% on 12-29. Four in five raw prices stand still for a week, so the middle card is always
+// 0%; the average of log changes without the outer tenths shows the slow moves.
+const LEVEL_MIN_CARDS = 200;
+function middleLevel(logs) {
+  const sorted = logs.sort((a, b) => a - b), cut = Math.floor(sorted.length / 10);
+  const kept = sorted.slice(cut, sorted.length - cut);
+  return Math.exp(kept.reduce((sum, value) => sum + value, 0) / kept.length);
+}
+function rawHistory({ dates, byDate }, listings) {
+  const days = new Map(), newest = byDate.get(dates.at(-1));
+  const base = {};
+  for (const date of dates) {
+    const raw = [], psa10 = [];
+    for (const [id, then] of byDate.get(date)) {
+      const now = newest.get(id);
+      if (!now || !(then.raw > 0) || !(now.raw > 0) || !(now.price > 0) || !(then.price >= TRADED.minPrice) || !(now.trades30 >= TRADED.minTrades30) || (then.proof && now.proof && then.proof !== now.proof)) continue;
+      raw.push(Math.log(then.raw / now.raw));
+      psa10.push(Math.log(then.price / now.price));
+    }
+    if (raw.length < LEVEL_MIN_CARDS) continue;
+    const level = { raw: middleLevel(raw), psa10: middleLevel(psa10) };
+    base.raw ??= level.raw;
+    base.psa10 ??= level.psa10;
+    days.set(date, { date, cards: raw.length, raw: Math.round(level.raw / base.raw * 10000) / 100, psa10: Math.round(level.psa10 / base.psa10 * 10000) / 100 });
+  }
+  // Raw listings, put on today's cards in the same way as `sameCards`.
+  const listed = [...listings.keys()].sort(), today = listings.get(listed.at(-1));
+  for (const date of listed) {
+    let cards = 0, from = 0, to = 0, total = 0;
+    for (const [id, now] of today) {
+      if (!now.raw?.exact) continue;
+      total += now.raw.lower;
+      const then = listings.get(date).get(id);
+      if (!then?.raw?.exact || then.proof !== now.proof) continue;
+      cards++;
+      from += then.raw.lower;
+      to += now.raw.lower;
+    }
+    if (cards < LEVEL_MIN_CARDS || !to) continue;
+    days.set(date, { ...(days.get(date) || { date }), listings: Math.round(total * from / to), listed: cards });
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 const OPEN_DAYS = 3;
 function keepPublished(fresh, kept) {
   const cut = fresh.days.at(-OPEN_DAYS)?.date;
@@ -116,15 +164,17 @@ function keepPublished(fresh, kept) {
 function build(root = ROOT) {
   const read = name => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
   const through = read('data/market-trend.json').date;
-  const fresh = aggregate(listingDays(root, through), read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
+  const listings = listingDays(root, through), prices = readHistory(root, 'work/market_stability_history.json', null);
+  const fresh = aggregate(listings, read('work/psa10-trade-observations.json'), read('data/pokemon-cards.json'));
   const target = path.join(root, FILE);
   // Price bands use the catalog price of the day the history was written. Keep days already published so later
   // price moves do not rewrite them, except the newest three days: a day's trades and listings keep arriving until
   // that day ends (and a daily run can be missed), so those are rebuilt from the then-final records.
-  const history = keepPublished(fresh, fs.existsSync(target) ? read(FILE).days : []);
+  const history = { ...keepPublished(fresh, fs.existsSync(target) ? read(FILE).days : []),
+    ...(prices && { raw: rawHistory(marketDays(prices, through), listings) }) };
   if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== JSON.stringify(history)) atomicWrite(target, history, 0);
   return history;
 }
 
 if (require.main === module) console.log('Sales history: ' + build().days.length + ' days');
-module.exports = { build, aggregate, keepPublished, sameCards, weekFlow };
+module.exports = { build, aggregate, keepPublished, sameCards, weekFlow, rawHistory };

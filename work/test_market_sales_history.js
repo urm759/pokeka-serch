@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { build, aggregate, keepPublished, sameCards, weekFlow } = require('./build_market_sales_history');
+const { build, aggregate, keepPublished, sameCards, weekFlow, rawHistory } = require('./build_market_sales_history');
 const { listingDays } = require('./build_market_trend');
 const { identity } = require('./psa10_observation_evidence');
 
@@ -19,7 +19,30 @@ const total = ({ date, cards, listings, sold7, daysOfStock, flow }) => ({ date, 
 const finished = published.days.slice(0, -1);
 assert.deepEqual(rebuilt.days.slice(0, finished.length).map(total), finished.map(total), 'reproduce the published totals of finished days from local records');
 assert(rebuilt.days.length >= published.days.length, 'local records keep every published day');
-assert.deepEqual(Object.keys(published).sort(), ['days', 'version']);
+assert.deepEqual(Object.keys(published).sort(), ['days', 'raw', 'version']);
+assert.deepEqual(published.raw.map(d => d.date), [...new Set(published.raw.map(d => d.date))].sort());
+for (const d of published.raw) {
+  assert(d.raw === undefined ? d.listings > 0 : d.raw > 0 && d.psa10 > 0 && d.cards >= 200);
+  if (d.listings !== undefined) assert(Number.isSafeInteger(d.listings) && d.listed >= 200);
+}
+{ // Raw cards: always against the newest day, on the headline's cards; a card joining later does not move the line.
+  const row = (raw, price, trades30 = 5, proof = 'p') => ({ raw, price, trades30, proof });
+  const fill = make => new Map(Array.from({ length: 220 }, (_, i) => ['c' + i, make(i)]));
+  const byDate = new Map([['2026-12-01', fill(() => row(1000, 20000, 0))], ['2026-12-02', fill(() => row(900, 10000))], ['2026-12-03', fill(() => row(800, 30000))]]);
+  byDate.get('2026-12-03').set('new', row(9e9, 9e9));
+  byDate.get('2026-12-01').set('new', row(1, 9999));
+  for (let i = 0; i < 21; i++) byDate.get('2026-12-02').set('c' + i, row(1, 10000));
+  const count = (lower, exact = true) => ({ raw: { lower, exact }, proof: 'p' });
+  const listings = new Map([['2026-12-02', fill(() => count(3))], ['2026-12-03', fill(() => count(2))]]);
+  listings.get('2026-12-03').set('today only', count(44));
+  listings.get('2026-12-03').set('lower bound', count(999, false));
+  assert.deepEqual(rawHistory({ dates: [...byDate.keys()], byDate }, listings), [
+    { date: '2026-12-01', cards: 220, raw: 100, psa10: 100 },
+    { date: '2026-12-02', cards: 220, raw: 90, psa10: 50, listings: 726, listed: 220 },
+    { date: '2026-12-03', cards: 221, raw: 80, psa10: 150, listings: 484, listed: 221 }]);
+  for (const r of byDate.get('2026-12-03').values()) r.trades30 = 4;
+  assert.deepEqual(rawHistory({ dates: [...byDate.keys()], byDate }, new Map([['2026-12-03', new Map()]])), [], 'cards that no longer sell are not the market');
+}
 assert.deepEqual(published.days.map(d => d.date), [...new Set(published.days.map(d => d.date))].sort());
 const fields = ['cards', 'daysOfStock', 'flow', 'listings', 'same', 'sold7'];
 for (const { date, groups, ...day } of published.days) {
