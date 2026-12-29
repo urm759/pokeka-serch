@@ -6,6 +6,8 @@ const root = path.resolve(__dirname, '..');
 const entries = ['index.html', 'digest.html', 'psa-market-trial.html'];
 const manifestFile = 'data/ui/manifest.json';
 const releaseFile = 'pages-release.json';
+// Written into _site by build_quick_lookup.js after this build, so it has no copy in the repository.
+const generatedFile = 'data/quick-lookup.json';
 const siteUrl = new URL('https://urm759.github.io/pokeka-serch/');
 
 function collectFiles(sourceRoot) {
@@ -41,7 +43,7 @@ function collectFiles(sourceRoot) {
     const url = new URL(value, new URL(from, siteUrl));
     if (url.origin !== siteUrl.origin || !url.pathname.startsWith(siteUrl.pathname)) return;
     const local = decodeURIComponent(url.pathname.slice(siteUrl.pathname.length)) || 'index.html';
-    if (path.posix.extname(local)) add(local, from);
+    if (path.posix.extname(local) && local !== generatedFile) add(local, from);
   }
 
   function addData(file, from, detail = false) {

@@ -52,6 +52,12 @@ async function verify(root, read = fromPages, recalculate = invariants.run, rele
     if (!c || c.error || c.mismatches !== 0 || !Number.isInteger(c.compared)) throw Error('独立検査 ' + key + ' ' + JSON.stringify(c));
   }
   if (result.status !== 'ok') throw Error('独立検査を完了できませんでした');
+  // The publication goes on without the first view of the card search, so its absence is noticed here.
+  if (releaseCommit) {
+    let quick = null;
+    try { quick = JSON.parse((await read('data/quick-lookup.json')).toString('utf8')); } catch {}
+    if (quick?.version !== 1 || !(quick.cards?.length > 0) || !(Date.now() - Date.parse(quick.at) < 48 * 3600000)) throw Error('カード検索の先出しの一覧が公開されていないか、古いままです（build_quick_lookup.js）');
+  }
   return {revision:manifest.revision, scripts:scripts.length, protectedScripts, checks:result.checks};
 }
 

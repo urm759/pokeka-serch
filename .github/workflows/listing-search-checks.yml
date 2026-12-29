@@ -7,6 +7,9 @@ on:
       - 'work/test_recent_grade_rate.js'
       - 'app.js'
       - 'work/test_early_names.js'
+      - 'quick-look.js'
+      - 'work/build_quick_lookup.js'
+      - 'work/test_quick_lookup.js'
       - 'work/test_search_preset_first.js'
       - 'work/test_usual_submission.js'
       - 'work/test_psa10_trade30_display.js'
@@ -121,6 +124,7 @@ jobs:
         run: |
           node --check app.js
           node work/test_early_names.js
+          node work/test_quick_lookup.js
           node work/test_search_preset_first.js
           node work/test_usual_submission.js
           node work/test_unified_store_buy.js

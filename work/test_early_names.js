@@ -3,7 +3,7 @@
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
 const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8').replace(/\r\n/g, '\n');
 const cut = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert(a >= 0 && b > a, from); return app.slice(a, b); };
-const search = require('../search-index-model'), adapter = require('../catalog-index-adapter');
+const search = require('../search-index-model'), adapter = require('../catalog-index-adapter'), quick = require('../quick-look');
 const rows = [
   ...Array.from({length: 60}, (_, i) => ({id: 'pk-' + i, n: `ピカチュウ ${i} [SV2a ${String(i + 1).padStart(3, '0')}/165](強化拡張パック)`, s: 'SV2A', no: `${String(i + 1).padStart(3, '0')}/165`, j: 'ja', c: 0})),
   {id: 'en', n: 'ピカチュウ 英語 [SV2a 025/165]【英語版】', s: 'SV2A', no: '025/165', j: 'en', c: 0},
@@ -12,10 +12,10 @@ const rows = [
 ];
 const grid = {innerHTML: '', replaceChildren() { this.innerHTML = ''; }}, progress = {textContent: ''};
 const qInput = {value: ''}, ctx = vm.createContext({els: {grid, resultProgress: progress, qInput}, state: { searchIndex: search.hydrate(rows), catalogIndex: adapter.fromSearchAndCompletion(rows, {})},
-  siteLookupMode: true, siteSearchLimit: 50, uiDataInvalid: false, searchRuntime: {bootError: null}, searchIndexModel: search, catalogIndexAdapter: adapter,
+  window: {QuickLook: quick}, siteLookupMode: true, siteSearchLimit: 50, uiDataInvalid: false, searchRuntime: {bootError: null}, searchIndexModel: search, catalogIndexAdapter: adapter,
   compactSearch: search.compact, fmt: new Intl.NumberFormat('ja-JP'), escapeHtml: v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), Map});
 vm.runInContext(cut('function catalogIndexMatches(', 'async function loadCatalogEntries(') + cut('let earlyNameIndex = null;', 'let catalogQueryTimer = null;')
-  + ';globalThis.api={set:v=>earlyNameIndex=v,draw:renderEarlyNames,names:q=>earlyNameMatches(q).map(e=>String(e.id)),result:q=>{catalogIndexMatches("analysis",q,true);return [...state.searchRankById.keys()];}};', ctx);
+  + ';globalThis.api={set:v=>earlyNameIndex=v,draw:renderEarlyNames,names:q=>window.QuickLook.matches(earlyNameIndex,q).map(e=>String(e.id)),result:q=>{catalogIndexMatches("analysis",q,true);return [...state.searchRankById.keys()];}};', ctx);
 const {api, state} = ctx;
 
 qInput.value = 'ピカチュウ'; api.draw();
@@ -24,9 +24,9 @@ api.set(state.searchIndex);
 for (const q of ['ピカチュウ', '025/165', 'SV2a 205/165', 'ミュウ', 'いないカード', '／']) assert.deepEqual([...api.names(q)], [...api.result(q)], 'same cards and order: ' + q);
 api.draw();
 assert.equal(grid.innerHTML.split('data-early-row').length - 1, 50, 'the same 50-card limit as the result');
-assert.match(progress.textContent, /^50枚を表示・ほか 10枚・価格と利益は計算中$/);
+assert.match(progress.textContent, /^50枚を表示・ほか 10枚・くわしくは計算中$/);
 assert(!/英語版|台湾版/.test(grid.innerHTML));
-assert(!/[¥￥]|条件外|対象外/.test(grid.innerHTML), 'no price or verdict before the calculation');
+assert(!/[¥￥]|条件外|対象外/.test(grid.innerHTML), 'no price or verdict without the published list');
 qInput.value = 'ミュウ'; api.draw();
 assert.match(grid.innerHTML, /<strong>ミュウ&lt;b&gt; \[SV2a 205\/165\]<\/strong> <small>\(強化拡張パック\)<\/small><span>価格・利益は計算中<\/span>/);
 qInput.value = 'いないカード'; api.draw();
