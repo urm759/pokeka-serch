@@ -6,6 +6,29 @@ const vm = require('node:vm');
 const { build } = require('./build_daily_digest');
 const { privateLeaks, priceLeaks } = require('./enforce_overseas_publication');
 
+{ // Owner 12-29: best shop offer against the same day's PSA10 price, only cards that really trade (1万円以上・30日5件以上).
+  const { buybackRatio, recentQuotes } = require('./build_market_trend');
+  const quotes = new Map(), prices = new Map();
+  for (let i = 0; i < 101; i++) {
+    quotes.set('low|c' + i + '|k', 5000);
+    quotes.set('high|c' + i + '|k', 8000 + i * 20);
+    prices.set('c' + i, { price: 10000, trades30: 5 });
+  }
+  assert.deepEqual(buybackRatio(quotes, prices), { pct: 90, cards: 101 }, 'the best shop, middle card');
+  quotes.set('high|cheap|k', 9999); prices.set('cheap', { price: 9999, trades30: 50 });
+  quotes.set('high|quiet|k', 99999); prices.set('quiet', { price: 10000, trades30: 4 });
+  quotes.set('high|unpriced|k', 99999);
+  assert.deepEqual(buybackRatio(quotes, prices), { pct: 90, cards: 101 });
+  prices.delete('c0'); prices.delete('c1');
+  assert.equal(buybackRatio(quotes, prices), null, 'fewer than 100 cards say nothing about the market');
+  assert.equal(buybackRatio(undefined, prices), null);
+  // A shop that has not been read today keeps its newest list of the last three days; one that was read does not.
+  const byDay = new Map([['2026-12-26', new Map([['d|x|k', 1]])], ['2026-12-27', new Map([['a|x|k', 2], ['b|x|k', 3]])],
+    ['2026-12-28', new Map([['b|x|k', 4]])], ['2026-12-29', new Map([['c|x|k', 5], ['c|y|k', 6]])]]);
+  byDay.get('2026-12-28').set('c|gone|k', 7);
+  assert.deepEqual([...recentQuotes(byDay, '2026-12-29')], [['c|x|k', 5], ['c|y|k', 6], ['b|x|k', 4], ['a|x|k', 2]]);
+}
+
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'market-trend-'));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const write = (file, value) => {

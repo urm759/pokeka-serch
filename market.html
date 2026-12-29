@@ -54,6 +54,9 @@ h3{font-size:14px;margin:12px 0 2px}
 [id]{scroll-margin-top:16px}
 .chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .chart-role{display:block;width:fit-content;max-width:100%;margin:0 0 8px;padding:2px 8px;border-radius:8px;background:var(--key-bg);color:var(--accent);font-size:12px;font-weight:600}
+.part{margin:20px 2px 8px;padding-left:9px;border-left:4px solid var(--accent);font-size:17px;font-weight:700}
+.toc-part{flex-basis:100%;margin-top:4px;font-size:13px}
+.direction td .now{display:block}.direction .wait{color:var(--muted)}
 .back-toc{flex:none;color:var(--accent);font-size:12px;font-weight:400;padding:8px 0;margin:-6px 0}
 .note>summary{padding:7px 0;cursor:pointer}
 :root{--violet:#684aa0;--teal:#007879}
@@ -129,6 +132,7 @@ h3{font-size:14px;margin:12px 0 2px}
       hi=Math.max(1,hi);lo=-hi;
     }
     if(opts.zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}
+    if(opts.base!=null){lo=Math.min(lo,opts.base);hi=Math.max(hi,opts.base);}
     if(hi===lo){hi+=1;lo-=1;}
     var pad=(hi-lo)*0.08;hi+=pad;if(!(opts.zero&&lo===0)&&!opts.floor0)lo-=pad;if(opts.floor0)lo=Math.max(0,lo);
     var x=function(t){return t0===t1?(L+W-R)/2:L+(t-t0)/(t1-t0)*(W-L-R);};
@@ -139,6 +143,7 @@ h3{font-size:14px;margin:12px 0 2px}
         '<text x="'+(L-4)+'" y="'+(y(v)+3).toFixed(1)+'" text-anchor="end">'+esc(signedAxis(v,opts))+'</text>';
     });
     if(opts.zero&&lo<0&&hi>0)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
+    if(opts.base!=null)out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(opts.base).toFixed(1)+'" y2="'+y(opts.base).toFixed(1)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
     Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1])).forEach(function(i){
       out+='<text x="'+x(times[i]).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+day(dates[i])+'</text>';
     });
@@ -205,19 +210,19 @@ h3{font-size:14px;margin:12px 0 2px}
     });
   }
 
-  var data,gradingDays,bottomHistory,salesDays,overview,group='all',comparison='price',salesGroup='all',moreOpen=false,tocOpen=false;
+  var data,gradingDays,bottomHistory,salesDays,rawDays=[],overview,group='all',comparison='price',salesGroup='all',moreOpen=false,tocOpen=false;
   var GROUP_ORDER=['all','stage2','under18','under72','atLeast72','under10k','under30k','under100k','atLeast100k'];
   var PLAN_SERIES=[['user-priority','プライオリティ','var(--accent)'],['user-value','バリュー','var(--up)']];
   var CHART_ROLES={
+    direction:'7日・30日・91日前との比べ',
     market:'いまの向きと鑑定の量',
+    raw:'仕入れ値の流れ',
     phase:'仕入れどきの目安',
     'price-trend':'高騰・下落の向き',
     'weekly-movement':'値動きの広がり',
     'group-comparison':'強い価格帯・弱い価格帯',
     'daily-movement':'急な上げ下げの合図',
-    premium:'鑑定の上乗せ幅',
     'bottom-watch':'価格帯ごとの底打ち',
-    listings:'売り物の量',
     sales:'品薄か売れ残りか',
     buyback:'店の強気・弱気',
     candidates:'買える候補の多さ',
@@ -231,7 +236,7 @@ h3{font-size:14px;margin:12px 0 2px}
   function trendLine(name,dir,words,tone,reason){
     var label=name?'<b>'+esc(name)+'</b>':'';
     if(!dir)return '<p class="trend">'+label+'<span class="chip trend-flat">まだ比べられません</span></p>';
-    return '<p class="trend">'+label+'<span class="chip trend-'+(dir==='flat'?'flat':tone[dir]||'flat')+'">'+ARROW[dir]+' '+words[dir]+'</span>'+(reason?'<small>'+esc(reason)+'</small>':'')+'</p>';
+    return '<p class="trend">'+label+'<span class="chip trend-'+(dir==='flat'?'flat':tone[dir]||'flat')+'">'+(words.state?'':ARROW[dir]+' ')+words[dir]+'</span>'+(reason?'<small>'+esc(reason)+'</small>':'')+'</p>';
   }
   var WITH={up:'up',down:'down'},AGAINST={up:'down',down:'up'},NEUTRAL={};
   var side=function(value,threshold){return !Number.isFinite(value)?null:value>=threshold?'up':value<=-threshold?'down':'flat';};
@@ -322,14 +327,6 @@ h3{font-size:14px;margin:12px 0 2px}
       historyChart(days,series,{bars:true,zero:true,rate:true,unit:'%',label:'毎日の動きの大きさ'});
   }
 
-  function premiumChart(days){
-    var series=[{label:'上乗せ率の変化',color:'var(--muted)',width:1,pointColor:function(v){
-      return v>0?'var(--up)':v<0?'var(--down)':'var(--flat)';
-    },values:days.map(function(d){return d.periods?.[0]?.raw?.premiumDeltaPp;})}];
-    var v=newest(series[0].values);
-    return trendLine('',side(v,0.5),{up:'差が広がる',down:'差が縮まる',flat:'横ばい'},WITH,'7日前から '+signed(v,'pt'))+historyChart(days,series,{unit:'pt',zero:true,label:'PSA10と素体の差の変化'});
-  }
-
   function bottomChart(history){
     var planIndex=Array.isArray(history?.columns)?history.columns.indexOf('plan'):-1;
     var days=Array.isArray(history?.days)?history.days:[];
@@ -383,6 +380,7 @@ h3{font-size:14px;margin:12px 0 2px}
       }).join('')+'</div>';
     var dates=salesDays.map(function(d){return d.date;});
     var rows=salesDays.map(function(d){return salesGroup==='all'?d:d.groups[salesGroup];});
+    var flows=rows.map(function(r){return r.flow&&r.flow.sold>0?r.flow:null;});
     // 対象のカードは日によって増減するので、今日と同じカードにそろえた件数を描く（作り方は build_market_sales_history.js）。
     // そろえた件数がまだない古い記録では、その日の合計のまま。
     rows=rows.map(function(r){
@@ -425,7 +423,97 @@ h3{font-size:14px;margin:12px 0 2px}
       trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+
       lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
         return 'var(--'+(direction(i)||'flat')+')';
-      }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards});
+      }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards})+
+      flowChart(heading,dates,flows);
+  }
+
+  // 利用者 12-29「1日の新規出品数と成約数が逆転したら合図」。1より上＝新しく出る数のほうが多い（値下がりしやすい）。
+  // 新規出品は推定（出品の増減＋売れた数）。作り方は build_market_sales_history.js の weekFlow。
+  function flowChart(heading,dates,flows){
+    var ratio=flows.map(function(f){return f?Math.round(f.fresh*100/f.sold)/100:null;});
+    if(!ratio.some(Number.isFinite))return '';
+    var i=flows.length-1,f=flows[i],week=weekAgo(dates,ratio);
+    var state=function(v){return !Number.isFinite(v)?null:v>=1.05?'up':v<=0.95?'down':'flat';};
+    return heading('sales-flow','新規出品と成約の比',true)+
+      trendLine('',state(ratio[i]),{state:true,up:'出品のほうが多い',down:'成約のほうが多い',flat:'つり合い'},AGAINST,
+        f&&(week&&week.at===i?week.days+'日前 '+week.before.toFixed(2)+' → ':'')+'今 '+ratio[i].toFixed(2)+'（1日 新規'+count(Math.round(f.fresh/7))+'・成約'+count(Math.round(f.sold/7))+'）')+
+      lineChart(dates,[{label:'比',color:'var(--muted)',width:1,values:ratio,pointColor:function(v){
+        return 'var(--'+({up:'down',down:'up'}[state(v)]||'flat')+')';
+      }}],{base:1,decimals:2,label:'新規出品と成約の比',cards:flows.map(function(f){return f?f.cards:null;})});
+  }
+
+  // 一番新しい値と、その n 日前（記録がない日は1日短い〜3日長いまで）。
+  function daysAgo(dates,values,n){
+    var i=values.length-1;while(i>=0&&!Number.isFinite(values[i]))i--;
+    if(i<0)return null;
+    var best=-1,miss=function(k){return Math.abs((Date.parse(dates[i])-Date.parse(dates[k]))/86400000-n);};
+    for(var k=0;k<i;k++){
+      var gap=(Date.parse(dates[i])-Date.parse(dates[k]))/86400000;
+      if(Number.isFinite(values[k])&&values[k]>0&&gap>=n-1&&gap<=n+3&&(best<0||miss(k)<miss(best)))best=k;
+    }
+    return best<0?null:{now:values[i],before:values[best],changePct:Math.round((values[i]/values[best]-1)*1000)/10};
+  }
+  var TERMS=[7,30,91];
+  function rawMove(n){
+    var c=daysAgo(rawDays.map(function(d){return d.date;}),rawDays.map(function(d){return d.raw;}),n);
+    return c&&{dir:side(c.changePct,0.5),pct:c.changePct};
+  }
+  // 全体相場＝出品のわりにどれだけ売れているか。下の「在庫が売り切れるまでの日数」と同じ数字・同じ ±10% で決める。
+  function saleMove(n){
+    var stock=salesDays.map(function(d){var s=d.same||d;return s.sold7>0?Math.round(s.listings*70/s.sold7)/10:null;});
+    var c=daysAgo(salesDays.map(function(d){return d.date;}),stock,n);
+    if(!c)return null;
+    var now=Math.round(c.now*10),before=Math.round(c.before*10);
+    return {dir:now*10<=before*9?'up':now*10>=before*11?'down':'flat',pct:Math.round((before/now-1)*1000)/10};
+  }
+  function psaMove(last,n){
+    var p=last.periods.find(function(x){return x.days===n;}),g=p&&p.compareDate&&marketMove(p),dir=marketLean(g);
+    return dir&&{dir:dir,pct:Math.round(g.updatedMedianPct*10)/10};
+  }
+  // 利用者 12-29「総合的に下落傾向なのか上昇、横ばいなのか」「PSA と素体、評価は反比例か」。素体は仕入れ値なので PSA10 と逆に効く。
+  // だから総合は PSA10÷素体（もうけの幅）の向きで決める。
+  function ratioMove(psa,raw,limit){
+    if(!Number.isFinite(psa)||!Number.isFinite(raw))return null;
+    var pct=Math.round(((1+psa/100)/(1+raw/100)-1)*1000)/10;
+    return {dir:side(pct,limit),pct:pct};
+  }
+  // 7日と30日を合わせる。片方だけ動けばその向き、食い違えば横ばい。
+  function together(moves){
+    var set=new Set(moves.filter(function(m){return m&&m.dir;}).map(function(m){return m.dir;}));
+    return !set.size?null:set.has('up')===set.has('down')?'flat':set.has('up')?'up':'down';
+  }
+  function directionTable(last){
+    var words={up:'上昇',down:'下落',flat:'横ばい'};
+    var rows=[['全体相場','売れ行き',saleMove],['PSA10','値段',function(n){return psaMove(last,n);}],['素体','値段',rawMove,AGAINST]];
+    return '<table class="grade-table direction"><thead><tr><th></th>'+TERMS.map(function(n){return '<th scope="col">'+n+'日</th>';}).join('')+'</tr></thead><tbody>'+
+      rows.map(function(r){return '<tr><th scope="row">'+r[0]+'<small class="now">'+r[1]+'</small></th>'+TERMS.map(function(n){
+        var m=r[2](n);
+        return m&&m.dir?'<td><span class="chip trend-'+((r[3]||WITH)[m.dir]||'flat')+'">'+ARROW[m.dir]+' '+words[m.dir]+'</span><small class="now">'+signed(m.pct,'%')+'</small></td>':'<td class="wait">記録待ち</td>';
+      }).join('')+'</tr>';}).join('')+'</tbody></table>';
+  }
+  function rawSection(heading,last){
+    var priced=rawDays.filter(function(d){return Number.isFinite(d.raw);}),listed=rawDays.filter(function(d){return d.listings>0&&d.psaListings>0;});
+    var html=heading('raw','素体とPSA10の比べ');
+    if(priced.length){
+      // もとの数字は一番上の表と同じ。
+      var gaps=[7,30].map(function(n){var p=psaMove(last,n),r=rawMove(n),m=p&&r&&ratioMove(p.pct,r.pct,0.5);return m&&{dir:m.dir,text:n+'日 '+signed(m.pct,'%')};}).filter(Boolean);
+      var series=[{label:'素体',color:'var(--accent)',values:priced.map(function(d){return d.raw;})},{label:'PSA10',color:'var(--muted)',width:1.5,values:priced.map(function(d){return d.psa10;})}];
+      html+=heading('raw-price','値段の比べ（最初の日＝100）',true)+
+        trendLine('総合',together(gaps),PRICE_WORDS,WITH,'PSA10÷素体 '+gaps.map(function(m){return m.text;}).join('・'))+
+        legend(series)+lineChart(priced.map(function(d){return d.date;}),series,{decimals:1,maxGapDays:14,label:'素体とPSA10の値段',cards:priced.map(function(d){return d.cards;})});
+    }
+    if(listed.length){
+      // 利用者 12-29「PSA10と素体の出品数の比較」。成約数は、素体だけの確かな記録がないので並べない。
+      var dates=listed.map(function(d){return d.date;}),lines=[['素体','listings','var(--accent)'],['PSA10','psaListings','var(--muted)']].map(function(x){
+        var counts=listed.map(function(d){return d[x[1]];});
+        return {label:x[0],color:x[2],width:x[0]==='PSA10'?1.5:undefined,week:weekAgo(dates,counts),values:counts.map(function(v){return Math.round(v/counts[0]*1000)/10;})};
+      });
+      var gap=lines[0].week&&lines[1].week&&ratioMove(lines[1].week.changePct,lines[0].week.changePct,3);
+      html+=heading('raw-listings','出品数の比べ（最初の日＝100）',true)+
+        trendLine('総合',gap&&gap.dir,COUNT_WORDS,AGAINST,gap&&'PSA10÷素体 '+lines[0].week.days+'日 '+signed(gap.pct,'%')+'（素体 '+signed(lines[0].week.changePct,'%')+'・PSA10 '+signed(lines[1].week.changePct,'%')+'）')+
+        legend(lines)+lineChart(dates,lines,{decimals:1,maxGapDays:14,label:'素体とPSA10の出品数',cards:listed.map(function(d){return d.listed;})});
+    }
+    return html+'</section>';
   }
 
   // 12-25 利用者「相場の分析はここに固めたい」→ 日報の全体相場をここへ移した。数字は日報と同じ記録（daily-digest.json）を読む。
@@ -685,6 +773,10 @@ h3{font-size:14px;margin:12px 0 2px}
     var lean=marketVerdict({periods:[0,1].map(function(i){var p=last.periods[i];return p&&{days:p.days,groups:{all:g(last,i)}};}).filter(Boolean)});
     var html='';
     var links=[];
+    function part(name){
+      links.push('<b class="toc-part">'+name+'</b>');
+      return '<p class="part" role="heading" aria-level="2">'+name+'</p>';
+    }
     function heading(id,title,subheading){
       links.push('<a href="#'+id+'">'+title+'</a>');
       var back='<a class="back-toc" href="#market-toc">↑目次</a></div>';
@@ -693,7 +785,10 @@ h3{font-size:14px;margin:12px 0 2px}
         '<span class="chart-role">'+CHART_ROLES[id]+'</span>';
     }
 
-    // 0. いまの全体相場（日報から移した）
+    // 利用者 12-29「全体相場・PSA・素体の分類」「過去のデータから把握したい」「下落上昇横ばいなのかね」→ 一番上に3行の表、グラフも同じ3つに分ける。
+    html+=heading('direction','これまでの向き')+directionTable(last)+'</section>';
+    html+=part('全体相場');
+    // いまの全体相場（日報から移した）
     if(overview?.market)html+=heading('market','いまの全体相場（'+day(overview.market.date)+'）')+marketHtml(overview.market,overview.marketOutlook)+'</section>';
 
     // 1. 局面
@@ -705,6 +800,19 @@ h3{font-size:14px;margin:12px 0 2px}
       }).join('')+'</div><div class="band-dates"><span>'+day(dates[0])+'</span><span>'+day(dates[dates.length-1])+'</span></div>'+
       '<div class="legend" style="margin-top:4px">'+Object.keys(PHASE).map(function(k){return '<span><i class="box" style="background:var('+PHASE[k][1]+');opacity:'+PHASE[k][2]+'"></i>'+PHASE[k][0]+'</span>';}).join('')+'<span><i class="box" style="background:var(--line)"></i>判定なし</span></div></section>';
 
+    html+=heading('sales','出品と売れ行き')+salesCharts(heading)+'</section>';
+
+    // 6. マイ条件の候補数
+    var candDays=days.filter(function(d){return d.candidates&&d.candidates.profiles;});
+    if(candDays.length>1){
+      var candidates=PLAN_SERIES.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){
+        var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;
+      })};});
+      html+=heading('candidates','マイ条件の候補数')+candidates.map(function(s){return countTrend(s.label,dates,s.values,10,NEUTRAL,'枚',2);}).join('')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
+    }
+
+    // PSA10
+    html+=part('PSA10');
     // 2. 値動き（グループを選べる）
     var labels=data.groups||{};
     html+=heading('price-trend','値動きの推移')+'<div class="chips" role="group" aria-label="対象">'+GROUP_ORDER.filter(function(k){return labels[k];}).map(function(k){
@@ -727,45 +835,37 @@ h3{font-size:14px;margin:12px 0 2px}
         {label:'下がった',color:'var(--down)',values:days.map(function(d){var x=g(d,0);return x?x.downPct:null;})}
       ],{unit:'%',floor0:true,label:'上がった・下がったの割合'})+'</section>';
 
-    html+=heading('sales','出品と売れ行き')+salesCharts(heading)+'</section>';
-
     // 5. 買取
     var bbDays=days.filter(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct);});
     if(bbDays.length>1){
       var offer=bbDays[bbDays.length-1].buyback.medianPct;
-      html+=heading('buyback','買取の値動き（7日）')+trendLine('',side(offer,0.5),PRICE_WORDS,WITH,'7日前から '+signed(offer,'%'))+lineChart(dates,[
-        {label:'買取',color:'var(--up)',values:days.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
+      html+=heading('buyback','買取');
+      // 記録が始まった日から描く（前の空いた期間で線がつぶれないように）。
+      var shown=days.slice(days.findIndex(function(d){return d.buybackRatio||d===bbDays[0];})),shownDates=shown.map(function(d){return d.date;});
+      var rates=shown.map(function(d){return d.buybackRatio?d.buybackRatio.pct:null;}),rateWeek=weekAgo(shownDates,rates);
+      if(rates.some(Number.isFinite)){
+        var rateMove=rateWeek&&Math.round((rateWeek.now-rateWeek.before)*10)/10;
+        html+=heading('buyback-ratio','買取倍率（一番高い店 ÷ PSA10相場）',true)+
+          trendLine('',rateWeek&&side(rateMove,1.5),PRICE_WORDS,WITH,rateWeek&&rateWeek.days+'日前 '+rateWeek.before.toFixed(1)+'% → 今 '+rateWeek.now.toFixed(1)+'%')+
+          lineChart(shownDates,[{label:'買取倍率',color:'var(--accent)',values:rates}],{unit:'%',rate:true,label:'買取倍率',cards:shown.map(function(d){return d.buybackRatio?d.buybackRatio.cards:null;})});
+      }
+      html+=heading('buyback-move','買取の値動き（7日）',true)+trendLine('',side(offer,0.5),PRICE_WORDS,WITH,'7日前から '+signed(offer,'%'))+lineChart(shownDates,[
+        {label:'買取',color:'var(--up)',values:shown.map(function(d){return d.buyback&&Number.isFinite(d.buyback.medianPct)?d.buyback.medianPct:null;})}
       ],{unit:'%',zero:true,label:'買取の値動き'})+'</section>';
     }
 
-    // 6. マイ条件の候補数
-    var candDays=days.filter(function(d){return d.candidates&&d.candidates.profiles;});
-    if(candDays.length>1){
-      var candidates=PLAN_SERIES.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){
-        var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;
-      })};});
-      html+=heading('candidates','マイ条件の候補数')+candidates.map(function(s){return countTrend(s.label,dates,s.values,10,NEUTRAL,'枚',2);}).join('')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
-    }
-
-    // 7. 鑑定（GemRate）
+    // 鑑定（GemRate）
     html+=heading('grading','鑑定の推移（世界・GemRate）')+gradingCharts(gradingDays,heading)+'</section>';
 
-    // 8. ときどき見るもの（畳む）
+    // 素体
+    if(rawDays.length)html+=part('素体')+rawSection(heading,last);
+
+    // ときどき見るもの（畳む）
     var main=html,mainLinks=links.length;html='';
     html+=heading('group-comparison','価格帯・発売時期ごとの値動きくらべ')+comparisonChart(days)+'</section>';
     html+=heading('daily-movement','毎日の動きの大きさ')+dailyMovement(days)+'</section>';
-    // 全部の日が 0 の間は読み取れるものがないので出さない。動いたら自動で戻る。
-    if(days.some(function(d){return Math.abs(d.periods?.[0]?.raw?.premiumDeltaPp)>0;}))html+=heading('premium','PSA10と素体の差の変化')+premiumChart(days)+'</section>';
     html+=heading('bottom-watch','底値圏のカードの数')+bottomChart(bottomHistory)+'</section>';
 
-    // 4. 出品数
-    var supplyDays=days.filter(function(d){return d.supply&&Number.isFinite(d.supply.to);});
-    if(supplyDays.length>1){
-      var supply=last.supply,supplyPct=supply&&supply.from>0?Math.round((supply.to/supply.from-1)*1000)/10:null;
-      html+=heading('listings','出品数の推移')+trendLine('',side(supplyPct,3),COUNT_WORDS,AGAINST,supply&&'7日で '+signed(supplyPct,'%')+'（今 '+count(supply.to)+'件）')+lineChart(dates,[
-        {label:'出品',color:'var(--accent)',values:days.map(function(d){return d.supply&&Number.isFinite(d.supply.to)?d.supply.to:null;})}
-      ],{plain:true,unit:'件',label:'出品数'})+'<p class="note">'+day(supplyDays[0].date)+'から</p></section>';
-    }
     html=main+'<details class="fold" id="more-charts"'+(moreOpen?' open':'')+'><summary>ほかのグラフ（'+(links.length-mainLinks)+'）</summary>'+html+'</details>';
 
     var list=document.getElementById('list');
@@ -811,7 +911,7 @@ h3{font-size:14px;margin:12px 0 2px}
       var g=r.grading;
       return {date:r.date,cards:g.cards,submitted:g.submitted,psa10:{pacePct:g.pacePct},gemRate:{recent:g.gemRate.week,long:g.gemRate.month}};
     });
-    bottomHistory=results[2];salesDays=results[3]?.days||[];overview=results[4];data=d;render();
+    bottomHistory=results[2];salesDays=results[3]?.days||[];rawDays=results[3]?.raw||[];overview=results[4];data=d;render();
   }).catch(function(e){document.getElementById('meta').textContent=e.message;});
 })();
 </script>
