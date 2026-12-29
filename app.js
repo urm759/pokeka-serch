@@ -807,8 +807,10 @@ function psaPlanSubmissionProblem() {
 // audits keep the number they were approved with.
 const USUAL_SUBMISSION = { priority: 3, value: 6 };
 
-function psaPlanCosts(plan) {
-  return window.PsaPlanModel.costs(state.psaServices, plan, state.submissionCount, state.ccCards);
+// A plan set beside the searched one is worked out with its own usual number of cards, unless a number was typed in.
+function psaPlanCosts(plan, searched = state.psaPlan) {
+  const usual = plan?.id !== searched && state.submissionCount === USUAL_SUBMISSION[searched] ? USUAL_SUBMISSION[plan?.id] : null;
+  return window.PsaPlanModel.costs(state.psaServices, plan, usual || state.submissionCount, state.ccCards);
 }
 
 function psaPlanLockDays(plan) {
@@ -1982,7 +1984,7 @@ function buybackReference(card) {
   try {
     const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
       if (quote.price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
-      Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan).total, lockDays: psaPlanLockDays(plan) });
+      Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan, psaPlan).total, lockDays: psaPlanLockDays(plan) });
       const line = threeLineLimits(calc({ ...raw, snkPsa10Price: Number(quote.price) })).stress;
       return { label: plan.name, line: Number.isFinite(line) ? line : null };
     });

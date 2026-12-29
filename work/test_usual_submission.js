@@ -26,4 +26,13 @@ for (const p of profiles) {
 }
 const formal = load(app, at, {url: site + '?batch=10&psaPlan=priority'}).state;
 assert.equal(formal.fee, fee('priority', 10), 'a link that carries its own number keeps it');
+// The trials beside the search (favourites, the buyback reference) use the usual number of their own plan.
+const vm = require('vm'), costs = app.match(/const USUAL_SUBMISSION = [^\n]+[\s\S]*?function psaPlanCosts\([\s\S]*?\n\}/)[0];
+const beside = (searched, count, plan) => vm.runInNewContext(costs + '\npsaPlanCosts(plan).total', {
+  state: {psaPlan: searched, submissionCount: count, psaServices: services, ccCards: 1}, window: {PsaPlanModel: model}, plan: model.planById(services, plan)});
+assert.equal(beside('priority', usual.priority, 'value'), fee('value', usual.value));
+assert.equal(beside('value', usual.value, 'priority'), fee('priority', usual.priority));
+assert.equal(beside('value', 10, 'priority'), fee('priority', 10), 'a number typed in goes for every plan');
+assert.equal(beside('value', 6, 'value'), fee('value', 6));
+assert.match(app, /fee: psaPlanCosts\(plan, psaPlan\)\.total/, 'the reference compares with the plan of the search, not with the one it set a moment ago');
 console.log('usual submission ok');
