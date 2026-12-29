@@ -284,9 +284,13 @@ function latest(elements, id) {
     assert.deepEqual(cells, ['up|↑ 上昇|+14.3%', 'flat|→ 横ばい|-4.8%', '記録待ち',
       'up|↑ 上昇|+2.4%', 'flat|→ 横ばい|0%', 'down|↓ 下落|-6%',
       'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'down|↓ 下落|-5%']);
-    assert.deepEqual(chips(section(page, 'raw')), ['素体|flat|→ 横ばい|7日 -0.4%・30日 -0.1%・91日 -5%', '素体|up|↓ 減少傾向|7日で -4%', 'PSA10|down|↑ 増加傾向|7日で +5%']);
+    assert.deepEqual(chips(section(page, 'raw')), ['総合|up|↑ 上昇傾向|素体 7日 -0.4%・30日 -0.1%／PSA10 7日 +2.4%・30日 0%', '総合|flat|→ 横ばい|素体 7日 -4%／PSA10 7日 +5%'], 'one verdict for both; opposite moves are flat');
     const falling = await render([], market, null, { days: [], raw: [rawDay(30, 100), rawDay(7, 99), rawDay(0, 97)] });
-    assert.deepEqual(chips(section(falling, 'raw')), ['素体|down|↓ 下落傾向|7日 -2%・30日 -3%']);
+    assert.deepEqual(chips(section(falling, 'raw')), ['総合|flat|→ 横ばい|素体 7日 -2%・30日 -3%／PSA10 7日 +2.4%・30日 0%']);
+    const calm = structuredClone(market);
+    for (const p of calm.days[0].periods) Object.assign(p.traded, { medianPct: 0, upPct: 40, downPct: 40 });
+    const slide = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 99, 1000), rawDay(0, 97, 900)] });
+    assert.deepEqual(chips(section(slide, 'raw')), ['総合|down|↓ 下落傾向|素体 7日 -2%・30日 -3%／PSA10 7日 0%・30日 0%', '総合|up|↓ 減少傾向|素体 7日 -10%／PSA10 7日 0%']);
     const none = await render([], market, null, { days: [] });
     assert.doesNotMatch(none.list.innerHTML, /id="raw"|toc-part">素体/, 'no empty part');
     assert.match(section(none, 'direction'), /素体[\s\S]*記録待ち/);
