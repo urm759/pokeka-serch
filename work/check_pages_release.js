@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { validatePublishedHtml } = require('./verify_ui_publication');
 const invariants = require('./post_publication_invariants');
+const quickLookup = require('./build_quick_lookup');
 
 const base = new URL('https://urm759.github.io/pokeka-serch/');
 const checks = ['periodMeans', 'rawReference', 'listings', 'priceGap', 'buybackHolds', 'transitionLog'];
@@ -55,8 +56,8 @@ async function verify(root, read = fromPages, recalculate = invariants.run, rele
   // The publication goes on without the first view of the card search, so its absence is noticed here.
   if (releaseCommit) {
     let quick = null;
-    try { quick = JSON.parse((await read('data/quick-lookup.json')).toString('utf8')); } catch {}
-    if (quick?.version !== 1 || !(quick.cards?.length > 0) || !(Date.now() - Date.parse(quick.at) < 48 * 3600000)) throw Error('カード検索の先出しの一覧が公開されていないか、古いままです（build_quick_lookup.js）');
+    try { quick = JSON.parse((await read(quickLookup.FILE)).toString('utf8')); } catch {}
+    if (quick?.version !== 1 || quick.commit !== releaseCommit || !quickLookup.enough(quick)) throw Error('カード検索の先出しの一覧が公開されていないか、別の版・中身の欠けた版です（build_quick_lookup.js）');
   }
   return {revision:manifest.revision, scripts:scripts.length, protectedScripts, checks:result.checks};
 }

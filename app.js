@@ -1940,21 +1940,26 @@ function priceSplitTrial(card) {
 // a dash, for the page's plan and beside it the other plan, because a card can lose with one and earn with the other.
 // The exit is the digest's (MARKET_TRIAL_EXIT), stricter than the page's own default, as the number is used for buying.
 const MARKET_TRIAL_EXIT = { exitPolicy: "both", buybackDeductionRate: 5, buybackStoreMode: "all" };
+const marketTrials = new WeakMap(); // card -> what the trial counted, for the table 根拠 under the same card
 function marketPriceTrial(card, at, split) {
   const raw = card.price > 0 && state.cards?.find(row => row.id === card.id);
   if (!raw) return null;
   const { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode } = state;
-  const trial = plan => {
-    if (plan && card.psa10 > plan.declaredValueMax) return null;
+  const plans = availablePsaPlans(), own = plans.find(plan => plan.id === psaPlan);
+  const trial = (plan, max = plan) => {
+    if (max && card.psa10 > max.declaredValueMax) return null;
     try {
       Object.assign(state, MARKET_TRIAL_EXIT, plan && { psaPlan: plan.id, fee: psaPlanCosts(plan, psaPlan).total, lockDays: psaPlanLockDays(plan) });
-      const fresh = calc(raw);
-      return at(card.price, split ? { ...fresh, dataQuality: split.card.dataQuality, priceAggregation: split.card.priceAggregation } : fresh);
+      const fresh = calc(raw), result = at(card.price, split ? { ...fresh, dataQuality: split.card.dataQuality, priceAggregation: split.card.priceAggregation } : fresh);
+      if (!result) return null;
+      const nets = [fresh.psa10Net, fresh.buyLimits?.clean?.buybackExit?.scenarios?.current?.netPsa10].filter(Number.isFinite);
+      return { ...result, psa10Net: nets.length ? Math.min(...nets) : null, saleNote: buybackBasisNote(fresh, result.exitLabel) };
     } finally { Object.assign(state, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode }); }
   };
-  const now = trial(null);
+  const now = trial(null, own);
   if (!now) return null;
-  const others = ["priority", "value"].filter(id => id !== psaPlan).map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean)
+  marketTrials.set(card, now);
+  const others = ["priority", "value"].filter(id => id !== psaPlan).map(id => plans.find(plan => plan.id === id)).filter(Boolean)
     .map(plan => [plan, trial(plan)]).filter(([, other]) => other).map(([plan, other]) => `${plan.name}なら ${signedExpectedMoney(other.profit).text}${lineAnnualText(other.annual)}`);
   return { ...now, ...(split && { card: split.card }), note: `期待利益は 素体の相場 ¥${fmt.format(card.price)} で買った場合（48時間以内に在庫を確かめた店がない）${others.length ? "。" + others.join("／") : ""}${split ? `。${split.gap}ので、買う前に型番と状態を確認` : ""}` };
 }
@@ -1972,7 +1977,7 @@ function profitAlternative(card, stress, reason, sheet = null) {
     try {
       state.efficiencyManualPrice = price;
       const result = cardEfficiency(on, undefined, undefined, undefined, "manual");
-      return Number.isFinite(result?.profit) ? { price, profit: result.profit, roi: result.roi, annual: result.annual } : null;
+      return Number.isFinite(result?.profit) ? { price, profit: result.profit, roi: result.roi, annual: result.annual, exitLabel: result.exitLabel } : null;
     } finally { state.efficiencyManualPrice = manual; efficiencyRenderPass = pass; }
   };
   const offer = card.currentStoreOffer, line = sheet ? null : at(stress), now = at(explorationMetrics.offerPrice(offer, Date.now()));
@@ -5047,7 +5052,7 @@ function readUrl() {
     button.classList.toggle("active", button.dataset.preset === state.purchaseMode || (state.purchaseMode === "low-risk" && button.dataset.preset === "low-risk"));
   });
   if (sort && sorters[sort]) els.sortInput.value = sort;
-  if (q) els.qInput.value = q;
+  if (q && !(window.QuickLook?.typed && !searchRuntime.booted)) els.qInput.value = q; // a word typed while the page was starting stays
   if (els.diagnosticSearchInput) els.diagnosticSearchInput.checked = diagnosticSearch;
 }
 
@@ -8624,20 +8629,20 @@ function buybackBasisNote(card, exitLabel) {
     && Number(row.buybackPrice) > 0 && (mode === "selected" ? (state.selectedBuybackStores || []).includes(row.shopId) : mode === "all" || row.fulfilment !== "store")).map(row => Number(row.buybackPrice)).sort((a, b) => a - b);
   if (prices.length < 2) return "";
   const half = prices.length / 2, today = Number.isInteger(half) ? (prices[half - 1] + prices[half]) / 2 : prices[Math.floor(half)];
-  return today >= exit.grossCurrent * 1.1 ? `今の買取 ¥${fmt.format(Math.round(today))}・急に上がったので平均の ¥${fmt.format(exit.grossCurrent)} で計算` : "";
+  return today >= exit.grossCurrent * 1.1 ? `今の買取 ¥${fmt.format(Math.round(today))}・上がったばかりなので控えめに ¥${fmt.format(exit.grossCurrent)} で計算` : "";
 }
 
-function lookBreakdown(view, efficiency, assumedRate, offer, saleNote = "") {
+function lookBreakdown(view, efficiency, assumedRate, offer, saleNote = "", trial = null) {
   const rate = view.assumptions?.hitRate ?? view.assumedRate;
   const psa9Net = view.economics?.lowerGradeNet ?? explorationMetrics.meanSale(view.lowerGradePrice ?? view.assumptions?.lowerGradePrice,
     view.purchasePrice ?? 0, state.fee, state.saleFeeRate, state.saleExtraCost).net;
   const basis = view.referenceBuyKind || view.purchaseKind || view.basis;
   const guideBuy = view.purchasePrice != null && ["guide", "current-target"].includes(basis);
   const rows = [
-    ["素体買値", guideBuy ? "上限の内訳の仕入れ目安" : view.purchasePrice != null && view.purchasePrice === offer?.price ? "上の最安と同額" : cardYen(view.purchasePrice), guideBuy ? "" : calculationBuyBasis(view)],
+    ["素体買値", trial ? cardYen(trial.price) : guideBuy ? "上限の内訳の仕入れ目安" : view.purchasePrice != null && view.purchasePrice === offer?.price ? "上の最安と同額" : cardYen(view.purchasePrice), trial ? "素体の相場" : guideBuy ? "" : calculationBuyBasis(view)],
     ["鑑定費", cardYen(state.fee)],
     ["PSA10率", cardPercent(Number.isFinite(rate) ? rate * 100 : assumedRate)],
-    ["PSA10手取り", cardYen(view.psa10Net), [view.exitLabel, saleNote].filter(Boolean).join("・")],
+    ["PSA10手取り", cardYen((trial || view).psa10Net), [(trial || view).exitLabel, trial ? trial.saleNote : saleNote].filter(Boolean).join("・")],
     ["PSA9手取り", cardYen(psa9Net), "フリマ仮定"],
     ["拘束日数", cardDays(efficiency.days)],
   ];
@@ -9823,7 +9828,7 @@ function renderContent() {
             ${!individualCard ? `<a class="card-individual-link" data-card-individual="${escapeHtml(card.id)}" target="_blank" rel="noopener">個別ページ</a>` : ""}
             ${repeatedMetric ? "" : `<div class="look-metric" data-tone="${metricTone}"><span>${metric.label}</span><strong>${metric.formatted}</strong></div>`}
           </div>` : ""}
-          ${compact ? lookBreakdown(chosenProfit, efficiency, card.buyLimits?.clean?.hitRate, offer, buybackBasisNote(card, chosenProfit.exitLabel)) : ""}
+          ${compact ? lookBreakdown(chosenProfit, efficiency, card.buyLimits?.clean?.hitRate, offer, buybackBasisNote(card, chosenProfit.exitLabel), Number.isFinite(chosenProfit.economics?.expectedProfit) ? null : marketTrials.get(card)) : ""}
           <button type="button" class="look-gallery-open" data-look-open aria-label="${escapeHtml(heading?.title || name)}を詳しく見る">詳しく見る</button>
           ${compact ? "" : presetTagsHtml}
           ${state.purchaseMode === "snkr-raw" ? snkrRawPanel : ""}
@@ -10260,21 +10265,19 @@ async function init() {
       "shop-buyback-summary", "market-stability-summary", "return-horizon-calibration", "floor-calibration", "fixed-price-reference-index",
       "snkr-listing-summary", "snkr-raw-flip-summary", "pokedata/manifest", "market-research-summary",
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
-    if (siteLookupMode) {
-      const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");
-      if (Array.isArray(names?.cards) && window.QuickLook) {
-        earlyNameIndex = window.QuickLook.hydrate(names.cards);
-        renderEarlyNames();
-      }
-    }
-    // The cards found by name need their own files as well. Reading them side by side saves the wait after everything else:
-    // the same files, each read once, because loadCatalogChunk then finds them already fetched.
-    const earlyChunks = earlyNameIndex ? [...new Set(window.QuickLook.matches(earlyNameIndex, els.qInput.value.trim()).slice(0, 250)
-      .map(entry => Number(entry.chunk)).filter(Number.isInteger))] : [];
     // Bound parallel reads; each financial input must still pass the pinned hash.
     const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
     startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
-    for (const chunk of earlyChunks) startupReads.push(() => fetchJsonMaybe(`./data/card-catalog/chunks/${String(chunk).padStart(3, '0')}.json`, { catalogChunk: true }));
+    // The names come first, beside the other files: quick-look.js already shows them, so nothing waits for this. The cards
+    // found by name need their own files as well, each read once, because loadCatalogChunk then finds them already fetched.
+    if (siteLookupMode && window.QuickLook) startupReads.unshift(async () => {
+      const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");
+      if (!Array.isArray(names?.cards)) return;
+      earlyNameIndex = window.QuickLook.hydrate(names.cards);
+      renderEarlyNames();
+      const chunks = new Set(window.QuickLook.matches(earlyNameIndex, els.qInput.value.trim()).slice(0, 250).map(entry => Number(entry.chunk)).filter(Number.isInteger));
+      await Promise.all([...chunks].map(chunk => fetchJsonMaybe(`./data/card-catalog/chunks/${String(chunk).padStart(3, '0')}.json`, { catalogChunk: true })));
+    });
     // A listing-count filter needs this file before any result can be shown.
     if (verifiedListingFields.some(key => parseOptionalNumber(document.getElementById(key + 'Input')?.value) != null)) {
       startupReads.push(() => ensureVerifiedListingReferences([], true));

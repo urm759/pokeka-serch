@@ -15,7 +15,8 @@
 
   function read(data, now = Date.now()) {
     if (data?.version !== 1 || !Array.isArray(data.cards)) return null;
-    const age = now - Date.parse(data.at), fresh = age > -600000 && age < MAX_AGE, found = new Map();
+    // The lines of 早見表 are as old as the digest, not as this list.
+    const times = [data.at, data.sheetAt].filter(Boolean).map(at => now - Date.parse(at)), fresh = times.length > 0 && times.every(age => age > -600000 && age < MAX_AGE), found = new Map();
     const rows = data.cards.map(([id, n, s = 0, no = 0, r = 0, a = 0]) => {
       const printed = String(n || '').match(/\[([^\s\]]+) ([^\]]+)\]/);
       return { id, n, s: s === 0 ? printed?.[1] : s, no: no === 0 ? printed?.[2] : no, r: r || '', a: a || [], j: 'ja' };
@@ -45,7 +46,7 @@
     const plans = known?.get(String(id));
     if (!plans) return known?.size ? '<span><b>PSA10の値段なし</b>・くわしくは計算中</span>' : '<span>価格・利益は計算中</span>';
     if (!plans.length) return '<span><b>条件内の買値なし</b>・くわしくは計算中</span>';
-    return plans.map(([label, line, profit, annual], at) => `<span>${at ? '' : 'ギリギリライン '}<b>¥${yen.format(line)}</b>（${escape(label)}）期待利益 ${profit < 0 ? '−' : '+'}¥${yen.format(Math.round(Math.abs(profit)))}${Number.isFinite(annual) ? `・資金効率 ${annual.toFixed(1)}%/年` : ''}</span>`).join('');
+    return plans.map(([label, line, profit, annual], at) => `<span>${at ? '' : 'ギリギリライン '}<b>¥${yen.format(line)}</b>（${escape(label)}）で買えば 期待利益 ${profit < 0 ? '−' : '+'}¥${yen.format(Math.round(Math.abs(profit)))}${Number.isFinite(annual) ? `・資金効率 ${annual.toFixed(1)}%/年` : ''}</span>`).join('');
   }
   function view(entries, query, known = notes) {
     const all = matches(entries, query), shown = all.slice(0, LIMIT);
@@ -71,13 +72,13 @@
       grid.innerHTML = seen.html; if (text) text.textContent = seen.progress;
     };
     if (params.get('q') && !input.value) input.value = params.get('q');
-    input.addEventListener('input', draw);
+    input.addEventListener('input', () => { api.typed = true; draw(); });
     window.fetch('./data/quick-lookup.json').then(response => response.ok ? response.json() : null).then(data => {
       const ready = read(data); if (!ready) return;
       index = ready.index; notes = ready.notes;
       if (document.getElementById('grid')) draw(); else document.addEventListener('DOMContentLoaded', draw, { once: true });
     }).catch(() => {});
   }
-  const api = { read, hydrate, matches, view, note, isForeignEdition, start, taken: false };
+  const api = { read, hydrate, matches, view, note, isForeignEdition, start, taken: false, typed: false };
   return api;
 });

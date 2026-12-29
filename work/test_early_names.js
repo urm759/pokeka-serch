@@ -36,7 +36,7 @@ qInput.value = 'ミュウ'; ctx.siteLookupMode = false; api.draw(); assert.equal
 grid.innerHTML = 'error'; for (const stop of [() => ctx.uiDataInvalid = true, () => { ctx.uiDataInvalid = false; ctx.searchRuntime.bootError = Error('x'); }]) { stop(); api.draw(); assert.equal(grid.innerHTML, 'error', 'an error message stays'); }
 
 const boot = cut('async function init() {', '\n// Browser event bindings start here;');
-const early = boot.indexOf('if (siteLookupMode) {\n      const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");'), reads = boot.indexOf('// Bound parallel reads;');
+const early = boot.indexOf('if (siteLookupMode && window.QuickLook) startupReads.unshift(async () => {\n      const names = await fetchJsonMaybe("./data/card-catalog/search-index.json");'), reads = boot.indexOf('await Promise.all(Array.from({ length: STARTUP_PARALLEL_READS }');
 assert(early > boot.indexOf('uiDataManifest = await') && early < reads, 'the index is read first, after the version list');
 assert.match(boot.slice(boot.indexOf('const initialFiles = ['), early), /"card-catalog\/search-index", "card-catalog\/analysis"/, 'the calculation still waits for every file');
 const manifest = require('../data/card-catalog/manifest.json');

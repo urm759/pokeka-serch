@@ -3,6 +3,7 @@
 // only, never committed. The numbers come from app.js itself, opened the way the owner opens the search.
 const fs = require('node:fs'), path = require('node:path');
 const root = path.join(__dirname, '..'), FILE = 'data/quick-lookup.json';
+const enough = data => data?.cards?.length >= 5000 && Object.keys(data.lines || {}).length >= 20 && Array.isArray(data.none);
 const LABEL = { priority: 'プライオリティ', value: 'バリュー' };
 
 function calculate(at = new Date().toISOString()) {
@@ -25,10 +26,10 @@ function calculate(at = new Date().toISOString()) {
     if (stress > 0) { const { profit, annual } = atPrice(stress).search; lines.set(id, [[LABEL[api.state.psaPlan] || '', stress, profit, annual]]); }
     else if (card.psa10 > 0) none.add(id);
   }
-  return { at, lines, none };
+  return { at, sheetAt: sheet.size ? digest.auditAt : null, lines, none };
 }
 
-function pack({ at, lines, none }, entries) {
+function pack({ at, sheetAt = null, lines, none }, entries) {
   const { isForeignEdition } = require('../quick-look');
   const cards = [], out = {}, noLine = [];
   for (const entry of entries) {
@@ -41,13 +42,13 @@ function pack({ at, lines, none }, entries) {
     if (lines.has(id)) out[at] = lines.get(id).map(([label, ...numbers]) => [label, ...numbers.map(value => Number.isFinite(value) ? Math.round(value * 10) / 10 : null)]);
     else if (none.has(id)) noLine.push(at);
   }
-  return { version: 1, at, cards, lines: out, none: noLine };
+  return { version: 1, at, sheetAt, commit: process.env.GITHUB_SHA || null, cards, lines: out, none: noLine };
 }
 
 function write(site, result = calculate()) {
   const entries = JSON.parse(fs.readFileSync(path.join(root, 'data/card-catalog/search-index.json'), 'utf8')).cards;
   const data = pack(result, entries);
-  if (data.cards.length < 5000 || Object.keys(data.lines).length < 20) throw Error(`先出しの一覧が少なすぎます（カード ${data.cards.length}・ライン ${Object.keys(data.lines).length}）`);
+  if (!enough(data)) throw Error(`先出しの一覧が少なすぎます（カード ${data.cards.length}・ライン ${Object.keys(data.lines).length}）`);
   fs.writeFileSync(path.join(site, FILE), JSON.stringify(data));
   return data;
 }
@@ -62,4 +63,4 @@ if (require.main === module) {
     console.log('::error title=先出しの一覧を作れません::' + String(error.message).split('\n')[0]);
   }
 }
-module.exports = { FILE, calculate, pack, write };
+module.exports = { FILE, enough, calculate, pack, write };

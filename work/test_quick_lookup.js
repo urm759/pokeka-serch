@@ -23,8 +23,8 @@ assert.equal(quick.matches(ready.index, 'ピカチュウ').length, 4, 'foreign e
 
 // The numbers are shown as calculated, the highest line first, and a card without a line says so.
 const html = quick.view(ready.index, 'ピカチュウ', ready.notes).html;
-assert.match(html, /ギリギリライン <b>¥25,000<\/b>（バリュー）期待利益 \+¥12,979・資金効率 119\.4%\/年<\/span><span><b>¥20,500<\/b>（プライオリティ）/);
-assert.match(html, /<b>¥9,000<\/b>（プライオリティ）期待利益 −¥120<\/span>/, 'a loss keeps its sign and a missing rate is left out');
+assert.match(html, /ギリギリライン <b>¥25,000<\/b>（バリュー）で買えば 期待利益 \+¥12,979・資金効率 119\.4%\/年<\/span><span><b>¥20,500<\/b>（プライオリティ）/);
+assert.match(html, /<b>¥9,000<\/b>（プライオリティ）で買えば 期待利益 −¥120<\/span>/, 'a loss keeps its sign and a missing rate is left out');
 assert.match(html, /条件内の買値なし/); assert.match(html, /PSA10の値段なし/); assert(html.includes('ピカチュウ&lt;i&gt;') && !html.includes('<i>'));
 assert.match(quick.view(ready.index, 'ピカチュウ', ready.notes).progress, /^4枚・くわしくは計算中$/);
 
@@ -33,6 +33,8 @@ for (const time of [Date.parse(at) + 49 * 3600000, Date.parse(at) - 3600000]) {
   const old = quick.read(data, time); assert.equal(old.notes.size, 0);
   assert(!/¥|買値なし/.test(quick.view(old.index, 'ピカチュウ', old.notes).html), 'no numbers from another day');
 }
+assert.equal(quick.read({ ...data, sheetAt: new Date(now - 49 * 3600000).toISOString() }, now).notes.size, 0, 'lines of an old digest are not shown as new');
+assert(quick.read({ ...data, sheetAt: at }, now).notes.size > 0);
 for (const broken of [null, {}, { version: 2, cards: [] }, { version: 1 }]) assert.equal(quick.read(broken, now), null);
 
 // The list is worked out with the settings a plain search opens with: every select stands on its first or its marked option.
@@ -61,12 +63,14 @@ for (const broken of [null, {}, { version: 2, cards: [] }, { version: 1 }]) asse
   const page = await open('https://example.test/index.html?q=' + encodeURIComponent('ピカチュウV'), ok);
   assert.equal(page.input.value, 'ピカチュウV'); assert.match(page.grid.innerHTML, /¥25,000/);
   page.input.value = 'pikaなし'; page.input.type(); assert.equal(page.grid.innerHTML, '');
+  assert.equal(page.quick.typed, true);
   page.quick.taken = true; page.grid.innerHTML = '結果'; page.input.value = 'ピカチュウ'; page.input.type(); assert.equal(page.grid.innerHTML, '結果', 'a result is never drawn over');
   for (const url of ['https://example.test/?q=a&sort=x', 'https://example.test/?card=pk-1']) assert.equal((await open(url, ok)).asked.length, 0, 'a list with conditions does not ask for it');
   for (const bad of [async () => ({ ok: false }), () => Promise.reject(Error('offline'))]) assert.equal((await open('https://example.test/?q=a', bad)).grid.innerHTML, '', 'without the list the search goes on as before');
 
   // The page gives way in every place where something else is drawn, and the list is made at each publication.
   const app = read('app.js'), index = read('index.html');
+  assert(app.includes('if (q && !(window.QuickLook?.typed && !searchRuntime.booted)) els.qInput.value = q;'), 'a word typed while starting is kept');
   for (const [start, end] of [['function renderContent() {', 'const markupCache = markupCacheFor'], ['function failSearch(error) {', '\n}\n'], ['getElementById("showAllCardsBtn")?.addEventListener("click", () => {', '\n});']]) {
     const from = app.indexOf(start); assert(from >= 0 && app.slice(from, app.indexOf(end, from)).includes('window.QuickLook.taken = true'), start);
   }
