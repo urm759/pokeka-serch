@@ -35,6 +35,17 @@ for (const time of [Date.parse(at) + 49 * 3600000, Date.parse(at) - 3600000]) {
 }
 for (const broken of [null, {}, { version: 2, cards: [] }, { version: 1 }]) assert.equal(quick.read(broken, now), null);
 
+// The list is worked out with the settings a plain search opens with: every select stands on its first or its marked option.
+{
+  const { load } = require('./audit_search_profit_consistency'), page = read('index.html');
+  const state = load(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), new Date().toISOString(), { url: 'https://example.test/?q=x' }).state;
+  for (const [id, key] of [['buybackStoreModeInput', 'buybackStoreMode'], ['exitPolicyInput', 'exitPolicy']]) {
+    const options = [...(page.match(new RegExp('id="' + id + '"[^>]*>([\\s\\S]*?)</select>'))?.[1] || '').matchAll(/<option\b([^>]*)>/g)].map(found => found[1]);
+    const chosen = options.find(option => /\sselected\s*$/.test(option)) || options[0];
+    assert(chosen, id); assert.equal(state[key], chosen.match(/value="([^"]*)"/)[1], id);
+  }
+}
+
 // In the page: drawn while the calculation runs, redrawn while typing, silent once a result or an error stands.
 (async () => {
   const open = async (url, answer) => {
