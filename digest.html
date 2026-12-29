@@ -124,7 +124,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 .sheet-body{overflow:hidden}
 #img-zoom{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);cursor:zoom-out}#img-zoom[hidden]{display:none}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
-.sheet-economics .loss{color:var(--loss)}#loss-flat{margin:6px 0;font-size:14px}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.sheet-hold{margin:8px 0;font-size:14px;line-height:1.7}.sheet-morning{font-size:13px;font-weight:700}.sheet-gone .sheet-img{opacity:.45}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
+.sheet-economics .loss{color:var(--loss)}#loss-flat{margin:6px 0;font-size:14px}#split-table small,#split-table .chip,#split-table td{white-space:nowrap}#split-table .chip{margin:2px 0 0}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.sheet-hold{margin:8px 0;font-size:14px;line-height:1.7}.sheet-morning{font-size:13px;font-weight:700}.sheet-gone .sheet-img{opacity:.45}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
 @media (prefers-color-scheme: dark){.use-good{background:#bef264;color:#1a2e05}}
 .sheet-lines strong{white-space:nowrap}
 /* Blue marks the numbers a purchase is judged by; red stays for losses only. */
@@ -1555,24 +1555,32 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   function loadFunds(){try{var v=Number(localStorage.getItem(FUNDS_KEY));return v>0?v:null;}catch(e){return null;}}
   function planName(p){return String(p.name).replace(/^マイ条件・/,'');}
   function plannedProfiles(profiles){return profiles.filter(function(p){return /^user-/.test(p.id||'')&&p.plan&&p.plan.available!==false&&p.plan.lockDays>0;});}
+  // Owner 12-29: most cards are bought near the line, so the averages come from today's 早見表 at the line (5 cards or more); otherwise today's candidates.
+  function lineCards(profile,rate){
+    var id=profile.plan.id||profile.id.replace(/^user-/,''),cards=submitRows.flatMap(function(row){return (row.plans||[]).filter(function(p){
+      return p.plan===id&&p.stressProfit>0&&p.stressRoi>0&&p.missNet>0&&row.rate>0&&row.rate<=1;}).map(function(p){
+      var cost=p.stressProfit/p.stressRoi*100;
+      return {buy:Number(p.limits?.stress),cost:cost,miss:p.missNet,win:(p.stressProfit+cost-(1-row.rate)*p.missNet)/row.rate,rate:rate==null?row.rate:rate/100};});});
+    return cards.length<5?[]:cards;
+  }
   function capacityRows(profiles,funds){
     return plannedProfiles(profiles).map(function(p){
       // The selling cost (extraCost) is paid out of the sale, so it does not tie up money during the return period.
       var pl=p.plan,fee=Number(pl.fee)||0;
-      var buys=(p.candidates||[]).map(function(c){return c.buy;}).filter(function(v){return Number.isFinite(v)&&v>0;});
+      var line=lineCards(p,null),buys=(line.length?line:p.candidates||[]).map(function(c){return c.buy;}).filter(function(v){return Number.isFinite(v)&&v>0;});
       var windowMid=Number.isFinite(pl.purchaseMin)&&Number.isFinite(pl.purchaseMax)&&pl.purchaseMax>pl.purchaseMin?(pl.purchaseMin+pl.purchaseMax)/2:null;
       var todayAvg=buys.length?buys.reduce(function(a,b){return a+b;},0)/buys.length:windowMid;
       // Owner 12-13: a plan can also carry dearer cards than today's candidates (a high card sent as value), so the
       // average purchase per plan can be typed in; blank keeps today's candidates.
       var typed=loadNumber(BUY_KEY+p.id,null),avg=typed!=null?typed:todayAvg;
-      var basis=typed!=null?'仕入れ値は入力した平均（今日の候補の平均は '+(todayAvg==null?'なし':yen(Math.round(todayAvg)))+'）':
-        buys.length?'仕入れ値は今日の候補'+buys.length+'枚の平均':windowMid!=null?'今日は候補なし。仕入れ値は価格帯（'+yen(pl.purchaseMin)+'〜'+yen(pl.purchaseMax)+'）の中央':null;
+      var basis=typed!=null?'仕入れ値は入力した平均（'+(line.length?'早見表のギリギリライン':'今日の候補')+'の平均は '+(todayAvg==null?'なし':yen(Math.round(todayAvg)))+'）':
+        buys.length?(line.length?'仕入れ値は今日の早見表'+buys.length+'枚のギリギリラインの平均':'仕入れ値は今日の候補'+buys.length+'枚の平均'):windowMid!=null?'今日は候補なし。仕入れ値は価格帯（'+yen(pl.purchaseMin)+'〜'+yen(pl.purchaseMax)+'）の中央':null;
       var outDays=pl.lockDays+SALE_DAYS+PAYOUT_DAYS;
       var per=avg==null?null:avg+fee,weeks=outDays/7,budget=usableFunds(funds)/weeks;
       var n=per>0?Math.floor(budget/per):null;
       var all=buys.reduce(function(a,b){return a+b+fee;},0);
       return {id:p.id,name:String(p.name).replace(/^マイ条件・/,''),lockDays:pl.lockDays,outDays:outDays,weeks:weeks,avg:avg,typed:typed!=null,todayAvg:todayAvg,basis:basis,fee:fee,per:per,budget:budget,
-        n:n,count:buys.length,all:all,allWeeks:buys.length?all/budget:null};
+        n:n,line:line.length>0,count:buys.length,all:all,allWeeks:buys.length?all/budget:null};
     });
   }
   // Owner 12-12/12-13: a small submission calculator. Each weekly card ties up (cost per card x weeks out)
@@ -1596,6 +1604,11 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     return Math.min(market,buyback)-data.buy-data.fee;
   }
   function averageProfit(p,rate){
+    var line=p?lineCards(p,rate):[];
+    if(line.length){
+      var sum=line.reduce(function(s,c){return s+c.rate*c.win+(1-c.rate)*c.miss-c.cost;},0),paid=line.reduce(function(s,c){return s+c.buy+(Number(p.plan.fee)||0);},0);
+      return {value:sum/line.length,count:line.length,yieldRate:paid>0?sum/paid:null,line:true};
+    }
     var candidates=(p&&p.candidates||[]).filter(function(c){return Number.isFinite(c.profit);});
     if(!candidates.length)return null;
     var list=candidates.map(function(c){return rate==null?c.profit:profitAtRate(c.ownRateEconomics,rate);});
@@ -1612,6 +1625,27 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var alt=profit.yieldRate*row.per;
     return Object.assign({},profit,{today:profit.value,value:Math.min(profit.value,alt),high:Math.max(profit.value,alt),scaled:alt});
   }
+  // Chance that one month of a weekly split ends in a loss: the sum of that many draws from today's 早見表, taken as normal
+  // (within one point of 30,000 repeated draws on 12-29). keep=0.8 is the same with every sale 20% lower. null = no figure.
+  var SAFE_DOWN=20;
+  function monthRisk(a,pc,vc,keep){
+    var mean=0,spread=0,ok=true;
+    [[a.cardsP,a.p,pc],[a.cardsV,a.v,vc]].forEach(function(x){
+      if(!x[2])return;
+      if(!x[0].length||x[1].typed){ok=false;return;}
+      var one=0,two=0;
+      x[0].forEach(function(c){var up=c.win*keep-c.cost,low=c.miss*keep-c.cost;one+=c.rate*up+(1-c.rate)*low;two+=c.rate*up*up+(1-c.rate)*low*low;});
+      one/=x[0].length;two/=x[0].length;mean+=x[2]*WEEKS_PER_MONTH*one;spread+=x[2]*WEEKS_PER_MONTH*(two-one*one);
+    });
+    if(!ok||!(spread>0))return null;
+    var z=Math.abs(mean)/Math.sqrt(2*spread),t=1/(1+0.3275911*z),tail=((((1.061405429*t-1.453152027)*t+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z)*50;
+    return mean>=0?tail:100-tail;
+  }
+  // おすすめ = the largest monthly profit among the splits that stay at or under SAFE_DOWN% even with the market 20% lower.
+  function bestSplit(a,list){
+    return list.filter(function(c){var r=monthRisk(a,c.p,c.v,0.8);return r!=null&&r<=SAFE_DOWN&&monthly(a,c.p,c.v)>0;})
+      .sort(function(x,y){return monthly(a,y.p,y.v)-monthly(a,x.p,x.v);})[0]||null;
+  }
   function allocation(profiles,funds,mixWanted,rate){
     var rows=capacityRows(profiles,funds),find=function(id){return rows.find(function(r){return r.id===id&&r.per>0;});};
     var p=find('user-priority'),v=find('user-value');
@@ -1619,58 +1653,69 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var tie=function(r){return r.per*r.weeks;},valueFor=function(left){return Math.max(0,Math.floor(left/tie(v)));};
     var usable=usableFunds(funds),combos=[],maxP=p?Math.floor(usable/tie(p)):0;
     if(p)for(var n=0;n<=maxP;n++)combos.push({p:n,v:valueFor(usable-n*tie(p))});
-    var mixP=p?Math.min(mixWanted==null?MIX_PRIORITY:mixWanted,maxP):0;
     var own=function(id){return plannedProfiles(profiles).find(function(x){return x.id===id;});};
-    return {p:p,v:v,tie:tie,maxP:maxP,valueOnly:valueFor(usable),mix:mixP>0?{p:mixP,v:valueFor(usable-mixP*tie(p))}:null,combos:combos,
+    var a={p:p,v:v,tie:tie,maxP:maxP,valueOnly:valueFor(usable),mix:null,combos:combos,cardsP:p?lineCards(own('user-priority'),rate):[],cardsV:lineCards(own('user-value'),rate),
       profitP:withTyped(averageProfit(own('user-priority'),rate),p),profitV:withTyped(averageProfit(own('user-value'),rate),v)};
+    // Without a typed number the split with both plans is chosen the same way as おすすめ; where that cannot be judged it stays at MIX_PRIORITY.
+    a.auto=mixWanted==null?bestSplit(a,combos.filter(function(c){return c.p&&c.v;})):null;
+    var mixP=p?Math.min(a.auto?a.auto.p:mixWanted==null?MIX_PRIORITY:mixWanted,maxP):0;
+    if(mixP>0&&(mixWanted!=null||valueFor(usable-mixP*tie(p))>0))a.mix={p:mixP,v:valueFor(usable-mixP*tie(p))};
+    a.best=bestSplit(a,[{p:0,v:a.valueOnly}].concat(maxP?[{p:maxP,v:0}]:[],a.mix?[a.mix]:[]));
+    return a;
   }
   // Monthly profit of a weekly split, and the split/funds a monthly target needs (expected profit of today's candidates).
   // high=true gives the upper end of a typed-average range; without a typed average both ends are the same.
   function monthly(a,pc,vc,high){
-    if(a.profitV?.value==null||(pc&&a.profitP?.value==null))return null;
+    if(((vc||!pc)&&a.profitV?.value==null)||(pc&&a.profitP?.value==null))return null;
     var per=function(x){return high&&x.high!=null?x.high:x.value;};
-    return (pc*(pc?per(a.profitP):0)+vc*per(a.profitV))*WEEKS_PER_MONTH;
+    return (pc*(pc?per(a.profitP):0)+vc*(vc?per(a.profitV):0))*WEEKS_PER_MONTH;
   }
-  function needFor(a,target,pc){
+  function needFor(a,target,pc,onlyP){
+    if(onlyP){
+      if(!(a.profitP?.value>0))return null;
+      var count=Math.ceil(target/(a.profitP.value*WEEKS_PER_MONTH));
+      return {p:count,v:0,funds:Math.ceil(count*a.tie(a.p))/(1-FUNDS_RESERVE)};
+    }
     if(!(a.profitV?.value>0)||(pc&&a.profitP?.value==null))return null;
     var fromP=pc?pc*a.profitP.value*WEEKS_PER_MONTH:0;
     var vc=Math.max(0,Math.ceil((target-fromP)/(a.profitV.value*WEEKS_PER_MONTH)));
     return {p:pc,v:vc,funds:Math.ceil((pc?pc*a.tie(a.p):0)+vc*a.tie(a.v))/(1-FUNDS_RESERVE)};
   }
   function allocationText(a){
-    return 'バリューだけ <b>'+a.valueOnly+'枚</b>'+(a.mix?'／プライオリティ '+a.mix.p+'＋バリュー '+a.mix.v+'（合計 '+(a.mix.p+a.mix.v)+'枚）':'');
+    return 'バリューだけ <b>'+a.valueOnly+'枚</b>'+(a.maxP?'／プライオリティだけ <b>'+a.maxP+'枚</b>':'')+(a.mix?'／プライオリティ '+a.mix.p+'＋バリュー '+a.mix.v+'（合計 '+(a.mix.p+a.mix.v)+'枚）':'');
   }
   function allocationTable(a,funds,target,mixWanted){
     if(!a)return '';
     var man=function(n){return Math.round(Math.abs(n)/10000).toLocaleString('ja-JP')+'万';};
-    var split=function(pc,vc){return 'P'+pc+'＋V'+vc;};
+    var split=function(pc,vc,onlyP){return pc&&!onlyP?'P'+pc+'＋V'+vc:(pc||vc)+'枚';},chance=function(v){return v==null?'—':v<0.5?'1%未満':Math.round(v)+'%';};
     // Owner 12-16: the row answers "how many fit in the funds and how far that gets"; what the target
     // would need (count and missing funds) is a quiet line under the table, not the headline answer.
     var needs=[];
-    var row=function(label,pc,vc,targetP){
-      var m=vc==null?null:monthly(a,pc,vc),need=needFor(a,target,targetP);
-      var goal=m==null||!(target>0)?'—':m>=target?'<span class="up">目標OK</span>':'<span>目標の'+Math.max(0,Math.floor(m/target*100))+'%</span>';
+    var row=function(label,pc,vc,targetP,onlyP){
+      var m=vc==null?null:monthly(a,pc,vc),need=needFor(a,target,targetP,onlyP);
+      var goal=m==null||!(target>0)?'':m>=target?'<br><small class="up">目標OK</small>':'<br><small>目標 '+Math.max(0,Math.floor(m/target*100))+'%</small>';
+      var best=a.best&&a.best.p===pc&&a.best.v===vc,risk=vc==null||!(pc||vc)?null:monthRisk(a,pc,vc,1);
       if(need&&!(m>=target)){
         var short=need.funds-funds;
-        needs.push(label+' '+(need.p?split(need.p,need.v):need.v+'枚')+(short>0?'（資金 あと'+(short<5000?'1万未満':man(short))+'）':''));
+        needs.push(label.replace('<wbr>','')+' '+split(need.p,need.v,onlyP)+(short>0?'（資金 あと'+(short<5000?'1万未満':man(short))+'）':''));
       }
       var mh=vc==null?null:monthly(a,pc,vc,true),ranged=m!=null&&mh!=null&&man(mh)!==man(m)&&mh>m;
       var profit=m==null?'—':'<span'+(m<0?' class="loss"':'')+'>約'+(m<0?'−':'')+man(m)+(ranged?'〜'+(mh<0?'−':'')+man(mh):'')+'</span>';
-      return '<tr><th scope="row">'+label+'</th><td>'+(vc==null?'—':(pc?split(pc,vc):vc+'枚'))+'</td><td>'+profit+'</td><td>'+goal+'</td></tr>';
+      return '<tr><th scope="row">'+label+(best?'<br><span class="chip good">おすすめ</span>':'')+'</th><td>'+(vc==null?'—':split(pc,vc,onlyP))+'</td><td>'+profit+goal+'</td><td>'+(risk==null?'—':'<b>'+chance(risk)+'</b><br><small>'+chance(monthRisk(a,pc,vc,0.8))+'</small>')+'</td></tr>';
     };
-    var mixed=a.p&&mixWanted>0;
-    var source=function(r){return r.typed?'（入力）':r.count?'（今日の候補）':'（価格帯の中央）';};
+    var mixed=a.p&&(mixWanted==null||mixWanted>0);
+    var source=function(r){return r.typed?'（入力）':r.line?'（早見表のライン）':r.count?'（今日の候補）':'（価格帯の中央）';};
     var sameSource=a.p&&source(a.v)===source(a.p);
     var averages='V '+yen(a.v.avg)+(sameSource?'':source(a.v))+
       (a.p?'・P '+yen(a.p.avg)+source(a.p):'');
     var rateMark=ownRate!=null&&(a.profitP?.value!=null||a.profitV?.value!=null)?'<span class="chip muted">自分の率 '+ownRate+'%で計算</span>':'';
     var awaitingData=a.profitP?.value===null||a.profitV?.value===null;
-    var rowsHtml=row('バリューだけ',0,a.valueOnly,0)+(mixed?row('混ぜる',a.mix?.p,a.mix?.v,mixWanted):'');
-    return '<div class="market-scroll"><table><thead><tr><th scope="col">出し方</th><th scope="col">資金内で毎週</th><th scope="col">月の利益</th><th scope="col">目標まで</th></tr></thead><tbody>'+
-      rowsHtml+'</tbody></table></div>'+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
+    var rowsHtml=row('バリュー<wbr>だけ',0,a.valueOnly,0)+(a.p?row('プライオリティ<wbr>だけ',a.maxP,a.maxP?0:null,0,true):'')+(mixed?row('両方',a.mix?.p,a.mix?.v,a.mix?.p||mixWanted||MIX_PRIORITY):'');
+    return '<div class="market-scroll"><table id="split-table"><thead><tr><th scope="col">出し方</th><th scope="col">毎週</th><th scope="col">月の利益</th><th scope="col">赤字の確率</th></tr></thead><tbody>'+
+      rowsHtml+'</tbody></table></div>'+(monthRisk(a,0,1,1)==null?'':'<p class="legend">赤字の確率は、1か月に出した分を合わせて赤字になる確率。<b>下の小さい数字は、相場が2割下がったとき</b>。'+(a.best?'おすすめは、2割下がっても'+SAFE_DOWN+'%以下の中で月の利益が一番多い出し方':'2割下がると、どれも'+SAFE_DOWN+'%を超えます')+'</p>')+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
       (a.p?' <span>P＝プライオリティ、V＝バリュー</span>':' <span>V＝バリュー</span>')+' '+rateMark+
       (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+
-      (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは今日の候補と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';
+      (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは'+(a.v.line?'早見表':'今日の候補')+'と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';
   }
   // How to submit (owner 12-28), folded. One submission carries a fixed charge (data/psa-japan-services.json submissionFees),
   // so a few cards are better sent with next week's; the break-even count follows today's 早見表 profit at the line.
@@ -1715,11 +1760,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   function lossRows(profiles){
     if(lossCache&&lossCache.rows===submitRows&&lossCache.rate===ownRate)return lossCache.value;
     var value=plannedProfiles(profiles).map(function(profile){
-      var id=profile.plan.id||profile.id.replace(/^user-/,''),cards=submitRows.flatMap(function(row){return (row.plans||[]).filter(function(p){
-        return p.plan===id&&p.stressProfit>0&&p.stressRoi>0&&p.missNet>0&&row.rate>0&&row.rate<=1;}).map(function(p){
-        var cost=p.stressProfit/p.stressRoi*100;
-        return {cost:cost,miss:p.missNet,win:(p.stressProfit+cost-(1-row.rate)*p.missNet)/row.rate,rate:ownRate==null?row.rate:ownRate/100};});});
-      if(cards.length<5)return null;
+      var cards=lineCards(profile,ownRate);
+      if(!cards.length)return null;
       var chances=lossTimes(cards,7),now=chances.now,down=chances.down;
       return {name:planName(profile),flat:flatFrom(now),cells:LOSS_COUNTS.map(function(count){return cards.length<count?null:[now[count],down[count]];})};
     }).filter(Boolean);
@@ -1737,7 +1779,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   function capacityHtml(profiles){
     var funds=loadFunds(),rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
     if(!rows.length)return '';
-    var target=loadNumber(TARGET_KEY,DEFAULT_TARGET),mixWanted=loadNumber(MIXP_KEY,MIX_PRIORITY,true);
+    var target=loadNumber(TARGET_KEY,DEFAULT_TARGET),mixWanted=loadNumber(MIXP_KEY,null,true);
     var a=funds?allocation(profiles,funds,mixWanted,ownRate):null;
     var month=function(pc,vc){
       var m=monthly(a,pc,vc),mh=monthly(a,pc,vc,true),k=function(x){return Math.round(x/1000)*1000;};
@@ -1746,7 +1788,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var inputs='<div class="row calc-inputs"><label>資金 <input id="funds" type="number" inputmode="numeric" min="0" step="10000" value="'+(funds||'')+'"> 円</label>'+
       '<span aria-hidden="true">・</span><label>月の目標 <input id="target" type="number" inputmode="numeric" min="0" step="10000" value="'+target+'"> 円</label></div>';
     var conditions='<details class="report-explanation calc-conditions"><summary>条件を変える</summary><div class="row">'+
-      '<label>混ぜるときのプライオリティ <input id="mixp" type="number" inputmode="numeric" min="0" step="1" value="'+mixWanted+'"> 枚/週</label>'+
+      '<label>両方のときのプライオリティ <input id="mixp" type="number" inputmode="numeric" min="0" step="1" value="'+(mixWanted==null?'':mixWanted)+'" placeholder="'+(a?.mix?'自動 '+a.mix.p:'自動')+'"> 枚/週</label>'+
       rows.map(function(r){
         return '<label>'+esc(planName({name:r.name}))+'の平均仕入れ <input id="buy-'+esc(r.id)+'" class="plan-buy" type="number" inputmode="numeric" min="0" step="1000" value="'+(r.typed?r.avg:'')+'"'+
           (r.todayAvg!=null?' placeholder="'+Math.round(r.todayAvg)+'"':'')+'> 円</label>';
@@ -1756,11 +1798,11 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // The page is public, so it holds no amount of its own (owner 12-22): without the funds typed here there is no result.
     if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+spread+
       '<p class="legend">資金を入れると、1週間に出せる枚数と月の利益を計算します。資金はこの端末に保存し、接続中はほかの端末と共有します。公開ページには載りません。</p></section>';
-    var profitBasis=a?'<p class="reason">1枚あたりの利益は今日の候補の見込み利益の平均：'+
+    var profitBasis=a?'<p class="reason">1枚あたりの利益は'+(a.v.line?'今日の早見表をギリギリラインで買ったとき':'今日の候補')+'の見込み利益の平均：'+
       (a.profitP?'プライオリティ '+yen(a.profitP.today??a.profitP.value)+'（'+a.profitP.count+'枚）':'プライオリティ 候補なし')+'／'+
       (a.profitV?'バリュー '+yen(a.profitV.today??a.profitV.value)+'（'+a.profitV.count+'枚）':'バリュー 候補なし')+'。'+
       [['プライオリティ',a.profitP],['バリュー',a.profitV]].filter(function(x){return x[1]&&x[1].scaled!=null;}).map(function(x){
-        return x[0]+'は入力した平均仕入れなので、今日の候補と同じ利益率（'+Math.round(x[1].yieldRate*100)+'%）なら1枚 '+yen(Math.round(x[1].scaled))+'。月の利益はこの2つの幅で出し、目標は低いほうで判定します。';
+        return x[0]+'は入力した平均仕入れなので、'+(x[1].line?'早見表':'今日の候補')+'と同じ利益率（'+Math.round(x[1].yieldRate*100)+'%）なら1枚 '+yen(Math.round(x[1].scaled))+'。月の利益はこの2つの幅で出し、目標は低いほうで判定します。';
       }).join('')+'最初の返却（バリューは約5か月後）までは利益が入りません。</p>':'';
     var combos=a&&a.combos.length?'<h3>組み合わせ（1週間）</h3><ul class="alloc-combos">'+a.combos.map(function(c){
       return '<li'+(a.mix&&c.p===a.mix.p?' class="key"':'')+'>プライオリティ '+c.p+'枚＋バリュー '+c.v+'枚（合計 '+(c.p+c.v)+'枚）'+month(c.p,c.v)+'</li>';
@@ -1768,13 +1810,13 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var body=rows.map(function(r){
       return '<li><div class="name">'+esc(r.name)+'：今週 <span class="key-num"><b>'+(r.n==null?'—':r.n+'枚')+'</b></span> まで</div>'+
         '<div class="row"><span>1枚あたり <b>'+yen(r.per)+'</b>（仕入れ '+yen(r.avg)+'＋鑑定費 '+yen(r.fee)+'）</span><span>寝かせる '+r.outDays+'日（PSA '+r.lockDays+'日＋売る'+SALE_DAYS+'日＋入金'+PAYOUT_DAYS+'日・'+r1(r.weeks)+'週）</span><span>1週間に使える額 <b>'+yen(r.budget)+'</b></span></div>'+
-        '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。今日の候補を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
+        '<div class="reason">'+esc(r.basis||'仕入れ値の目安なし')+(r.count?'。'+(r.line?'早見表のカード':'今日の候補')+'を全部出すと '+yen(r.all)+'（1週間に使える額の '+r1(r.allWeeks)+'週分）':'')+'</div></li>';
     }).join('');
     return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+
       inputs+allocationTable(a,funds,target,mixWanted)+spread+conditions+
       explanation((a?'<p><b>提出の配分</b> 1週間に '+allocationText(a)+'</p>':'')+profitBasis+combos+'<h3>プランごと（資金を全部そのプランに使う場合）</h3><ul>'+body+'</ul>'+
         '<p>毎週この枚数を出し続けても、資金が足りなくならない枚数です。1週間に出せる枚数 ＝ 資金の9割 ÷ 寝かせる週数 ÷ 1枚あたりの費用（小数は切り捨て）。1割は、PSA の返却の遅れや PSA10 にならなかったときのために残します。寝かせる期間は、PSA の日数に、売れるまでの7日と入金までの3日を足しています。組み合わせは、プライオリティに使う分（1枚あたりの費用×寝かせる週数×枚数）を引いた残りでバリューを数えます。鑑定費は公式料金に、申込ごとの事務手数料・保険の1枚分を足した値です。売るときの送料は売上から出ます。</p>'+
-        '<p>平均仕入れは、空なら今日の候補の平均です。高いカードも混ぜて出すなら、そのプランの平均を入れると、枚数と必要な資金を計算し直します。自分の PSA10 率が空欄なら、カードごとの公式の率で見込みを出します。</p>'+
+        '<p>平均仕入れは、空なら今日の早見表のギリギリラインの平均です（早見表が5枚より少ないプランは、今日の候補の平均）。「両方のときのプライオリティ」は、空ならおすすめと同じ決め方で自動で選びます。高いカードも混ぜて出すなら、そのプランの平均を入れると、枚数と必要な資金を計算し直します。自分の PSA10 率が空欄なら、カードごとの公式の率で見込みを出します。</p>'+
         '<p>月の利益 ＝ 1週間の枚数 × 1枚あたりの見込み利益 × 52÷12週。目標に必要な資金は、その枚数を出し続けるのに寝かせるお金を9割で割った額です。見込み利益はふつうの見通しなので、相場が下がると減ります。</p>'+
         '<p>入力を変えると、その場で計算し直します。入力はこの端末に保存し、接続中はほかの端末と共有します。</p>','組み合わせ・くわしく')+'</section>';
   }
@@ -1796,7 +1838,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         var v=customRate?readOwnRate(el.value):Math.round(Number(el.value));
         if(customRate)ownRate=v;
         try{
-          if(v>0||(f[2]&&v===0))localStorage.setItem(f[1],String(v));else localStorage.removeItem(f[1]);
+          if(String(el.value).trim()!==''&&(v>0||(f[2]&&v===0)))localStorage.setItem(f[1],String(v));else localStorage.removeItem(f[1]);
           globalThis.PokekaSync?.changed(f[1]);
         }catch(e){}
         renderCapacity(profiles);
