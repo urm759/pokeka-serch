@@ -395,9 +395,11 @@ h3{font-size:14px;margin:12px 0 2px}
     });
     var stock=rows.map(function(r){return r.daysOfStock;});
     var byDate=new Map(dates.map(function(date,i){return [date,stock[i]];}));
-    var prior=dates.map(function(date){
-      var weekAgo=new Date(Date.parse(date+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
-      return byDate.get(weekAgo);
+    var back=[],prior=dates.map(function(date,at){
+      // 上の表（daysAgo）と同じ選び方：記録がない日は 7日前に近い日。
+      var before=function(n){return byDate.get(new Date(Date.parse(date+'T00:00:00Z')-n*86400000).toISOString().slice(0,10));};
+      back[at]=[7,8,6,9,10].find(function(n){return before(n)>0;});
+      return before(back[at]||7);
     });
     function direction(i){
       if(!Number.isFinite(stock[i])||!(prior[i]>0))return null;
@@ -420,7 +422,7 @@ h3{font-size:14px;margin:12px 0 2px}
       trendLine('総合',tone,{up:'値上がりしやすい',down:'値下がりしやすい',flat:'横ばい'},WITH,moves&&'7日で '+moves)+
       legend(series)+lineChart(dates,series,{plain:true,floor0:true,zero:true,unit:'件',label:'出品数と売れた数',cards:cards})+
       heading('sales-stock','在庫が売り切れるまでの日数',true)+
-      trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,'7日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+
+      trendLine('',line,{down:'品薄に向かう',up:'売れ残りが増える',flat:'横ばい'},AGAINST,(back[i]||7)+'日前 '+stockText(prior[i])+' → 今 '+stockText(stock[i]))+
       lineChart(dates,[{label:'在庫',color:'var(--muted)',width:1,values:stock,pointColor:function(v,i){
         return 'var(--'+(direction(i)||'flat')+')';
       }}],{unit:'日',rate:true,floor0:true,zero:true,label:'在庫が売り切れるまでの日数',cards:cards})+
@@ -495,11 +497,12 @@ h3{font-size:14px;margin:12px 0 2px}
     var priced=rawDays.filter(function(d){return Number.isFinite(d.raw);}),listed=rawDays.filter(function(d){return d.listings>0&&d.psaListings>0;});
     var html=heading('raw','素体とPSA10の比べ');
     if(priced.length){
-      // もとの数字は一番上の表と同じ。
-      var gaps=[7,30].map(function(n){var p=psaMove(last,n),r=rawMove(n),m=p&&r&&ratioMove(p.pct,r.pct,0.5);return m&&{dir:m.dir,text:n+'日 '+signed(m.pct,'%')};}).filter(Boolean);
+      // 下の2本の線と同じカード・同じ日で割り算する。一番上の表の PSA10 は対象のカードが違うので使わない。
+      var both=priced.filter(function(d){return d.raw>0&&d.psa10>0;}),bothDates=both.map(function(d){return d.date;}),gap=both.map(function(d){return d.psa10/d.raw;});
+      var gaps=[7,30].map(function(n){var c=daysAgo(bothDates,gap,n),m=c&&{dir:side(c.changePct,0.5),pct:c.changePct};return m&&{dir:m.dir,text:n+'日 '+signed(m.pct,'%')};}).filter(Boolean);
       var series=[{label:'素体',color:'var(--accent)',values:priced.map(function(d){return d.raw;})},{label:'PSA10',color:'var(--muted)',width:1.5,values:priced.map(function(d){return d.psa10;})}];
       html+=heading('raw-price','値段の比べ（最初の日＝100）',true)+
-        trendLine('総合',together(gaps),PRICE_WORDS,WITH,'PSA10÷素体 '+gaps.map(function(m){return m.text;}).join('・'))+
+        trendLine('総合',together(gaps),PRICE_WORDS,WITH,'下の線の PSA10÷素体 '+gaps.map(function(m){return m.text;}).join('・'))+
         legend(series)+lineChart(priced.map(function(d){return d.date;}),series,{decimals:1,maxGapDays:14,label:'素体とPSA10の値段',cards:priced.map(function(d){return d.cards;})});
     }
     if(listed.length){
@@ -638,7 +641,7 @@ h3{font-size:14px;margin:12px 0 2px}
     var words=(m.movement?'<p class="row">値動きありの7日中央値 ・ '+esc(m.movement)+'</p>':'')+
       (m.buying?'<p>'+esc(m.buying)+'</p>':'');
     var counts=Object.values(m.candidates.profiles).map(function(p){
-      return esc(p.label)+' '+(p.count===null?'記録なし':p.count+'件（'+(p.delta===null?'前週の記録なし':signed(p.delta)+'件')+'）');
+      return esc(p.label)+' '+(p.count===null?'記録なし':p.count+'件（'+(p.recounted?'鑑定費の計算を変えたので前週と比べない':p.delta===null?'前週の記録なし':signed(p.delta)+'件')+'）');
     }).join('／');
     var week=m.periods[0],raw=week.raw,b=m.buyback,s=m.supply,all=week.groups&&week.groups.all,general=m.candidates.general;
     var breadth=all&&all.compared?'<p class="row">7日で2%以上 上昇 '+percent(all.upPct)+'／下落 '+percent(all.downPct)+
@@ -730,7 +733,7 @@ h3{font-size:14px;margin:12px 0 2px}
       var w=m.weekly,changes=w.changes.map(phaseTitle);
       var start=w.startingPhase?phaseTitle(w.startingPhase):'比較開始日の局面は記録なし';
       var turnover=Object.values(m.candidates.profiles).map(function(p){
-        return esc(p.label)+' '+(p.gained===null?'比較データなし':'追加'+p.gained+'件・外れ'+p.lost+'件');
+        return esc(p.label)+' '+(p.recounted?'計算を変えたので比べない':p.gained===null?'比較データなし':'追加'+p.gained+'件・外れ'+p.lost+'件');
       }).join('／');
       weekly='<h3>1週間のまとめ（'+day(w.from)+' → '+day(w.to)+'）</h3><p>'+esc([start].concat(changes).join(' → '))+
         (changes.length===0&&w.startingPhase?' ・ 週内の局面切り替えの記録なし':'')+'</p><p class="row">候補の入れ替わり '+turnover+
@@ -808,7 +811,12 @@ h3{font-size:14px;margin:12px 0 2px}
       var candidates=PLAN_SERIES.map(function(p){return {label:p[1],color:p[2],values:days.map(function(d){
         var c=d.candidates&&d.candidates.profiles&&d.candidates.profiles[p[0]];return c&&Number.isFinite(c.count)?c.count:null;
       })};});
-      html+=heading('candidates','マイ条件の候補数')+candidates.map(function(s){return countTrend(s.label,dates,s.values,10,NEUTRAL,'枚',2);}).join('')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
+      html+=heading('candidates','マイ条件の候補数')+candidates.map(function(s,i){
+        // 鑑定費を割る枚数を変えた日より前とは比べない（線はそのまま残す）。
+        var batch=days.map(function(d){return d.candidates?.profiles?.[PLAN_SERIES[i][0]]?.batch;}),now=newest(batch),from=batch.findIndex(function(b,k){return b===now&&batch.slice(k).every(function(x){return x===undefined||x===now;});});
+        var changed=now!==null&&batch.some(function(b){return b!==undefined&&b!==now;}),values=changed?s.values.map(function(v,k){return k<from?null:v;}):s.values;
+        return countTrend(s.label,dates,values,10,NEUTRAL,'枚',2)+(changed&&!weekAgo(dates,values)?'<p class="wait">'+day(dates[from])+' に鑑定費の計算を変えたので、7日たつまで比べません</p>':'');
+      }).join('')+legend(candidates)+lineChart(dates,candidates,{plain:true,unit:'枚',floor0:true,label:'候補数'})+'</section>';
     }
 
     // PSA10

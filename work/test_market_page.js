@@ -237,7 +237,7 @@ function latest(elements, id) {
   const stockHtml = section(salesPage, 'sales');
   assert.match(stockHtml, /→ 横ばい<\/span><small>7日前 10\.0日分 → 今 10\.1日分</);
   assert.deepEqual([...stockHtml.matchAll(/<circle [^>]*fill="var\(--(flat|up|down)\)"/g)].map(m => m[1]),
-    ['flat', 'flat', 'flat', 'up', 'down', 'flat', 'flat']);
+    ['flat', 'flat', 'flat', 'up', 'down', 'down', 'flat'], '12-10 has no record seven days before and is read against 12-02, as in the table above');
   assert.match(section(await render([], undefined, null, null), 'sales'), /まだ記録がありません/);
 
   // 利用者 12-28「グラフごとに上昇傾向？下落傾向？横ばい？みたいな評価がほしい」：どのグラフのすぐ上にも評価が1つある（局面と全体相場はそれ自体が判定）。
@@ -284,15 +284,15 @@ function latest(elements, id) {
     assert.deepEqual(cells, ['up|↑ 上昇|+14.3%', 'flat|→ 横ばい|-4.8%', '記録待ち',
       'up|↑ 上昇|+2.4%', 'flat|→ 横ばい|0%', 'down|↓ 下落|-6%',
       'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'up|↓ 下落|-5%'], 'raw cards are the cost: cheaper is green');
-    assert.deepEqual(chips(section(page, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +2.8%・30日 +0.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +9.4%（素体 -4%・PSA10 +5%）'], 'raw counts against PSA10');
+    assert.deepEqual(chips(section(page, 'raw')), ['総合|flat|→ 横ばい|下の線の PSA10÷素体 7日 +0.4%・30日 +0.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +9.4%（素体 -4%・PSA10 +5%）'], 'the figure is that of the two lines drawn, not of the table above (+2.4%)');
     const falling = await render([], market, null, { days: [], raw: [rawDay(30, 100), rawDay(7, 99), rawDay(0, 97)] });
-    assert.deepEqual(chips(section(falling, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +4.5%・30日 +3.1%']);
+    assert.deepEqual(chips(section(falling, 'raw')), ['総合|up|↑ 上昇傾向|下の線の PSA10÷素体 7日 +2.1%・30日 +3.1%']);
     const calm = structuredClone(market);
     for (const p of calm.days[0].periods) Object.assign(p.traded, { medianPct: 0, upPct: 40, downPct: 40 });
     const slide = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 99, 1000), rawDay(0, 97, 900)] });
-    assert.deepEqual(chips(section(slide, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +2%・30日 +3.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +11.1%（素体 -10%・PSA10 0%）']);
+    assert.deepEqual(chips(section(slide, 'raw')), ['総合|up|↑ 上昇傾向|下の線の PSA10÷素体 7日 +2.1%・30日 +3.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +11.1%（素体 -10%・PSA10 0%）']);
     const dearer = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 100, 1000), rawDay(0, 105, 1100)] });
-    assert.deepEqual(chips(section(dearer, 'raw')), ['総合|down|↓ 下落傾向|PSA10÷素体 7日 -4.8%・30日 -4.8%', '総合|up|↓ 減少傾向|PSA10÷素体 7日 -9.1%（素体 +10%・PSA10 0%）']);
+    assert.deepEqual(chips(section(dearer, 'raw')), ['総合|down|↓ 下落傾向|下の線の PSA10÷素体 7日 -4.8%・30日 -4.8%', '総合|up|↓ 減少傾向|PSA10÷素体 7日 -9.1%（素体 +10%・PSA10 0%）']);
     assert.match(section(dearer, 'direction'), /素体[\s\S]*trend-down">↑ 上昇/);
     const none = await render([], market, null, { days: [] });
     assert.doesNotMatch(none.list.innerHTML, /id="raw"|toc-part">素体/, 'no empty part');
@@ -326,6 +326,14 @@ function latest(elements, id) {
     const at = (d, a, b) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count: a }, 'user-value': { count: b } } } });
     const html = section(await render([], { groups: trend.groups, days: [at('2026-12-21', 7, 10), at('2026-12-28', 8, 21)] }), 'candidates');
     assert.deepEqual(chips(html), ['プライオリティ|flat|→ 横ばい|7日で +1枚（今 8枚）', 'バリュー|flat|↑ 増加傾向|7日で +11枚（今 21枚）']);
+    // 鑑定費を割る枚数を変えた日より前とは比べない。7日たてばまた比べる。
+    const on = (d, count, batch) => ({ ...last, date: d, candidates: { profiles: { 'user-priority': { count, batch }, 'user-value': { count, batch } } } });
+    const counts = async (...days) => section(await render([], { groups: trend.groups, days }), 'candidates');
+    const fresh = await counts(on('2026-12-22', 20, 10), on('2026-12-28', 20, 10), on('2026-12-29', 9, 3));
+    assert.deepEqual(chips(fresh), ['プライオリティ|flat|まだ比べられません', 'バリュー|flat|まだ比べられません']);
+    assert.match(fresh, /12\/29 に鑑定費の計算を変えたので、7日たつまで比べません/);
+    const week = await counts(on('2026-12-28', 20, 10), on('2026-12-29', 9, 3), on('2027-01-05', 12, 3));
+    assert.equal(chips(week)[0], 'プライオリティ|flat|↑ 増加傾向|7日で +3枚（今 12枚）'); assert.doesNotMatch(week, /計算を変えた/);
   }
 
   const pct = v => (v > 0 ? '+' : '') + Math.round(v * 10) / 10 + '%';

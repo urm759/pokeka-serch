@@ -345,6 +345,15 @@ test('a phone put away with the last price still open fills the rest in', async 
   assert.equal(p.nodes.entry.hidden, true, 'left open overnight: the shop is asked for again');
 });
 
+// 12-29: a card picked in the morning can be passed over by the site later in the day. Its price is still compared, never in green.
+test('a card the site now passes over is not shown as a buy', async () => {
+  const p = await open(); p.shop('カードラボ'); assert.match(p.line('pk-11').type('9000'), /class="within"[^<]*✓ ライン以下/);
+  const later = rows.map(r => r.id === 'pk-11' ? { ...r, risks: ['サイト判定は見送り'] } : r);
+  const q = await open({ storage: p.storage, sheet: { rows: later, left }, now: NOW + 5 * 3600000 }); q.shop('カードラボ');
+  const html = q.line('pk-11').type('9000');
+  assert.match(html, /今は見送りの判定/); assert.match(html, /ライン以下・ただし見送りの判定/); assert.doesNotMatch(html, /✓|within/);
+});
+
 // 12-28 利用者「ピックアップされてるカードって同じ日でいきなり変更されることある？」
 test('the cards picked for a shop stay the same all day, with the newest line', async () => {
   const p = await open(); p.shop('カードラボ'); const morning = p.shown();

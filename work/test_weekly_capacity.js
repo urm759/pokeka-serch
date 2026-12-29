@@ -41,7 +41,7 @@ async function test() {
   assert.match(html, /<h2>提出の配分（簡易計算）<\/h2>/);
   // How to submit: folded, with the spread rule; counts appear only when the 早見表 has profits for the plan.
   const guide = html.match(/<details class="report-explanation" id="submit-guide"><summary>出し方の目安<\/summary>[\s\S]*?<\/details>/)[0];
-  assert.match(guide, /PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで/);
+  assert.match(guide, /PSA に同時に預ける合計で12枚以上が目安、1枚の金額は全体の3割まで/);
   assert.match(guide, /資金効率の高い順[\s\S]*安いカードも残さず出す/);
   assert.doesNotMatch(guide, /枚くらいから|NaN|undefined/);
   const profits = (plan, values) => values.map((stressProfit, i) => ({ id: plan + i, plans: [{ plan, stressProfit }] }));
@@ -50,6 +50,19 @@ async function test() {
   assert.match(counted, /<b>プライオリティ<\/b>：4枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約¥1,000）/);
   assert.match(counted, /<b>バリュー<\/b>：8枚くらいから/);
   assert.doesNotMatch(submitGuide(digest.profiles, profits('value', [100])), /枚くらいから/);
+  // Losses by the number of cards (owner 12-29): bought at the line, so cost = profit / roi. One 60% card: +10,000 with a 10, -10,000 without.
+  const even = n => Array.from({ length: n }, (_, i) => ({ id: 'e' + i, rate: 0.6, plans: [{ plan: 'value', stressProfit: 2000, stressRoi: 10, missNet: 10000 }] }));
+  const table = (rows, rate) => vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
+    'return function(profiles,rows,rate){submitRows=rows;ownRate=rate;return lossTableHtml(profiles);};})()', { localStorage: { getItem: () => null } })(digest.profiles, rows, rate);
+  const times = html => [...html.matchAll(/<b>(\d+)回(?:未満)?<\/b><br><small>(\d+)回/g)].map(m => [Number(m[1]), Number(m[2])]);
+  const lossTable = table(even(20), null), found = times(lossTable);
+  // Exact binomial: 1 card 40%; 5 cards lose with two 10s or fewer 31.7%; 20 cards with nine or fewer 12.8%.
+  assert.equal(found.length, 5); [[0, 40], [1, 31.7], [4, 12.8]].forEach(([i, exact]) => assert.ok(Math.abs(found[i][0] - exact) <= 2.5, i + ': ' + found[i][0]));
+  assert.ok(found.every(([now, down]) => down >= now), 'a falling market never helps');
+  assert.equal(lossTable, table(even(20), null), 'the same table gives the same figures every time');
+  assert.match(table(even(12), null), /<td>—<\/td><\/tr>/, 'no figure for more cards than the table has');
+  assert.equal(table(even(4), null), ''); assert.equal(table([], null), '');
+  const better = table(even(20), 90); assert.ok(times(better)[1][0] < found[1][0]); assert.match(better, /自分の率 90%で計算/);
   const charge = require('../data/psa-japan-services.json').submissionFees;
   assert.equal(Number(script.match(/SUBMISSION_FEE=(\d+)/)[1]), charge.handlingFee + charge.insurance, 'the fixed charge follows the service data');
   const capacity = html.match(/<section class="capacity" id="capacity">[\s\S]*?<\/section>/)[0];

@@ -29,6 +29,14 @@ const { privateLeaks, priceLeaks } = require('./enforce_overseas_publication');
   assert.deepEqual([...recentQuotes(byDay, '2026-12-29')], [['c|x|k', 5], ['c|y|k', 6], ['b|x|k', 4], ['a|x|k', 2]]);
 }
 
+{ // A day counted with another number of cards per submission is not compared: the candidates moved with the fee, not with the market.
+  const { candidateTrend } = require('./build_market_trend');
+  const states = new Map([['2026-12-22', { ids: { 'user-value': ['a', 'b'] } }], ['2026-12-29', { ids: { 'user-value': ['b', 'c', 'd'] } }]]);
+  const value = batches => candidateTrend('2026-12-29', new Map(), states, undefined, batches).profiles['user-value'];
+  assert.deepEqual(value(day => ({ 'user-value': day < '2026-12-29' ? 10 : 6 })), { label: 'バリュー', count: 3, delta: null, gained: null, lost: null, recounted: true, batch: 6 });
+  assert.deepEqual(value(() => ({ 'user-value': 6 })), { label: 'バリュー', count: 3, delta: 1, gained: 2, lost: 1, batch: 6 });
+}
+
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'market-trend-'));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const write = (file, value) => {

@@ -1414,13 +1414,16 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var near=0,far=[],farRisk=0;
     function place(key,x,row,use,check){
       if(key==='far'){far.push(row.html);if(row.risk)farRisk++;return;}
-      near++;
-      groups.find(function(g){return g.key===key;}).rows.push({html:row.html,good:useGood(use),check:check,withinOnline:row.withinOnline});
+      if(!row.gone)near++;
+      groups.find(function(g){return g.key===key;}).rows.push({html:row.html,good:useGood(use),check:check,withinOnline:row.withinOnline,past:row.gone||row.past});
     }
     var rowById=new Map(s.rows.map(function(x){return [x.id,x];})),leftById=new Map((s.left||[]).map(function(x){return [x.id,x];}));
     places.forEach(function(held,id){
       var x=rowById.get(id),out=leftById.get(id);
-      place(held.group,x,x?item(x):{html:out?.plans?.length?leftItem(out):goneItem(held,out)},held.annual,Number(!!held.check));
+      var row=x?item(x):out?.plans?.length?{html:leftItem(out)}:{html:goneItem(held,out),gone:true};
+      // The place is the morning's, the heading's count is today's: a card no longer sold under its line is not "on sale now".
+      if(held.group==='now'&&!x?.buyNow)row.past=true;
+      place(held.group,x,row,held.annual,Number(!!held.check));
     });
     s.rows.filter(function(x){return !places.has(x.id);}).sort(function(a,b){return uncertain(a)-uncertain(b)||bestUse(b)-bestUse(a);}).forEach(function(x){
       var row=item(x);
@@ -1440,7 +1443,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<ul>'+rows.slice(0,cut).map(html).join('')+'</ul><p class="use-divider">ここから '+[low?'年'+USE_GOOD+'%未満':'',check?'先に確認するカード':''].filter(Boolean).join('・')+' '+rest.length+'枚</p><ul>'+rest.map(html).join('')+'</ul>';
     }
     groups=groups.filter(function(g){return g.rows.length;});
-    var jumps=groups.map(function(g){return [g.id,g.short,g.rows.length];}).concat(left.length?[['storeSheetLeft','表から外れた',left.length]]:[]);
+    var live=function(g){return g.rows.filter(function(row){return !row.past;}).length;};
+    var jumps=groups.map(function(g){return [g.id,g.short,live(g)];}).concat(left.length?[['storeSheetLeft','表から外れた',left.length]]:[]);
     var uses=s.rows.map(function(x){return Math.max.apply(null,(x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite));}).filter(Number.isFinite).sort(function(a,b){return a-b;});
     var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null,good=uses.filter(useGood).length;
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near+'枚）</h2>'+backToToc()+
@@ -1449,8 +1453,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
       (jumps.length>1?'<div class="sheet-groups">'+jumps.map(function(j){return '<a class="sheet-jump" href="#'+j[0]+'">'+j[1]+' '+j[2]+'枚</a>';}).join('')+'</div>':'')+
       '<div id="storeSheetList">'+groups.map(function(g){
-        var note=g.note+(g.key==='now'?'・うち通販の上限以内 <span id="storeSheetWithinOnline">'+g.rows.filter(function(row){return row.withinOnline;}).length+'</span>枚（✓）':'');
-        return '<div id="'+g.id+'" class="sheet-group"><h3>'+g.title+' '+g.rows.length+'枚</h3><p class="reason">'+note+'</p>'+dividedRows(g.rows)+'</div>';
+        var note=g.note+(g.key==='now'?'・うち通販の上限以内 <span id="storeSheetWithinOnline">'+g.rows.filter(function(row){return row.withinOnline;}).length+'</span>枚（✓）':''),past=g.rows.length-live(g);
+        if(past)note+='<br>'+(g.key==='now'?'朝は買えたが今は買えない ':'途中で対象外になった ')+past+'枚も、朝の場所に残しています';
+        return '<div id="'+g.id+'" class="sheet-group"><h3>'+g.title+' '+live(g)+'枚</h3><p class="reason">'+note+'</p>'+dividedRows(g.rows)+'</div>';
       }).join('')+'</div>'+
       (far.length?'<details id="storeSheetFar"><summary>上限から遠いカード '+far.length+'枚'+(farRisk?'<span class="chip check">うち注意つき '+farRisk+'枚</span>':'')+'（通販の最安がギリギリラインより'+esc(s.reachPct||20)+'%超高い・店でかなり安ければ）</summary><ul id="storeSheetFarList">'+far.join('')+'</ul></details>':'')+
       (left.length?'<div id="storeSheetLeft" class="sheet-group"><h3>表から外れたけど、店でライン以下なら買える '+left.length+'枚</h3>'+
@@ -1683,8 +1688,43 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<li><b>買うとき</b>：値段ではなく、資金効率の高い順</li>'+
       '<li><b>買ったカード</b>：高い順に出してよい。安いカードも残さず出す（残すと資金が止まる）</li>'+
       counts.map(function(c){return '<li><b>'+esc(c.name)+'</b>：'+c.n+'枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約'+yen(c.wait)+'）</li>';}).join('')+
-      '<li><b>分け方</b>：PSA に同時に預ける合計で8枚以上（できれば12枚）、1枚の金額は全体の3割まで。赤字の割合は 1枚 約28%・5枚 2%・8枚 1%以下（過去4か月での試し）</li></ul>'+
+      '<li><b>分け方</b>：PSA に同時に預ける合計で12枚以上が目安、1枚の金額は全体の3割まで。同じカードは2〜3枚まで</li></ul>'+
       (counts.length?'<p class="legend">枚数は、申込1回ごとの保険と事務手数料 '+yen(SUBMISSION_FEE)+' と、今日の早見表の利益（ギリギリラインで買った場合）を比べた目安</p>':'')+'</details>';
+  }
+  // Owner 12-29「純粋に提出枚数のことだよね」: how often a whole submission ends in a loss, by its number of cards, when today's cards are
+  // bought at the line. Only the grading luck is drawn; the small figure is the same with every sale 20% lower. Fixed seed, display only.
+  var LOSS_COUNTS=[1,5,8,12,20],LOSS_TRIALS=4000,lossCache=null;
+  function lossTimes(cards,count,keep,seed){
+    var bad=0,order=cards.slice(),next=function(){seed=seed*16807%2147483647;return seed/2147483647;};
+    for(var t=0;t<LOSS_TRIALS;t++){
+      var sum=0;
+      for(var i=0;i<count;i++){
+        var j=i+Math.floor(next()*(order.length-i)),card=order[j];order[j]=order[i];order[i]=card;
+        sum+=(next()<card.rate?card.win:card.miss)*keep-card.cost;
+      }
+      if(sum<0)bad++;
+    }
+    return bad/LOSS_TRIALS*100;
+  }
+  function lossRows(profiles){
+    if(lossCache&&lossCache.rows===submitRows&&lossCache.rate===ownRate)return lossCache.value;
+    var value=plannedProfiles(profiles).map(function(profile){
+      var id=profile.plan.id||profile.id.replace(/^user-/,''),cards=submitRows.flatMap(function(row){return (row.plans||[]).filter(function(p){
+        return p.plan===id&&p.stressProfit>0&&p.stressRoi>0&&p.missNet>0&&row.rate>0&&row.rate<=1;}).map(function(p){
+        var cost=p.stressProfit/p.stressRoi*100;
+        return {cost:cost,miss:p.missNet,win:(p.stressProfit+cost-(1-row.rate)*p.missNet)/row.rate,rate:ownRate==null?row.rate:ownRate/100};});});
+      return cards.length<5?null:{name:planName(profile),cells:LOSS_COUNTS.map(function(count){
+        return cards.length<count?null:[1,0.8].map(function(keep){return lossTimes(cards,count,keep,7);});})};
+    }).filter(Boolean);
+    lossCache={rows:submitRows,rate:ownRate,value:value};
+    return value;
+  }
+  function lossTableHtml(profiles){
+    var rows=lossRows(profiles),times=function(v){return v<0.5?'1回未満':Math.round(v)+'回';};
+    if(!rows.length)return '';
+    return '<h3>何枚出すと赤字になりにくいか</h3><div class="market-scroll"><table id="loss-table"><thead><tr><th scope="col">提出の合計</th>'+LOSS_COUNTS.map(function(n){return '<th scope="col">'+n+'枚</th>';}).join('')+'</tr></thead><tbody>'+
+      rows.map(function(r){return '<tr><th scope="row">'+esc(r.name)+'</th>'+r.cells.map(function(c){return '<td>'+(c?'<b>'+times(c[0])+'</b><br><small>'+times(c[1])+'</small>':'—')+'</td>';}).join('')+'</tr>';}).join('')+
+      '</tbody></table></div><p class="legend">100回出したら赤字になる回数。今日の早見表のカードをギリギリラインで買った場合。<b>下の小さい数字は、相場が2割下がったとき</b>'+(ownRate==null?'':'。自分の率 '+ownRate+'%で計算')+'</p>';
   }
   function capacityHtml(profiles){
     var funds=loadFunds(),rows=capacityRows(profiles,funds),r1=function(v){return Math.round(v*10)/10;};
@@ -1704,8 +1744,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
           (r.todayAvg!=null?' placeholder="'+Math.round(r.todayAvg)+'"':'')+'> 円</label>';
       }).join('')+'<label>自分の PSA10 率（%） <input id="own-rate" type="number" inputmode="decimal" min="0" max="100" step="any" value="'+(ownRate==null?'':ownRate)+'"></label></div>'+
       '<p class="legend">見込みだけに使う。買う判断は公式の率のまま</p></details>';
-    // The spread line comes from the 2026-12-23 answer check (analysis/comove-20261223, four months of prices, PSA10 luck included).
-    var spread=submitGuideHtml(profiles);
+    var spread=lossTableHtml(profiles)+submitGuideHtml(profiles);
     // The page is public, so it holds no amount of its own (owner 12-22): without the funds typed here there is no result.
     if(!funds)return '<section class="capacity" id="capacity"><h2>提出の配分（簡易計算）</h2>'+backToToc()+inputs+spread+
       '<p class="legend">資金を入れると、1週間に出せる枚数と月の利益を計算します。資金はこの端末に保存し、接続中はほかの端末と共有します。公開ページには載りません。</p></section>';
