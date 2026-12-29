@@ -1628,14 +1628,21 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   // Chance that one month of a weekly split ends in a loss: the sum of that many draws from today's 早見表, taken as normal
   // (within one point of 30,000 repeated draws on 12-29). keep=0.8 is the same with every sale 20% lower. null = no figure.
   var SAFE_DOWN=20;
+  // A typed average purchase scales the 早見表 cards to that cost, then lowers the sales until the average profit is the lower end shown in the table.
+  function typedCards(cards,row,profit){
+    if(!cards.length||!row?.typed||profit?.value==null)return cards;
+    var mean=function(f){return cards.reduce(function(s,c){return s+f(c);},0)/cards.length;};
+    var by=row.per/mean(function(c){return c.buy+row.fee;}),drop=by*mean(function(c){return c.rate*c.win+(1-c.rate)*c.miss-c.cost;})-profit.value;
+    return cards.map(function(c){return {rate:c.rate,cost:c.cost*by,win:c.win*by-drop,miss:c.miss*by-drop};});
+  }
   function monthRisk(a,pc,vc,keep){
     var mean=0,spread=0,ok=true;
-    [[a.cardsP,a.p,pc],[a.cardsV,a.v,vc]].forEach(function(x){
-      if(!x[2])return;
-      if(!x[0].length||x[1].typed){ok=false;return;}
+    [[a.cardsP,pc],[a.cardsV,vc]].forEach(function(x){
+      if(!x[1])return;
+      if(!x[0].length){ok=false;return;}
       var one=0,two=0;
       x[0].forEach(function(c){var up=c.win*keep-c.cost,low=c.miss*keep-c.cost;one+=c.rate*up+(1-c.rate)*low;two+=c.rate*up*up+(1-c.rate)*low*low;});
-      one/=x[0].length;two/=x[0].length;mean+=x[2]*WEEKS_PER_MONTH*one;spread+=x[2]*WEEKS_PER_MONTH*(two-one*one);
+      one/=x[0].length;two/=x[0].length;mean+=x[1]*WEEKS_PER_MONTH*one;spread+=x[1]*WEEKS_PER_MONTH*(two-one*one);
     });
     if(!ok||!(spread>0))return null;
     var z=Math.abs(mean)/Math.sqrt(2*spread),t=1/(1+0.3275911*z),tail=((((1.061405429*t-1.453152027)*t+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z)*50;
@@ -1654,8 +1661,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var usable=usableFunds(funds),combos=[],maxP=p?Math.floor(usable/tie(p)):0;
     if(p)for(var n=0;n<=maxP;n++)combos.push({p:n,v:valueFor(usable-n*tie(p))});
     var own=function(id){return plannedProfiles(profiles).find(function(x){return x.id===id;});};
-    var a={p:p,v:v,tie:tie,maxP:maxP,valueOnly:valueFor(usable),mix:null,combos:combos,cardsP:p?lineCards(own('user-priority'),rate):[],cardsV:lineCards(own('user-value'),rate),
+    var a={p:p,v:v,tie:tie,maxP:maxP,valueOnly:valueFor(usable),mix:null,combos:combos,
       profitP:withTyped(averageProfit(own('user-priority'),rate),p),profitV:withTyped(averageProfit(own('user-value'),rate),v)};
+    a.cardsP=p?typedCards(lineCards(own('user-priority'),rate),p,a.profitP):[];a.cardsV=typedCards(lineCards(own('user-value'),rate),v,a.profitV);
     // Without a typed number the split with both plans is chosen the same way as おすすめ; where that cannot be judged it stays at MIX_PRIORITY.
     a.auto=mixWanted==null?bestSplit(a,combos.filter(function(c){return c.p&&c.v;})):null;
     var mixP=p?Math.min(a.auto?a.auto.p:mixWanted==null?MIX_PRIORITY:mixWanted,maxP):0;
@@ -1712,7 +1720,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     var awaitingData=a.profitP?.value===null||a.profitV?.value===null;
     var rowsHtml=row('バリュー<wbr>だけ',0,a.valueOnly,0)+(a.p?row('プライオリティ<wbr>だけ',a.maxP,a.maxP?0:null,0,true):'')+(mixed?row('両方',a.mix?.p,a.mix?.v,a.mix?.p||mixWanted||MIX_PRIORITY):'');
     return '<div class="market-scroll"><table id="split-table"><thead><tr><th scope="col">出し方</th><th scope="col">毎週</th><th scope="col">月の利益</th><th scope="col">赤字の確率</th></tr></thead><tbody>'+
-      rowsHtml+'</tbody></table></div>'+(monthRisk(a,0,1,1)==null?'':'<p class="legend">赤字の確率は、1か月に出した分を合わせて赤字になる確率。<b>下の小さい数字は、相場が2割下がったとき</b>。'+(a.best?'おすすめは、2割下がっても'+SAFE_DOWN+'%以下の中で月の利益が一番多い出し方':'2割下がると、どれも'+SAFE_DOWN+'%を超えます')+'</p>')+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
+      rowsHtml+'</tbody></table></div>'+(!a.cardsV.length||(a.p&&!a.cardsP.length)?'<p class="legend">赤字の確率は、早見表に5枚以上あるプランだけ出ます</p>':'')+(!a.cardsV.length&&!a.cardsP.length?'':'<p class="legend">赤字の確率は、1か月に出した分を合わせて赤字になる確率。<b>下の小さい数字は、相場が2割下がったとき</b>。'+(a.best?'おすすめは、2割下がっても'+SAFE_DOWN+'%以下の中で月の利益が一番多い出し方':'2割下がると、どれも'+SAFE_DOWN+'%を超えます')+'</p>')+(needs.length?'<p class="legend">目標に届く枚数：'+esc(needs.join('／'))+'</p>':'')+'<p class="legend"><span>仕入れ平均 '+averages+'</span>'+
       (a.p?' <span>P＝プライオリティ、V＝バリュー</span>':' <span>V＝バリュー</span>')+' '+rateMark+
       (awaitingData?' <span>算出できない見込みは日報の更新後に表示</span>':'')+
       (a.profitP?.scaled!=null||a.profitV?.scaled!=null?' <span>入力した平均は幅で表示（高いほうは'+(a.v.line?'早見表':'今日の候補')+'と同じ利益率と仮定）。目標は低いほうで判定</span>':'')+'</p>';

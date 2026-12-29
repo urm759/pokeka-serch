@@ -19,9 +19,9 @@ async function renderWith(digest, inputs) {
   assert.ok(elements.list.innerHTML, elements.meta.textContent);
   return elements.list.innerHTML;
 }
-function calculator() {
+function calculator(saved = {}) {
   return vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
-    'return {allocation, monthly, needFor, monthRisk, set(rows){submitRows=rows;}};})()', { localStorage: { getItem: () => null } });
+    'return {allocation, monthly, needFor, monthRisk, set(rows){submitRows=rows;}};})()', { localStorage: { getItem: key => saved[key] ?? null } });
 }
 function submitGuide(profiles, rows) {
   return vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline().then')) +
@@ -98,7 +98,7 @@ async function test() {
   assert.match(html, /<b>提出の配分<\/b> 1週間に バリューだけ <b>8枚<\/b>／プライオリティだけ <b>5枚<\/b>／プライオリティ 2＋バリュー 5（合計 7枚）/);
   assert.match(front, /バリュー<wbr>だけ<\/th><td>8枚<\/td><td>—<\/td><td>—<\/td>/);
   assert.match(front, /プライオリティ<wbr>だけ<\/th><td>5枚<\/td><td>—<\/td><td>—<\/td>/);
-  assert.doesNotMatch(front, /おすすめ|赤字の確率は/, 'no suggestion without the 早見表');
+  assert.doesNotMatch(front, /おすすめ|1か月に出した分/, 'no suggestion without the 早見表'); assert.match(front, /赤字の確率は、早見表に5枚以上あるプランだけ出ます/);
   assert.match(front, /両方<\/th><td>P2＋V5<\/td><td>—<\/td><td>—<\/td>/);
   assert.match(front, /仕入れ平均 V ¥15,000（価格帯の中央）・P ¥40,000（今日の候補）/);
   assert.equal((front.match(/P＝プライオリティ、V＝バリュー/g) || []).length, 1);
@@ -184,6 +184,16 @@ async function test() {
   assert.deepEqual([auto.best.p, auto.best.v], [0, 7]); assert.equal(auto.mix.p, 2, 'no split with both is safe enough: the usual two');
   assert.equal(c.allocation(digest.profiles, 4500000, 1).mix.p, 1, 'a typed number stays');
   assert.equal(c.allocation(digest.profiles, 1100000, null).mix, null, 'no split with both when the funds hold only one card');
+  // Owner 12-29「赤字の確率が横棒なんだけどなんで？」: a typed average purchase must not blank the chance.
+  const withAverage = (inputs, week, keep) => { const t = calculator(inputs); t.set(lineRows); const a = t.allocation(digest.profiles, 4500000, 2); return { a, risk: t.monthRisk(a, ...week, keep) }; };
+  for (const keep of [1, 0.8]) {
+    const plain = withAverage({}, [2, 5], keep).risk;
+    assert.ok(Math.abs(withAverage({ 'pokeka-digest-buy-user-value': '19050', 'pokeka-digest-buy-user-priority': '50570' }, [2, 5], keep).risk - plain) < 0.01, 'typing the same average changes nothing');
+    assert.ok(withAverage({ 'pokeka-digest-buy-user-value': '30000' }, [2, 5], keep).risk > plain, 'a dearer average at the same yen profit is riskier');
+  }
+  // 30,000 + 5,500 = 35,500 a card is 1.446 x the line; the profit stays 9,000: win 60,658, miss 9,014, cost 36,151.
+  const dear = withAverage({ 'pokeka-digest-buy-user-value': '30000' }, [0, 5], 1).a, one = dear.cardsV[0];
+  assert.ok(Math.abs(one.rate * one.win + (1 - one.rate) * one.miss - one.cost - 9000) < 1 && Math.abs(one.cost - 36151) < 2, JSON.stringify(one));
   // Better cards: the split with both is found by itself and suggested.
   c.set(lineRows.map(r => r.id[0] === 'v' ? r : { ...r, rate: 0.8, plans: [{ ...r.plans[0], stressProfit: 24000, stressRoi: 37.5 }] }));
   const both = c.allocation(digest.profiles, 4500000, null);
