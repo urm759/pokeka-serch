@@ -6537,9 +6537,11 @@ function buildSearchAudit(cards, {includePresets=true} = {}) {
 }
 function computeSearchAudit(cards, {includePresets=true} = {}) {
   const modes = {combined:"サイト基準で厳選",specified:"指定条件で検索"};
-  const evaluations = withSettingsPass(() => cards.map(card => ({card, flags:presetQualifications(card), reasons:cardSearchExclusions(card)})), {finishedCards:true});
+  const evaluations = withSettingsPass(() => cards.map(card => ({card, flags:presetQualifications(card)})), {finishedCards:true});
   const modeKey = state.purchaseMode === "low-risk" ? "lowRisk" : state.purchaseMode;
   const base = evaluations.filter(row => state.purchaseMode === 'specified' ? row.flags.catalogReady : state.purchaseMode === "normal" || (state.purchaseMode === "snkr-raw" ? row.card.snkrRawFlip?.tier && row.card.snkrRawFlip.tier !== "none" : row.flags[modeKey]));
+  // Only cards inside the preset are counted by reason, so only theirs are worked out.
+  withSettingsPass(() => { for (const row of base) row.reasons = cardSearchExclusions(row.card); }, {finishedCards:true});
   const overlap = {}, sequential = {};
   for (const row of base) {
     for (const reason of row.reasons) overlap[reason] = (overlap[reason] || 0) + 1;
@@ -7054,6 +7056,15 @@ function cardSearchExclusions(card, {mode = state.purchaseMode,diagnostic=true,e
     if(!(diagnostic&&normalize(state.q)&&state.diagnosticSearch))reasons.push(...verifiedListingExclusions(card));
     return storeWideExclusions(card,reasons,mode);
   });
+}
+// Yes or no only. In サイト基準 a card outside the preset always keeps プリセット条件, which 店頭向け cannot lift,
+// so its remaining reasons (most of the work, for most cards) are left until something shows them.
+function passesCardSearch(card) {
+  if (state.purchaseMode === 'combined' && !(state.diagnosticSearch && normalize(state.q)) && !presetQualifications(card).combined) {
+    storeWideRescued.delete(card);
+    return false;
+  }
+  return cardSearchExclusions(card).length === 0;
 }
 // 店頭向け (owner decision 2026-12-07): widen the search, not the purchase price. With the switch on, a card within
 // operational cap +20% whose only failures are price-dependent conditions is checked again as if bought at the
@@ -8008,7 +8019,7 @@ function candidateBoundaryKey() {
 }
 
 function candidateSearchResults(cards) {
-  const strict = cards.filter(card => cardSearchExclusions(card).length === 0);
+  const strict = withSettingsPass(() => cards.filter(passesCardSearch), {finishedCards:true});
   const boundary = new Set();
   if (!state.candidateBoundary || !['combined','specified'].includes(state.purchaseMode)
       || state.goConfidenceFilter !== 'all' || state.fundingOnly || (state.diagnosticSearch && normalize(state.q))) return {strict,boundary};
