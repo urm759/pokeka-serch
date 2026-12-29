@@ -283,14 +283,17 @@ function latest(elements, id) {
     const cells = [...section(page, 'direction').matchAll(/<td(?: class="wait")?>(?:<span class="chip trend-(\w+)">([^<]*)<\/span><small class="now">)?([^<]*)/g)].map(m => m.slice(1).filter(Boolean).join('|'));
     assert.deepEqual(cells, ['up|↑ 上昇|+14.3%', 'flat|→ 横ばい|-4.8%', '記録待ち',
       'up|↑ 上昇|+2.4%', 'flat|→ 横ばい|0%', 'down|↓ 下落|-6%',
-      'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'down|↓ 下落|-5%']);
-    assert.deepEqual(chips(section(page, 'raw')), ['総合|up|↑ 上昇傾向|素体 7日 -0.4%・30日 -0.1%／PSA10 7日 +2.4%・30日 0%', '総合|flat|→ 横ばい|素体 7日 -4%／PSA10 7日 +5%'], 'one verdict for both; opposite moves are flat');
+      'flat|→ 横ばい|-0.4%', 'flat|→ 横ばい|-0.1%', 'up|↓ 下落|-5%'], 'raw cards are the cost: cheaper is green');
+    assert.deepEqual(chips(section(page, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +2.8%・30日 +0.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +9.4%（素体 -4%・PSA10 +5%）'], 'raw counts against PSA10');
     const falling = await render([], market, null, { days: [], raw: [rawDay(30, 100), rawDay(7, 99), rawDay(0, 97)] });
-    assert.deepEqual(chips(section(falling, 'raw')), ['総合|flat|→ 横ばい|素体 7日 -2%・30日 -3%／PSA10 7日 +2.4%・30日 0%']);
+    assert.deepEqual(chips(section(falling, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +4.5%・30日 +3.1%']);
     const calm = structuredClone(market);
     for (const p of calm.days[0].periods) Object.assign(p.traded, { medianPct: 0, upPct: 40, downPct: 40 });
     const slide = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 99, 1000), rawDay(0, 97, 900)] });
-    assert.deepEqual(chips(section(slide, 'raw')), ['総合|down|↓ 下落傾向|素体 7日 -2%・30日 -3%／PSA10 7日 0%・30日 0%', '総合|up|↓ 減少傾向|素体 7日 -10%／PSA10 7日 0%']);
+    assert.deepEqual(chips(section(slide, 'raw')), ['総合|up|↑ 上昇傾向|PSA10÷素体 7日 +2%・30日 +3.1%', '総合|down|↑ 増加傾向|PSA10÷素体 7日 +11.1%（素体 -10%・PSA10 0%）']);
+    const dearer = await render([], calm, null, { days: [], raw: [rawDay(30, 100, 1000), rawDay(7, 100, 1000), rawDay(0, 105, 1100)] });
+    assert.deepEqual(chips(section(dearer, 'raw')), ['総合|down|↓ 下落傾向|PSA10÷素体 7日 -4.8%・30日 -4.8%', '総合|up|↓ 減少傾向|PSA10÷素体 7日 -9.1%（素体 +10%・PSA10 0%）']);
+    assert.match(section(dearer, 'direction'), /素体[\s\S]*trend-down">↑ 上昇/);
     const none = await render([], market, null, { days: [] });
     assert.doesNotMatch(none.list.innerHTML, /id="raw"|toc-part">素体/, 'no empty part');
     assert.match(section(none, 'direction'), /素体[\s\S]*記録待ち/);

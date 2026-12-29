@@ -470,32 +470,36 @@ h3{font-size:14px;margin:12px 0 2px}
     var p=last.periods.find(function(x){return x.days===n;}),g=p&&p.compareDate&&marketMove(p),dir=marketLean(g);
     return dir&&{dir:dir,pct:Math.round(g.updatedMedianPct*10)/10};
   }
-  // 利用者 12-29「総合的に下落傾向なのか上昇、横ばいなのか」。片方だけ動けばその向き、食い違えば横ばい。記録がないものは数えない。
+  // 利用者 12-29「総合的に下落傾向なのか上昇、横ばいなのか」「PSA と素体、評価は反比例か」。素体は仕入れ値なので PSA10 と逆に効く。
+  // だから総合は PSA10÷素体（もうけの幅）の向きで決める。
+  function ratioMove(psa,raw,limit){
+    if(!Number.isFinite(psa)||!Number.isFinite(raw))return null;
+    var pct=Math.round(((1+psa/100)/(1+raw/100)-1)*1000)/10;
+    return {dir:side(pct,limit),pct:pct};
+  }
+  // 7日と30日を合わせる。片方だけ動けばその向き、食い違えば横ばい。
   function together(moves){
     var set=new Set(moves.filter(function(m){return m&&m.dir;}).map(function(m){return m.dir;}));
     return !set.size?null:set.has('up')===set.has('down')?'flat':set.has('up')?'up':'down';
   }
   function directionTable(last){
     var words={up:'上昇',down:'下落',flat:'横ばい'};
-    var rows=[['全体相場','売れ行き',saleMove],['PSA10','値段',function(n){return psaMove(last,n);}],['素体','値段',rawMove]];
+    var rows=[['全体相場','売れ行き',saleMove],['PSA10','値段',function(n){return psaMove(last,n);}],['素体','値段',rawMove,AGAINST]];
     return '<table class="grade-table direction"><thead><tr><th></th>'+TERMS.map(function(n){return '<th scope="col">'+n+'日</th>';}).join('')+'</tr></thead><tbody>'+
       rows.map(function(r){return '<tr><th scope="row">'+r[0]+'<small class="now">'+r[1]+'</small></th>'+TERMS.map(function(n){
         var m=r[2](n);
-        return m&&m.dir?'<td><span class="chip trend-'+m.dir+'">'+ARROW[m.dir]+' '+words[m.dir]+'</span><small class="now">'+signed(m.pct,'%')+'</small></td>':'<td class="wait">記録待ち</td>';
+        return m&&m.dir?'<td><span class="chip trend-'+((r[3]||WITH)[m.dir]||'flat')+'">'+ARROW[m.dir]+' '+words[m.dir]+'</span><small class="now">'+signed(m.pct,'%')+'</small></td>':'<td class="wait">記録待ち</td>';
       }).join('')+'</tr>';}).join('')+'</tbody></table>';
   }
   function rawSection(heading,last){
     var priced=rawDays.filter(function(d){return Number.isFinite(d.raw);}),listed=rawDays.filter(function(d){return d.listings>0&&d.psaListings>0;});
     var html=heading('raw','素体とPSA10の比べ');
     if(priced.length){
-      // 素体と PSA10 それぞれ、7日と30日を合わせた向きを出してから、2つを合わせる。数字は一番上の表と同じ。
-      var each=[['素体',rawMove],['PSA10',function(n){return psaMove(last,n);}]].map(function(x){
-        var moves=[7,30].map(function(n){var m=x[1](n);return m&&m.dir?{dir:m.dir,text:n+'日 '+signed(m.pct,'%')}:null;}).filter(Boolean);
-        return {dir:together(moves),text:moves.length?x[0]+' '+moves.map(function(m){return m.text;}).join('・'):''};
-      });
+      // もとの数字は一番上の表と同じ。
+      var gaps=[7,30].map(function(n){var p=psaMove(last,n),r=rawMove(n),m=p&&r&&ratioMove(p.pct,r.pct,0.5);return m&&{dir:m.dir,text:n+'日 '+signed(m.pct,'%')};}).filter(Boolean);
       var series=[{label:'素体',color:'var(--accent)',values:priced.map(function(d){return d.raw;})},{label:'PSA10',color:'var(--muted)',width:1.5,values:priced.map(function(d){return d.psa10;})}];
       html+=heading('raw-price','値段の比べ（最初の日＝100）',true)+
-        trendLine('総合',together(each),PRICE_WORDS,WITH,each.map(function(m){return m.text;}).filter(Boolean).join('／'))+
+        trendLine('総合',together(gaps),PRICE_WORDS,WITH,'PSA10÷素体 '+gaps.map(function(m){return m.text;}).join('・'))+
         legend(series)+lineChart(priced.map(function(d){return d.date;}),series,{decimals:1,maxGapDays:14,label:'素体とPSA10の値段',cards:priced.map(function(d){return d.cards;})});
     }
     if(listed.length){
@@ -504,8 +508,9 @@ h3{font-size:14px;margin:12px 0 2px}
         var counts=listed.map(function(d){return d[x[1]];});
         return {label:x[0],color:x[2],width:x[0]==='PSA10'?1.5:undefined,week:weekAgo(dates,counts),values:counts.map(function(v){return Math.round(v/counts[0]*1000)/10;})};
       });
+      var gap=lines[0].week&&lines[1].week&&ratioMove(lines[1].week.changePct,lines[0].week.changePct,3);
       html+=heading('raw-listings','出品数の比べ（最初の日＝100）',true)+
-        trendLine('総合',together(lines.map(function(l){return l.week&&{dir:side(l.week.changePct,3)};})),COUNT_WORDS,AGAINST,lines.filter(function(l){return l.week;}).map(function(l){return l.label+' '+l.week.days+'日 '+signed(l.week.changePct,'%');}).join('／'))+
+        trendLine('総合',gap&&gap.dir,COUNT_WORDS,AGAINST,gap&&'PSA10÷素体 '+lines[0].week.days+'日 '+signed(gap.pct,'%')+'（素体 '+signed(lines[0].week.changePct,'%')+'・PSA10 '+signed(lines[1].week.changePct,'%')+'）')+
         legend(lines)+lineChart(dates,lines,{decimals:1,maxGapDays:14,label:'素体とPSA10の出品数',cards:listed.map(function(d){return d.listed;})});
     }
     return html+'</section>';
