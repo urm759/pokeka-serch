@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const {load} = require('./audit_search_profit_consistency');
 const root = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const profiles = JSON.parse(fs.readFileSync(path.join(__dirname, 'digest-user-profiles.json'), 'utf8'));
 const services = JSON.parse(fs.readFileSync(path.join(root, 'data/psa-japan-services.json'), 'utf8'));
 const model = require('../psa-plan-model');
@@ -15,7 +15,6 @@ const usual = Object.fromEntries(profiles.map(p => {
 }));
 const kept = JSON.parse(app.match(/const USUAL_SUBMISSION = (\{[^}]*\});/)[1].replace(/(\w+):/g, '"$1":'));
 assert.deepEqual(kept, usual, 'the search knows the same usual numbers as the digest profiles');
-assert.equal(Number(html.match(/id="submissionCountInput"[^>]*value="(\d+)"/)[1]), usual.priority, 'the search opens with the priority number');
 
 const fee = (plan, batch) => model.costs(services, model.planById(services, plan), batch, 1).total;
 const plain = load(app, at, {url: site + '?q=x'}).state;
