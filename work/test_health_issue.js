@@ -71,6 +71,21 @@ assert.equal(watchdogIssues([failedRun], () => [{name: 'watch', conclusion: 'fai
 assert.equal(watchdogIssues([watchRun(24, 'timed_out')], () => [{...announced, conclusion: 'timed_out'}])[0].key, 'watchdog:watch');
 assert.match(fs.readFileSync(path.join(__dirname, '../.github/workflows/watch-data-health.yml'), 'utf8'), /- name: Report newly detected alerts\r?\n/, 'the step name must match the workflow');
 
+// 12-29: GitHub calls a job stopped by its time limit "cancelled". It is told apart from a stop by hand by its length.
+const {jobLimits} = require('./sync_health_issue');
+const limits = jobLimits(fs.readFileSync(path.join(__dirname, '../.github/workflows/watch-data-health.yml'), 'utf8'));
+assert.deepEqual(Object.keys(limits).sort(), ['catchup', 'publication_check', 'watch']);
+assert(limits.catchup >= 35, 'a run that acquires prices takes up to 25 minutes; keep room for the publication');
+const cutRun = watchRun(failedRun.id + 6, 'cancelled');
+const stopped = (name, minutes) => ({name, conclusion: 'cancelled', started_at: '2026-12-29T04:00:00Z', completed_at: new Date(Date.parse('2026-12-29T04:00:00Z') + minutes * 60000).toISOString()});
+const cutOff = watchdogIssues([cutRun, recoveredRun], () => [stopped('catchup', limits.catchup + 0.1), {name: 'watch', conclusion: 'success'}], limits);
+assert.equal(cutOff.length, 1);
+assert.equal(cutOff[0].key, 'watchdog:time-limit:catchup');
+assert.match(cutOff[0].reason, /時間の上限.*catchup/);
+assert.deepEqual(watchdogIssues([cutRun, recoveredRun], () => [stopped('catchup', 3)], limits), [], 'a stop by hand is not an alert');
+assert.deepEqual(watchdogIssues([cutRun, recoveredRun], () => { throw Error('HTTP 503'); }, limits), [], 'unreadable jobs fall back to the last finished run');
+assert.deepEqual(watchdogIssues([watchRun(cutRun.id + 1, 'success'), cutRun], () => assert.fail('recovered runs need no lookup'), limits), []);
+
 const timedOut = watchdogIssues([watchRun(23, 'timed_out')], () => [
   publicationFailure,
   {name: 'catchup', conclusion: 'timed_out'},
@@ -87,7 +102,8 @@ const actionsPath = 'repos/{owner}/{repo}/actions/';
 const pagesPath = actionsPath + 'workflows/check-pages-release.yml/' + runsQuery;
 const watchdogPath = actionsPath + 'workflows/watch-data-health.yml/runs?branch=main&status=completed&per_page=30';
 const jobsPath = actionsPath + `runs/${failedRun.id}/jobs?per_page=100`;
-function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false, runsUnavailable = false} = {}) {
+const cancelledJobsPath = actionsPath + `runs/${cancelledRun.id}/jobs?per_page=100`;
+function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false, runsUnavailable = false, cancelledJobs = [stopped('catchup', 3)]} = {}) {
   const reads = [], issueCalls = [];
   const json = value => ({status: 0, stdout: JSON.stringify(value)});
   const result = run({root, dryRun: false, withPages: true, exec(cmd, args) {
@@ -96,6 +112,7 @@ function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false, runsUna
       reads.push(args[1]);
       if (args[1] === pagesPath) return json({workflow_runs: [release(22, 'success')]});
       if (args[1] === watchdogPath) return runsUnavailable ? {status: null, error: new Error('spawnSync gh ENOBUFS')} : json({workflow_runs: workflowRuns});
+      if (args[1] === cancelledJobsPath) return json({jobs: cancelledJobs});
       if (args[1] === jobsPath) {
         return jobsUnavailable ? {status: 1, stderr: 'HTTP 503'} : json({jobs});
       }
@@ -108,7 +125,7 @@ function syncWatchdog(workflowRuns, {open = [], jobsUnavailable = false, runsUna
 }
 
 const openedWatchdog = syncWatchdog([cancelledRun, failedRun]);
-assert.deepEqual(openedWatchdog.reads, [pagesPath, watchdogPath, jobsPath]);
+assert.deepEqual(openedWatchdog.reads, [pagesPath, watchdogPath, cancelledJobsPath, jobsPath]);
 assert.deepEqual(openedWatchdog.issueCalls, ['issue list', 'label create', 'issue create']);
 assert.deepEqual(openedWatchdog.result.keys, ['watchdog:publication_check']);
 assert.match(openedWatchdog.result.body, /publication_check/);
@@ -123,9 +140,12 @@ assert.deepEqual(recovered.reads, [pagesPath, watchdogPath]);
 assert.deepEqual(recovered.issueCalls, ['issue list', 'issue close']);
 assert.deepEqual(recovered.result, {action: 'close', number: 7});
 const cancelled = syncWatchdog([cancelledRun]);
-assert.deepEqual(cancelled.reads, [pagesPath, watchdogPath]);
+assert.deepEqual(cancelled.reads, [pagesPath, watchdogPath, cancelledJobsPath]);
 assert.deepEqual(cancelled.issueCalls, ['issue list']);
 assert.deepEqual(cancelled.result, {action: 'none'});
+const limitReached = syncWatchdog([cancelledRun, failedRun], {cancelledJobs: [stopped('catchup', limits.catchup + 0.1)]});
+assert.deepEqual(limitReached.issueCalls, ['issue list', 'label create', 'issue create']);
+assert.deepEqual(limitReached.result.keys, ['watchdog:time-limit:catchup']);
 // 11-30: an oversized watchdog run list (ENOBUFS) must not stop the other alerts, and keeps open watchdog keys.
 const unreadable = syncWatchdog([], {runsUnavailable: true, open: [{number: 9, body: openedWatchdog.result.body}]});
 assert.deepEqual(unreadable.reads, [pagesPath, watchdogPath]);

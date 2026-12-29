@@ -24,7 +24,12 @@ function check(file,job){
   assert(archives.every(s=>!runs(s,true,'success')));assert(runs(warnings[0],true,'success'),'source warning evidence is still retained');
   assert(!runs(warnings[0],false,'success'),'normal success creates no warning artifact');
   assert(captures.every(s=>!runs(s,false,'success'))&&archives.every(s=>!runs(s,false,'success')),'normal success creates no recovery archive');
-  if(job==='watch')for(const outcome of ['failure','skipped','cancelled',undefined]){
+  // A time limit ends the job as cancelled, so both monitor jobs must keep their evidence then too (12-29 catchup).
+  if(job==='catchup'){
+    assert(runs(warnings[0],false,'success',true),'a time limit after publication still retains source warnings');
+    assert(/\n        if: success\(\) \|\| cancelled\(\)\n/.test(later.find(s=>s.includes('--report-failures'))),'a time limit must not hide source failures');
+  }
+  if(job==='watch'||job==='catchup')for(const outcome of ['failure','skipped','cancelled',undefined]){
     assert(captures.every(s=>runs(s,false,outcome,true)),'cancellation without failure() retains unpublished observation');
     assert(archives.every(s=>runs(s,false,outcome,true)),'cancellation retains the saved bundle even when raw capture was interrupted');
     assert(!runs(warnings[0],false,outcome,true),'cancellation cannot claim publication success');
