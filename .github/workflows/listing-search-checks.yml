@@ -7,6 +7,7 @@ on:
       - 'work/test_recent_grade_rate.js'
       - 'app.js'
       - 'work/test_early_names.js'
+      - 'work/test_usual_submission.js'
       - 'work/test_psa10_trade30_display.js'
       - 'work/effective_price_cadence.js'
       - 'work/refresh_cadence.js'
@@ -119,6 +120,7 @@ jobs:
         run: |
           node --check app.js
           node work/test_early_names.js
+          node work/test_usual_submission.js
           node work/test_unified_store_buy.js
           node work/test_unified_median_buy.js
           node work/test_buy_basis_url_isolation.js

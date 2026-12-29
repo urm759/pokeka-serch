@@ -396,7 +396,7 @@ const state = {
   minExpectedRoi: 30,
   minAnnualEfficiency: 40,
   maxCapitalShare: 10,
-  submissionCount: 10,
+  submissionCount: 3,
   gradingReserve: null,
   saleFeeRate: 0,
   saleExtraCost: 0,
@@ -801,6 +801,10 @@ function psaPlanSubmissionProblem() {
   if (plan?.membershipRequired && !state.ccMember) return "Collectors Club 未入会・バルクは比較試算のみ";
   return window.PsaPlanModel?.submissionProblem?.(plan, Date.now()) || null;
 }
+
+// Cards the owner really puts in one submission (same numbers as work/digest-user-profiles.json, held together by
+// test_usual_submission). A link that carries its own batch keeps it, so the formal conditions stay as they are.
+const USUAL_SUBMISSION = { priority: 3, value: 6 };
 
 function psaPlanCosts(plan) {
   return window.PsaPlanModel.costs(state.psaServices, plan, state.submissionCount, state.ccCards);
@@ -10782,7 +10786,9 @@ els.includeAggressiveInput?.addEventListener("change", () => {
 els.ccMemberInput?.addEventListener("change", syncFromUI);
 els.ccCardsInput?.addEventListener("change", syncFromUI);
 els.psaPlanInput.addEventListener("change", () => {
+  const untouched = Number(els.submissionCountInput.value) === USUAL_SUBMISSION[state.psaPlan];
   state.psaPlan = els.psaPlanInput.value;
+  if (untouched && USUAL_SUBMISSION[state.psaPlan]) els.submissionCountInput.value = String(USUAL_SUBMISSION[state.psaPlan]);
   state.psaFeeFromUrl = null;
   applyPsaPlan({ updateLockDays: true });
   syncFromUI();
