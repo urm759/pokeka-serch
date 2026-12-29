@@ -62,19 +62,22 @@ const cutOffJobs = (jobs, limits) => jobs.filter(job => job.conclusion === 'canc
   && Date.parse(job.completed_at) - Date.parse(job.started_at) >= (limits[job.name] || Infinity) * 60000)
   .map(job => job.name).sort();
 
+const STOPS_READ = 5;
 function watchdogIssues(runs, readJobs, limits = {}) {
   const failed = conclusion => ['failure', 'timed_out'].includes(conclusion);
   const completed = runs.filter(r => Number.isSafeInteger(r.id) && r.head_branch === 'main'
       && ['schedule', 'workflow_run', 'workflow_dispatch'].includes(r.event) && r.status === 'completed')
     .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt);
-  if (completed[0]?.conclusion === 'cancelled' && Object.keys(limits).length) {
+  // Every stop since the last finished run is looked at: a short stop by hand right after must not hide a cut-off.
+  const stops = Object.keys(limits).length ? completed.slice(0, completed.findIndex(r => r.conclusion !== 'cancelled') >>> 0).slice(0, STOPS_READ) : [];
+  for (const stop of stops) {
     let names = [];
-    try { names = cutOffJobs(readJobs(completed[0].id), limits); }
+    try { names = cutOffJobs(readJobs(stop.id), limits); }
     catch (error) { console.log(`::warning::cancelled watchdog jobs not read: ${String(error.message).slice(0, 200)}`); }
     if (names.length) return [{
       key: `watchdog:time-limit:${names.map(encodeURIComponent).join(',')}`,
       reason: `Data Update Health Watchdog が時間の上限で打ち切られました。対象は ${names.map(name => `${name}（${limits[name]}分）`).join('、')} です。`,
-      url: completed[0].html_url,
+      url: stop.html_url,
     }];
   }
   const latest = completed.find(r => r.conclusion !== 'cancelled');
