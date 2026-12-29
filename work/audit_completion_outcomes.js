@@ -1,5 +1,5 @@
 const fs = require("node:fs"), path = require("node:path");
-const { routes } = require("./completion_routes.js");
+const { routes, savedPermissions } = require("./completion_routes.js");
 const { observationTime } = require('../decision-model.js');
 const read = (root, file, fallback = {}) => { try { return JSON.parse(fs.readFileSync(path.join(root, file), "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; } };
 const shops = ["cardrush", "hareruya2", "yuyutei", "torecacamp"];
@@ -79,7 +79,7 @@ function build(root, now = Date.now()) {
   const dir = path.join(root, "work/completion-outcome-history"); fs.mkdirSync(dir, { recursive: true });
   const history = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => unpack(read(root, `work/completion-outcome-history/${f}`)));
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date(now));
-  const aggregate = {}, routed = {}, oneAway = {};
+  const aggregate = {}, routed = {}, oneAway = {}, permissions = savedPermissions();
   for (const [id, row] of Object.entries(current.rows)) {
     for (const [s, value] of Object.entries(row.sources)) {
       aggregate[s] ||= { linked: 0, valid: 0, fresh: 0 };
@@ -87,7 +87,7 @@ function build(root, now = Date.now()) {
     }
     const detail = queue.cards?.[id] || {};
     if (detail.m?.length === 1) oneAway[detail.m[0]] = (oneAway[detail.m[0]] || 0) + 1;
-    for (const r of routes(detail)) {
+    for (const r of routes(detail, permissions)) {
       const key = `${r.key}:${r.mode}:${r.status}`;
       routed[key] ||= { ...r, count: 0, oneAway: 0 };
       routed[key].count++; routed[key].oneAway += Number(detail.m?.length === 1 && r.required);
