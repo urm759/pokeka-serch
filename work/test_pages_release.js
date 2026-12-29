@@ -33,9 +33,12 @@ async function main() {
     if (url.includes('/workflows/')) throw Error('GitHub API HTTP 404');
     return mock('success')(url);
   }}))[0].id,legacy.id);
-  const released = commit => file => file === 'pages-release.json' ? Buffer.from(JSON.stringify({commit})) : read(file);
+  const quick = (commit, cards = 5000, lines = 20) => Buffer.from(JSON.stringify({version:1,commit,cards:Array(cards).fill(['a','b']),lines:Object.fromEntries(Array.from({length:lines},(_,i)=>[i,[]])),none:[]}));
+  const released = (commit, list = quick(commit)) => file => file === 'pages-release.json' ? Buffer.from(JSON.stringify({commit}))
+    : file === 'data/quick-lookup.json' ? list || read('data/missing.json') : read(file);
   assert((await verify(root,released(custom.head_sha),good,custom.head_sha)).protectedScripts);
   await assert.rejects(verify(root,released(legacy.head_sha),good,custom.head_sha), /コミット/);
+  for (const list of [null, Buffer.from('{}'), quick(legacy.head_sha), quick(custom.head_sha,1), quick(custom.head_sha,5000,0)]) await assert.rejects(verify(root,released(custom.head_sha,list),good,custom.head_sha), /先出しの一覧/);
   console.log('PASS published release, changed script bytes, manifest mismatch and offline invariant failure');
 }
 main().catch(error => { console.error(error); process.exitCode=1; });

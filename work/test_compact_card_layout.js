@@ -260,6 +260,38 @@ assert.equal((app.match(/compactPsaGrowth\(/g)||[]).length,3,'POPの参考表示
       assert.equal(trial({}, splitReason + '／PSA9価格が古い・日時不正'), null, 'another gap keeps the dash');
     }
     assert.equal(run(shop, 10681, gap, true).result, null);
+    // 12-29 (ミミッキュ 058/049): with neither a shop nor a line, the raw card's market price is tried, with the digest's exit and
+    // beside it the other plan; the page's own settings are back afterwards.
+    {
+      const plans = [{id: 'priority', name: 'プライオリティ', declaredValueMax: 500000, total: 13000, days: 70}, {id: 'value', name: 'バリュー', declaredValueMax: 80000, total: 5600, days: 112}];
+      const mine = {psaPlan: 'priority', fee: 13000, lockDays: 70, exitPolicy: 'marketplace', buybackDeductionRate: 3, buybackStoreMode: 'mail', efficiencyManualPrice: null, cards: [{id: 'x'}]}, before = JSON.stringify(mine), used = [];
+      const market = (card, why = gap) => new Function('state', 'cardEfficiency', 'explorationMetrics', 'signedExpectedMoney', 'fmt', 'decisionModel', 'availablePsaPlans', 'psaPlanCosts', 'psaPlanLockDays', 'calc',
+        'let efficiencyRenderPass = null;const buybackBasisNote = () => "";' + source + ';return card => profitAlternative(card, null, ' + JSON.stringify(why) + ');')(
+        mine, card => { used.push([mine.psaPlan, mine.exitPolicy, mine.buybackDeductionRate, mine.buybackStoreMode, mine.lockDays]); return card.broken ? {profit: null} : {profit: 25000 - mine.efficiencyManualPrice - mine.fee, roi: 10, annual: 5000 / mine.lockDays}; },
+        {offerPrice: () => null}, value => ({text: '¥' + value}), {format: String}, {hasBlockingDataAnomaly: () => false}, () => plans, plan => ({total: plan.total}), plan => plan.days, raw => ({...card, ...raw}))(card);
+      const shown = market({id: 'x', price: 11700, psa10: 34000});
+      assert.equal(shown.profit, 300);
+      assert.match(shown.note, /^期待利益は 素体の相場 ¥11700 で買った場合（48時間以内に在庫を確かめた店がない）。バリューなら ¥7700・資金効率 年45%$/);
+      assert.deepEqual(used, [['priority', 'both', 5, 'all', 70], ['value', 'both', 5, 'all', 112]]);
+      assert.equal(JSON.stringify(mine), before, 'the page keeps its own settings');
+      assert.equal(market({id: 'x', price: 11700, psa10: 600000}), null, 'the chosen plan does not take the card either');
+      assert.equal(market({id: 'x', price: 11700, psa10: 34000, psa10Net: 30600, buyLimits: {clean: {buybackExit: {scenarios: {current: {netPsa10: 24000}}}}}}).psa10Net, 24000, 'the lower of the two sales, as in the digest');
+      assert(!/バリュー/.test(market({id: 'x', price: 11700, psa10: 90000}).note), 'a plan the card is too dear for is not named');
+      for (const card of [{id: 'x', price: 0, psa10: 34000}, {id: 'other', price: 11700, psa10: 34000}, {id: 'x', price: 11700, psa10: 34000, broken: true}]) assert.equal(market(card), null);
+      assert.equal(market({id: 'x', price: 11700, psa10: 34000}, '買取出口データ不足・フリマへの自動切替なし'), null, 'another gap keeps the dash');
+      const doubt = {id: 'x', price: 11700, psa10: 34000, dataQuality: {manualReviewReasons: ['古値だけの価格乖離・再確認待ち']}, priceAggregation: {conflicted: true}};
+      assert.match(market(doubt, '中央値の価格対立・仕様照合保留／' + gap).note, /店の古い値段と開きが大きいので、買う前に型番と状態を確認$/);
+      assert.equal(market({...doubt, identityReviewRequired: true}, '中央値の価格対立・仕様照合保留／' + gap), null, 'a card that may be the wrong one keeps the dash');
+    }
+    // 12-29 (ナンジャモ 350/190): a sale counted at the average after a sharp rise names today's quote too.
+    {
+      const basis = (rows, gross, label = '買取店', extra = {}) => new Function('state', 'fmt', app.match(/function buybackBasisNote[\s\S]*?\n\}\n/)[0] + ';return buybackBasisNote;')({buybackStoreMode: 'mail', ...extra}, {format: String})(
+        {buyLimits: {clean: {buybackExit: {grossCurrent: gross}}}, buybackAnalysis: {rows: rows.map(row => ({valid: true, fulfilment: 'mail', ...row}))}}, label);
+      const rows = [{buybackPrice: 34000}, {buybackPrice: 28000}, {buybackPrice: 25800}, {buybackPrice: 90000, stale: true}, {buybackPrice: 80000, fulfilment: 'store'}, {buybackPrice: 70000, campaign: true}];
+      assert.equal(basis(rows, 21797), '今の買取 ¥28000・上がったばかりなので控えめに ¥21797 で計算');
+      assert.equal(basis(rows, 21797, '買取店', {buybackStoreMode: 'all'}), '今の買取 ¥31000・上がったばかりなので控えめに ¥21797 で計算');
+      for (const args of [[rows, 27000], [rows, 21797, 'フリマ'], [rows, null], [rows.slice(0, 1), 21797]]) assert.equal(basis(...args), '');
+    }
   }
   const build = new Function('state', app.match(/function profitGapText\(reason\) \{[\s\S]*?\n\}/)[0] + ';return profitGapText;');
   const gap = build({ singleShopBuy: false });
