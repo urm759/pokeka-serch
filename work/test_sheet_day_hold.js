@@ -60,6 +60,14 @@ assert.doesNotMatch(part('pk-2'), /sheet-morning/, 'a move under 3% is not worth
 assert.match(part('pk-6'), /途中で対象外になった・買わない<\/b><br>値下がりに弱い/);
 assert.doesNotMatch(part('pk-6'), /ギリギリライン/, 'no line to buy at for a card that fails the conditions');
 assert.match(part('pk-5'), /ギリギリライン <strong>¥10,000/);
+// The place is the morning's, the count is what can be bought now.
+const heading = (view, title) => Number(view.match(new RegExp('<h3>' + title + ' (\\d+)枚</h3>'))[1]);
+assert.equal(heading(html, '通販で今買える'), 0, 'pk-3 is no longer sold under its line');
+assert.match(html, /朝は買えたが今は買えない 1枚も、朝の場所に残しています/);
+assert.equal(heading(html, '店で安ければ買える'), 4, 'pk-6 no longer meets the conditions');
+assert.match(html, /途中で対象外になった 1枚も、朝の場所に残しています/);
+assert.match(html, /早見表（8枚）/, 'nor does it count in the whole table');
+assert.doesNotMatch(same, /朝の場所に残しています/); assert.equal(heading(same, '通販で今買える'), 1);
 assert.match(html, /通販で買えるようになった：<a class="sheet-jump" href="#sheet-pk-4">/);
 
 // The button, the evening and the next day show the current order.

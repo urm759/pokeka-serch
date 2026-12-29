@@ -133,6 +133,7 @@ const nonCardRows = [
   'vc==null', '<th scope="col">出し方',
   '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
   '<b>買うとき</b>', '<b>買ったカード</b>', 'esc(c.name)+\'</b>：\'+c.n', '<b>分け方</b>', // how to submit
+  '<th scope="col">提出の合計', 'esc(r.name)+\'</th>\'+r.cells', // losses by the number of cards
   'class="sheet-gone"', // a morning card that dropped out: it says not to buy, so no buying caution applies
 ];
 // Scan all literal li/tr openings, including those embedded in longer templates.
