@@ -425,7 +425,7 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
     kept: status({line: 18000, soldOut: true, psa9Loss: '損'}), pause: status(closed), over: status(closed), old: status(),
   }], ['priority', {kept: status({line: 25000})}]]);
   const left = departures.build(previous, {rows: [{id: 'stay'}]}, statuses, now, before), of = id => left.find(x => x.id === id);
-  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause'], 'back on the table, closed too long or too old: not listed');
+  assert.deepEqual(left.map(x => x.id), ['shop', 'empty', 'line', 'fall', 'listed', 'gone', 'rise', 'cheap', 'kept', 'pause', 'over'], 'back on the table or too old: not listed');
   assert.deepEqual(of('shop'), {id: 'shop', name: 'カードshop', at: ago(0), plan: 'value', label: 'バリュー',
     why: '安い店がなくなった（カードラボ ¥24,800 → 今は 晴れる屋2 ¥30,000）', plans: [{plan: 'value', label: 'バリュー', line: 21000, minimumBuy: 17190}], price: 30000, store: '晴れる屋2状態A'});
   {
@@ -445,6 +445,22 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
     {plan: 'priority', label: 'プライオリティ', line: 25000, minimumBuy: 17190}, {plan: 'value', label: 'バリュー', line: 18000, minimumBuy: 17190, psa9Loss: '損'}], price: 30000, store: '晴れる屋2状態A'},
     'line, price and plans are today\'s, never the ones of the day it left');
   assert.equal(of('pause').closed, ago(GRACE_DAYS - 1), 'the first day without a line is kept');
+  // Owner 12-30「外れたになってるけど理由がない」: the reason a card stopped being a target is told apart from why it left the table.
+  assert.deepEqual([of('pause').why, of('pause').end], ['x', '条件に届く買値がなくなった・利益が条件に届かない']);
+  assert.equal(of('fall').end, undefined, 'left and closed at once: one reason'); assert.equal(of('kept').end, undefined, 'still a target');
+  {
+    const again = (row, cards) => departures.build({storeSheet: {rows: []}}, {rows: []}, new Map([['value', cards]]), now, [row])[0];
+    const past = {id: 'p', name: 'P', at: ago(30), plan: 'value', label: 'バリュー', why: 'x', end: '前', closed: ago(GRACE_DAYS)};
+    assert.deepEqual(again(past, {p: status()}), past, 'closed for good: the last reason stays and the card does not come back');
+    assert.equal(again({...past, closed: ago(1)}, {p: status({reasons: ['みんトレ掲載PSA10出品数 上限超え']})}).end, 'PSA10の出品が多すぎる', 'worked out again while it may come back');
+    const why = extra => again({...past, closed: ago(1)}, {p: status(extra)}).end;
+    assert.equal(why({reasons: ['75日買取倍率・下限未達', '利益条件']}), '買取倍率が条件より低い');
+    assert.equal(why({reasons: ['まだ名前のない条件', 'みんトレ掲載PSA10出品数 上限超え']}), 'PSA10の出品が多すぎる', 'the vague words stand only when nothing else is known');
+    assert.equal(why({reasons: ['まだ名前のない条件']}), '条件から外れた');
+    assert.equal(again({...past, end: undefined, why: '条件から外れた', at: ago(1), closed: ago(1)}, {p: status({reasons: ['75日買取倍率・下限未達']})}).end, '買取倍率が条件より低い', 'a vague first reason is told again');
+    assert.equal(why({...closed, psa10: 41900, psa9High: 58149}), 'PSA9の値段（¥58,149）がPSA10（¥41,900）より高く、正しく判定できない');
+    assert.deepEqual([again({...past, closed: ago(1)}, {p: status()})].map(x => [x.end, x.closed, x.plans.length]), [[undefined, undefined, 1]]);
+  }
   assert.deepEqual(departures.build(null, {rows: []}, new Map(), now), []);
   // Owner 12-25: the table's arrivals are kept for a day like its departures.
   const came = {storeSheet: {rows: [{id: 'here'}], joined: [{id: 'morning', at: ago(.5)}, {id: 'yesterday', at: ago(1)}]}};
