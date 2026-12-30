@@ -98,6 +98,9 @@ on:
       - 'work/mintore_listing_observations.js'
       - 'work/test_mintore_listing_observations.js'
       - 'work/update_pokemon_site.js'
+      - 'work/psa9_price_hold.js'
+      - 'work/psa9-price-seed.json'
+      - 'work/test_psa9_price_hold.js'
       - 'work/priority_price_queue.js'
       - 'work/camp_postpass.js'
       - 'work/update_yuyutei_torecacamp.js'
@@ -182,6 +185,7 @@ jobs:
           node work/test_observation75_migration.js
           node work/test_psa10_listing_counts.js
           node work/test_mintore_listing_observations.js
+          node work/test_psa9_price_hold.js
           node work/test_priority_refresh.js
           node work/test_postpass_cadence.js
           node work/test_camp_collection_batch.js

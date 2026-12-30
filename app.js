@@ -3818,7 +3818,9 @@ function buildPsa9Audit(card, cleanPrice, psa10Price) {
   const audit = decisionModel.resolvePsa9Price({
     directPrice: card.snkPsa9Price,
     directKind: "aggregate",
-    directSource: "PSA9集計値（個別実成約未取得）",
+    directSource: card.psa9Held?.price > 0
+      ? `PSA9集計値（今の集計値 ¥${fmt.format(card.psa9Held.price)} はPSA10より高いため、その前の値）`
+      : "PSA9集計値（個別実成約未取得）",
     directCount: card.snkPsa9Count,
     directPeriodDays: card.snkPsa9PeriodDays,
     trades,

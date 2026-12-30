@@ -7,6 +7,7 @@ const { canonicalIdentity } = require("./card_identity");
 const { sourceReference } = require("./source_identity_guard");
 const { retainedPriceObservations } = require("./retained_price_observation.js");
 const rawPriceGuard = require("./mintore_raw_price_guard");
+const psa9PriceHold = require("./psa9_price_hold");
 
 const FAST_UPDATE = process.env.FAST_UPDATE === "1";
 const HTTP_CACHE_PATH = path.join(__dirname, "daily-http-cache.json");
@@ -391,6 +392,7 @@ const startedAt = Date.now();
   const priceBatchObservedAt = new Date().toISOString();
   const payloadHash = contentHash(chunk);
   const rawSales = rawPriceGuard.indexSales(safeReadJson(path.join(__dirname, 'domestic-raw-sale-evidence.json'), null));
+  const psa9Seed = safeReadJson(path.join(__dirname, 'psa9-price-seed.json'), {})?.cards || {};
   const incidentHistory = previousMeta.updatedAt === rawPriceGuard.INCIDENT_DAY
     ? readHistory(path.join(__dirname, '..'), 'work/market_stability_history.json').cards : null;
 
@@ -528,6 +530,8 @@ const startedAt = Date.now();
           snkPsa10Price: num(c.snkPsa10Price) ?? num(previous.snkPsa10Price),
           snkPsa9Price: num(c.snkPsa9Price) ?? num(previous.snkPsa9Price),
           ...retainedPriceObservations(c, previous, previousMeta.updatedAt, priceBatchObservedAt),
+          ...psa9PriceHold.resolve({ price: num(c.snkPsa9Price), psa10: num(c.snkPsa10Price) ?? num(previous.snkPsa10Price),
+            previous, identityKey: identity.key, observedAt: priceBatchObservedAt, seed: psa9Seed[stableId] }),
           ...(guard ? { rawPriceGuard: guard } : {}),
           ...(holdingRawPrice ? { priceObservedAt: guard.baseline.observedAt } : {}),
           snkPsa10Min: num(c.snkPsa10Min) ?? num(previous.snkPsa10Min),
@@ -581,6 +585,7 @@ const startedAt = Date.now();
     snkPsa10Price: card.snkPsa10Price,
     snkPsa9Price: card.snkPsa9Price,
     psa9ObservedAt: card.psa9ObservedAt || null,
+    ...(card.psa9Held ? { psa9Held: card.psa9Held } : {}),
     ...(Object.hasOwn(card, 'priceObservedAt') ? { priceObservedAt: card.priceObservedAt } : {}),
     ...(card.rawPriceGuard ? { rawPriceGuard: card.rawPriceGuard } : {}),
     ...(Object.hasOwn(card, 'psa10ObservedAt') ? { psa10ObservedAt: card.psa10ObservedAt } : {}),
