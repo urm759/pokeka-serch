@@ -11,6 +11,7 @@ const psa = require('../psa-plan-model');
 const {readInputs} = require('./psa_plan_publication');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 const holdingsModel = require('./digest_holdings');
+const fairWatch = require('./fair_price_watch');
 
 // What a copy that misses PSA10 brings in, from the same model: guide.html shows the profit at lower PSA10 rates (display only).
 // The efficiency model counts the sale's shipping as money spent, so it is added back here to stay on the same basis.
@@ -65,6 +66,7 @@ function storeSheetStoreOnly(api, card, reasons, listingReasons, atPrice) {
       psa9Loss: api.psa9LossReference?.(card, limits.stress)?.line || null}};
 }
 function departureStatus(api, card, reasons, atPrice) {
+  const fair = ['a', 'b'].includes(api.state.dropGuard) ? api.dropGuardFairPrice?.(card) : null;
   const offer = card.currentStoreOffer, inStock = offer && offer.available !== false && offer.value > 0;
   const price = inStock ? offer.value : api.cardEfficiency(card).purchasePrice;
   const limits = sheetLimits(api, card, atPrice, false), line = limits.stress > 0 ? limits.stress : null;
@@ -72,6 +74,8 @@ function departureStatus(api, card, reasons, atPrice) {
   return {line, minimumBuy: limits.minimumBuy, price: price > 0 ? price : null, store: inStock && offer.source || null,
     ...(!inStock && {soldOut: true}), psa10: Number.isFinite(card.psa10) ? card.psa10 : null, reasons: reasons.map(String),
     ...(!line && card.snkPsa9Price > card.psa10 && {psa9High: card.snkPsa9Price}),
+    // A price of the day well above the fair price lowers the line: said when the card leaves the table.
+    ...(fair && card.psa10 >= fair * 1.05 && {fairPrice: fair}),
     ...(line && {psa9Loss: api.psa9LossReference?.(card, line)?.line || null}),
     ...(line && Number.isFinite(limits.stressProfit) && {profit: Math.round(limits.stressProfit)}),
     ...(line && Number.isFinite(limits.stressAnnual) && {annual: Math.round(limits.stressAnnual * 10) / 10}),
@@ -100,6 +104,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const priceRefresh = !shadow;
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [], storeSheetStoreOnlys = [];
+  const fairWaits = !shadow && /^user-/.test(profile.id) && api.state.dropGuard !== 'off' ? [] : null;
   const warningPsa9Net = {}, supplyByCard = {}, sheetStatus = {}, onSheet = new Set(sheetBefore);
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, costs: {saleFeeRate: api.state.saleFeeRate, saleExtraCost: api.state.saleExtraCost,
@@ -156,6 +161,12 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       if (entry) storeSheetSingleSources.push(entry);
       const storeOnly = !entry && !challenge.has(c) && storeSheetStoreOnly(api, c, searchReasons, listingReasons, atPrice);
       if (storeOnly) storeSheetStoreOnlys.push(storeOnly);
+    }
+    // Behind the scenes only: what measuring the fall from the fair price holds back (fair_price_watch.js).
+    if (fairWaits && !listingReasons.length && searchReasons.every(reason => PRICE_ONLY.test(reason))) {
+      const wait = fairWatch.entry(api, c, {candidate: !reasons.length, atPrice, buy: api.cardEfficiency(c).purchasePrice,
+        reasons: searchReasons.filter(reason => !/^下落に弱い/.test(reason)), limitsOf: () => sheetLimits(api, c, atPrice, false)});
+      if (wait) fairWaits.push(wait);
     }
     // Bottom watch (4-J AE, reference only): cards inside this URL's price window with PSA10 of 10,000 yen
     // or more, with why they are out of the candidates and today's cap. Candidates are not changed.
@@ -216,7 +227,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
     lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard, sheetStatus,
-    ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
+    ...(fairWaits && {fairWaits}), ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only

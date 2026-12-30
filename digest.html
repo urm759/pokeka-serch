@@ -1186,7 +1186,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<th scope="col">'+esc(planName(p))+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){
       return '<tr><th scope="row">'+esc(row[0])+'</th>'+row[1].map(function(v){return '<td>'+esc(v||'なし')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>'+
       '<p>ほかに、サイトの判定（見送り・要確認）と、カードや値段の確認が済んでいるかも見る。店の買取がないカードは、フリマの手取りで買取倍率と需要を見る。</p>'+
-      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。相場が下がったときの備え（下落に弱いかの基準）も守る。</p>'+
+      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。相場が下がったときの備え（下落に弱いかの基準。PSA10 の30日平均から測る）も守る。</p>'+
       '<p>例外は印で分かる：挑戦枠（上限だけ届かない）・正式条件のみ・値段の手がかりは1店だけ・店で安ければ・境目・見送り</p></div>';
   }
   function storeSheetHtml(s,profiles,rules,gained){

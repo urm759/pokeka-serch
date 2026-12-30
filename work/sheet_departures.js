@@ -50,7 +50,8 @@ function explain(row, plan, status) {
   if (!status) return 'カードの一覧か、このプランの判定にない';
   const before = lastPrice(row, plan), oldLine = lineOf(plan);
   const psa10 = row.psa10 > 0 && status.psa10 > 0 && status.psa10 / row.psa10 <= .97
-    ? `PSA10 ${yen(row.psa10)}→${yen(status.psa10)}` : null;
+    ? `PSA10 ${yen(row.psa10)}→${yen(status.psa10)}`
+    : status.fairPrice > 0 ? `PSA10の今の値段（${yen(status.psa10)}）が適正価格（30日平均 ${yen(status.fairPrice)}）より高い` : null;
   if (!(status.line > 0)) {
     // 2026-12-29: one PSA9 price above PSA10 raised the lowest buying price and took a card out.
     if (status.psa9High > 0) return `PSA9の値段（${yen(status.psa9High)}）がPSA10（${yen(status.psa10)}）より高く、正しく判定できない`;

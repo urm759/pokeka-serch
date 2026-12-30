@@ -87,13 +87,17 @@ function calibrate({ history, cards, updatedAt, days = DAYS, isExcluded = () => 
     const daily = new Map(dailyRows(history.cards?.[id], card)
       .map(row => [dayOf(row[0]), row]).filter(([day]) => day <= asOf).sort(([a], [b]) => a - b));
     const sequence = [...daily];
-    let start = 0, sum = 0, currentSum = 0, currentCount = 0;
+    let start = 0, sum = 0, currentSum = 0, currentCount = 0, fairSum = 0, fairCount = 0;
     for (const [index, [day, row]] of sequence.entries()) {
       const price = row[2];
       sum += price;
       if (day > asOf - model.AVERAGE_DAYS) {
         currentSum += price;
         currentCount++;
+      }
+      if (day > asOf - model.FAIR_DAYS) {
+        fairSum += price;
+        fairCount++;
       }
       while (sequence[start][0] <= day - model.AVERAGE_DAYS) sum -= sequence[start++][1][2];
       if (day >= earliestBase - TEMPERATURE_LOOKBACK + 1) {
@@ -113,7 +117,8 @@ function calibrate({ history, cards, updatedAt, days = DAYS, isExcluded = () => 
         if (later > 0) samples.get(horizon).push([average === null ? null : later / average - 1, later / price - 1, ratio, day, later, price, average]);
       }
     }
-    if (currentCount >= model.MIN_AVERAGE_DAYS) averages[id] = [Math.round(currentSum / currentCount * 100) / 100, currentCount];
+    if (currentCount >= model.MIN_AVERAGE_DAYS) averages[id] = [Math.round(currentSum / currentCount * 100) / 100, currentCount,
+      ...(fairCount >= model.MIN_FAIR_DAYS ? [Math.round(fairSum / fairCount)] : [])];
   }
 
   const temperatures = temperaturesFor(changesByDay, [...new Set([...historyDays, asOf])]);
