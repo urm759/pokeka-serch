@@ -278,6 +278,14 @@ async function run() {
   assert.equal(checkedRow.children[0].href, undefined);
   assert.ok(!checkedRow.children.some(child => child.className === 'check-line'));
   assert.equal(checkedRow.children[1].textContent, '2026-12-22 ・ 今日は候補外');
+  {
+    // Owner 12-30「外れたになってるけど理由がない」: the ✓ list says since when and why a card is no longer a target.
+    const told = structuredClone(digest), at = '2026-12-21T16:00:00Z';
+    (told.storeSheet ||= {rows: []}).left = [{ id: absent, name: '外れたカード', at, why: '在庫のある店がなくなった', closed: at, end: 'PSA10の出品が多すぎる' }];
+    const toldPage = page({ initialDigest: told, storage: new Map([[stateStorage, JSON.stringify({ cards: { [absent]: { on: true, at: newer.at } }, pending: [] })]]) });
+    await settle();
+    assert.equal(toldPage.elements['checked-list'].children[0].children[1].textContent, '2026-12-22 ・ 今日は候補外（12/22から・PSA10の出品が多すぎる）');
+  }
   assert.equal(reloaded.elements['checked-cards'].hidden, false);
   reloaded.setRemote({ [candidate]: newer, [absent]: newer });
   await reloaded.emit('visibilitychange');

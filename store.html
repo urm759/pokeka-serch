@@ -114,7 +114,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
   var yen=function(v){return (v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');};
   var today=function(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);};
   var calculationAt;
-  var cards=[],terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='',lists=parse(LISTS,{}),pastDay=null,paintedDay=null,paintedToday=null,pendingPrice=false,openingSale=false;
+  var cards=[],whys={},terms={},records=read(),shops=readShops(),shop=null,choosing=false,removing=false,extra=[],status='disconnected',lastSaved='',lists=parse(LISTS,{}),pastDay=null,paintedDay=null,paintedToday=null,pendingPrice=false,openingSale=false;
 
   function parse(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch(e){return fallback;}}
   function read(){var saved=parse(STORAGE,{});return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
@@ -239,7 +239,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     return plans.sort(function(a,b){return Number(b.within)-Number(a.within)||(a.within?(b.annual??b.profit)-(a.annual??a.profit):b.line-a.line);})[0];
   }
   function resultHtml(x,record){
-    var gone=x.gone&&!isPast(),notice=gone?'<div><b class="over">今は対象外（買わない）</b></div>':x.passed&&!isPast()?'<div><b class="over">今は見送りの判定（買う前に日報で確認）</b></div>':'';
+    var gone=x.gone&&!isPast(),notice=gone?'<div><b class="over">今は対象外（買わない）</b>'+(whys[x.id]?'<small>'+esc(whys[x.id])+'</small>':'')+'</div>':x.passed&&!isPast()?'<div><b class="over">今は見送りの判定（買う前に日報で確認）</b></div>':'';
     if(!record)return notice;
     // Filled in by itself it only lights the button: another line of text would move the rows under the owner's finger.
     if(record.none)return notice+(record.auto?'':'この店には なかった');
@@ -560,6 +560,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
       var d=await r.json(),sheet=d.storeSheet,at=Date.parse(d.generatedAt);
       if(!Number.isFinite(at))throw new Error('generatedAt');
       terms=planTerms(sheet?.rows||[]);cards=readCards(sheet);calculationAt=at;
+      whys={};(sheet?.left||[]).forEach(function(x){if(x.closed)whys[x.id]=x.end||x.why;});
       paintCalculationStatus();
       // Not under the owner's typing: the newer lines come with the next repaint.
       if(!dayChanged()&&!byId('entry').contains(document.activeElement))paintCards();

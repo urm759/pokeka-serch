@@ -153,7 +153,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 #check-image,#check-image-out button{min-height:36px;cursor:pointer}#check-image-out img{display:block;width:100%;max-width:420px;height:auto;margin:6px 0;border:1px solid var(--line)}
 #check-settings summary{font-weight:600}#check-settings label{display:block;margin:6px 0}
 #check-settings input{max-width:100%}#check-status{margin:6px 0 0}
-.check-outside,.sheet-over-line{color:#626262}.check-outside{white-space:nowrap}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
+.check-outside,.sheet-over-line{color:#626262}#checked-cards summary{cursor:pointer}#checked-cards summary h2{display:inline;margin:0}.check-line{color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.check-remove,.store-sheet .check-toggle,.check-outside,.sheet-over-line{color:#b4b4b4}}
 .sheet-badges{margin-left:4px}.store-sheet .name>.check-toggle{float:right;margin:0 0 4px 8px}
 /* Owner 12-24: from a ticked row back to its line in the ticked list. It sits under the button, only while ticked. */
@@ -222,7 +222,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
   const CHECKS_URL = 'https://pokeka-checks.urm759-pokeka.workers.dev';
   const CHECKS_STORAGE = 'pokeka-checks-v1', CHECKS_KEY = 'pokeka-checks-key-v1';
   const CHECK_ID = /^[a-z]+-\d+$/;
-  let checkLines, checkPhotos, checkStamp, checkHold = new Map(), checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
+  let checkLines, checkPhotos, checkStamp, checkHold = new Map(), checkWhys = new Map(), checkState = readCheckState(), checkTimer, checkRun, checkGeneration = 0;
   let checkKey = readCheckStorage(CHECKS_KEY), checkRetry = 5000;
   if(typeof location!=='undefined'&&location.hash.startsWith('#checks-key=')){
     try{
@@ -485,7 +485,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         row.append(line);}
       date.className='check-outside';
       date.textContent=new Date(Date.parse(card.at)+9*3600000).toISOString().slice(0,10)+
-        (checkLines&&!target?' ・ 今日は候補外':checkHold.get(id)?.gone?' ・ 途中で対象外':'');
+        (checkLines&&!target?' ・ 今日は候補外'+(checkWhys.get(id)||''):checkHold.get(id)?.gone?' ・ 途中で対象外'+(checkWhys.get(id)||''):'');
       row.append(date);
       const button=document.createElement('button');
       button.type='button';button.className='check-remove';button.dataset.checkId=id;
@@ -1383,7 +1383,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var name=shortName(x?.name||held.id);
       return '<li id="sheet-'+esc(held.id)+'" class="sheet-gone" data-name="'+esc([name,x?.name].join(' ').normalize('NFKC').toLowerCase())+'">'+sheetImg(x||{})+
         '<div class="sheet-body"><div class="name">'+checkButton({id:held.id,name:x?.name})+'<span class="sheet-name">'+esc(name)+'</span></div>'+
-        '<div class="sheet-lines"><b>途中で対象外になった・買わない</b>'+(x?.why?'<br>'+esc(x.why):'')+'</div></div></li>';
+        '<div class="sheet-lines"><b>途中で対象外になった・買わない</b>'+(x?.why?'<br>'+esc(x.end||x.why):'')+'</div></div></li>';
     }
     function sheetImg(x){
       return x.img&&/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(x.img)?'<img class="sheet-img" src="'+esc(x.img)+'" alt="" width="60" height="84" loading="lazy" decoding="async" onerror="this.remove()">':'';
@@ -2200,6 +2200,9 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var hold=sheetLatest?null:dayHold(d.storeSheet),here=new Set((d.storeSheet?.rows||[]).concat((d.storeSheet?.left||[]).filter(function(x){return x.plans?.length;})).map(function(x){return x.id;}));
       checkHold=new Map((hold?.cards||[]).map(function(c){return [c.id,{annual:c.annual,gone:!here.has(c.id)}];}));
       checkPhotos=new Map((d.storeSheet?.rows||[]).concat(d.storeSheet?.left||[]).flatMap(function(x){const file=String(x.img||'').match(/\/([a-z]{1,4}-\d{1,12})\.webp$/);return file?[[x.id,file[1]]]:[];}));
+      checkWhys=new Map((d.storeSheet?.left||[]).filter(function(x){return x.closed;}).map(function(x){
+        const day=new Date(Date.parse(x.closed)+9*3600000).toISOString();
+        return [x.id,'（'+Number(day.slice(5,7))+'/'+Number(day.slice(8,10))+'から・'+(x.end||x.why)+'）'];}));
       checkLines=new Map((d.storeSheet?.rows||[]).map(function(x){
         var ps=x.plans&&x.plans.length?x.plans.map(function(p){return {label:p.label,stress:p.limits?.stress,profit:p.stressProfit,annual:p.stressAnnual,
           loss:largeLoss({psa9LossWarning:p.psa9LossWarning,psa9Loss:(p.singleSource||p.storeOnly)?.psa9Loss})};}):[{label:'',stress:x.limits?.stress}];
