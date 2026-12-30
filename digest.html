@@ -1741,7 +1741,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<li><b>買うとき</b>：値段ではなく、資金効率の高い順</li>'+
       '<li><b>買ったカード</b>：高い順に出してよい。安いカードも残さず出す（残すと資金が止まる）</li>'+
       counts.map(function(c){return '<li><b>'+esc(c.name)+'</b>：'+c.n+'枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約'+yen(c.wait)+'）</li>';}).join('')+
-      '<li><b>分け方</b>：PSA に同時に預ける合計で12枚以上が目安、1枚の金額は全体の3割まで。同じカードは2〜3枚まで</li></ul>'+
+      '<li><b>分け方</b>：毎回5種類以上。1種類の金額は、直近1か月の提出の合計の3割まで（同じカードは重ねてよい）。PSA に同時に預ける合計は12枚以上が目安</li></ul>'+
       (counts.length?'<p class="legend">枚数は、申込1回ごとの保険と事務手数料 '+yen(SUBMISSION_FEE)+' と、今日の早見表の利益（ギリギリラインで買った場合）を比べた目安</p>':'')+'</details>';
   }
   // Owner 12-29「純粋に提出枚数のことだよね」: how often a whole submission ends in a loss, by its number of cards, when today's cards are
