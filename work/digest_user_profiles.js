@@ -71,6 +71,7 @@ function departureStatus(api, card, reasons, atPrice) {
   const blocked = line || !Number.isFinite(limits.minimumBuy) ? [] : atPrice(limits.minimumBuy).regularReasons;
   return {line, minimumBuy: limits.minimumBuy, price: price > 0 ? price : null, store: inStock && offer.source || null,
     ...(!inStock && {soldOut: true}), psa10: Number.isFinite(card.psa10) ? card.psa10 : null, reasons: reasons.map(String),
+    ...(!line && card.snkPsa9Price > card.psa10 && {psa9High: card.snkPsa9Price}),
     ...(line && {psa9Loss: api.psa9LossReference?.(card, line)?.line || null}),
     ...(line && Number.isFinite(limits.stressProfit) && {profit: Math.round(limits.stressProfit)}),
     ...(line && Number.isFinite(limits.stressAnnual) && {annual: Math.round(limits.stressAnnual * 10) / 10}),

@@ -14,6 +14,7 @@ const PLANS = {priority: 'プライオリティ', value: 'バリュー'};
 // Same list as the store-only rows: reasons that depend only on today's online price, not on the card.
 const PRICE_ONLY = /^(利益条件|単体年換算資金効率条件|仕入れ余裕率条件|国内PSA9比率|現在買える状態A価格範囲|参考買値の価格範囲|下落に弱い)/;
 const LABELS = [
+  [/買取倍率/, '買取倍率が条件より低い'],
   [/出品数/, 'PSA10の出品が多すぎる'],
   [/見送り|プリセット/, 'サイトの判定が見送りになった'],
   [/取引|流動|売れ/, 'PSA10の取引が条件より少ない'],
@@ -27,8 +28,8 @@ const LABELS = [
 const yen = value => '¥' + Math.round(value).toLocaleString('ja-JP');
 const shop = source => String(source || '').replace(/状態[A-Z]$/, '') || '店';
 const plain = reasons => {
-  const found = [...new Set((reasons || []).map(reason => LABELS.find(([pattern]) => pattern.test(reason))?.[1] || '条件から外れた'))];
-  return found.slice(0, 2).join('・');
+  const found = [...new Set((reasons || []).map(reason => LABELS.find(([pattern]) => pattern.test(reason))?.[1]).filter(Boolean))];
+  return found.length || !reasons?.length ? found.slice(0, 2).join('・') : '条件から外れた';
 };
 // 資金効率 at the line, as last published: a card that no longer meets the conditions has none of its own (headline order).
 const lastAnnual = row => Math.max(...(row.plans || []).map(plan => plan.stressAnnual).filter(Number.isFinite));
@@ -51,6 +52,8 @@ function explain(row, plan, status) {
   const psa10 = row.psa10 > 0 && status.psa10 > 0 && status.psa10 / row.psa10 <= .97
     ? `PSA10 ${yen(row.psa10)}→${yen(status.psa10)}` : null;
   if (!(status.line > 0)) {
+    // 2026-12-29: one PSA9 price above PSA10 raised the lowest buying price and took a card out.
+    if (status.psa9High > 0) return `PSA9の値段（${yen(status.psa9High)}）がPSA10（${yen(status.psa10)}）より高く、正しく判定できない`;
     return ['条件に届く買値がなくなった', plain(status.blocked?.length ? status.blocked : status.reasons), psa10].filter(Boolean).join('・');
   }
   if (!open(status)) return [plain(cardReasons(status)), psa10].filter(Boolean).join('・');
@@ -60,6 +63,13 @@ function explain(row, plan, status) {
   if (before && status.price > before.price) return `安い店がなくなった（${shop(before.source)} ${yen(before.price)} → 今は ${now}）`;
   if (oldLine && status.line < oldLine) return [`ギリギリラインが下がった（${yen(oldLine)} → ${yen(status.line)}）`, psa10].filter(Boolean).join('・');
   return `今の値段がギリギリラインから離れている（${now}）`;
+}
+
+// Owner 2026-12-30「外れたになってるけど理由がない」: a card kept for the shops can fail the conditions days later, for another
+// reason than the one it left the table with. That second reason is told too, as of the latest digest.
+function ending({id, plan}, statuses) {
+  const own = statuses?.get(plan)?.[id] || [...(statuses?.values() || [])].map(cards => cards?.[id]).find(Boolean);
+  return explain({}, null, own);
 }
 
 // The plans in which the card can still be bought at a shop, highest line first, and today's online price.
@@ -94,10 +104,13 @@ function build(previous, sheet, statuses, now = Date.now(), before = []) {
   const known = new Set(left.map(row => row.id));
   const kept = before.filter(row => row?.id && !here.has(row.id) && !known.has(row.id)
     && now - Date.parse(row.at) < KEEP_DAYS * DAY && now >= Date.parse(row.at));
-  return left.concat(kept).map(({id, name, at: since, plan, label, why, was, closed}) => {
-    const state = stillOpen(id, statuses);
-    return {id, name, at: since, plan, label, why, ...(Number.isFinite(was) && {was}), ...state, ...(!state.plans && {closed: closed || at})};
-  }).filter(row => !row.closed || now - Date.parse(row.closed) < GRACE_DAYS * DAY);
+  return left.concat(kept).map(({id, name, at: since, plan, label, why, was, closed, end}) => {
+    const row = {id, name, at: since, plan, label, why, ...(Number.isFinite(was) && {was})};
+    // Closed for good: only the last reason is kept, for the owner's ✓ list.
+    if (now - Date.parse(closed) >= GRACE_DAYS * DAY) return {...row, closed, ...(end && {end})};
+    const state = stillOpen(id, statuses), gone = closed || at;
+    return {...row, ...state, ...(!state.plans && {closed: gone, ...((gone !== since || why === '条件から外れた') && {end: ending(row, statuses)})})};
+  });
 }
 // Owner 2026-12-25「外れたカードが多いけどなんで？」: the headline counted every departure from the table but only the new
 // candidates, so a growing table looked like a shrinking one. Cards that came onto the table are kept for the same one day.
