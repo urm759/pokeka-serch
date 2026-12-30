@@ -144,6 +144,7 @@ const context = vm.createContext({
   document: { getElementById, querySelectorAll: () => [], createElement: () => ({ click() {} }) },
   window: { location, ReleaseYearFilter: releaseYearFilter, PurchaseDecisionModel: decisionModel, DropGuardRecovery: dropGuardRecovery,
     CandidateVisibility: require("../candidate-visibility"),
+    FloorLearningModel: require("../floor-learning-model"),
     CurrentMarketModel: require("../current-market-model"), ExplorationMetrics: require("../exploration-metrics") },
 });
 const api = vm.runInContext(source.split("// Browser event bindings start here;")[0] + `
@@ -152,7 +153,7 @@ const api = vm.runInContext(source.split("// Browser event bindings start here;"
   scheduleCatalogQueryLoad = () => {};
   searchProfitView = card => ({ purchasePrice: card.testBuy });
   psaPlanProblem = () => null;
-  ({state, cardSearchExclusions, compactStatsHtml, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario, dropGuardHolds, dropGuardExclusion,
+  ({state, dropGuardRule, cardSearchExclusions, compactStatsHtml, dropGuardNoteHtml, marketDeclineWarning, marketDeclineScenario, dropGuardHolds, dropGuardExclusion,
     tolerableMarketDecline, buildShareUrl, readUrl, restoreQuickFilters, persistExplicitSearchSettings,
     syncFromUI, exportSearchCsv, importSearchCsv})
 `, context);
@@ -223,6 +224,40 @@ for (const sample of [card, candidates.at(-2), candidates[3]]) for (let buy = 10
 }
 assert(allowed > 20 && blocked > 20);
 assert.deepEqual(matches(), ["medium", "strong", "unknown", "no-date"]);
+// Owner 2026-12-31: the fall is measured from the card's fair price (30-day average) when today's price is above it.
+{
+  const fair = price => { state.floorCalibration = { averages: { test: [9000, 100, price] } }; return api.dropGuardRule(card); };
+  const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+  near(fair(8800).threshold, 100 - 8800 * (1 - 0.447) / 11000 * 100);
+  assert.deepEqual([fair(8800).base, fair(8800).fairPrice], [44.7, 8800]);
+  let last = Infinity;
+  for (const price of [6000, 8800, 10999, 11000, 14000]) {
+    const { threshold } = fair(price);
+    assert(threshold >= 44.7 && threshold <= last, "never looser than before, and stricter the further today is above the fair price");
+    last = threshold;
+  }
+  assert.equal(fair(11000).threshold, 44.7, "at the fair price nothing changes");
+  assert.equal(fair(14000).threshold, 44.7, "below the fair price the fall starts from today");
+  assert.equal(fair(undefined).threshold, 44.7, "without enough days today's price is used");
+  fair(8800);
+  let held = 0, stopped = 0;
+  for (let buy = 100; buy <= 9000; buy += 100) {
+    const holds = api.dropGuardHolds(card, buy);
+    assert.equal(holds, api.dropGuardExclusion(card, { purchasePrice: buy }) == null, `fair ${buy}`);
+    if (holds) held++; else stopped++;
+  }
+  assert(held > 5 && stopped > 20);
+  const at8800 = buy => api.dropGuardHolds(card, buy);
+  const dearest = Array.from({ length: 90 }, (_, i) => 9000 - i * 100);
+  const line = dearest.find(at8800);
+  fair(undefined);
+  assert(dearest.find(at8800) > line, "a price above the fair price lowers the line");
+  fair(8800);
+  assert.match(api.dropGuardExclusion(card, { purchasePrice: 6840 }), /基準 55\.8%・適正価格 ¥8,800 から 44\.7%/);
+  assert.match(api.dropGuardNoteHtml(card, { purchasePrice: 6840 }), /基準 55\.8%・適正価格 ¥8,800 から 44\.7%/);
+  state.floorCalibration = null;
+  assert.doesNotMatch(api.dropGuardNoteHtml(card, { purchasePrice: 6840 }), /適正価格/);
+}
 state.dropGuard = "b";
 assert.deepEqual(matches(), ["strong", "unknown"]);
 assert.match(api.dropGuardNoteHtml(candidates[3], { purchasePrice: 6840 }), /下落ガード 基準 58\.6%/);

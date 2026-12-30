@@ -77,6 +77,7 @@ jobs:
         run: |
           git add data
           git add work/challenge-tier-history.jsonl
+          git add work/fair-price-watch.jsonl
           node work/enforce_overseas_publication.js --verify --staged
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

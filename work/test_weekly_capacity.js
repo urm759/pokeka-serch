@@ -41,7 +41,7 @@ async function test() {
   assert.match(html, /<h2>提出の配分（簡易計算）<\/h2>/);
   // How to submit: folded, with the spread rule; counts appear only when the 早見表 has profits for the plan.
   const guide = html.match(/<details class="report-explanation" id="submit-guide"><summary>出し方の目安<\/summary>[\s\S]*?<\/details>/)[0];
-  assert.match(guide, /PSA に同時に預ける合計で12枚以上が目安、1枚の金額は全体の3割まで/);
+  assert.match(guide, /毎回5種類以上。1種類の金額は、直近1か月の提出の合計の3割まで（同じカードは重ねてよい）。PSA に同時に預ける合計は12枚以上が目安/);
   assert.match(guide, /資金効率の高い順[\s\S]*安いカードも残さず出す/);
   assert.doesNotMatch(guide, /枚くらいから|NaN|undefined/);
   const profits = (plan, values) => values.map((stressProfit, i) => ({ id: plan + i, plans: [{ plan, stressProfit }] }));

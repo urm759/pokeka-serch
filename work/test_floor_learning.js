@@ -68,7 +68,18 @@ history.cards.excluded = rows;
 history.cards.missing = rows.slice(0, 29);
 const input = { history, cards, updatedAt: day(141), days: [4, 112, 113], isExcluded: id => id === 'excluded' };
 const current = calibrate(input).calibration;
-assert.deepEqual(current.averages, { good: [99.86, 142] });
+assert.deepEqual(current.averages, { good: [99.86, 142, 99] }, 'the fair price is the average of the last 30 days, today included');
+assert.equal(floor.fairPrice(current, 'good'), 99);
+assert.equal(floor.fairPrice(current, 'missing'), null);
+assert.equal(floor.fairPrice(null, 'good'), null);
+{
+  // 40 old observations and only 14 (then 15) within the last 30 days.
+  const sparse = recent => calibrate({ ...input, cards: [{ id: 'few' }],
+    history: { ...history, cards: { few: [...rows.slice(0, 40), ...rows.slice(142 - recent)] } } }).calibration;
+  assert.equal(sparse(14).averages.few.length, 2, 'too few recent observations give no fair price');
+  assert.equal(floor.fairPrice(sparse(14), 'few'), null);
+  assert.equal(floor.fairPrice(sparse(15), 'few'), 99);
+}
 assert.equal(current.horizons[4].all.pairs, 90, 'count the last 90 eligible base dates');
 assert.equal(current.horizons[112].all.pairs, 1, 'the 30th observation is the first eligible base');
 assert.equal(current.horizons[113].all.pairs, 0, '29 prior observations do not suffice');

@@ -1186,7 +1186,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       return '<th scope="col">'+esc(planName(p))+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){
       return '<tr><th scope="row">'+esc(row[0])+'</th>'+row[1].map(function(v){return '<td>'+esc(v||'なし')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>'+
       '<p>ほかに、サイトの判定（見送り・要確認）と、カードや値段の確認が済んでいるかも見る。店の買取がないカードは、フリマの手取りで買取倍率と需要を見る。</p>'+
-      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。相場が下がったときの備え（下落に弱いかの基準）も守る。</p>'+
+      '<p>期待利益・期待利益率・資金効率は、ギリギリラインで買ってもこの数字を下回らない。相場が下がったときの備え（下落に弱いかの基準。PSA10 の30日平均から測る）も守る。</p>'+
       '<p>例外は印で分かる：挑戦枠（上限だけ届かない）・正式条件のみ・値段の手がかりは1店だけ・店で安ければ・境目・見送り</p></div>';
   }
   function storeSheetHtml(s,profiles,rules,gained){
@@ -1741,7 +1741,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       '<li><b>買うとき</b>：値段ではなく、資金効率の高い順</li>'+
       '<li><b>買ったカード</b>：高い順に出してよい。安いカードも残さず出す（残すと資金が止まる）</li>'+
       counts.map(function(c){return '<li><b>'+esc(c.name)+'</b>：'+c.n+'枚くらいから、その週に出す。少ない週は翌週の分とまとめる（1枚を1週待たせる損 約'+yen(c.wait)+'）</li>';}).join('')+
-      '<li><b>分け方</b>：PSA に同時に預ける合計で12枚以上が目安、1枚の金額は全体の3割まで。同じカードは2〜3枚まで</li></ul>'+
+      '<li><b>分け方</b>：毎回5種類以上。1種類の金額は、直近1か月の提出の合計の3割まで（同じカードは重ねてよい）。PSA に同時に預ける合計は12枚以上が目安</li></ul>'+
       (counts.length?'<p class="legend">枚数は、申込1回ごとの保険と事務手数料 '+yen(SUBMISSION_FEE)+' と、今日の早見表の利益（ギリギリラインで買った場合）を比べた目安</p>':'')+'</details>';
   }
   // Owner 12-29「純粋に提出枚数のことだよね」: how often a whole submission ends in a loss, by its number of cards, when today's cards are

@@ -2190,6 +2190,16 @@ function tolerableMarketDecline(scenario, limit = 100) {
 
 const DROP_GUARD_RECOVERY_NOTE = "すぐ戻って保っている（9月）→基準A";
 
+// The 30-day average, only when today's price is above it.
+function dropGuardFairPrice(card) {
+  const price = floorLearningModel?.fairPrice?.(state.floorCalibration, card.id);
+  return price > 0 && price < card.psa10 ? price : null;
+}
+
+function dropGuardFairNote({ base, fairPrice }) {
+  return base == null || fairPrice == null ? "" : `・適正価格 ¥${fmt.format(fairPrice)} から ${base.toFixed(1)}%`;
+}
+
 function dropGuardRule(card) {
   const table = state.dropGuardThresholds;
   const today = csvJstDate();
@@ -2199,17 +2209,21 @@ function dropGuardRule(card) {
   const relaxed = state.dropGuard === "b" && Number.isFinite(band?.a) && band.a >= 0 && band.a <= 100
     && window.DropGuardRecovery?.qualifies(state.dropGuardRecoveryRecent, card.id, today);
   const value = band?.[relaxed ? "a" : state.dropGuard];
-  const threshold = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
-  return { threshold, relaxed,
+  const base = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  // Owner 2026-12-31: the fall starts from the card's fair price. A price of the day above it has further to fall;
+  // one already below it starts from today, so the condition is never looser than before.
+  const fairPrice = dropGuardFairPrice(card);
+  const threshold = base == null || fairPrice == null ? base : 100 - fairPrice / card.psa10 * (100 - base);
+  return { threshold, base, fairPrice, relaxed,
     label: releaseYearFilter.releaseAgeBands[key] + (registrationYear ? `（PSA登録年 ${registrationYear}）` : "") };
 }
 
 function dropGuardAssessment(card, view, forSearch = false) {
-  const { threshold, relaxed, label } = dropGuardRule(card);
+  const rule = dropGuardRule(card), { threshold } = rule;
   const scenario = forSearch && threshold == null ? null : marketDeclineScenario(card, view, marketConfirmationAt(card));
   const tolerance = tolerableMarketDecline(scenario, forSearch ? threshold : 100);
   const buybackFloor = !forSearch && tolerance >= 65 && scenario.usesBuybackAt(65);
-  return { threshold, tolerance, buybackFloor, label, relaxed };
+  return { ...rule, tolerance, buybackFloor };
 }
 
 // The same rule as dropGuardExclusion at one buy price, without searching for the exact tolerable drop.
@@ -2225,19 +2239,19 @@ function dropGuardToleranceText(tolerance) {
 }
 
 function dropGuardExclusion(card, view) {
-  const { threshold, tolerance, relaxed } = dropGuardAssessment(card, view, true);
+  const assessment = dropGuardAssessment(card, view, true), { threshold, tolerance, relaxed } = assessment;
   if (tolerance == null || !(tolerance < threshold)) return null;
   const recovery = relaxed ? `・${DROP_GUARD_RECOVERY_NOTE}` : "";
-  return `下落に弱い（耐えられる下落 ${dropGuardToleranceText(tolerance)} ＜ 基準 ${threshold.toFixed(1)}%${recovery}）`;
+  return `下落に弱い（耐えられる下落 ${dropGuardToleranceText(tolerance)} ＜ 基準 ${threshold.toFixed(1)}%${dropGuardFairNote(assessment)}${recovery}）`;
 }
 
 function dropGuardNoteHtml(card, view) {
   if (state.dropGuard === "off") return "";
-  const { threshold, label, relaxed, buybackFloor } = dropGuardAssessment(card, view);
+  const assessment = dropGuardAssessment(card, view), { threshold, label, relaxed, buybackFloor } = assessment;
   const basis = threshold == null ? "基準なし" : `基準 ${threshold.toFixed(1)}%`;
   const recovery = relaxed ? `・${DROP_GUARD_RECOVERY_NOTE}` : "";
   const floor = buybackFloor ? "・65%下落以降の買取想定額は固定" : "";
-  return `<small class="drop-guard-note">下落ガード ${basis}・${label}${recovery}${floor}</small>`;
+  return `<small class="drop-guard-note">下落ガード ${basis}${dropGuardFairNote(assessment)}・${label}${recovery}${floor}</small>`;
 }
 
 function weeklyPsa10RiseWarning(card, today, marketConfirmedAt) {

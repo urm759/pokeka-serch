@@ -7,6 +7,9 @@
   const REFERENCE_DAYS = 91;
   const AVERAGE_DAYS = 200;
   const MIN_AVERAGE_DAYS = 30;
+  // Owner 2026-12-31: a card is judged from its own fair price (30-day average), not from the price of the day.
+  const FAIR_DAYS = 30;
+  const MIN_FAIR_DAYS = 15;
   const MIN_PAIRS = 300;
   const DEFAULT_SALE_DAYS = 7;
   const RATIO_BANDS = [0, 2, 3, 5, 10];
@@ -57,6 +60,11 @@
       ? { price: row[0], observations: row[1] } : null;
   }
 
+  function fairPrice(calibration, id) {
+    const price = calibration?.averages?.[id]?.[2];
+    return Number.isFinite(price) && price > 0 ? price : null;
+  }
+
   function predict(currentPrice, average, { k_c, k_f, k_now }) {
     const centralPrice = Math.min(currentPrice, average * (1 - k_c));
     const averageFloor = average * (1 - k_f);
@@ -68,5 +76,5 @@
 
   return { VERSION, REFERENCE_DAYS, AVERAGE_DAYS, MIN_AVERAGE_DAYS, MIN_PAIRS, DEFAULT_SALE_DAYS,
     RATIO_BANDS, TEMPERATURE_LIMIT_PCT, TEMPERATURE_LABELS, PRIOR, ratioBand, classifyTemperature, resolve,
-    observationAverage, predict };
+    observationAverage, fairPrice, FAIR_DAYS, MIN_FAIR_DAYS, predict };
 });
