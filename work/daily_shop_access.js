@@ -32,20 +32,37 @@ async function claim(id, now, env = process.env, request = fetch) {
   return acquire;
 }
 
-async function readPages(id, consume, {fetchImpl = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  now = Date.now} = {}) {
+// Checked 2026-12-31: robots.txt only closes /search/, and the terms do not forbid automatic reading.
+// The addresses change from day to day, so their shape and number are fixed here instead.
+const LISTED = {pokecanow: {limit: 150, url: /^https:\/\/pokecanow\.com\/(?:sitemap\.xml|packs\/[a-z0-9-]+\/|cards\/[A-Za-z0-9_-]+\/)$/}};
+
+async function readPages(id, consume, options = {}) {
   const urls = pages(id), limit = {cardlabo:16, fukufuku:14, 'cardshop151-store':1, 'avereel-mail':1, pokecha:1}[id];
   if (urls.length > limit) throw Error('ページ上限超過');
+  return readUrls(urls, consume, options);
+}
+
+// A page that no longer exists is handed over as null; every other answer but 200 ends the run.
+async function readListed(id, urls, consume, options = {}) {
+  const rule = LISTED[id];
+  if (!rule || !urls.every(url => rule.url.test(url))) throw Error('未承認の取得先');
+  if (urls.length > rule.limit) throw Error('ページ上限超過');
+  return readUrls(urls, consume, {...options, skipMissing: true});
+}
+
+async function readUrls(urls, consume, {skipMissing = false, fetchImpl = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = Date.now} = {}) {
   const startDay = day(now());
   for (const [i, url] of urls.entries()) {
     if (i) await wait(INTERVAL_MS);
     if (day(now()) !== startDay) throw Error('日付変更のため取得停止');
     const response = await fetchImpl(url, {redirect: 'manual', signal: AbortSignal.timeout(12000),
       headers: {'user-agent': 'PokecaBuyingGuide/1.0 (+read-only; low-rate)', 'accept-language': 'ja'}});
+    if (skipMissing && response.status === 404) { await consume(null, new Date(now()).toISOString(), url); continue; }
     if (response.status !== 200) throw Object.assign(Error('HTTP ' + response.status), {status: response.status});
     const body = await response.text();
     if (BOT.test(body)) throw Error('ボット確認画面のため取得停止');
-    await consume(body, new Date(now()).toISOString());
+    await consume(body, new Date(now()).toISOString(), url);
   }
   return urls.length;
 }
@@ -61,4 +78,4 @@ async function readApi(url, options) {
   return readPage('cardshop151-store', options);
 }
 
-module.exports = {day, due, pages, claim, readPages, readPage, readApi};
+module.exports = {day, due, pages, claim, readPages, readListed, readPage, readApi};
