@@ -29,6 +29,7 @@ const schedules = {
   'daily-fast-update.yml': ['30 19 * * *', '0 8 * * *'],
   'priority-price-refresh.yml': ['20 */2 * * *'],
   'watch-data-health.yml': ['47 * * * *'],
+  'pokecanow-record.yml': ['5 2 * * *'],
   'safe-checkpoint-backfill.yml': ['0 17 * * *'],
 };
 for (const [name, expected] of Object.entries(schedules)) {

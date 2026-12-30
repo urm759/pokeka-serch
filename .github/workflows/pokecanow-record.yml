@@ -1,0 +1,49 @@
+name: Record Pokecanow PSA10 Behind The Scenes
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 11:05 JST, once a day. About 15 minutes at one page every six seconds.
+    - cron: "5 2 * * *"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  # Its own group: a slow, unhurried read must never keep the price refresh or the digest waiting.
+  group: pokecanow-record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check the reader before asking the site anything
+        run: node work/test_pokecanow_psa10.js
+      - name: Read today's pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node work/update_pokecanow_psa10.js
+      - name: Publish the record
+        run: |
+          if [ -z "$(git status --porcelain -- work/pokecanow-psa10.json work/pokecanow-links.json work/pokecanow-psa10-comparison.json)" ]; then
+            echo "Nothing was read today."
+            exit 0
+          fi
+          # Main has usually moved while the pages were read. Only these three files differ here.
+          git pull --ff-only origin main
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for file in work/pokecanow-psa10.json work/pokecanow-links.json work/pokecanow-psa10-comparison.json; do
+            if [ -f "$file" ]; then git add -- "$file"; fi
+          done
+          node work/publish_data_checkpoint.js "Record pokecanow PSA10 behind the scenes"
