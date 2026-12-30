@@ -102,7 +102,7 @@ const SHOPS = [
     }, readJson(path.join(ROOT, 'data/pokemon-cards.json'), [])),
   },
   {
-    id: 'avereel-mail', name: 'アヴィリール郵送', fulfilment: 'mail', dailyOnly: true, due: require('./avereel').due,
+    id: 'avereel-mail', name: 'アヴィリール郵送', fulfilment: 'mail', dailyOnly: true, due: require('./avereel').due, adapterVersion: require('./avereel').VERSION,
     url: require('./avereel').URL, acceptanceUrl: require('./avereel').URL,
     conditions: '郵送のみ・毎日19時まで。当日中に追跡番号つきで発送した分だけ掲載額。申し込み時のフォームの金額が正式（日中に上下あり）・到着後査定',
     fetchItems: async () => require('./avereel').parse(await require('./daily_shop_access').readPage('avereel-mail'),

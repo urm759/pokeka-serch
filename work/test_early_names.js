@@ -18,6 +18,23 @@ vm.runInContext(cut('function catalogIndexMatches(', 'async function loadCatalog
   + ';globalThis.api={set:v=>earlyNameIndex=v,draw:renderEarlyNames,names:q=>window.QuickLook.matches(earlyNameIndex,q).map(e=>String(e.id)),result:q=>{catalogIndexMatches("analysis",q,true);return [...state.searchRankById.keys()];}};', ctx);
 const {api, state} = ctx;
 
+// Owner 2026-12-30: 「リザードン 011」 also showed ボルトロス (its pack is named リザードン…) and 201/165 (…2011 65).
+{
+  const card = (id, n) => ({id, n, s: n.match(/\[(\S+)/)[1], no: n.match(/ ([^\]\s]+)\]/)[1], j: /台湾版/.test(n) ? 'zh' : 'ja', c: 0});
+  const list = search.hydrate([card('zard', 'リザードン [EBB 011/093](コンセプトパック「EXバトルブースト」)'), card('sar', 'リザードンex SAR [SV2a 201/165](強化拡張パック「ポケモンカード151」)'),
+    card('bolt', 'ボルトロス [SO 011/030](スペシャルデッキセット リザードンVSTAR vs レックウザVMAX)'), card('ray', 'レックウザ: プロモ [SO 012/030](スペシャルデッキセット リザードンVSTAR vs レックウザVMAX)'),
+    card('eevee', 'イーブイ [S8b 120/184](ハイクラスパック「VMAXクライマックス」)'), card('aroma', 'アロマなおねえさん SR [S6a 086/069](強化拡張パック『イーブイヒーローズ』)'),
+    card('heroes', 'グレイシアV [S6a 024/069](強化拡張パック「イーブイヒーローズ」)'), card('promo', 'ミュウ [S-P 011](プロモーションカード「S-P」)'), card('fan', 'プロモおじさん [S1 001/060](拡張パック「ソード」)'),
+    card('tw', 'ボルトロスV [SO 013/030]【台湾版】')]);
+  const ids = q => search.search(list, q, {limit: Infinity}).map(e => e.id).sort().join(' ');
+  assert.equal(ids('リザードン　011'), 'zard'); assert.equal(ids('リザードン 11'), 'zard'); assert.equal(ids('リザードン'), 'sar zard');
+  assert.equal(ids('リザードン 011/093'), 'zard'); assert.equal(ids('リザードン 011/030'), 'bolt', 'the only card with this full number');
+  assert.equal(ids('リザードン 151'), 'sar', 'the number of a pack name counts'); assert.equal(ids('リザードン 01'), 'sar zard', 'a part of a number still finds cards');
+  assert.equal(ids('イーブイ'), 'eevee'); assert.equal(ids('イーブイヒーローズ'), 'aroma heroes', 'a pack is still found by its name');
+  assert.equal(ids('リザードンVSTAR vs レックウザVMAX'), 'bolt ray'); assert.equal(ids('プロモ'), 'fan promo ray');
+  assert.equal(ids('スペシャルデッキセット'), 'bolt ray'); assert.equal(ids('011/030'), 'bolt'); assert.equal(ids('ボルトロス'), 'bolt tw');
+}
+
 qInput.value = 'ピカチュウ'; api.draw();
 assert.equal(grid.innerHTML, '', 'nothing is drawn before the index arrives');
 api.set(state.searchIndex);
