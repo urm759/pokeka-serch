@@ -10,9 +10,12 @@ function nextAttempt(meta, shopId) {
     ? new Date(last + 24 * HOUR).toISOString() : null;
 }
 
+// アヴィリール stopped by a changed page is read again once its reader is a newer version than the one that stopped.
+const readerChanged = (meta, shopId) => shopId === 'avereel-mail' && require('./avereel').VERSION !== meta.reviewAdapterVersion;
+
 function canAttempt(meta, now, legacyHomura, shopId) {
   if (!meta?.reviewStatus) return true;
-  if (meta.reviewStatus === 'format-review') return Boolean(legacyHomura);
+  if (meta.reviewStatus === 'format-review') return Boolean(legacyHomura) || readerChanged(meta, shopId);
   if (shopId === 'torecabank' && meta.reviewStatus === 'count-drop-review') return slots.due(meta, now);
   const next = nextAttempt(meta, shopId);
   return next !== null && now >= Date.parse(next);

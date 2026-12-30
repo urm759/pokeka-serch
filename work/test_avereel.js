@@ -43,6 +43,26 @@ test('a closed, empty or changed page stops before replacing saved prices', () =
   assert.throws(() => avereel.parse(page([row('BOX', {kind:'BOX'})]), cards), e => e.emptyListing === true);
 });
 
+test('a few odd rows lose only their own price, many stop the list and say which item changed', () => {
+  const plain = Array.from({length:99}, (_, i) => row('番号なし' + i));
+  const one = avereel.parse(page([...plain, row('ミュウex（205/165）', {price:null})]), cards);
+  assert.equal(one.oddRows, 1); assert.equal(one.items.length, 100);
+  assert.deepEqual(one.items.filter(i => i.verifiedCardId).map(i => [i.price, i.active]), [[null,false]]);
+  const unknown = avereel.parse(page([...plain, row('ミュウex（205/165）', {out:undefined})]), cards).items.find(i => i.verifiedCardId);
+  assert.deepEqual([unknown.price, unknown.active], [null,false], 'a price without an open or ended mark is not used');
+  assert.equal(avereel.parse(page([...plain, row(null)]), cards).items.length, 99, 'a row without a name is left out');
+  assert.throws(() => avereel.parse(page([...plain.slice(3), ...plain.slice(0,3).map(r => ({...r, price:'45,000'}))]), cards), /形式変更.*99行中 値段3/);
+});
+
+test('a list stopped by a changed page is read again only by a newer reader', () => {
+  const hold = require('./buyback_hold_review'), stopped = {reviewStatus:'format-review', reviewAdapterVersion:null, lastAttempt:new Date(jst('14:02')).toISOString()};
+  assert.equal(shop.adapterVersion, avereel.VERSION);
+  const may = (review, id = shop.id) => hold.canAttempt(review, jst('14:02', '24'), false, id);
+  assert(may(stopped)); assert(!may({...stopped, reviewAdapterVersion:avereel.VERSION}));
+  assert(!may({...stopped, reviewStatus:'access-review'}), 'a refused access is never retried by a new reader');
+  assert(!may(stopped, 'shinsoku'), 'no other shop restarts this way');
+});
+
 test('one good reading a day from 13:30, and a second try only after a failure', async () => {
   const iso = (...a) => new Date(jst(...a)).toISOString();
   for (const [time, open] of [['05:12',false], ['13:29',false], ['13:30',true], ['17:40',true], ['18:29',true], ['18:30',false], ['19:05',false]])
