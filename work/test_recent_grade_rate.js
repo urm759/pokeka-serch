@@ -40,6 +40,15 @@ const id = 'rate-fixture';
   assert.equal(x.from, '2026-11-22'); assert.equal(x.count, 100); close(x.recent, 50);
 }
 
+{ // Owner 12-31: the all-time rate (what PSA's page shows) is handed on only when the used rate is 10 points or more away.
+  const at = (ten, total) => { const r = row(ten, total); return model.gradeRate(saved, r, summary(r)); };
+  close(at(900, 1200).apart, 75);
+  const near = at(920, 1200);
+  assert(near.cumulative - near.rate > 8 && near.cumulative - near.rate < 10 && !('apart' in near));
+  const low = { ...saved, ten: 300, rate: 30 }, up = row(500, 1200), better = model.gradeRate(low, up, summary(up));
+  assert(better.rate - better.cumulative >= 10 && better.apart === better.cumulative, 'a much better recent rate too');
+}
+
 const r = row(900, 1200);
 const data = { source: 'GemRate', grader: 'PSA', cards: { [id]: r, 'only-gemrate': r },
   population: { version: 1, rule: 'same-source-exact-print-dated-v1', cards: { [id]: summary(r), 'only-gemrate': summary(r) } } };
@@ -65,12 +74,18 @@ const data = { source: 'GemRate', grader: 'PSA', cards: { [id]: r, 'only-gemrate
   try {
     const marker = '// Browser event bindings start here;', app = read(path.join(root, 'app.js'), 'utf8');
     const { state } = load(app.replace(marker,
-      `state.fixtureInput = buildScenarioInput; state.fixtureNote = recentGradeNote;\n${marker}`), '2026-12-23T06:00:00.000Z');
+      `state.fixtureInput = buildScenarioInput; state.fixtureNote = recentGradeNote; state.fixtureAll = allTimeRateNote; state.fixtureCells = cardComparisonHtml;\n${marker}`), '2026-12-23T06:00:00.000Z');
     const card = { id, price: 10000, psa10: 30000, official: state.psaPopulation[id] };
     const now = state.fixtureInput(card, 'clean', 30000).assumptions;
     close(now.hitRate, 0.625);
     assert.equal(now.hitRateSource, '累計＋最近の鑑定');
     assert.match(state.fixtureNote(card.official), /累計 75\.0%.*200枚（50\.0%）/);
+    assert.equal(state.fixtureAll(card.official, 62.5), '累計75%');
+    assert.equal(state.fixtureAll(card.official, 80), '', 'a trial rate is not the used rate');
+    assert.equal(state.fixtureAll(saved, 80), '');
+    const cells = (official, rate) => state.fixtureCells({ ...card, official }, {}, null, rate, null, '—');
+    assert.match(cells(card.official, 62.5), /<dt>PSA10率<\/dt><dd>62\.5%<small>累計75%<\/small><\/dd>/);
+    assert(!cells(saved, 80).includes('累計'));
     const old = state.fixtureInput({ ...card, official: saved }, 'clean', 30000).assumptions;
     close(old.hitRate, 0.8);
     assert.equal(old.hitRateSource, 'PSA公式取得率');

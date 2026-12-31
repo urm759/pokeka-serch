@@ -637,6 +637,10 @@ assert.doesNotMatch(singleVisible, /期待利益率|通販の上限|下限/);
 assert.match(single, /<summary>詳しく<\/summary><div class="sheet-lines">期待利益率 2\.0%・<span class="sheet-online">通販の上限 <strong>¥5,000<\/strong><\/span><\/div><\/details>/);
 // Owner 12-28: a bare 「率」 did not say which rate it was, so the sheet names it 10取得率.
 assert.match(newSheet, /<details class="sheet-facts"><summary>.*?<span class="sheet-rate">10取得率 (?:<b>\d+%<\/b>|データなし)<\/span><\/summary>/);
+// Owner 12-31: PSA's page shows the all-time rate, so a card far from it carries both.
+const rated = extra => helpers.storeSheetHtml({rows:[{id:'rate',name:'率',cap:5000,buy:5000,rate:0.517,...extra,plans:[{label:'バリュー',limits,buy:5000}]}]}, []);
+assert.match(rated({rateAll:0.621}), /10取得率 <b>52%<\/b>（累計62%）<\/span>/);
+assert(!rated({}).includes('累計'));
 const foldedFacts = newSheet.match(/<details class="sheet-facts"><summary>.*?<\/summary>(.*?)<\/details>/)[1];
 assert.match(foldedFacts, /^<div class="row"><span>今の最安 ¥5,000/);
 assert.match(foldedFacts, /今の最安 ¥5,000 で買うと .*期待利益 <b>¥900<\/b>（期待利益率 <b>9.0%<\/b>）/);

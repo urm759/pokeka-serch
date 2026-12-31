@@ -190,6 +190,8 @@ for (const cap of [9000, 5000]) {
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).low, true);
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).rateSource, 'このカードの累計＋最近の鑑定');
   assert(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').includes('"累計＋最近の鑑定"'), 'the label the page gives the mixed rate');
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.517, hitRateAll: 0.6214, hitRateSource: '累計＋最近の鑑定'}).rateAll, 0.621);
+  assert(!('rateAll' in reachOf(9000, {stress: 9000, hitRate: 0.571, hitRateSource: '累計＋最近の鑑定'})));
   const fallback = reachOf(9000, {stress: 9000, hitRate: 0.8, hitRateSource: '自己実績約80%・利用者申告値（公式未取得の代用）'});
   assert.equal(fallback.rate, 0.8);
   assert.equal(fallback.rateSource, '自己実績約80%・利用者申告値（公式未取得の代用）');
