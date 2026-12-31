@@ -581,8 +581,9 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
 }
 function storeSheetPlanLimits(api, card) {
   // The PSA10 rate the limits were calculated with, so the store sheet shows the same rate (owner 12-13).
-  const assumed = card.buyLimits?.clean?.assumptions;
-  const rate = Number.isFinite(assumed?.hitRate) ? { hitRate: assumed.hitRate, hitRateSource: assumed.hitRateSource || null } : {};
+  const assumed = card.buyLimits?.clean?.assumptions, apart = card.official?.recentGrades?.apart;
+  const rate = Number.isFinite(assumed?.hitRate) ? { hitRate: assumed.hitRate, hitRateSource: assumed.hitRateSource || null,
+    ...(Number.isFinite(apart) && { hitRateAll: apart / 100 }) } : {};
   const limits = { ...api.threeLineLimits(card), ...rate };
   if (!(limits.stress > 0)) return limits;
   // Use the same scenario and efficiency model as the online offer, with a manual buy price.

@@ -1999,6 +1999,7 @@ a.market-link:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.5)
 .card-comparison .lead dd { font-size:20px; }
 .card-comparison .lead-text dd { font-size:13px; }
 .card-comparison dd { margin:0; color:var(--value-buy); font-size:15px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.card-comparison dd small { display:block; color:var(--muted); font-size:12px; font-weight:400; }
 .card-comparison dd.negative { color:var(--value-loss); }
 .card-comparison dd.value-unavailable { color:var(--muted); }
 .comparison-basis { margin:0 0 6px; color:var(--muted); font-size:12px; line-height:1.35; }

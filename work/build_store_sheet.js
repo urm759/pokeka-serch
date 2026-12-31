@@ -203,7 +203,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
         stressRoi: Number.isFinite(limits?.stressRoi) ? limits.stressRoi : null, stressAnnual: limits?.stressAnnual, missNet: limits?.missNet,
         limits: { store: amount(limits?.store), online: amount(limits?.online), stress: amount(limits?.stress) },
         minimumBuy: limits?.minimumBuy,
-        hitRate: Number.isFinite(limits?.hitRate) ? limits.hitRate : null, hitRateSource: limits?.hitRateSource || null,
+        hitRate: Number.isFinite(limits?.hitRate) ? limits.hitRate : null, hitRateSource: limits?.hitRateSource || null, hitRateAll: limits?.hitRateAll,
       };
       if (prefers(source, lineSources.get(c.id))) lineSources.set(c.id, source);
       if (!plansById.has(c.id)) plansById.set(c.id, new Map());
@@ -231,7 +231,7 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       const source = {plan, own: true, cap: null, buy: null, profit: null, roi: null,
         stressProfit: limits.stressProfit ?? null, stressRoi: limits.stressRoi ?? null, stressAnnual: limits.stressAnnual, missNet: limits.missNet,
         limits: {store: amount(limits.store), online: amount(limits.online), stress: amount(limits.stress)},
-        minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, ...(singleSource && {singleSource}), ...(storeOnly && {storeOnly})};
+        minimumBuy: limits.minimumBuy, hitRate: limits.hitRate, hitRateSource: limits.hitRateSource, hitRateAll: limits.hitRateAll, ...(singleSource && {singleSource}), ...(storeOnly && {storeOnly})};
       plans.set(plan, {source, from: new Set(['マイ条件'])});
       plansById.set(id, plans);
       if (!byId.has(id)) {
@@ -304,6 +304,8 @@ function assemble(root, digest, profileLimits = new Map(), previousSheet, previo
       ...((warnings.psa9ToPsa10Pct != null || warnings.previousPsa9 != null) && typeof card?.snkUrl === 'string' && card.snkUrl.startsWith('https://snkrdunk.com/') && { snkUrl: card.snkUrl }),
       psa10At: last?.[2] > 0 ? last[0] : null, psa10Change7, img: images.get(r.id) || null,
       rate: rate == null ? null : Math.round(rate * 1000) / 1000,
+      // The all-time rate, only when the used rate is far from it (gemrate-pop-model RATE_APART). Display only.
+      ...(used != null && Number.isFinite(primary.hitRateAll) && {rateAll: Math.round(primary.hitRateAll * 1000) / 1000}),
       rateSource: used != null ? usedSource : own && own[2] > 0 ? 'このカード' : ref ? ref.label + 'の中央値' : null,
       // The card's own rate decides the caution when known; otherwise its era/kind group does. PSA official
       // records run lower than the GemRate-based group medians, so they get their own line (half or fewer PSA10).

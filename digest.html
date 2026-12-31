@@ -1301,7 +1301,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var outOfStock=x.cap>0&&x.buy==null;
       var online=x.buy!=null?'今の最安 '+yen(x.buy)+(x.store?' '+esc(String(x.store).replace(/状態A$/,'')):''):'';
       var need=x.needOff==null?'':x.needOff===0?'<span class="chip good">✓ 通販でも上限以下</span>':'<span class="chip muted">通販から'+Math.round(x.needOff*100)+'%引きで上限</span>';
-      var rate='<span class="sheet-rate">10取得率 '+(x.rate!=null?'<b>'+Math.round(x.rate*100)+'%</b>':'データなし')+'</span>';
+      var rate='<span class="sheet-rate">10取得率 '+(x.rate!=null?'<b>'+Math.round(x.rate*100)+'%</b>'+(Number.isFinite(x.rateAll)?'（累計'+Math.round(x.rateAll*100)+'%）':''):'データなし')+'</span>';
       var source=x.rate!=null&&x.rateSource?'<p>10取得率の根拠：'+esc(x.rateSource==='このカード'?'このカードのGemRate':x.rateSource)+'</p>':'';
       var limits=x.limits||{},name=shortName(x.name);
       var challenge=challengeOwners.get(x.id);

@@ -86,8 +86,10 @@ function checkedSheetLimits(api, card, atPrice, challengeOnly) {
   }
   const store = ceiling(original.store), online = ceiling(original.online), stress = ceiling(original.stress);
   const search = stress && atPrice(stress).search, assumed = card.buyLimits?.clean?.assumptions;
+  const apart = card.official?.recentGrades?.apart;
   return {store, online, stress, minimumBuy:first, cap: ceiling(card.purchaseDecision?.operationalMaxPrice),
-    stressProfit: search?.profit, stressRoi: search?.roi, hitRate: assumed?.hitRate, hitRateSource: assumed?.hitRateSource};
+    stressProfit: search?.profit, stressRoi: search?.roi, hitRate: assumed?.hitRate, hitRateSource: assumed?.hitRateSource,
+    ...(Number.isFinite(apart) && {hitRateAll: apart / 100})};
 }
 return {minimumAtPrice, checkedSheetLimits};
 });

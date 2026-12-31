@@ -2068,7 +2068,7 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
     ["期待利益", "期待利益", profit.className === "value-unavailable" ? null : profit.text, profit.className === "negative", "lead"],
     ["期待利益率", "期待利益率", percent(roi), roi < 0, "lead"],
     ["資金効率/年", "期待資金効率（年換算）", percent(annual), annual < 0],
-    ["PSA10率", "PSA10率（計算に使う率）", percent(rate)],
+    ["PSA10率", "PSA10率（計算に使う率）", percent(rate), false, "", allTimeRateNote(card.official, rate)],
     ["耐える下落", "耐えられる下落", tolerance === "—" ? null : tolerance],
     ["30日取引数", "PSA10の30日取引数", hasTrades ? `${fmt.format(card.psaTx30d)}件` : null],
   ];
@@ -2079,8 +2079,8 @@ function cardComparisonHtml(card, view, annual, rate, stress, tolerance, reason 
     ? `<p class="comparison-basis">期待利益は ¥${fmt.format(view.purchasePrice)}（${escapeHtml(calculationBuyBasis(view))}）で買った場合${escapeHtml(planName)}</p>`
     : profit.className === "value-unavailable" && noPsa10 ? `<p class="comparison-basis">期待利益が出ない理由：PSA10の値段がまだない（元のみんトレに出ていない）</p>${buybackReferenceNote(card)}`
     : profit.className === "value-unavailable" && reason ? `<p class="comparison-basis">期待利益が出ない理由：${escapeHtml(profitGapText(reason) + fleaGapNote(card, reason))}</p>` : "";
-  return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead]) =>
-    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other, line, profit.className === "value-unavailable" ? null : view?.purchasePrice)}`;
+  return `<dl class="card-comparison" aria-label="仕入れの比較">${cells.map(([label, full, value, loss, lead, note]) =>
+    `<div${lead ? ` class="${lead}"` : ""}${full === label ? "" : ` title="${full}"`}><dt>${label}</dt><dd${value == null ? ' class="value-unavailable"' : loss ? ' class="negative"' : ""}>${value == null ? "—" : escapeHtml(value)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</dd></div>`).join("")}</dl>${basis}${sheetPlanNote(sheet, other, line, profit.className === "value-unavailable" ? null : view?.purchasePrice)}`;
 }
 
 function compactCardName(card) {
@@ -3334,6 +3334,12 @@ function recentGradeNote(official) {
   if (!mix) return "";
   return mix.recent == null ? `累計 ${mix.cumulative.toFixed(1)}%（${mix.to}時点・最近の鑑定が少なく累計のまま）`
     : `累計 ${mix.cumulative.toFixed(1)}% に、${mix.from}〜${mix.to} の${fmt.format(mix.count)}枚（${mix.recent.toFixed(1)}%）を混ぜた率`;
+}
+
+// 計算の率が累計（PSA公式のページに出る率）と大きく違うカードだけ、累計も並べる（12-31 利用者）。表示だけ。
+function allTimeRateNote(official, rate) {
+  const all = official?.recentGrades?.apart;
+  return Number.isFinite(all) && Math.abs(rate - official.rate) < 0.05 ? `累計${Math.round(all)}%` : "";
 }
 
 // GemRate の同じ印刷の実測から、7日・30日の PSA10 増加を期間の日数にそろえて出す。
