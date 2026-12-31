@@ -125,7 +125,8 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
 #img-zoom{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);cursor:zoom-out}#img-zoom[hidden]{display:none}
 #img-zoom img{width:min(92vw,62vh);aspect-ratio:63/88;object-fit:cover;border-radius:8px}
 .sheet-economics .loss{color:var(--loss)}#loss-flat{margin:6px 0;font-size:14px}#split-table small,#split-table .chip,#split-table td{white-space:nowrap}#split-table .chip{margin:2px 0 0}.use-divider{margin:14px 0 6px;padding-top:6px;border-top:2px dashed var(--muted);font-size:13px;font-weight:700}.use-divider[hidden]{display:none}.sheet-hold{margin:8px 0;font-size:14px;line-height:1.7}.sheet-morning{font-size:13px;font-weight:700}.sheet-gone .sheet-img{opacity:.45}.use-good{padding:1px 5px;border-radius:4px;background:#4d7c0f;color:#fff}
-@media (prefers-color-scheme: dark){.use-good{background:#bef264;color:#1a2e05}}
+.use-fine{padding:0 4px;border:1px solid #4d7c0f;border-radius:4px}
+@media (prefers-color-scheme: dark){.use-good{background:#bef264;color:#1a2e05}.use-fine{border-color:#bef264}}
 .sheet-lines strong{white-space:nowrap}
 /* Blue marks the numbers a purchase is judged by; red stays for losses only. */
 .sheet-stress strong,strong.sheet-stress,.sheet-online strong{color:#17608a}
@@ -1225,12 +1226,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     // Owner 12-24: a row shows the line, the profit and the yearly capital efficiency at the line, and today's lowest price.
     // The profit rate, the minimum price, the online cap and the 30-day lows wait under 詳しく.
     // Owner 12-26「今決めたラインのカードに印をつけたい」: worth buying even at the full line. It sits on the figure itself, so the card gets no extra badge.
-    var USE_GOOD=120;
+    // Owner 12-31: to buy more kinds, 100% to 120% is worth buying too. Those rows stand a fall almost as well as the ◎ ones
+    // (weakest 22-29% against 25-27%); under 100% that room shrinks. An outline of the same colour, as yellow already means the PSA10 count.
+    var USE_GOOD=120,USE_FINE=100;
     function useGood(annual){return Number.isFinite(annual)&&Math.round(annual)>=USE_GOOD;}
+    function useFine(annual){return Number.isFinite(annual)&&Math.round(annual)>=USE_FINE;}
     function lineProfitHtml(profit,annual){
       if(!Number.isFinite(profit))return '';
       return '<span class="sheet-economics" title="ギリギリラインで買ったときの期待利益と、1年あたりに直した資金効率。'+NET_PROFIT_NOTE+'">期待利益 <b'+(profit<0?' class="loss"':'')+'>'+
-        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・<span class="sheet-use">資金効率 <b'+(annual<0?' class="loss"':useGood(annual)?' class="use-good"':'')+'>'+(useGood(annual)?'◎':'')+'年'+Math.round(annual)+'%</b></span>':'')+'</span>';
+        (profit<0?'−':'')+yen(Math.abs(profit))+'</b>'+(Number.isFinite(annual)?'・<span class="sheet-use">資金効率 <b'+(annual<0?' class="loss"':useGood(annual)?' class="use-good"':useFine(annual)?' class="use-fine"':'')+'>'+(useGood(annual)?'◎':useFine(annual)?'○':'')+'年'+Math.round(annual)+'%</b></span>':'')+'</span>';
     }
     function stressProfitHtml(p){return p?.limits?.stress>0&&Number.isFinite(p.stressRoi)?lineProfitHtml(p.stressProfit,p.stressAnnual):'';}
     function foldedLimits(p,label){
@@ -1415,7 +1419,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
     function place(key,x,row,use,check){
       if(key==='far'){far.push(row.html);if(row.risk)farRisk++;return;}
       if(!row.gone)near++;
-      groups.find(function(g){return g.key===key;}).rows.push({html:row.html,good:useGood(use),check:check,withinOnline:row.withinOnline,past:row.gone||row.past});
+      groups.find(function(g){return g.key===key;}).rows.push({html:row.html,good:useFine(use),check:check,withinOnline:row.withinOnline,past:row.gone||row.past});
     }
     var rowById=new Map(s.rows.map(function(x){return [x.id,x];})),leftById=new Map((s.left||[]).map(function(x){return [x.id,x];}));
     places.forEach(function(held,id){
@@ -1440,15 +1444,15 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
       var cut=rows.findIndex(function(row){return !row.good||row.check;}),rest=cut>0?rows.slice(cut):[];
       if(!rest.length)return '<ul>'+rows.map(html).join('')+'</ul>';
       var low=rest.some(function(row){return !row.good;}),check=rest.some(function(row){return row.good;});
-      return '<ul>'+rows.slice(0,cut).map(html).join('')+'</ul><p class="use-divider">ここから '+[low?'年'+USE_GOOD+'%未満':'',check?'先に確認するカード':''].filter(Boolean).join('・')+' '+rest.length+'枚</p><ul>'+rest.map(html).join('')+'</ul>';
+      return '<ul>'+rows.slice(0,cut).map(html).join('')+'</ul><p class="use-divider">ここから '+[low?'年'+USE_FINE+'%未満':'',check?'先に確認するカード':''].filter(Boolean).join('・')+' '+rest.length+'枚</p><ul>'+rest.map(html).join('')+'</ul>';
     }
     groups=groups.filter(function(g){return g.rows.length;});
     var live=function(g){return g.rows.filter(function(row){return !row.past;}).length;};
     var jumps=groups.map(function(g){return [g.id,g.short,live(g)];}).concat(left.length?[['storeSheetLeft','表から外れた',left.length]]:[]);
     var uses=s.rows.map(function(x){return Math.max.apply(null,(x.plans||[]).map(function(p){return p.stressAnnual;}).filter(Number.isFinite));}).filter(Number.isFinite).sort(function(a,b){return a-b;});
-    var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null,good=uses.filter(useGood).length;
+    var middle=uses.length>=5?Math.round(uses[Math.floor(uses.length/2)]):null,good=uses.filter(useGood).length,fine=uses.filter(useFine).length-good;
     return '<section id="store-sheet" class="store-sheet"><h2>店頭用の上限早見表（'+near+'枚）</h2>'+backToToc()+
-      (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%'+(good?'・<b class="use-good">◎</b> ラインで買っても年'+USE_GOOD+'%以上 '+good+'枚':'')+'</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+holdHtml+
+      (middle==null?'':'<p class="reason">今日の資金効率の真ん中 年'+middle+'%'+(good?'・<b class="use-good">◎</b> ラインで買っても年'+USE_GOOD+'%以上 '+good+'枚':'')+(fine?'・<b class="use-fine">○</b> 年'+USE_FINE+'%以上 '+fine+'枚':'')+'</p>')+(conditions?explanation(conditions,'選ぶ条件'):'')+holdHtml+
       '<input id="storeSheetFilter" type="search" placeholder="カード名・型番・プラン名で探す" aria-label="カード名・型番・プラン名で探す">'+
       '<button id="storeSheetNew" type="button" aria-pressed="false">新規・戻ったものだけ</button>'+
       (jumps.length>1?'<div class="sheet-groups">'+jumps.map(function(j){return '<a class="sheet-jump" href="#'+j[0]+'">'+j[1]+' '+j[2]+'枚</a>';}).join('')+'</div>':'')+

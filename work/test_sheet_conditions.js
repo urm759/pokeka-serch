@@ -17,7 +17,7 @@ const api = vm.runInNewContext(script.slice(0, script.indexOf('  prepareOffline(
 const url = query => 'https://example.invalid/?' + query;
 const fixture = [
   {id:'user-priority', name:'マイ条件・プライオリティ', url:url('psaPlan=priority&expProfit=4000&filterExpProfit=5000&expRoi=20&filterExpRoi=20&effMin=35&annual=40' +
-    '&purchaseMin=20000&purchaseMax=99999&psaMin=0&psaMax=999999&listingCurrentMax=50&bbRatio75Min=0.85&storeDemand=normal-up&psa9RatioMin=60&psa9RatioMax=120&headroomMin=-25&dropGuard=a')},
+    '&purchaseMin=20000&purchaseMax=99999&psaMin=0&psaMax=999999&listingCurrentMax=50&bbRatio75Min=0.85&storeDemand=normal-up&psa9RatioMin=50&psa9RatioMax=120&headroomMin=-25&dropGuard=a')},
   {id:'user-value', name:'マイ条件・バリュー', url:url('psaPlan=value&expProfit=6000&filterExpRoi=25&effMin=50&annual=40&purchaseMin=0&purchaseMax=30000&psaMin=10000&psaMax=100000&dropGuard=b')},
   {id:'strict', name:'正式', url:url('psaPlan=value&effMin=99')},
 ];
@@ -33,7 +33,7 @@ assert.deepEqual(rows, {
   'PSA10の出品数':['50件まで','なし'],
   '75日平均の買取倍率':['0.85倍以上','なし'],
   '店の需要':['ふつう以上','なし'],
-  '仕入れ値÷PSA9の値段':['60〜120%','なし'],
+  '仕入れ値÷PSA9の値段':['50〜120%','なし'],
   '仕入れ余裕率（上限÷仕入れ値−1）':['−25%以上','なし'],
   '下落に弱いカードを外す':['ふつう','厳しめ'],
 });

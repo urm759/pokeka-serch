@@ -659,11 +659,11 @@ assert.match(zygardeVisible, /¥16,500<\/strong><\/span> .*期待利益 <b>¥13,
 assert.doesNotMatch(zygardeVisible, /60\.5%|で買うと/);
 assert.match(zygardeDetails, /^<summary>.*<\/summary>.*今の最安 ¥16,800 トレカキャンプ で買うと .*期待利益 <b>¥13,679<\/b>（期待利益率 <b>60\.5%<\/b>）/);
 // Every row shows its efficiency, so a 20% row is no longer folded; its rate is under 詳しく like any other.
-for (const [roi, annual] of [[20, 91.25], [104, 311]]) {
+for (const [roi, annual] of [[20, 91.25], [30, 104], [104, 311]]) {
   const row = helpers.storeSheetHtml({rows:[{id:'floor', name:'境目', buy:null, cap:9000,
     plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:roi, stressAnnual:annual}]}]}, []).match(/<li id="sheet-floor".*?<\/li>/)[0];
   const [visible, details] = row.split('<details class="sheet-facts">');
-  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・<span class="sheet-use">資金効率 <b' + (annual >= 119.5 ? ' class="use-good">◎' : '>') + '年' + Math.round(annual) + '%</b>'));
+  assert.match(visible, new RegExp('期待利益 <b>¥3,000</b>・<span class="sheet-use">資金効率 <b' + (annual >= 119.5 ? ' class="use-good">◎' : annual >= 99.5 ? ' class="use-fine">○' : '>') + '年' + Math.round(annual) + '%</b>'));
   assert.match(details, new RegExp('</summary>.*期待利益率 ' + roi.toFixed(1) + '%'));
 }
 // The cap for online shops is folded, so buying online above it (still under the line) is said beside the price.
@@ -675,18 +675,18 @@ for (const [buy, online, said] of [[8500, 8000, true], [8000, 8000, false], [950
 }
 // The middle of today's rows is the yardstick for the efficiency.
 assert.match(helpers.storeSheetHtml({rows:[50, 100, 130, 160, 300].map((stressAnnual, i) => ({id:'m' + i, name:'真ん中' + i, buy:null, cap:9000,
-  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の資金効率の真ん中 年130%・<b class="use-good">◎<\/b> ラインで買っても年120%以上 3枚<\/p>/);
-// Owner 12-26: ◎ marks the efficiency at the line from 120%, and one divider shows where those cards end.
+  plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []), /今日の資金効率の真ん中 年130%・<b class="use-good">◎<\/b> ラインで買っても年120%以上 3枚・<b class="use-fine">○<\/b> 年100%以上 1枚<\/p>/);
+// Owner 12-26: ◎ marks the efficiency at the line from 120%. Owner 12-31: ○ from 100%, and the divider shows where those cards end.
 {
   const sheet = (uses, risk = {}) => helpers.storeSheetHtml({rows:uses.map((stressAnnual, i) => ({id:'u' + i, name:'効率' + i, buy:null, cap:9000, risks:risk[i] ? [risk[i]] : [],
     plans:[{plan:'value', limits:{stress:9000}, stressProfit:3000, stressRoi:30, stressAnnual}]}))}, []);
   const order = out => [...out.matchAll(/<li id="sheet-u(\d)"|<p class="use-divider">([^<]*)<\/p>/g)].map(m => m[1] ?? m[2]);
-  const mixed = sheet([100, 119.4, 119.6, 200]);
-  assert.deepEqual(order(mixed), ['3', '2', 'ここから 年120%未満 2枚', '1', '0'], 'the shown, rounded figure decides');
-  assert.deepEqual([...mixed.matchAll(/資金効率 <b( class="use-good")?>(◎?年\d+%)/g)].map(m => m[2]), ['◎年200%', '◎年120%', '年119%', '年100%']);
+  const mixed = sheet([99.4, 99.6, 119.4, 119.6, 200]);
+  assert.deepEqual(order(mixed), ['4', '3', '2', '1', 'ここから 年100%未満 1枚', '0'], 'the shown, rounded figure decides');
+  assert.deepEqual([...mixed.matchAll(/資金効率 <b( class="use-(?:good|fine)")?>([◎○]?年\d+%)/g)].map(m => m[2]), ['◎年200%', '◎年120%', '○年119%', '○年100%', '年99%']);
   assert.deepEqual(order(sheet([130, 200])), ['1', '0'], 'no divider when every card is marked');
-  assert.deepEqual(order(sheet([90, 100])), ['1', '0'], 'nor when none is');
-  assert.deepEqual(order(sheet([200, 180, 90], {0:'サイト判定は見送り'})), ['1', 'ここから 年120%未満・先に確認するカード 2枚', '2', '0'], 'a card to check first stays below the line');
+  assert.deepEqual(order(sheet([80, 90])), ['1', '0'], 'nor when none is');
+  assert.deepEqual(order(sheet([200, 180, 90], {0:'サイト判定は見送り'})), ['1', 'ここから 年100%未満・先に確認するカード 2枚', '2', '0'], 'a card to check first stays below the line');
   assert.deepEqual(order(sheet([200, 180], {0:'サイト判定は見送り'})), ['1', 'ここから 先に確認するカード 1枚', '0']);
 }
 const cautions = helpers.storeSheetHtml({cautionRatio:0.65,
