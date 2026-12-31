@@ -1,28 +1,28 @@
 {
-  "startedAt": "2026-12-31T11:39:00.282Z",
-  "runId": "52957740335",
+  "startedAt": "2026-12-31T13:54:06.865Z",
+  "runId": "52976646980",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 14359389,
+  "ageMs": 8087387,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-31T11:52:36.533Z",
-  "durationMs": 816251,
+  "endedAt": "2026-12-31T14:09:06.860Z",
+  "durationMs": 899995,
   "outcomes": {
-    "baselineAt": "2026-12-31T11:39:00.282Z",
-    "commonCards": 13534,
-    "addedCards": 7,
+    "baselineAt": "2026-12-31T13:54:06.865Z",
+    "commonCards": 13541,
+    "addedCards": 0,
     "removedCards": 0,
-    "newlyAnalyzable": 4,
-    "lostAnalyzable": 2,
-    "filledCards": 27,
-    "filledItems": 29,
+    "newlyAnalyzable": 0,
+    "lostAnalyzable": 1,
+    "filledCards": 1,
+    "filledItems": 1,
     "sources": {
       "cardrush": {
         "newLinked": 0,
@@ -33,10 +33,10 @@
       },
       "hareruya2": {
         "newLinked": 0,
-        "validAdded": 0,
+        "validAdded": 1,
         "validLost": 0,
-        "usableNet": 0,
-        "freshnessRecovered": 23
+        "usableNet": 1,
+        "freshnessRecovered": 14
       },
       "yuyutei": {
         "newLinked": 0,
@@ -46,11 +46,11 @@
         "freshnessRecovered": 0
       },
       "torecacamp": {
-        "newLinked": 0,
-        "validAdded": 0,
+        "newLinked": 1,
+        "validAdded": 1,
         "validLost": 0,
-        "usableNet": 0,
-        "freshnessRecovered": 32
+        "usableNet": 1,
+        "freshnessRecovered": 17
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -68,7 +68,7 @@
       }
     },
     "referenceEvidenceRecovered": {
-      "psa9Evidence": 3
+      "buybackExitEvidence": 4
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
