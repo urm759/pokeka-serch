@@ -3148,12 +3148,19 @@ function buildOverallAssessment(card, official, stock) {
   return { score, grade, label, exitLiquidity, economics: 0, marketStability, supplyRisk: Math.round(supplyRisk), futurePrice, completeEvidence, aEligible, strengths: strengths.slice(0, 3), cautions: cautions.slice(0, 3) };
 }
 
+// A sales row the identity check already rejected (another product under the same number).
+// Its price is invalid in calc() and storeOffers(), so only that row is lost, not the card.
+function isolatedShopRow(row) {
+  return row?.identityVerified === false && decisionModel.isSuspectedCardMismatch(row);
+}
+
 function hasCardMismatchSignal(card) {
   // A rejected shop record stays visible as a warning, but must not invalidate
   // unrelated, verified exits. Quarantined rows are excluded from both the
   // trusted buyback aggregation and buybackMetrics before this decision.
   const unquarantinedBuybacks = Object.values(card.buyback?.shops || {}).filter(shop => shop?.quarantined !== true);
-  return [card, card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock, card.torecacampStock, card.buyback, ...unquarantinedBuybacks]
+  const salesRows = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock, card.torecacampStock].filter(row => !isolatedShopRow(row));
+  return [card, ...salesRows, card.buyback, ...unquarantinedBuybacks]
     .filter(Boolean)
     .some((source) => decisionModel.isSuspectedCardMismatch(source));
 }
@@ -3285,7 +3292,7 @@ function buildSupplyPipeline(card) {
   const gemrate = !fresh && gemrateEntry?.expiresAt > Date.now() ? gemrateEntry : null;
   const official = fresh || gemrate;
   const demandLabel = card.buybackAnalysis?.absoluteStrongEligible ? "強い" : card.buybackAnalysis?.label;
-  const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock]
+  const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock].filter((entry) => !isolatedShopRow(entry))
     .map((entry) => Number(entry?.stock))
     .filter(Number.isFinite);
   const previousListings30 = Number(card.snkrListing?.current) - Number(card.snkrListing?.change30);
@@ -3760,7 +3767,7 @@ function finalizeCardDecision(card) {
 }
 
 function combineShopStock(...sources) {
-  const available = sources.filter(Boolean);
+  const available = sources.filter((source) => source && !isolatedShopRow(source));
   if (!available.length) return null;
   const sum = (key) => {
     const values = available.map((source) => Number(source[key])).filter(Number.isFinite);

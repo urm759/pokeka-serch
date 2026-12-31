@@ -3,6 +3,7 @@ const path = require('node:path');
 const {atomicWrite, lock} = require('./acquisition_retry');
 const access = require('./daily_shop_access');
 const {purchaseProductUrl} = require('../exploration-metrics');
+const {nameReason} = require('./quarantine_shop_identity');
 const ROOT = path.join(__dirname, '..');
 const sources = {cardlabo: 'カードラボ', fukufuku: '福福トレカ通販'};
 const file = (root, id) => path.join(root, 'data', id + '-stock-summary.json');
@@ -70,7 +71,8 @@ function parse(id, html) {
     const grade = name.match(/(PSA|BGS|CGC|ARS|PCG)\s*(\d+(?:\.\d+)?)?/i);
     if (grade && !(grade[1].toUpperCase() === 'PSA' && grade[2] === '10')) continue;
     const k = productKey(id, name);
-    if (k) rows.push({key:k, grade:grade ? 'PSA10' : 'raw', price:price > 0 ? price : null, stock, detailUrl});
+    if (k) rows.push({key:k, grade:grade ? 'PSA10' : 'raw', price:price > 0 ? price : null, stock, detailUrl,
+      title:id === 'cardlabo' ? name.replace(/^【ポケカ】/, '') : name});
   }
   if (!products) throw Error('形式変更・商品取得0件');
   return rows;
@@ -79,11 +81,12 @@ function parse(id, html) {
 function addPage(summary, index, rows, observedAt) {
   for (const row of rows) {
     const card = index.get(row.key);
-    if (!card) continue;
+    // The key is only set + number. The product name must be this card's name too.
+    if (!card || nameReason(card, row.title)) continue;
     const target = row.grade === 'raw' ? summary.cards : summary.psa10;
     const old = target[card.id], available = row.stock > 0;
     if (old && (old.available !== available ? old.available : (old.price ?? Infinity) <= (row.price ?? Infinity))) continue;
-    target[card.id] = {grade:row.grade, price:row.price, stock:row.stock, available, detailUrl:row.detailUrl,
+    target[card.id] = {grade:row.grade, price:row.price, stock:row.stock, available, detailUrl:row.detailUrl, title:row.title,
       observedAt, identityKey:card.identityKey, identityVerified:true, conditionAccepted:true};
   }
 }

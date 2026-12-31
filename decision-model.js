@@ -268,6 +268,15 @@
         fresh: !reasons.some(r => /確認日時|確認期限/.test(r)),
         purchaseReason: reasons.length ? [...new Set(reasons)].join('／') : outlier ? '同一仕様・状態A・在庫確認済みの安値。相場集計の外れ値とは別に購入先へ採用' : '同一カードの新しい状態A在庫価格' };
     });
+    // Purchase-only shops are matched from a list page. A price under 30% of the middle of two or
+    // more other shops is more likely another product than a bargain, so it is held, not offered.
+    const others = rows.filter(row => row.purchaseEligible && !row.purchaseOnly).map(row => Number(row.value)).sort((a, b) => a - b);
+    const middle = others.length >= 2 ? (others[(others.length - 1) >> 1] + others[others.length >> 1]) / 2 : null;
+    for (const row of rows) {
+      if (!row.purchaseOnly || !row.purchaseEligible || middle == null || row.value >= middle * 0.3) continue;
+      const reason = '他の店より極端に安い・別の商品の疑い';
+      Object.assign(row, { purchaseEligible: false, purchaseReasons: [reason], purchaseReason: reason });
+    }
     const eligible = rows.filter(row => row.purchaseEligible);
     const offer = eligible.length ? eligible.reduce((a,b) => a.value <= b.value ? a : b) : null;
     return { rows, offer, state: purchasePriceState(rows, offer) };
