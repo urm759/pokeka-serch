@@ -21,6 +21,8 @@ const same = (pending, actual) => { for (const s of fields) assert.deepEqual([..
 
 // 1) Real data, with every quarantined link put back the way the link updaters re-attach them.
 const root = copy();
+// Links that open another card are detached once and do not come back; settle them first.
+q.build(root);
 const audit = JSON.parse(fs.readFileSync(path.join(root, 'data/shop-identity-quarantine.json'), 'utf8'));
 const cards = readCards(root), byId = new Map(cards.map(c => [c.id, c]));
 let reattached = 0;

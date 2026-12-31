@@ -28,6 +28,12 @@ test('unique pack and printed number, condition, stock, URL and grade separation
   assert.equal(summary.cards.one.stock, 2);
   assert.equal(summary.cards.one.observedAt, at);
   assert.equal(summary.cards.one.detailUrl, 'https://www.c-labo-online.jp/product/1');
+  assert.equal(summary.cards.one.title, 'ミュウex【SAR】SV02A 205/165', 'the product name is kept');
+  for (const id of ['cardlabo','fukufuku']) { // Same set and number, another card's name.
+    const other = blank();
+    addPage(other, index, parse(id, id === 'cardlabo' ? labo('ピカチュウex【SAR】SV02A 205/165') : fuku('ピカチュウex(205/165)[SAR]【sv2a】')), at);
+    assert.deepEqual(other, blank());
+  }
   const title = 'ミュウex(205/165)[SAR]【SV2a】';
   addPage(summary, index, parse('fukufuku', fuku(title,0) + fuku('【PSA10】' + title)), at);
   assert.equal(summary.psa10.one.price, 7000);
