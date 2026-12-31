@@ -371,7 +371,7 @@ function writeUserRefreshTargets(root, personal, now, formalIds) {
   fs.writeFileSync(file, JSON.stringify({version: 1, at: new Date(now).toISOString(), ...userRefresh.select(personal, formalIds)}));
 }
 
-function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build) {
+function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles = require('./digest_user_profiles').build, {replay = false} = {}) {
   const audit = readJson(path.join(root, 'data/priority-search-profile-audit.json'), null);
   if (!audit?.profiles?.length) throw new Error('daily digest: formal profile audit missing');
   const file = path.join(root, 'data/daily-digest.json'), previous = readJson(file, null), today = jstDate(now);
@@ -403,6 +403,11 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
   const trackedFor = u => entryTargets.at === audit.at
     && entryTargets.profiles?.find(p => p.id === u.id && p.urlHash === u.urlHash && p.entryPending);
   const challenge = buildChallengeHistory(root, personal, previous, today);
+  // A replay has the same prices, so there is nothing new to note.
+  if (!replay) {
+    try { require('./fair_price_watch').record(root, personal, today); }
+    catch (error) { console.warn('::warning::fair price watch not recorded: ' + error.message); }
+  }
   for (const profile of personal) {
     for (const candidate of challenge.get(profile.id)?.candidates || []) {
       const loss = profile.challengePsa9Loss?.[candidate.id];
@@ -576,8 +581,9 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
 }
 function storeSheetPlanLimits(api, card) {
   // The PSA10 rate the limits were calculated with, so the store sheet shows the same rate (owner 12-13).
-  const assumed = card.buyLimits?.clean?.assumptions;
-  const rate = Number.isFinite(assumed?.hitRate) ? { hitRate: assumed.hitRate, hitRateSource: assumed.hitRateSource || null } : {};
+  const assumed = card.buyLimits?.clean?.assumptions, apart = card.official?.recentGrades?.apart;
+  const rate = Number.isFinite(assumed?.hitRate) ? { hitRate: assumed.hitRate, hitRateSource: assumed.hitRateSource || null,
+    ...(Number.isFinite(apart) && { hitRateAll: apart / 100 }) } : {};
   const limits = { ...api.threeLineLimits(card), ...rate };
   if (!(limits.stress > 0)) return limits;
   // Use the same scenario and efficiency model as the online offer, with a manual buy price.
@@ -597,6 +603,6 @@ if (require.main === module) {
   const root = path.join(__dirname, '..'), replay = process.argv.includes('--replay');
   const now = replay ? Date.parse(readJson(path.join(root, 'data/daily-digest.json'), {}).generatedAt) : Date.now();
   if (!Number.isFinite(now)) throw new Error('daily digest: no recorded instant to replay');
-  const d = build(root, now);
+  const d = build(root, now, undefined, {replay});
   console.log(JSON.stringify(d.profiles.map(p => ({ id: p.id, count: p.count, previous: p.previousCount, gained: p.gained.length, lost: p.lost.length }))));
 }

@@ -190,6 +190,8 @@ for (const cap of [9000, 5000]) {
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).low, true);
   assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.399, hitRateSource: '累計＋最近の鑑定'}).rateSource, 'このカードの累計＋最近の鑑定');
   assert(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').includes('"累計＋最近の鑑定"'), 'the label the page gives the mixed rate');
+  assert.equal(reachOf(9000, {stress: 9000, hitRate: 0.517, hitRateAll: 0.6214, hitRateSource: '累計＋最近の鑑定'}).rateAll, 0.621);
+  assert(!('rateAll' in reachOf(9000, {stress: 9000, hitRate: 0.571, hitRateSource: '累計＋最近の鑑定'})));
   const fallback = reachOf(9000, {stress: 9000, hitRate: 0.8, hitRateSource: '自己実績約80%・利用者申告値（公式未取得の代用）'});
   assert.equal(fallback.rate, 0.8);
   assert.equal(fallback.rateSource, '自己実績約80%・利用者申告値（公式未取得の代用）');
@@ -440,6 +442,11 @@ assert.match(page,/classList\.contains\('sheet-img'\)/);
   assert.deepEqual([of('fall').plans, of('fall').closed], [undefined, ago(0)], 'no line means it is no longer a buying target');
   assert.equal(of('listed').why, 'PSA10の出品が多すぎる'); assert.equal(of('listed').plans, undefined, 'a reason of the card itself is not solved by a cheaper shop');
   assert.equal(of('rise').why, '条件に届く買値がなくなった・値下がりに弱い', 'a rise is not a reason');
+  {
+    // Owner 2026-12-31: a price of the day above the 30-day average is told as the reason.
+    const high = departures.build({storeSheet: {rows: [row('high')]}}, {rows: []}, new Map([['value', {high: status({line: null, psa10: 60000, fairPrice: 48000, blocked: ['下落に弱い（…）']})}]]), now);
+    assert.equal(high[0].why, '条件に届く買値がなくなった・値下がりに弱い・PSA10の今の値段（¥60,000）が適正価格（30日平均 ¥48,000）より高い');
+  }
   assert.equal(of('gone').why, 'カードの一覧か、このプランの判定にない');
   assert.deepEqual(of('kept'), {id: 'kept', name: '1か月前', at: ago(30), plan: 'value', label: 'バリュー', why: '前の理由', plans: [
     {plan: 'priority', label: 'プライオリティ', line: 25000, minimumBuy: 17190}, {plan: 'value', label: 'バリュー', line: 18000, minimumBuy: 17190, psa9Loss: '損'}], price: 30000, store: '晴れる屋2状態A'},

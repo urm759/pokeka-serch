@@ -60,6 +60,9 @@
  // cards graded now (2.8 points on traded cards, 4.7 on SM), so the cards graded since the saved official count are mixed in.
  // rate = all-time + (recent - all-time) * n / (n + 200); fewer than 20 recent cards keep the all-time rate.
  const RATE_BLEND=200,RATE_MIN_RECENT=20,RATE_DAYS=200;
+ // Display only (owner 2026-12-31): the all-time rate is what PSA's own page shows, so a card whose used rate is
+ // this many points away gets both; otherwise the used rate looks like a mistake.
+ const RATE_APART=10;
  function gradeRate(saved,row,summary){
   if(!Number.isFinite(saved?.rate)||saved.bundle||!counts(saved.ten,saved.total)||!valid(row,summary))return null;
   const savedDate=String(saved.f||'').slice(0,10),from=day(savedDate),end=day(row[3]);
@@ -69,7 +72,8 @@
   const cumulative=row[1]/row[2]*100,count=base?row[2]-base[2]:0,ten=base?row[1]-base[1]:0;
   if(count<RATE_MIN_RECENT||ten<0||ten>count)return {rate:cumulative,cumulative,recent:null,count:Math.max(0,count),from:base?.[0]||null,to:row[3]};
   const recent=ten/count*100;
-  return {rate:cumulative+(recent-cumulative)*count/(count+RATE_BLEND),cumulative,recent,count,from:base[0],to:row[3]};
+  const rate=cumulative+(recent-cumulative)*count/(count+RATE_BLEND);
+  return {rate,cumulative,recent,count,from:base[0],to:row[3],...(Math.abs(rate-cumulative)>=RATE_APART&&{apart:cumulative})};
  }
  // Replaces each saved rate in place and keeps the saved one as savedRate for the official-count display.
  function applyGradeRates(population,data){

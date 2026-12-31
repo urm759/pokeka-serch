@@ -8,6 +8,7 @@ const { unpack } = require('./audit_completion_outcomes');
 const { withExpansion } = require('./gemrate-collector-extension/core');
 const { classify } = require('./gemrate_candidate_coverage');
 const pokecha = require('./update_pokecha_psa10');
+const pokecanow = require('./update_pokecanow_psa10');
 const profitDisplay = require('./profit_display_watch');
 
 const FILE = 'data/progress-watch.json';
@@ -198,6 +199,7 @@ function evaluate(input, now, initialGemrateAt) {
     newCardLinks: newCardLinks(input.links || [], input.coverage, now),
     deadShopLinks: deadShopLinks(input.shopLinks || {}, now),
     pokecha: pokecha.watch(input.pokecha, now),
+    pokecanow: pokecanow.watch(input.pokecanow, now),
     profitDisplay: profitDisplay.assess(input.profitDisplay, input.previous?.items?.profitDisplay, now),
     pagesPublication: publication(input.receipts, input.proof, now),
   } };
@@ -213,6 +215,7 @@ const LABELS = {
   deadShopLinks: '店の商品ページ：リンク切れが直らずたまっている',
   profitDisplay: 'カード検索：買えて材料もそろっているのに期待利益が出ていないカードがある',
   pokecha: 'ポケチャ（PSA10 の値段の控え・計算には使っていない）：記録が止まっている',
+  pokecanow: 'ポケカナウ（PSA10 の値段と売れ行きの控え・計算には使っていない）：記録が止まっている',
 };
 // Every item judged "stopped" becomes an alert, including items added later without a label.
 // A shop that already has its own detailed hold alert is not listed twice.
@@ -250,7 +253,7 @@ function inspect(root = path.join(__dirname, '..'), now = Date.now(), initialGem
     shops: read('data/shop-buyback-summary.json')?.shops, permissions: read('work/buyback-source-permissions.json')?.sources,
     source: read('data/market-source-freshness.json'), trend: read('data/market-trend.json'),
     links, coverage: read('data/link-coverage.json'), receipts: read('data/scheduled-cycle-receipts.json'),
-    proof: read('data/effective-price-cadence.json'), pokecha: read(pokecha.FILE),
+    proof: read('data/effective-price-cadence.json'), pokecha: read(pokecha.FILE), pokecanow: read(pokecanow.FILE),
     shopLinks: { cards: read('data/pokemon-cards.json'), waits: read('work/candidate-shop-refresh.json')?.checkpoints,
       relink: read('data/state-a-url-discovery.json')?.relink, camp: read('work/torecacamp_catalog.json') },
   }, now, initialGemrateAt);
