@@ -228,7 +228,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
     assert.equal(card, id);
     assert.ok(Object.hasOwn(parity.lists,list), 'unlisted card renderer: ' + list);
     assert.equal(tag, list.startsWith('headline-') || ['challenge-gained','challenge-lost'].includes(list) ? 'span' : 'li');
-    assert.equal((body.match(/class="check-toggle"/g)||[]).length, list.startsWith('store-') ? 1 : 0, list);
+    assert.equal((body.match(/class="check-toggle"/g)||[]).length, list.startsWith('store-') || list === 'new-pack' ? 1 : 0, list); // new-pack: owner 2027-01-01
     seen.push(list);
     // The low listing is plain text wherever the profit is used to decide a purchase.
     assert.equal(body.includes('PSA10 の一番安い出品は ¥9,000（相場より10%安い）'),
