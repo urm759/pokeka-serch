@@ -90,5 +90,5 @@ for (const warning of warnings) {
 assert.match(source, /const marketWarnings = rawMode \? \[\] : cardMarketWarnings\(card, chosenProfit, marketConfirmedAt\)/);
 assert.match(source, /cardCautionsMarkup\(card.id,[\s\S]*?marketWarnings, psa9Loss[\s\S]*?\$\{cautions.header\}[\s\S]*?<details class="card-details"/);
 assert.match(source, /for \(const warning of marketWarnings\) add\(warning.label, warning.evidence\)/);
-assert.match(html, /styles\.css\?v=2026\d{4}-[a-z0-9-]+"/, 'the stylesheet carries a cache-busting version');
+assert.match(html, /styles\.css\?v=20\d{6}-[a-z0-9-]+"/, 'the stylesheet carries a cache-busting version');
 console.log('PASS market warning boundaries, missing and mismatched evidence, existing exit models, and card markup');

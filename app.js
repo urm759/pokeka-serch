@@ -8341,7 +8341,9 @@ function initializeLook() {
   const theme = document.getElementById("lookTheme");
   if (!theme) return;
   document.addEventListener("error", event => {
-    if (event.target.matches?.("[data-look-image]")) event.target.hidden = true;
+    const photo = event.target.closest?.("[data-look-zoom]");
+    if (photo) photo.remove();
+    else if (event.target.matches?.("[data-look-image]")) event.target.hidden = true;
   }, true);
   const applyTheme = value => {
     document.body.dataset.lookTheme = value;
@@ -8366,6 +8368,8 @@ function initializeLook() {
     lookPreference("view", button.dataset.lookView);
   });
   els.grid.addEventListener("click", event => {
+    const photo = event.target.closest("[data-look-zoom]");
+    if (photo) { openCardPhoto(photo.querySelector("img")); return; }
     const more = event.target.closest("[data-card-warning-more]");
     if (more) {
       applyView("list");
@@ -8383,6 +8387,28 @@ function initializeLook() {
     (details?.querySelector("summary") || row.querySelector(".thumb"))?.focus({preventScroll: true});
   });
   return applySavedView;
+}
+
+// The same enlarged picture as the 早見表: a tap anywhere or Esc closes it, and the browser returns the focus.
+function openCardPhoto(image) {
+  let zoom = document.getElementById("lookZoom");
+  if (!zoom) {
+    zoom = document.createElement("dialog");
+    zoom.id = "lookZoom";
+    zoom.append(document.createElement("img"));
+    zoom.addEventListener("click", () => zoom.close());
+    document.body.append(zoom);
+  }
+  zoom.firstChild.src = image.currentSrc || image.src;
+  zoom.firstChild.alt = image.closest("[data-look-zoom]").dataset.lookZoom;
+  zoom.setAttribute("aria-label", "カードの画像。押すと閉じます");
+  zoom.showModal();
+}
+
+// Only the site's own picture host, as in the 早見表; a card without one keeps the plain heading.
+function lookupPhoto(card, title) {
+  if (!/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(card.img || "")) return "";
+  return `<button type="button" class="look-photo" data-look-zoom="${escapeHtml(title)}" aria-label="${escapeHtml(title)}の画像を大きくする"><img src="${escapeHtml(card.img)}" alt="" width="60" height="84" loading="lazy" decoding="async" /></button>`;
 }
 
 function openCardWarningEvidence(row) {
@@ -9859,11 +9885,11 @@ function renderContent() {
     const overseasPrices = !detailsOpen ? "" : ["raw", "psa10"].map(grade => `<small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="${grade}">${overseasPriceGlance(card, grade, now)}</small>`).join("");
     const row = { id: card.id, html: `
       <article class="row card ${state.purchaseMode === "snkr-raw" ? "snkr-raw-mode" : ""}" data-card-id="${card.id}">
-        <a class="thumb" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer" aria-label="${sourceLabel}で${escapeHtml(name)}を開く">
-          ${!siteLookupMode && card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
+        ${siteLookupMode ? "" : `<a class="thumb" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer" aria-label="${sourceLabel}で${escapeHtml(name)}を開く">
+          ${card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
           ${compact ? "" : `<div class="series">${card.rarity ? card.rarity : card.model}</div>`}
-        </a>
-        <div class="content">
+        </a>`}
+        <div class="content">${siteLookupMode ? lookupPhoto(card, heading?.title || name) : ""}
           <div class="headline">
             <div>
               <h3>${heading ? escapeHtml(heading.title) : escapeHtml(name)}${heading?.rarity ? ` <span class="card-fact">${escapeHtml(heading.rarity)}</span>` : ""}</h3>
