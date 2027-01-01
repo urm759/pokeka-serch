@@ -2027,7 +2027,7 @@ function buybackReferenceNote(card) {
   if (!reference || !reference.plans.some(plan => plan.line != null)) return "";
   const text = reference.plans.filter(plan => plan.overDeclared || plan.line != null).map(plan => `${plan.label} ${plan.overDeclared
     ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}` : "赤字にならない買値なし"}`).join("／");
-  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`買取店の値段 ¥${fmt.format(reference.price)}（${reference.shop}）をPSA10の値段として計算。候補には入れていない`)}</p>`;
+  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`買取店の値段 ¥${fmt.format(reference.price)}（${reference.shop}）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは買取の値下がりが速く、鑑定から戻る頃には下がっていることがある`)}</p>`;
 }
 
 function lineAnnualText(annual) {
