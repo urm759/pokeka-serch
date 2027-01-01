@@ -362,6 +362,16 @@ function addCeilingWatch(root, digest, now) {
     console.warn('::warning::ceiling watch not built: ' + error.message);
   }
 }
+// Cards of new packs whose buying prices have settled. Apart from the candidates and the 早見表 (new_pack_watch.js).
+function addNewPackWatch(root, digest, personal, today, replay) {
+  try {
+    const watch = require('./new_pack_watch'), cards = watch.build(root, personal, today);
+    if (cards.length) digest.newPackWatch = require('./build_store_sheet').withImages(root, cards);
+    if (!replay) watch.record(root, cards, today);
+  } catch (error) {
+    console.warn('::warning::new pack watch not built: ' + error.message);
+  }
+}
 // The owner's two conditions also steer shop price refresh order (owner approval 2026-12-01).
 // Only the order changes: the per-run time budget, and so the request count, stays the same.
 function writeUserRefreshTargets(root, personal, now, formalIds) {
@@ -570,6 +580,7 @@ function build(root = path.join(__dirname, '..'), now = Date.now(), userProfiles
     digest.challengeBaseline = challengeBaseline?.filter(p => p.challenge && challenge.has(p.id))
       .map(p => ({id: p.id, challenge: {candidates: p.challenge.candidates.map(({id, name}) => ({id, name}))}})) || null;
   }
+  addNewPackWatch(root, digest, personal, today, replay);
   addWarningRegistry(root, digest, now, {personal, previousSheet: previous?.storeSheet, rateReference, updateLegacy: true});
   addCeilingWatch(root, digest, now);
   addLowAsks(root, digest);

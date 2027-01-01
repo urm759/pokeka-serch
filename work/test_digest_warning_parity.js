@@ -52,6 +52,8 @@ const parity = {
     'store-far': [...cardFacts.filter(id => id !== 'sell'), ...atBuy, ...sheetChecks, 'sheetNoLimit'],
     // Off the sheet only because of today's online price: bought at a shop with the same care as the rows above.
     'store-left': [...cardFacts, ...atBuy],
+    // Cards of new packs, bought at a shop at their line as well.
+    'new-pack': [...cardFacts, ...atBuy],
     'bottom-watch': [...cardFacts, ...atBuy, 'watchNoCap', 'watchGap'],
     'ceiling-watch': ['ceiling'],
     // Departures have no current row buy or plan economics to support buy-dependent warnings.
@@ -93,6 +95,7 @@ const dataLists = {
   'storeSheet.missing':null,
   'aiPicks.picks':'ai-picks',
   'aiPicks.waits':'ai-picks', // Waits are only shown if the sheet cap puts them in recommendations.
+  newPackWatch:'new-pack',
   'bottomWatch.cards':'bottom-watch',
   'ceilingWatch.cards':'ceiling-watch',
   challengeBaseline:null, // Plan sections used to compare challenge counts.
@@ -128,7 +131,7 @@ assert.deepEqual(checkPublished(newList,{GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME
 // The fixture independently checks which actual rows use each marker.
 const nonCardRows = [
   'group.names.map(function(name,i)', // return timing by plan
-  '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
+  '<b>相場</b>', '<b>マイ条件</b>', '<b>追加 ', '<b>新しいパック</b>', '赤字の注意</b>', '<b>確認</b>', 'id="no-warning-line"',
   'a.mix&&c.p', '：今週 ', 'items.map(function(t)', '手持ちはまだありません',
   'vc==null', '<th scope="col">出し方',
   '<th scope="col">条件', 'esc(row[0])', // the conditions that select the sheet
@@ -201,6 +204,8 @@ function fixture(variant) {
       caution:far?0:14000, limits:plan.limits, plans:[plan], singleSource:evidence,
       risks:['サイト判定は見送り','条件から外れかけ（境目）']}]},
     aiPicks:{picks:[{...row, plan:'value', group:'up', groupLabel:'値上がり後', rate:0.6}]},
+    newPackWatch:[{id, name, psa10:20000, sold:'2026-12-20', offer:null, shops:3, buyback:20000, change:0, graded:[900,1000,'2026-12-20'],
+      plans:[{plan:'value',label:'バリュー',line:10000,profit:5000,annual:150,miss:-6000,buy:false}]}],
     bottomWatch:{cards:[{...row, cap:stock?null:11000, buy:null, referenceBuy:12000, count:4, plan:'バリュー'}]},
     ceilingWatch:{cards:[{id, name, psa10:12300, risePct:22}]},
   };
@@ -253,7 +258,7 @@ for (const variant of ['near','stock','near-no-limit','far','far-no-limit','one-
   }
   // An AI pick needs its row on the sheet.
   assert.deepEqual(seen.sort(), [...(variant === 'left' ? [] : ['ai-picks']),'bottom-watch','ceiling-watch','candidates','challenge','challenge-gained','challenge-lost','gained','headline-lost',
-    variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','recent',
+    variant === 'stock' ? 'headline-returned' : 'headline-gained','holdings','lost','new-pack','recent',
     ...(variant === 'stock' ? [] : ['headline-holdings']),
     variant === 'left' ? 'store-left' : variant.startsWith('far') ? 'store-far' : 'store-near'].sort(), variant + ' row coverage');
 }
@@ -289,7 +294,7 @@ for (const variant of ['near', 'far']) {
     for (const [, list, card, body] of render(d, 10000).matchAll(/<li\b[^>]*data-card-list="([^"]+)" data-card-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
       const caution = label === '増加' || label === '増えすぎ';
       const good = ['ゆるやか','横ばい'].includes(label);
-      const own = ['challenge','gained','store-' + variant].includes(list) || card === regular.id;
+      const own = ['challenge','gained','new-pack','store-' + variant].includes(list) || card === regular.id;
       const expected = (caution && parity.lists[list].includes('supplyPressure')) || (good && own);
       const chips = [...body.matchAll(/<span class="chip ([^"]+)"[^>]* title="([^"]*)">(✓ )?PSA10の枚数 (?:増え方(?=ゆるやか))?(増えすぎ|増加|ゆるやか|横ばい)<\/span>/g)];
       assert.equal(chips.length, Number(expected), [list, level, rate, increase, trades30, surge, label].join('/'));
@@ -302,7 +307,7 @@ for (const variant of ['near', 'far']) {
       }
       if (own) covered.add(list);
     }
-    assert.deepEqual([...covered].sort(), ['candidates','challenge','gained','store-' + variant]);
+    assert.deepEqual([...covered].sort(), ['candidates','challenge','gained','new-pack','store-' + variant]);
   }
 }
 for (const [list, warnings] of Object.entries(parity.lists)) {

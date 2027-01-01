@@ -120,6 +120,7 @@ async function verifyDropGuardRequestOrdering() {
  const assetVersions=[
   ['20270101-link-identity',['decision-model.js']],
   ['20270101-psa10-stand-in',['app.js']],
+  ['20270101-new-pack',['app.js']],
   ['20261231-fair-price',['floor-learning-model.js']],
   ['20261223-settings-pass',['exploration-metrics.js','psa10-listing-counts.js']],
   ['20261222-psa-plan-source',['psa-plan-model.js','challenge-tier-model.js','return-horizon-model.js']],
