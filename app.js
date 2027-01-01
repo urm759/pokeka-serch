@@ -2009,11 +2009,22 @@ function recentPsa10StandIn(card) {
   const [price, date] = state.psa10StandIn?.[card.id] || [], age = (Date.now() - Date.parse(date)) / 86400000;
   return price > 0 && age <= PSA10_STAND_IN_DAYS + 1 ? { price, date } : null;
 }
+// What buying at the reference line brings in, from the same exit and cost model (owner: a buying price is always shown with both figures).
+function referenceEconomics(card, line) {
+  const clean = card.buyLimits?.clean, shop = clean?.buybackExit?.usable ? clean.buybackExit.scenarios.current : null;
+  if (!(line > 0) || !clean?.assumptions) return null;
+  const { fee, saleFeeRate, saleExtraCost, lockDays } = state;
+  const market = decisionModel.expectedEconomics({ assumptions: clean.assumptions, forecastPrice: card.psa10, purchasePrice: line,
+    fee, saleFeeRate, saleExtraCost, riskBufferPct: 0, lockDays });
+  const { profit, annual } = explorationMetrics.efficiency({ expectedSale: Math.min(market.expectedSale, shop?.expectedSale ?? Infinity) },
+    line, fee, saleExtraCost + (shop?.travelCost || 0), lockDays, state.efficiencySaleDays, state.efficiencyPayoutDays);
+  return Number.isFinite(annual) ? { profit, annual, hitRate: clean.assumptions.hitRate, miss: market.lowerGradeNet - fee - line } : null;
+}
 function buybackReference(card) {
   if (card.psa10 > 0 || card.identityReviewRequired) return null;
-  const quote = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
+  const quotes = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
     && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackCardMatched(card, row)
-    && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price)[0];
+    && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price), quote = quotes[0];
   const sold = recentPsa10StandIn(card), prices = [Number(quote?.price), sold?.price].filter(price => price > 0);
   const raw = prices.length && state.cards.find(row => row.id === card.id);
   if (!raw) return null;
@@ -2022,19 +2033,20 @@ function buybackReference(card) {
   efficiencyRenderPass = null;
   try {
     const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
-      if (price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
+      if (price > plan.declaredValueMax) return { id: plan.id, label: plan.name, overDeclared: plan.declaredValueMax };
       Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan, psaPlan).total, lockDays: psaPlanLockDays(plan) });
-      const line = threeLineLimits(calc({ ...raw, snkPsa10Price: price })).stress;
-      return { label: plan.name, line: Number.isFinite(line) ? line : null };
+      const trial = calc({ ...raw, snkPsa10Price: price }), line = threeLineLimits(trial).stress;
+      return { id: plan.id, label: plan.name, line: Number.isFinite(line) ? line : null, ...referenceEconomics(trial, line) };
     });
-    return { price, ...(quote && { quote: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, "") }), ...(sold && { sold }), plans };
+    return { price, quotes: quotes.map(row => ({ shopId: row.shopId, price: Number(row.price) })), ...(quote && { quote: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, "") }), ...(sold && { sold }), plans };
   } finally { Object.assign(state, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode }); efficiencyRenderPass = pass; }
 }
 function buybackReferenceNote(card) {
   const reference = buybackReference(card);
   if (!reference || !reference.plans.some(plan => plan.line != null)) return "";
   const text = reference.plans.filter(plan => plan.overDeclared || plan.line != null).map(plan => `${plan.label} ${plan.overDeclared
-    ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}` : "赤字にならない買値なし"}`).join("／");
+    ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}${Number.isFinite(plan.annual)
+      ? `（期待利益 ${fmt.format(Math.round(plan.profit / 100) * 100)}円・資金効率 年${Math.round(plan.annual)}%）` : ""}` : "赤字にならない買値なし"}`).join("／");
   const { quote, shop, sold } = reference, from = [sold && `フリマの売値 ¥${fmt.format(sold.price)}（ポケチャ・${Number(sold.date.slice(5, 7))}/${Number(sold.date.slice(8))}）`,
     quote && `買取店の値段 ¥${fmt.format(quote)}（${shop}）`].filter(Boolean);
   return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`${from.join("と")}${from.length > 1 ? "の低いほう" : ""}をPSA10の値段として計算。候補には入れていない。出たばかりのカードは値下がりが速く、鑑定から戻る頃には下がっていることがある`)}</p>`;

@@ -24,7 +24,8 @@ function run(rows, { card = {}, withdrawn = [], broken = false, line, sold } = {
 
 test('the highest fresh quote is tried with both plans and the digest exit settings', () => {
   const { result, note, seen } = run([quote('福', 47000), quote('ア', 48600)]);
-  assert.deepEqual(result, { price: 48600, quote: 48600, shop: 'ア', plans: [{ label: 'プライオリティ', line: 12300 }, { label: 'バリュー', line: 19300 }] });
+  assert.deepEqual(result, { price: 48600, quotes: [{ shopId: 'ア', price: 48600 }, { shopId: '福', price: 47000 }], quote: 48600, shop: 'ア',
+    plans: [{ id: 'priority', label: 'プライオリティ', line: 12300 }, { id: 'value', label: 'バリュー', line: 19300 }] });
   assert.match(note, /参考のライン：プライオリティ ¥12,300／バリュー ¥19,300</);
   assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは値下がりが速く、/);
   assert.deepEqual(seen.slice(0, 2).map(x => [x.price, x.snkPsa10Price, x.state.psaPlan, x.state.lockDays, x.state.exitPolicy, x.state.buybackDeductionRate, x.state.buybackStoreMode]),
@@ -61,6 +62,20 @@ test('a plan over its declared value, a zero line and a missing line are told ap
 });
 
 test('settings come back even when the trial fails', () => { assert.throws(() => run([quote('福', 47000)], { broken: true }), /broken/); });
+
+test('the line comes with what buying at it brings in: the lower of the two exits, and the loss at PSA9', () => {
+  const code = app.slice(app.indexOf('function referenceEconomics('), app.indexOf('function buybackReference('));
+  const state = { fee: 5000, saleFeeRate: 10, saleExtraCost: 450, lockDays: 112, efficiencySaleDays: 7, efficiencyPayoutDays: 3 };
+  const run = new Function('state', 'decisionModel', 'explorationMetrics', code + ';return referenceEconomics;')(state, require('../decision-model'), require('../exploration-metrics'));
+  const card = shop => ({ psa10: 50000, buyLimits: { clean: { assumptions: { hitRate: .8, lowerGradePrice: 20000 }, ...(shop && { buybackExit: { usable: true, scenarios: { current: { expectedSale: shop, travelCost: 0 } } } }) } } });
+  const flea = .8 * (50000 * .9 - 450) + .2 * (20000 * .9 - 450), alone = run(card(), 20000);
+  assert.ok(Math.abs(alone.profit - (flea - 25000)) < 1 && alone.hitRate === .8 && alone.miss === 20000 * .9 - 450 - 25000);
+  assert.ok(Math.abs(alone.annual - alone.profit / 25450 * 36500 / 122) < .1);
+  assert.equal(run(card(30000), 20000).profit, 5000);
+  assert.equal(run(card(90000), 20000).profit, alone.profit);
+  assert.equal(run(card(), 0), null);
+  assert.match(app, /期待利益 \$\{fmt\.format\(Math\.round\(plan\.profit \/ 100\) \* 100\)\}円・資金効率 年/);
+});
 
 test('display only: the trial is used by the card face alone', () => {
   assert.equal(app.split('buybackReference(').length - 1, 2, 'its own definition and the note');
