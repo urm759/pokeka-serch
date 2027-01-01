@@ -26,7 +26,7 @@ test('the highest fresh quote is tried with both plans and the digest exit setti
   const { result, note, seen } = run([quote('福', 47000), quote('ア', 48600)]);
   assert.deepEqual(result, { price: 48600, shop: 'ア', plans: [{ label: 'プライオリティ', line: 12300 }, { label: 'バリュー', line: 19300 }] });
   assert.match(note, /参考のライン：プライオリティ ¥12,300／バリュー ¥19,300</);
-  assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない/);
+  assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは買取の値下がりが速く、/);
   assert.deepEqual(seen.slice(0, 2).map(x => [x.price, x.snkPsa10Price, x.state.psaPlan, x.state.lockDays, x.state.exitPolicy, x.state.buybackDeductionRate, x.state.buybackStoreMode]),
     [[1000, 48600, 'priority', 70, 'both', 5, 'all'], [1000, 48600, 'value', 112, 'both', 5, 'all']]);
 });
