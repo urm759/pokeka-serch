@@ -323,7 +323,7 @@ const state = {
   psa10PeriodSummary: null,
   verifiedListingReferences: null,
   verifiedListingStatus: "unrequested",
-  buybackObservationSummary: null,
+  buybackObservationSummary: null, psa10StandIn: null,
   includePeriodReference: true,
   minStressExpectedRoiFilter: 0,
   minStressExpectedProfitFilter: 0,
@@ -1998,28 +1998,36 @@ function profitAlternative(card, stress, reason, sheet = null) {
 
 // Owner 12-28: みんトレ has no PSA10 price yet for new sets, but a buyback shop may already quote the card. Try the usual
 // calculation with the highest fresh quote as the PSA10 price (フリマ fee and the usual fall still taken off, so it is on the
-// strict side) and show the line as a reference. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
+// strict side) and show the line as a reference. Owner 2027-01-01: a recent flea-market sale recorded from ポケチャ is used as
+// well, and the lower of the two counts. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
 // filters, verdicts and the digest are unchanged.
 // The exit settings are the digest's, not the page's own defaults, so the line does not come out higher than there.
 const BUYBACK_REFERENCE_PLANS = ["priority", "value"];
 const BUYBACK_REFERENCE_EXIT = { exitPolicy: "both", buybackDeductionRate: 5, buybackStoreMode: "all" };
+const PSA10_STAND_IN_DAYS = 14;
+function recentPsa10StandIn(card) {
+  const [price, date] = state.psa10StandIn?.[card.id] || [], age = (Date.now() - Date.parse(date)) / 86400000;
+  return price > 0 && age <= PSA10_STAND_IN_DAYS + 1 ? { price, date } : null;
+}
 function buybackReference(card) {
   if (card.psa10 > 0 || card.identityReviewRequired) return null;
   const quote = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
     && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackCardMatched(card, row)
     && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price)[0];
-  const raw = quote && state.cards.find(row => row.id === card.id);
+  const sold = recentPsa10StandIn(card), prices = [Number(quote?.price), sold?.price].filter(price => price > 0);
+  const raw = prices.length && state.cards.find(row => row.id === card.id);
   if (!raw) return null;
+  const price = Math.min(...prices);
   const pass = efficiencyRenderPass, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode } = state;
   efficiencyRenderPass = null;
   try {
     const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
-      if (quote.price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
+      if (price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
       Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan, psaPlan).total, lockDays: psaPlanLockDays(plan) });
-      const line = threeLineLimits(calc({ ...raw, snkPsa10Price: Number(quote.price) })).stress;
+      const line = threeLineLimits(calc({ ...raw, snkPsa10Price: price })).stress;
       return { label: plan.name, line: Number.isFinite(line) ? line : null };
     });
-    return { price: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, ""), plans };
+    return { price, ...(quote && { quote: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, "") }), ...(sold && { sold }), plans };
   } finally { Object.assign(state, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode }); efficiencyRenderPass = pass; }
 }
 function buybackReferenceNote(card) {
@@ -2027,7 +2035,9 @@ function buybackReferenceNote(card) {
   if (!reference || !reference.plans.some(plan => plan.line != null)) return "";
   const text = reference.plans.filter(plan => plan.overDeclared || plan.line != null).map(plan => `${plan.label} ${plan.overDeclared
     ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}` : "赤字にならない買値なし"}`).join("／");
-  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`買取店の値段 ¥${fmt.format(reference.price)}（${reference.shop}）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは買取の値下がりが速く、鑑定から戻る頃には下がっていることがある`)}</p>`;
+  const { quote, shop, sold } = reference, from = [sold && `フリマの売値 ¥${fmt.format(sold.price)}（ポケチャ・${Number(sold.date.slice(5, 7))}/${Number(sold.date.slice(8))}）`,
+    quote && `買取店の値段 ¥${fmt.format(quote)}（${shop}）`].filter(Boolean);
+  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`${from.join("と")}${from.length > 1 ? "の低いほう" : ""}をPSA10の値段として計算。候補には入れていない。出たばかりのカードは値下がりが速く、鑑定から戻る頃には下がっていることがある`)}</p>`;
 }
 
 function lineAnnualText(annual) {
@@ -4507,7 +4517,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
-  const optionalMagiReference = !affectsCalculation && ["data/magi-psa10-reference.json", "data/shinsoku-psa9-reference.json"].includes(original);
+  const optionalMagiReference = !affectsCalculation && ["data/magi-psa10-reference.json", "data/shinsoku-psa9-reference.json", "data/psa10-stand-in.json"].includes(original);
   const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
@@ -10298,7 +10308,8 @@ async function init() {
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
     const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
-    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
+    const readPsa10StandIn = () => fetchJsonMaybe("./data/psa10-stand-in.json", { affectsCalculation: false });
+    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef, readPsa10StandIn);
     // The names come first, beside the other files: quick-look.js already shows them, so nothing waits for this. The cards
     // found by name need their own files as well, each read once, because loadCatalogChunk then finds them already fetched.
     if (siteLookupMode && window.QuickLook) startupReads.unshift(async () => {
@@ -10321,6 +10332,7 @@ async function init() {
     state.psa10PeriodSummary = await fetchJsonMaybe("./data/psa10-period-summary.json");
     state.buybackPostingCoverage = await fetchJsonMaybe('./data/buyback-posting-coverage.json');
     state.buybackObservationSummary = await fetchJsonMaybe('./data/buyback-observation-summary.json');
+    state.psa10StandIn = (await readPsa10StandIn())?.cards || null;
     const averageCoverage = document.getElementById('psa10AverageCoverage');
     if (averageCoverage) {
       const coverage = state.psa10PeriodSummary?.coverage;

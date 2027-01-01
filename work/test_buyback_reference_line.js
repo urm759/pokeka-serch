@@ -6,10 +6,10 @@ const code = app.slice(app.indexOf('const BUYBACK_REFERENCE_PLANS'), app.indexOf
 const plans = [{ id: 'priority', name: 'プライオリティ', declaredValueMax: 250000, total: 12000, lock: 70 }, { id: 'value', name: 'バリュー', declaredValueMax: 80000, total: 5000, lock: 112 }];
 const quote = (shopId, price, extra = {}) => ({ shopId, shopName: shopId + '（郵送窓口）', price, ...extra });
 
-function run(rows, { card = {}, withdrawn = [], broken = false, line } = {}) {
+function run(rows, { card = {}, withdrawn = [], broken = false, line, sold } = {}) {
   const raw = { id: 'a', price: 1000, snkPsa10Price: null }, seen = [];
   const state = { cards: [raw], buybackShops: Object.fromEntries(withdrawn.map(id => [id, { withdrawn: true }])), psaPlan: 'bulk', fee: 1, lockDays: 2,
-    exitPolicy: 'buyback', buybackDeductionRate: 3, buybackStoreMode: 'selected' };
+    exitPolicy: 'buyback', buybackDeductionRate: 3, buybackStoreMode: 'selected', psa10StandIn: sold ? { a: sold } : null };
   const before = JSON.stringify(state);
   const calc = given => { if (broken) throw Error('broken'); seen.push({ ...given, state: { ...state } }); return given; };
   const threeLineLimits = given => ({ stress: line ? line(given, state) : given.snkPsa10Price / 2 - state.fee });
@@ -24,9 +24,9 @@ function run(rows, { card = {}, withdrawn = [], broken = false, line } = {}) {
 
 test('the highest fresh quote is tried with both plans and the digest exit settings', () => {
   const { result, note, seen } = run([quote('福', 47000), quote('ア', 48600)]);
-  assert.deepEqual(result, { price: 48600, shop: 'ア', plans: [{ label: 'プライオリティ', line: 12300 }, { label: 'バリュー', line: 19300 }] });
+  assert.deepEqual(result, { price: 48600, quote: 48600, shop: 'ア', plans: [{ label: 'プライオリティ', line: 12300 }, { label: 'バリュー', line: 19300 }] });
   assert.match(note, /参考のライン：プライオリティ ¥12,300／バリュー ¥19,300</);
-  assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは買取の値下がりが速く、/);
+  assert.match(note, /買取店の値段 ¥48,600（ア）をPSA10の値段として計算。候補には入れていない。出たばかりのカードは値下がりが速く、/);
   assert.deepEqual(seen.slice(0, 2).map(x => [x.price, x.snkPsa10Price, x.state.psaPlan, x.state.lockDays, x.state.exitPolicy, x.state.buybackDeductionRate, x.state.buybackStoreMode]),
     [[1000, 48600, 'priority', 70, 'both', 5, 'all'], [1000, 48600, 'value', 112, 'both', 5, 'all']]);
 });
@@ -39,6 +39,19 @@ test('a card with a PSA10 price, or without a usable quote, shows nothing', () =
     quote('違', 60000, { mismatch: true }), quote('隔', 60000, { quarantined: true }), quote('催', 60000, { campaign: true }), quote('消', 60000)];
   assert.equal(run(unusable, { withdrawn: ['消'] }).note, '');
   assert.equal(run([...unusable, quote('福', 47000)], { withdrawn: ['消'] }).result.price, 47000);
+});
+
+test('a recent flea-market sale is used as well, and the lower of the two counts', () => {
+  const day = ago => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10), today = day(0), label = Number(today.slice(5, 7)) + '/' + Number(today.slice(8));
+  const lower = run([quote('ア', 47500)], { sold: [42000, today] });
+  assert.equal(lower.result.price, 42000);
+  assert.ok(lower.note.includes('フリマの売値 ¥42,000（ポケチャ・' + label + '）と買取店の値段 ¥47,500（ア）の低いほうをPSA10の値段として計算。候補には入れていない'));
+  assert.equal(run([quote('ア', 40000)], { sold: [42000, today] }).result.price, 40000);
+  const alone = run([], { sold: [42000, day(3)] });
+  assert.deepEqual([alone.result.price, alone.result.shop, alone.result.plans[0].line], [42000, undefined, 9000]);
+  assert.match(alone.note, /<br>フリマの売値 ¥42,000（ポケチャ・[0-9/]+）をPSA10の値段として計算/);
+  assert.equal(run([], { sold: [42000, day(20)] }).note, '', 'an old sale is not used');
+  assert.equal(run([], { sold: [42000, today], card: { psa10: 50000 } }).note, '', 'a card with its own price is left alone');
 });
 
 test('a plan over its declared value, a zero line and a missing line are told apart', () => {

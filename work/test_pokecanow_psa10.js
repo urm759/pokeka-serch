@@ -56,6 +56,14 @@ assert.equal(plan.packs[0], 'm0', 'a pack never read comes first');
 assert.equal(plan.ids.length, now_.PAGE_LIMIT - 5);
 assert.deepEqual(plan.ids.slice(0, 2), ['pk-1000', 'pk-1001']);
 assert.ok(!plan.ids.includes('pk-1') && !plan.ids.includes('pk-2') && plan.rest === 398);
+// A pack みんトレ has hardly priced yet takes its turn with the rest; an old pack with a gap, or cheap cards, do not.
+const of = (n, setCode, extra = {}) => card(n, {setCode, price: 3000, language: 'ja', snkPsa10Price: null, p10tv30: null, ...extra});
+const mixed = [of(1, 'NEW'), of(2, 'NEW'), of(3, 'NEW'), of(4, 'NEW', {snkPsa10Price: 20000, p10tv30: 9}), of(5, 'NEW', {price: 300}),
+  ...[6, 7, 8].map(n => of(n, 'OLD')), ...[9, 10, 11, 12].map(n => of(n, 'OLD', {snkPsa10Price: 20000, p10tv30: 0}))];
+const turn = now_.plan(mixed, {}, {cards: Object.fromEntries(mixed.map(c => [c.id, 's' + c.id])), packs: {}, sitemapAt: '2026-12-31'}, null, '2027-01-02');
+assert.deepEqual([...turn.ids].sort(), ['pk-1', 'pk-2', 'pk-3', 'pk-4']);
+const full = now_.plan([...many, ...mixed], digest, {cards: {...slugs, ...Object.fromEntries(mixed.map(c => [c.id, 's' + c.id]))}, packs, sitemapAt: '2026-12-31'}, null, '2027-01-02');
+assert.equal(full.ids.length, now_.PAGE_LIMIT - 5, 'the daily page limit stays');
 
 (async () => {
   put('data/pokemon-cards.json', [...many, card(101)]);
