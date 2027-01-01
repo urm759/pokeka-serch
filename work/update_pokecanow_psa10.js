@@ -93,13 +93,27 @@ function parseCard(html, slug) {
   return {asOf, row: price(latest) && psa10.length ? [latest, psa10.at(-1).date, STEPS.find(step => sold >= step)] : null};
 }
 
+// A pack みんトレ has hardly priced yet: at least half of its cards worth grading have no PSA10 price there (owner 2027-01-01).
+// Its cards take their turn with the rest, inside the same daily page limit.
+const NEW_PACK_RAW = 1500, NEW_PACK_CARDS = 3;
+function newPackCards(cards) {
+  const packs = new Map();
+  for (const card of cards) if (card.setCode && card.language === 'ja' && !card.identityReviewRequired && card.price >= NEW_PACK_RAW)
+    packs.set(card.setCode, [...(packs.get(card.setCode) || []), card]);
+  return new Set([...packs.values()].flatMap(rows => {
+    const open = rows.filter(card => !price(card.snkPsa10Price));
+    return open.length >= NEW_PACK_CARDS && open.length * 2 >= rows.length ? open.map(card => card.id) : [];
+  }));
+}
+
 // --- what to read today: the sheet and the candidates every day, the rest in turn, a few pack lists for new cards ---
 function plan(cards, digest, links, record, day) {
   const wanted = new Set([...(digest?.storeSheet?.rows || []), ...(digest?.profiles || []).flatMap(p => p.candidates || [])].map(row => row.id));
   const last = id => record?.cards?.[id]?.[3] || record?.missing?.[id] || '';
-  const oldest = (a, b) => last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : a < b ? -1 : 1;
+  const fresh = newPackCards(cards);
+  const oldest = (a, b) => last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : fresh.has(b) - fresh.has(a) || (a < b ? -1 : 1);
   const daily = [...wanted].filter(id => links.cards[id]).sort(oldest);
-  const rest = cards.filter(card => links.cards[card.id] && !wanted.has(card.id) && card.snkPsa10Price >= TARGET_PSA10 && card.p10tv30 >= TARGET_TRADES)
+  const rest = cards.filter(card => links.cards[card.id] && !wanted.has(card.id) && (fresh.has(card.id) || card.snkPsa10Price >= TARGET_PSA10 && card.p10tv30 >= TARGET_TRADES))
     .map(card => card.id).sort(oldest);
   const packs = Object.entries(links.packs).sort(([a, x], [b, y]) => x < y ? -1 : x > y ? 1 : a < b ? -1 : 1).slice(0, PACKS_A_DAY).map(([pack]) => pack);
   const sitemap = !links.sitemapAt || days(links.sitemapAt, day) >= SITEMAP_DAYS;

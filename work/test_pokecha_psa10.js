@@ -40,6 +40,12 @@ const claim = async () => true, reading = body => async id => { assert.equal(id,
   assert.ok(fs.readFileSync(path.join(root, pokecha.FILE), 'utf8').split('\n').length > 1098, 'one card a line');
   assert.deepEqual(await pokecha.run({root, now: () => next, claim: async () => false, readPage: () => assert.fail('claimed elsewhere')}), {status: 'not-due'});
 
+  // Only the cards みんトレ has no PSA10 price for are passed on, each with the lower of its two latest sale days.
+  const open = [card(1, {snkPsa10Price: null}), card(2, {snkPsa10Price: null}), card(3, {snkPsa10Price: null}), card(4), card(5, {snkPsa10Price: null, identityReviewRequired: true})];
+  const sales = {'x-1': [22600, '2026-12-24', 19700, '2026-12-23'], 'x-2': [9000, '2026-12-20', 5000, '2026-11-01'], 'x-3': [9000, '2026-12-01'], 'x-4': [9000, '2026-12-24'], 'x-5': [9000, '2026-12-24']};
+  assert.deepEqual(pokecha.standIn(sales, '2026-12-24', open), {'x-1': [19700, '2026-12-23'], 'x-2': [9000, '2026-12-20']});
+  assert.deepEqual(get(pokecha.STAND_IN), {version: 1, asOf: '2026-12-24', cards: {}}, 'every fixture card has its own price');
+
   // The next day counts what moved; the days line up in one small file.
   const second = await pokecha.run({root, now: () => next, claim, readPage: reading(html(rows.map((r, i) => i ? r : {...r, latestPrice: 11000}), '2026-12-25'))});
   assert.equal(second.changed, 2, 'one new price, and x-1004 whose sale day has now come');
@@ -74,11 +80,12 @@ const claim = async () => true, reading = body => async id => { assert.equal(id,
   assert.match(alerts(day)[0].reason, /アクセスを断られた/);
   assert.deepEqual(pages('pokecha'), ['https://pokechafarm.com/']);
 
-  // Behind the scenes: no page, price, limit or candidate code reads the record.
+  // No page, price, limit or candidate code reads the record itself; the stand-in prices reach the card search alone.
   const repo = path.join(__dirname, '..'), allowed = new Set(['update_pokecha_psa10.js', 'test_pokecha_psa10.js', 'progress_watch.js']);
   const files = [...fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && !allowed.has(f)).map(f => path.join(__dirname, f)),
     ...fs.readdirSync(repo).filter(f => /\.(js|html)$/.test(f)).map(f => path.join(repo, f))];
   assert.deepEqual(files.filter(f => /pokecha[-_]psa10/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), []);
+  assert.deepEqual(files.filter(f => /data\/psa10-stand-in|psa10StandIn/.test(fs.readFileSync(f, 'utf8')) && !/^test_/.test(path.basename(f))).map(f => path.basename(f)), ['app.js']);
   fs.rmSync(root, {recursive: true, force: true});
-  console.log('PASS pokecha: one page a day, PSA10 only, refusal is final, watched, used by nothing');
+  console.log('PASS pokecha: one page a day, PSA10 only, refusal is final, watched, passed on only where みんトレ has no price');
 })().catch(error => { console.error(error); process.exit(1); });
