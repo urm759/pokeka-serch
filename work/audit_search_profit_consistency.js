@@ -38,6 +38,7 @@ function load(appSource, at, options = {}) {
     context.searchApi.psa9LossReference = vm.runInContext("typeof psa9LossReference==='function' ? psa9LossReference : null",context);
     context.searchApi.threeLineLimits = vm.runInContext("typeof threeLineLimits==='function' ? threeLineLimits : null",context);
     context.searchApi.dropGuardFairPrice = vm.runInContext("typeof dropGuardFairPrice==='function' ? dropGuardFairPrice : null",context);
+    context.searchApi.buybackReference = vm.runInContext("typeof buybackReference==='function' ? buybackReference : null",context);
     context.searchApi.dropGuardHolds = vm.runInContext("typeof dropGuardHolds==='function' ? dropGuardHolds : null",context);
     vm.runInContext("Object.assign(searchApi,{candidateMedianEvidence:typeof candidateMedianEvidence==='function'?candidateMedianEvidence:null,storeNearCapPct:typeof STORE_NEAR_CAP_PCT==='number'?STORE_NEAR_CAP_PCT:null});",context);
     vm.runInContext("Object.assign(searchApi,{candidateSoldOutBasis:typeof candidateSoldOutBasis==='function'?candidateSoldOutBasis:null,candidateConditionMargin:typeof candidateConditionMargin==='function'?candidateConditionMargin:null,candidateEntryView:typeof candidateEntryView==='function'?candidateEntryView:null});",context);

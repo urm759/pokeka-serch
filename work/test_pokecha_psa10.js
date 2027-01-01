@@ -85,7 +85,10 @@ const claim = async () => true, reading = body => async id => { assert.equal(id,
   const files = [...fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && !allowed.has(f)).map(f => path.join(__dirname, f)),
     ...fs.readdirSync(repo).filter(f => /\.(js|html)$/.test(f)).map(f => path.join(repo, f))];
   assert.deepEqual(files.filter(f => /pokecha[-_]psa10/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), []);
-  assert.deepEqual(files.filter(f => /data\/psa10-stand-in|psa10StandIn/.test(fs.readFileSync(f, 'utf8')) && !/^test_/.test(path.basename(f))).map(f => path.basename(f)), ['app.js']);
+  assert.deepEqual(files.filter(f => /data\/psa10-stand-in|psa10StandIn/.test(fs.readFileSync(f, 'utf8')) && !/^test_/.test(path.basename(f))).map(f => path.basename(f)).sort(), ['app.js', 'digest_user_profiles.js']);
+// The digest reads it for its separate new-pack section alone, after every candidate has been chosen.
+const profiles = fs.readFileSync(path.join(__dirname, 'digest_user_profiles.js'), 'utf8');
+assert.ok(profiles.indexOf('psa10StandIn') > profiles.indexOf('for (const id of remaining)'));
   fs.rmSync(root, {recursive: true, force: true});
   console.log('PASS pokecha: one page a day, PSA10 only, refusal is final, watched, passed on only where みんトレ has no price');
 })().catch(error => { console.error(error); process.exit(1); });
