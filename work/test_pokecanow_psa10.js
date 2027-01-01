@@ -138,11 +138,13 @@ assert.equal(full.ids.length, now_.PAGE_LIMIT - 5, 'the daily page limit stays')
   const values = Object.values(links.cards);
   assert.ok(values.length > 2000 && new Set(values).size === values.length && values.every(slug => /^[A-Za-z0-9_-]+$/.test(slug)));
 
-  // Behind the scenes: no page, price, limit or candidate code reads the record.
+  // Behind the scenes: no price, limit or candidate code reads the record.
   const allowed = new Set(['update_pokecanow_psa10.js', 'test_pokecanow_psa10.js', 'progress_watch.js']);
   const files = [...fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && !allowed.has(f)).map(f => path.join(__dirname, f)),
     ...fs.readdirSync(repo).filter(f => /\.(js|html)$/.test(f)).map(f => path.join(repo, f))];
-  assert.deepEqual(files.filter(f => /pokecanow[-_](?:psa10|links)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), []);
+  assert.deepEqual(files.filter(f => /pokecanow[-_](?:psa10|links)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), ['new_pack_watch.js']);
+  // The separate new-pack section shows the coarse step of sales alone (owner 2027-01-01): never the price, and it chooses no card by it.
+  assert.deepEqual([...new Set(fs.readFileSync(path.join(__dirname, 'new_pack_watch.js'), 'utf8').match(/\bsale\[\d\]/g))].sort(), ['sale[2]', 'sale[3]']);
   fs.rmSync(root, {recursive: true, force: true});
-  console.log('PASS pokecanow: 150 pages a day at most, exact links only, counts kept as steps, refusal is final, watched, used by nothing');
+  console.log('PASS pokecanow: 150 pages a day at most, exact links only, counts kept as steps, refusal is final, watched, used by no calculation');
 })().catch(error => { console.error(error); process.exit(1); });

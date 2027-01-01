@@ -113,7 +113,7 @@ test('the section is folded while waiting, open on a day a card can be bought, a
   assert.match(waiting, /ギリギリライン <strong>¥20,000<\/strong>.*期待利益 <b>¥13,859<\/b>.*資金効率 <b class="use-good">◎年159%/);
   assert.match(waiting, /今の最安 ¥22,800 店B・<span[^>]*>ラインまで あと ¥2,800/);
   assert.match(waiting, /PSA10 ¥48,000（ポケチャ 12\/31）・買取 4週で-2%（3店）・10取得率 90%・取引数は未確認/);
-  assert.match(waiting, /候補とは別のお試し。出品数とPSA9の値段は未確認なので、1種類2枚まで/);
+  assert.match(waiting, /候補とは別のお試し。出品数とPSA9の値段は未確認なので、1種類は鑑定中も入れて2枚まで/);
   const ready = html([{ ...base, sales: 5, offer: { price: 19800, store: '店', at: at(2) }, plans: [{ ...base.plans[0], buy: true }] }]);
   assert.match(ready, /<details class="formal" open><summary>新しいパックの注目 1枚・ライン以下 1枚</);
   assert.match(ready, /今の最安 ¥19,800 店・<span class="within">✓ ライン以下<\/span>/);

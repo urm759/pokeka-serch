@@ -1571,7 +1571,7 @@ summary{cursor:pointer;padding:6px 0;margin:-5px 0}
         (x.sales==null?'取引数は未確認':x.sales>0?'取引 30日で'+x.sales+'件以上':'取引 30日でなし')+'</div></div></li>';
     }).join('');
     return '<section id="new-pack" class="store-sheet"><details class="formal"'+(ready?' open':'')+'><summary>新しいパックの注目 '+cards.length+'枚・'+(ready?'ライン以下 '+ready+'枚':'値段待ち')+'</summary>'+
-      '<p class="reason">候補とは別のお試し。出品数とPSA9の値段は未確認なので、1種類2枚まで</p><ul>'+items+'</ul></details>'+backToToc()+'</section>';
+      '<p class="reason">候補とは別のお試し。出品数とPSA9の値段は未確認なので、1種類は鑑定中も入れて2枚まで</p><ul>'+items+'</ul></details>'+backToToc()+'</section>';
   }
   // Weekly capacity (4-J AG): reference only. Funds are typed here and stored in localStorage.
   // Weekly cards = funds / weeks the money is tied up / cost per card, so the cards out at once never need more than the funds.
