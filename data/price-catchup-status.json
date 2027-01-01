@@ -1,42 +1,42 @@
 {
-  "startedAt": "2026-12-31T22:24:03.880Z",
-  "runId": "53047900309",
+  "startedAt": "2027-01-01T01:54:04.885Z",
+  "runId": "53072020704",
   "event": "workflow_dispatch",
   "route": "通常価格更新",
   "status": "acquired-saved",
   "allowed": true,
-  "ageMs": 8076059,
+  "ageMs": 12571857,
   "minimumIntervalMs": 7200000,
   "reason": "定期の空白・既存の期限順キューで補完",
   "llmCalls": 0,
   "codexCalls": 0,
   "sourceFailures": [],
   "acquisitionStatus": "process-success",
-  "endedAt": "2026-12-31T22:37:41.915Z",
-  "durationMs": 818035,
+  "endedAt": "2027-01-01T02:10:10.010Z",
+  "durationMs": 965125,
   "outcomes": {
-    "baselineAt": "2026-12-31T22:24:03.880Z",
+    "baselineAt": "2027-01-01T01:54:04.885Z",
     "commonCards": 13541,
-    "addedCards": 0,
+    "addedCards": 5,
     "removedCards": 0,
-    "newlyAnalyzable": 0,
-    "lostAnalyzable": 0,
-    "filledCards": 1,
-    "filledItems": 1,
+    "newlyAnalyzable": 8,
+    "lostAnalyzable": 2,
+    "filledCards": 49,
+    "filledItems": 56,
     "sources": {
       "cardrush": {
-        "newLinked": 72,
-        "validAdded": 72,
-        "validLost": 199,
-        "usableNet": -127,
-        "freshnessRecovered": 0
-      },
-      "hareruya2": {
         "newLinked": 0,
         "validAdded": 0,
         "validLost": 0,
         "usableNet": 0,
-        "freshnessRecovered": 25
+        "freshnessRecovered": 0
+      },
+      "hareruya2": {
+        "newLinked": 1,
+        "validAdded": 1,
+        "validLost": 0,
+        "usableNet": 1,
+        "freshnessRecovered": 42
       },
       "yuyutei": {
         "newLinked": 0,
@@ -46,11 +46,11 @@
         "freshnessRecovered": 0
       },
       "torecacamp": {
-        "newLinked": 1,
-        "validAdded": 1,
+        "newLinked": 0,
+        "validAdded": 0,
         "validLost": 0,
-        "usableNet": 1,
-        "freshnessRecovered": 25
+        "usableNet": 0,
+        "freshnessRecovered": 35
       },
       "psaOfficial": {
         "newLinked": 0,
@@ -66,6 +66,10 @@
         "usableNet": 0,
         "freshnessRecovered": 0
       }
+    },
+    "referenceEvidenceRecovered": {
+      "buybackExitEvidence": 649,
+      "psa9Evidence": 9
     }
   },
   "publicationStatus": "保存済み・公開照合待ち"
