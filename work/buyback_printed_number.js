@@ -1,9 +1,9 @@
 // Owner-approved 2026-11-23: a product printed with another card number is never that card's
 // current buyback quote, even through a saved link. Shops retitle or reuse product IDs.
 function numbers(text) {
-  const result=[...text.matchAll(/(?<![\d/])(\d{1,3})\s*\/\s*(\d{1,3}|(?:XY|SM|SV|BW|S)-P)(?![\dA-Z/-])/ig)]
+  const result=[...text.matchAll(/(?<![\d/])(\d{1,3})\s*\/\s*(\d{1,3}|(?:XY|SM|SV|BW|S|M)-P)(?![\dA-Z/-])/ig)]
     .map(m=>`${Number(m[1])}/${/^\d+$/.test(m[2])?Number(m[2]):m[2].toUpperCase()}`);
-  for(const m of text.matchAll(/(?:^|\[)\s*((?:XY|SM|SV|BW|S)-P)\s+(\d{1,3})(?=\s*\]|$)/ig))result.push(`${Number(m[2])}/${m[1].toUpperCase()}`);
+  for(const m of text.matchAll(/(?:^|\[)\s*((?:XY|SM|SV|BW|S|M)-P)\s+(\d{1,3})(?=\s*\]|$)/ig))result.push(`${Number(m[2])}/${m[1].toUpperCase()}`);
   return result;
 }
 

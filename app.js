@@ -323,7 +323,7 @@ const state = {
   psa10PeriodSummary: null,
   verifiedListingReferences: null,
   verifiedListingStatus: "unrequested",
-  buybackObservationSummary: null,
+  buybackObservationSummary: null, psa10StandIn: null,
   includePeriodReference: true,
   minStressExpectedRoiFilter: 0,
   minStressExpectedProfitFilter: 0,
@@ -1998,36 +1998,58 @@ function profitAlternative(card, stress, reason, sheet = null) {
 
 // Owner 12-28: みんトレ has no PSA10 price yet for new sets, but a buyback shop may already quote the card. Try the usual
 // calculation with the highest fresh quote as the PSA10 price (フリマ fee and the usual fall still taken off, so it is on the
-// strict side) and show the line as a reference. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
+// strict side) and show the line as a reference. Owner 2027-01-01: a recent flea-market sale recorded from ポケチャ is used as
+// well, and the lower of the two counts. Display only: the card itself keeps no PSA10 price, so candidates, sorting,
 // filters, verdicts and the digest are unchanged.
 // The exit settings are the digest's, not the page's own defaults, so the line does not come out higher than there.
 const BUYBACK_REFERENCE_PLANS = ["priority", "value"];
 const BUYBACK_REFERENCE_EXIT = { exitPolicy: "both", buybackDeductionRate: 5, buybackStoreMode: "all" };
+const PSA10_STAND_IN_DAYS = 14;
+function recentPsa10StandIn(card) {
+  const [price, date] = state.psa10StandIn?.[card.id] || [], age = (Date.now() - Date.parse(date)) / 86400000;
+  return price > 0 && age <= PSA10_STAND_IN_DAYS + 1 ? { price, date } : null;
+}
+// What buying at the reference line brings in, from the same exit and cost model (owner: a buying price is always shown with both figures).
+function referenceEconomics(card, line) {
+  const clean = card.buyLimits?.clean, shop = clean?.buybackExit?.usable ? clean.buybackExit.scenarios.current : null;
+  if (!(line > 0) || !clean?.assumptions) return null;
+  const { fee, saleFeeRate, saleExtraCost, lockDays } = state;
+  const market = decisionModel.expectedEconomics({ assumptions: clean.assumptions, forecastPrice: card.psa10, purchasePrice: line,
+    fee, saleFeeRate, saleExtraCost, riskBufferPct: 0, lockDays });
+  const { profit, annual } = explorationMetrics.efficiency({ expectedSale: Math.min(market.expectedSale, shop?.expectedSale ?? Infinity) },
+    line, fee, saleExtraCost + (shop?.travelCost || 0), lockDays, state.efficiencySaleDays, state.efficiencyPayoutDays);
+  return Number.isFinite(annual) ? { profit, annual, hitRate: clean.assumptions.hitRate, miss: market.lowerGradeNet - fee - line } : null;
+}
 function buybackReference(card) {
   if (card.psa10 > 0 || card.identityReviewRequired) return null;
-  const quote = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
+  const quotes = (card.buybackAnalysis?.referenceRows || []).filter(row => Number(row.price) > 0 && row.listingActive !== false && !row.stale
     && !row.quarantined && !row.campaign && !row.temporaryCampaign && buybackCardMatched(card, row)
-    && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price)[0];
-  const raw = quote && state.cards.find(row => row.id === card.id);
+    && !marketModel.buybackListingWithdrawn(state.buybackShops[row.shopId])).sort((a, b) => b.price - a.price), quote = quotes[0];
+  const sold = recentPsa10StandIn(card), prices = [Number(quote?.price), sold?.price].filter(price => price > 0);
+  const raw = prices.length && state.cards.find(row => row.id === card.id);
   if (!raw) return null;
+  const price = Math.min(...prices);
   const pass = efficiencyRenderPass, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode } = state;
   efficiencyRenderPass = null;
   try {
     const plans = BUYBACK_REFERENCE_PLANS.map(id => availablePsaPlans().find(plan => plan.id === id)).filter(Boolean).map(plan => {
-      if (quote.price > plan.declaredValueMax) return { label: plan.name, overDeclared: plan.declaredValueMax };
+      if (price > plan.declaredValueMax) return { id: plan.id, label: plan.name, overDeclared: plan.declaredValueMax };
       Object.assign(state, BUYBACK_REFERENCE_EXIT, { psaPlan: plan.id, fee: psaPlanCosts(plan, psaPlan).total, lockDays: psaPlanLockDays(plan) });
-      const line = threeLineLimits(calc({ ...raw, snkPsa10Price: Number(quote.price) })).stress;
-      return { label: plan.name, line: Number.isFinite(line) ? line : null };
+      const trial = calc({ ...raw, snkPsa10Price: price }), line = threeLineLimits(trial).stress;
+      return { id: plan.id, label: plan.name, line: Number.isFinite(line) ? line : null, ...referenceEconomics(trial, line) };
     });
-    return { price: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, ""), plans };
+    return { price, quotes: quotes.map(row => ({ shopId: row.shopId, price: Number(row.price) })), ...(quote && { quote: Number(quote.price), shop: String(quote.shopName || quote.shopId).replace(/（.*$/, "") }), ...(sold && { sold }), plans };
   } finally { Object.assign(state, { psaPlan, fee, lockDays, exitPolicy, buybackDeductionRate, buybackStoreMode }); efficiencyRenderPass = pass; }
 }
 function buybackReferenceNote(card) {
   const reference = buybackReference(card);
   if (!reference || !reference.plans.some(plan => plan.line != null)) return "";
   const text = reference.plans.filter(plan => plan.overDeclared || plan.line != null).map(plan => `${plan.label} ${plan.overDeclared
-    ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}` : "赤字にならない買値なし"}`).join("／");
-  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`買取店の値段 ¥${fmt.format(reference.price)}（${reference.shop}）をPSA10の値段として計算。候補には入れていない`)}</p>`;
+    ? `対象外（PSA10が${fmt.format(plan.overDeclared / 10000)}万円超）` : plan.line > 0 ? `¥${fmt.format(plan.line)}${Number.isFinite(plan.annual)
+      ? `（期待利益 ${fmt.format(Math.round(plan.profit / 100) * 100)}円・資金効率 年${Math.round(plan.annual)}%）` : ""}` : "赤字にならない買値なし"}`).join("／");
+  const { quote, shop, sold } = reference, from = [sold && `フリマの売値 ¥${fmt.format(sold.price)}（ポケチャ・${Number(sold.date.slice(5, 7))}/${Number(sold.date.slice(8))}）`,
+    quote && `買取店の値段 ¥${fmt.format(quote)}（${shop}）`].filter(Boolean);
+  return `<p class="comparison-basis"><b>参考のライン：${escapeHtml(text)}</b><br>${escapeHtml(`${from.join("と")}${from.length > 1 ? "の低いほう" : ""}をPSA10の値段として計算。候補には入れていない。出たばかりのカードは値下がりが速く、鑑定から戻る頃には下がっていることがある`)}</p>`;
 }
 
 function lineAnnualText(annual) {
@@ -3148,12 +3170,19 @@ function buildOverallAssessment(card, official, stock) {
   return { score, grade, label, exitLiquidity, economics: 0, marketStability, supplyRisk: Math.round(supplyRisk), futurePrice, completeEvidence, aEligible, strengths: strengths.slice(0, 3), cautions: cautions.slice(0, 3) };
 }
 
+// A sales row the identity check already rejected (another product under the same number).
+// Its price is invalid in calc() and storeOffers(), so only that row is lost, not the card.
+function isolatedShopRow(row) {
+  return row?.identityVerified === false && decisionModel.isSuspectedCardMismatch(row);
+}
+
 function hasCardMismatchSignal(card) {
   // A rejected shop record stays visible as a warning, but must not invalidate
   // unrelated, verified exits. Quarantined rows are excluded from both the
   // trusted buyback aggregation and buybackMetrics before this decision.
   const unquarantinedBuybacks = Object.values(card.buyback?.shops || {}).filter(shop => shop?.quarantined !== true);
-  return [card, card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock, card.torecacampStock, card.buyback, ...unquarantinedBuybacks]
+  const salesRows = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock, card.torecacampStock].filter(row => !isolatedShopRow(row));
+  return [card, ...salesRows, card.buyback, ...unquarantinedBuybacks]
     .filter(Boolean)
     .some((source) => decisionModel.isSuspectedCardMismatch(source));
 }
@@ -3285,7 +3314,7 @@ function buildSupplyPipeline(card) {
   const gemrate = !fresh && gemrateEntry?.expiresAt > Date.now() ? gemrateEntry : null;
   const official = fresh || gemrate;
   const demandLabel = card.buybackAnalysis?.absoluteStrongEligible ? "強い" : card.buybackAnalysis?.label;
-  const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock]
+  const shopStockValues = [card.cardrushStock, card.hareruya2Stock, card.yuyuteiStock].filter((entry) => !isolatedShopRow(entry))
     .map((entry) => Number(entry?.stock))
     .filter(Number.isFinite);
   const previousListings30 = Number(card.snkrListing?.current) - Number(card.snkrListing?.change30);
@@ -3760,7 +3789,7 @@ function finalizeCardDecision(card) {
 }
 
 function combineShopStock(...sources) {
-  const available = sources.filter(Boolean);
+  const available = sources.filter((source) => source && !isolatedShopRow(source));
   if (!available.length) return null;
   const sum = (key) => {
     const values = available.map((source) => Number(source[key])).filter(Number.isFinite);
@@ -4500,7 +4529,7 @@ function hasMaterialLimitSignalChange(previous, current) {
 async function fetchJsonMaybe(url, { detail = false, affectsCalculation = true, catalogChunk = false } = {}) {
   const original = String(url).replace(/^\.\//, "");
   const optionalTradeAudit = !affectsCalculation && original === "data/domestic-trade-source-audit.json";
-  const optionalMagiReference = !affectsCalculation && ["data/magi-psa10-reference.json", "data/shinsoku-psa9-reference.json"].includes(original);
+  const optionalMagiReference = !affectsCalculation && ["data/magi-psa10-reference.json", "data/shinsoku-psa9-reference.json", "data/psa10-stand-in.json"].includes(original);
   const recoverySearchConfig = original === "data/drop-guard-recovery-recent.json";
   const optionalSearchConfig = !affectsCalculation && (recoverySearchConfig
     || ["data/challenge-tier-config.json", "data/drop-guard-thresholds.json"].includes(original));
@@ -8312,7 +8341,9 @@ function initializeLook() {
   const theme = document.getElementById("lookTheme");
   if (!theme) return;
   document.addEventListener("error", event => {
-    if (event.target.matches?.("[data-look-image]")) event.target.hidden = true;
+    const photo = event.target.closest?.("[data-look-zoom]");
+    if (photo) photo.remove();
+    else if (event.target.matches?.("[data-look-image]")) event.target.hidden = true;
   }, true);
   const applyTheme = value => {
     document.body.dataset.lookTheme = value;
@@ -8337,6 +8368,8 @@ function initializeLook() {
     lookPreference("view", button.dataset.lookView);
   });
   els.grid.addEventListener("click", event => {
+    const photo = event.target.closest("[data-look-zoom]");
+    if (photo) { openCardPhoto(photo.querySelector("img")); return; }
     const more = event.target.closest("[data-card-warning-more]");
     if (more) {
       applyView("list");
@@ -8354,6 +8387,28 @@ function initializeLook() {
     (details?.querySelector("summary") || row.querySelector(".thumb"))?.focus({preventScroll: true});
   });
   return applySavedView;
+}
+
+// The same enlarged picture as the 早見表: a tap anywhere or Esc closes it, and the browser returns the focus.
+function openCardPhoto(image) {
+  let zoom = document.getElementById("lookZoom");
+  if (!zoom) {
+    zoom = document.createElement("dialog");
+    zoom.id = "lookZoom";
+    zoom.append(document.createElement("img"));
+    zoom.addEventListener("click", () => zoom.close());
+    document.body.append(zoom);
+  }
+  zoom.firstChild.src = image.currentSrc || image.src;
+  zoom.firstChild.alt = image.closest("[data-look-zoom]").dataset.lookZoom;
+  zoom.setAttribute("aria-label", "カードの画像。押すと閉じます");
+  zoom.showModal();
+}
+
+// Only the site's own picture host, as in the 早見表; a card without one keeps the plain heading.
+function lookupPhoto(card, title) {
+  if (!/^https:\/\/[a-z0-9.-]+\.r2\.dev\//i.test(card.img || "")) return "";
+  return `<button type="button" class="look-photo" data-look-zoom="${escapeHtml(title)}" aria-label="${escapeHtml(title)}の画像を大きくする"><img src="${escapeHtml(card.img)}" alt="" width="60" height="84" loading="lazy" decoding="async" /></button>`;
 }
 
 function openCardWarningEvidence(row) {
@@ -9830,11 +9885,11 @@ function renderContent() {
     const overseasPrices = !detailsOpen ? "" : ["raw", "psa10"].map(grade => `<small class="overseas-glance" data-overseas-glance="${escapeHtml(card.id)}" data-overseas-grade="${grade}">${overseasPriceGlance(card, grade, now)}</small>`).join("");
     const row = { id: card.id, html: `
       <article class="row card ${state.purchaseMode === "snkr-raw" ? "snkr-raw-mode" : ""}" data-card-id="${card.id}">
-        <a class="thumb" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer" aria-label="${sourceLabel}で${escapeHtml(name)}を開く">
-          ${!siteLookupMode && card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
+        ${siteLookupMode ? "" : `<a class="thumb" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer" aria-label="${sourceLabel}で${escapeHtml(name)}を開く">
+          ${card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy" data-look-image /><span class="look-image-fallback">${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>` : `<span class="helper">画像未登録<br>${heading ? escapeHtml(heading.title) : escapeHtml(name)}</span>`}
           ${compact ? "" : `<div class="series">${card.rarity ? card.rarity : card.model}</div>`}
-        </a>
-        <div class="content">
+        </a>`}
+        <div class="content">${siteLookupMode ? lookupPhoto(card, heading?.title || name) : ""}
           <div class="headline">
             <div>
               <h3>${heading ? escapeHtml(heading.title) : escapeHtml(name)}${heading?.rarity ? ` <span class="card-fact">${escapeHtml(heading.rarity)}</span>` : ""}</h3>
@@ -10291,7 +10346,8 @@ async function init() {
       "pokedata-set-discovery", "supply-maturity-hypothesis", "regulation-policy", "psa-population-summary", "psa10-period-summary", "buyback-posting-coverage", "buyback-observation-summary"];
     // Bound parallel reads; each financial input must still pass the pinned hash.
     const startupReads = initialFiles.map(name => () => fetchJsonMaybe(`./data/${name}.json`));
-    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef);
+    const readPsa10StandIn = () => fetchJsonMaybe("./data/psa10-stand-in.json", { affectsCalculation: false });
+    startupReads.push(() => fetchJsonMaybe("./data/gemrate-reference-summary.json"), loadPsa10RateRef, readPsa10StandIn);
     // The names come first, beside the other files: quick-look.js already shows them, so nothing waits for this. The cards
     // found by name need their own files as well, each read once, because loadCatalogChunk then finds them already fetched.
     if (siteLookupMode && window.QuickLook) startupReads.unshift(async () => {
@@ -10314,6 +10370,7 @@ async function init() {
     state.psa10PeriodSummary = await fetchJsonMaybe("./data/psa10-period-summary.json");
     state.buybackPostingCoverage = await fetchJsonMaybe('./data/buyback-posting-coverage.json');
     state.buybackObservationSummary = await fetchJsonMaybe('./data/buyback-observation-summary.json');
+    state.psa10StandIn = (await readPsa10StandIn())?.cards || null;
     const averageCoverage = document.getElementById('psa10AverageCoverage');
     if (averageCoverage) {
       const coverage = state.psa10PeriodSummary?.coverage;

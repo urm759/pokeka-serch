@@ -1,5 +1,6 @@
 const { readHistory } = require('./history_partitions');
 const mirrorNames = require('./buyback_mirror_names');
+const newSetRows = require('./buyback_new_set_rows');
 const fs = require("fs");
 const path = require("path");
 const decisionModel = require("../decision-model.js");
@@ -453,7 +454,10 @@ function buildMatcher(cards) {
     if (!byNumber.has(entry.no)) byNumber.set(entry.no, []);
     byNumber.get(entry.no).push(entry);
   }
-  return (item) => {
+  // Rows the priced cards cannot explain get one strict try over the whole catalogue (new sets have no PSA10 price yet).
+  const leftover = newSetRows.matcher(cards);
+  return (item) => matchPriced(item) || leftover(item);
+  function matchPriced(item) {
     const name = mirrorNames.fullName(item.name);
     const no = normalizeNumber(name);
     const set = setCode(name);
@@ -475,7 +479,7 @@ function buildMatcher(cards) {
     }).filter((result) => result.score >= 75).sort((a, b) => b.score - a.score);
     if (!scored.length || (scored[1] && scored[1].score === scored[0].score)) return null;
     return { card: scored[0].entry.card, score: scored[0].score };
-  };
+  }
 }
 
 function recentIndexes(dates, days, latestDate = dates.at(-1)) {
@@ -783,6 +787,7 @@ async function main({ rebuildSaved = false } = {}) {
       }
       const matched = [];
       const unmatched = [];
+      newSetRows.recoverStrict(fetched.items, cards);
       for (const item of fetched.items) {
         item.observedAt ||= new Date().toISOString();
         const sourceKey = `${shop.id}:${item.shopItemId}`;

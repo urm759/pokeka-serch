@@ -110,7 +110,7 @@ function page({ storage = new Map(), online = true, enabled = true, hash = '', c
           node.open = /\sopen(?:\s|$)/.test(attrs);
           stack.at(-1).append(node);
           stack.push(node);
-          if (node.id.startsWith('sheet-')) reportRows.set(node.id, node);
+          if (/^(?:sheet|new-pack)-/.test(node.id)) reportRows.set(node.id, node);
           if (node.id === 'headline') {
             reportRows.set(node.id, node);
             Object.defineProperty(node, 'outerHTML', {
@@ -286,6 +286,33 @@ async function run() {
     await settle();
     assert.equal(toldPage.elements['checked-list'].children[0].children[1].textContent, '2026-12-22 ・ 今日は候補外（12/22から・PSA10の出品が多すぎる）');
   }
+  {
+    // Owner 2027-01-01: a card of the new-pack section can be ticked too, and the list says it is a trial.
+    const fresh = structuredClone(digest), id = 'pk-999999995';
+    fresh.newPackWatch = [{ id, name: 'メガレックウザex MUR [M6 113/076](拡張パック)', psa10: 185000, shop: '店', shops: 4, change: 1.8, graded: [51, 100], offer: null,
+      plans: [{ plan: 'priority', label: 'プライオリティ', line: 56500, profit: 33845, annual: 219.8, miss: -30827, buy: false }] }];
+    const freshPage = page({ initialDigest: fresh });
+    await settle();
+    const [tick] = freshPage.buttons(id);
+    assert.equal(tick.closest('section').id, 'new-pack');
+    assert.equal(tick.closest('li').id, 'new-pack-' + id);
+    await freshPage.toggle(tick);
+    const [row] = freshPage.elements['checked-list'].children;
+    assert.equal(row.children[0].href, '#new-pack-' + id);
+    assert.equal(row.children.find(child => child.className === 'check-line').textContent.trim(), 'ギリギリライン ¥56,500');
+    assert.match(row.children.find(child => child.className === 'check-outside').textContent, / ・ 新しいパック（お試し・2枚まで）$/);
+    row.children[0].onclick({ preventDefault() {} });
+    assert.equal(tick.closest('details').open, true, 'the folded section opens');
+    assert.equal(tick.closest('li').scrollOptions?.block, 'center');
+    // Once the card is in the store sheet, the sheet's own line counts and the trial note goes.
+    fresh.storeSheet.rows.push({ id, name: fresh.newPackWatch[0].name, limits: { stress: 50000 } });
+    const grown = page({ initialDigest: fresh, storage: new Map([[stateStorage, freshPage.storage.get(stateStorage)]]) });
+    await settle();
+    const [grownRow] = grown.elements['checked-list'].children;
+    assert.equal(grownRow.children[0].href, '#sheet-' + id);
+    assert.equal(grownRow.children.find(child => child.className === 'check-line').textContent.trim(), 'ギリギリライン ¥50,000');
+    assert.doesNotMatch(grownRow.children.find(child => child.className === 'check-outside').textContent, /お試し/);
+  }
   assert.equal(reloaded.elements['checked-cards'].hidden, false);
   reloaded.setRemote({ [candidate]: newer, [absent]: newer });
   await reloaded.emit('visibilitychange');
@@ -412,7 +439,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   const state = {cards: {'pk-1': {on: true, at: at(1), name: 'ギラティナVSTAR UR[s12a 261/172](ハイクラスパック)'}, 'pk-2': {on: false, at: at(4), name: '外した'},
     'pk-3': {on: true, at: at(3), name: '今日は無いカード[S8 001/100]'}, 'pk-4': {on: true, at: at(2), name: 'ウッウ: プロモ[S-P 226]'}}};
   const lines = new Map([['pk-1', [{label: 'バリュー', stress: 21000, profit: 14310, annual: 90, loss: true}]], ['pk-4', [{label: 'バリュー', stress: 30000, profit: 9990, annual: 80}, {label: 'プライオリティ', stress: 40698, profit: 12000, annual: 120}]], ['pk-3', []]]);
-  const page = new Function('checkState', 'checkLines', 'checkPhotos', 'checkHold', code + ';return {checkImageCards, wrapText, photoBox, imageLayout, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]), new Map());
+  const page = new Function('checkState', 'checkLines', 'checkPhotos', 'checkHold', 'checkTrials', code + ';return {checkImageCards, wrapText, photoBox, imageLayout, drawCheckImage, IMAGE};')(state, lines, new Map([['pk-1', 'pk-9']]), new Map(), new Set(['pk-4']));
   const cards = page.checkImageCards();
   check.deepEqual(cards.map(c => [c.id, c.name, c.number, c.photo]), [['pk-4', 'ウッウ プロモ', 'S-P 226', 'pk-4'], ['pk-1', 'ギラティナVSTAR UR', '261/172', 'pk-9'],
     ['pk-3', '今日は無いカード', '001/100', 'pk-3']], 'best capital efficiency first, cards without a line last, unticked never');
@@ -435,6 +462,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
   check.equal(drawn.filter(t => /^年-?\d+%$/.test(t)).length, 3, 'one capital efficiency per line, none for a card without a line today');
   check.equal(drawn.filter(t => t === 'PSA9 注意').length, 1, 'the red warning only where PSA9 costs half the price or more');
   check.deepEqual(texts.filter(t => /^\d+$/.test(t[0])), [['1', 42, texts.find(t => t[0] === '1')[2]], ['2', 395, texts.find(t => t[0] === '1')[2]]], 'the place on each photo, none for a card without a line today');
+  check.equal(drawn.filter(t => t === 'お試し2枚まで').length, 1, 'only the card of the new-pack section is marked as a trial');
   check.equal(drawn.filter(t => t === '画像なし').length, 2, 'a card without its photo is still listed');
   check.deepEqual(images.map(a => a.map(n => Math.round(n * 10) / 10)), [[20, 10, 100, 140, 373, 54, 124, 173.6]], 'the photo keeps its shape inside its place');
   check.equal(drawn.filter(t => t.startsWith('¥')).length, 3, 'no line today: no price at all');

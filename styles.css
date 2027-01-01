@@ -2355,7 +2355,12 @@ body[data-site-search="lookup"] #resultProgress:empty { display:none; }
 .early-names small, .early-names span { color:var(--muted); font-size:12px; }
 .early-names span { display:block; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] > .row { grid-template-columns:minmax(0, 1fr); }
-body[data-site-search="lookup"] #grid > .row > .thumb { display:none; }
+.look-photo { float:left; width:60px; height:84px; margin:0 10px 6px 0; padding:0; border:0; border-radius:4px; background:var(--line); cursor:zoom-in; overflow:hidden; }
+.look-photo img { display:block; width:60px; height:84px; object-fit:cover; }
+.look-photo ~ :not(.headline, .look-conclusion) { clear:left; }
+#lookZoom { max-width:none; max-height:none; padding:0; border:0; background:none; cursor:zoom-out; }
+#lookZoom::backdrop { background:rgba(0,0,0,.85); }
+#lookZoom img { display:block; width:min(92vw,62vh); aspect-ratio:63/88; object-fit:cover; border-radius:8px; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] .headline { padding-inline-start:0; }
 body[data-site-search="lookup"] #grid[data-look-view="list"] .row > .content { padding:9px 11px; }
 body[data-site-search="lookup"] #showAllCardsBtn { margin-top:6px; }

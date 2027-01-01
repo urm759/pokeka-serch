@@ -12,6 +12,7 @@ const {readInputs} = require('./psa_plan_publication');
 const { digestPurchase, onlineEconomics, ownRateEconomics, minimumAtPrice, checkedSheetLimits } = require('./build_daily_digest');
 const holdingsModel = require('./digest_holdings');
 const fairWatch = require('./fair_price_watch');
+const newPackWatch = require('./new_pack_watch');
 
 // What a copy that misses PSA10 brings in, from the same model: guide.html shows the profit at lower PSA10 rates (display only).
 // The efficiency model counts the sale's shipping as money spent, so it is added back here to stay on the same basis.
@@ -105,6 +106,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const selected = [], rows = [], challenge = new Map(), refreshIds = [], nearMisses = [], magiShops = {}, watch = [];
   const prices = {}, storeSheetLimits = {}, storeSheetSingleSources = [], storeSheetStoreOnlys = [];
   const fairWaits = !shadow && /^user-/.test(profile.id) && api.state.dropGuard !== 'off' ? [] : null;
+  const unpriced = !shadow && /^user-/.test(profile.id) ? [] : null;
   const warningPsa9Net = {}, supplyByCard = {}, sheetStatus = {}, onSheet = new Set(sheetBefore);
   const holdings = includeHoldings && !shadow && holdingsModel.profiles.includes(profile.id)
     ? {fee: api.state.fee, costs: {saleFeeRate: api.state.saleFeeRate, saleExtraCost: api.state.saleExtraCost,
@@ -115,6 +117,7 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
       if (stores.some(row => row.source === 'magi状態A')) magiShops[c.id] = stores.length;
     }
     const previouslySelected = remaining.delete(c.id);
+    if (unpriced && !(c.psa10 > 0)) unpriced.push(c);
     const searchReasons = Array.from(api.cardSearchExclusions(c));
     const existingRefresh = priceRefresh && refreshTarget(searchReasons);
     if (existingRefresh) refreshIds.push(c.id);
@@ -226,8 +229,15 @@ function evaluate(root, profile, at, before, reportPrices = {}, shadow, includeH
   const plan = {id: planId, available, businessDays: servicePlan?.businessDays ?? null, calendarDays: servicePlan?.calendarDays ?? null,
     lockDays: api.state.lockDays, fee: api.state.fee, extraCost: api.state.saleExtraCost,
     purchaseMin: param('purchaseMin'), purchaseMax: param('purchaseMax')};
+  // 新しいパックの注目 (owner 2027-01-01): cards without a PSA10 price, apart from every candidate above (new_pack_watch.js).
+  let newPacks;
+  if (unpriced) try {
+    api.state.psa10StandIn = JSON.parse(fs.readFileSync(path.join(root, 'data/psa10-stand-in.json'), 'utf8')).cards;
+    newPacks = unpriced.map(card => newPackWatch.entry(api, card, {plan, now: options.now,
+      minimums: {profit: param('expProfit') || 0, annual: param('effMin') || 0}})).filter(Boolean);
+  } catch (error) { console.warn('::warning::new pack watch not built: ' + error.message); }
   return {...profile, originalUrl: profile.url, rows, challengeUrl, challengeRows, challengePsa9Loss, refreshIds, nearMisses, watch, plan, storeSheetLimits, storeSheetSingleSources, storeSheetStoreOnlys, prices, warningPsa9Net, supplyByCard, sheetStatus,
-    ...(fairWaits && {fairWaits}), ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
+    ...(fairWaits && {fairWaits}), ...(newPacks && {newPacks}), ...(Object.keys(magiShops).length && {magiShops}), ...(holdings && {holdings})};
 }
 
 // Cards inside the owner's price window that are current candidates or cannot be calculated only

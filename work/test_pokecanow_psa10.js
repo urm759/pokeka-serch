@@ -56,6 +56,14 @@ assert.equal(plan.packs[0], 'm0', 'a pack never read comes first');
 assert.equal(plan.ids.length, now_.PAGE_LIMIT - 5);
 assert.deepEqual(plan.ids.slice(0, 2), ['pk-1000', 'pk-1001']);
 assert.ok(!plan.ids.includes('pk-1') && !plan.ids.includes('pk-2') && plan.rest === 398);
+// A pack みんトレ has hardly priced yet takes its turn with the rest; an old pack with a gap, or cheap cards, do not.
+const of = (n, setCode, extra = {}) => card(n, {setCode, price: 3000, language: 'ja', snkPsa10Price: null, p10tv30: null, ...extra});
+const mixed = [of(1, 'NEW'), of(2, 'NEW'), of(3, 'NEW'), of(4, 'NEW', {snkPsa10Price: 20000, p10tv30: 9}), of(5, 'NEW', {price: 300}),
+  ...[6, 7, 8].map(n => of(n, 'OLD')), ...[9, 10, 11, 12].map(n => of(n, 'OLD', {snkPsa10Price: 20000, p10tv30: 0}))];
+const turn = now_.plan(mixed, {}, {cards: Object.fromEntries(mixed.map(c => [c.id, 's' + c.id])), packs: {}, sitemapAt: '2026-12-31'}, null, '2027-01-02');
+assert.deepEqual([...turn.ids].sort(), ['pk-1', 'pk-2', 'pk-3', 'pk-4']);
+const full = now_.plan([...many, ...mixed], digest, {cards: {...slugs, ...Object.fromEntries(mixed.map(c => [c.id, 's' + c.id]))}, packs, sitemapAt: '2026-12-31'}, null, '2027-01-02');
+assert.equal(full.ids.length, now_.PAGE_LIMIT - 5, 'the daily page limit stays');
 
 (async () => {
   put('data/pokemon-cards.json', [...many, card(101)]);
@@ -130,11 +138,13 @@ assert.ok(!plan.ids.includes('pk-1') && !plan.ids.includes('pk-2') && plan.rest 
   const values = Object.values(links.cards);
   assert.ok(values.length > 2000 && new Set(values).size === values.length && values.every(slug => /^[A-Za-z0-9_-]+$/.test(slug)));
 
-  // Behind the scenes: no page, price, limit or candidate code reads the record.
+  // Behind the scenes: no price, limit or candidate code reads the record.
   const allowed = new Set(['update_pokecanow_psa10.js', 'test_pokecanow_psa10.js', 'progress_watch.js']);
   const files = [...fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && !allowed.has(f)).map(f => path.join(__dirname, f)),
     ...fs.readdirSync(repo).filter(f => /\.(js|html)$/.test(f)).map(f => path.join(repo, f))];
-  assert.deepEqual(files.filter(f => /pokecanow[-_](?:psa10|links)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), []);
+  assert.deepEqual(files.filter(f => /pokecanow[-_](?:psa10|links)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.basename(f)), ['new_pack_watch.js']);
+  // The separate new-pack section shows the coarse step of sales alone (owner 2027-01-01): never the price, and it chooses no card by it.
+  assert.deepEqual([...new Set(fs.readFileSync(path.join(__dirname, 'new_pack_watch.js'), 'utf8').match(/\bsale\[\d\]/g))].sort(), ['sale[2]', 'sale[3]']);
   fs.rmSync(root, {recursive: true, force: true});
-  console.log('PASS pokecanow: 150 pages a day at most, exact links only, counts kept as steps, refusal is final, watched, used by nothing');
+  console.log('PASS pokecanow: 150 pages a day at most, exact links only, counts kept as steps, refusal is final, watched, used by no calculation');
 })().catch(error => { console.error(error); process.exit(1); });

@@ -16,7 +16,7 @@ function savedPrintEvidence(item) {
   const title=printedTitle(identity.normalizeWidth(item.name)),declared=printedTitle(identity.normalizeWidth(item.number));
   const {numbers}=require('./buyback_printed_number');
   const declaredPrints=numbers(declared),prints=[...new Set([...numbers(title),...declaredPrints])],serial=prints[0];
-  const promo=serial?.match(/\/((?:XY|SM|SV|BW|S)-P)$/)?.[1];
+  const promo=serial?.match(/\/((?:XY|SM|SV|BW|S|M)-P)$/)?.[1];
   const setNorm=value=>{
     const set=norm(value);
     // [SV 062/SV-P] and [SV-P 062] declare the same promo series.
@@ -43,6 +43,8 @@ function savedPrintEvidence(item) {
 function resolveSavedItem(item,cards,byNumber) {
   const mirrorNames=require('./buyback_mirror_names');
   if(mirrorNames.SHORT.test(item.name||''))item={...item,name:mirrorNames.fullName(item.name).replace(/\s+/g,' ').trim()};
+  const reprint=require('./buyback_new_set_rows').reprintRow(item);
+  if(reprint)item=reprint;
   const {resolve:resolver,number}=require('./cardshop151');
   const identity=require('./card_identity'),proof=savedPrintEvidence(item);
   const held=reason=>({status:'確認待ち',reason});
@@ -55,7 +57,9 @@ function resolveSavedItem(item,cards,byNumber) {
       && (!proof.rarity || proof.rarity===candidate.rarity || proof.promo && /^(PROMO|P|PR)$/.test(proof.rarity) && !candidate.rarity)
       && (!proof.finish || proof.finish===candidate.finish);
   });
-  let cleanName=proof.title.replace(/\s+\d{1,3}\s*\/\s*(?:\d{1,3}|(?:XY|SM|SV|BW|S)-P)\b/ig,'');
+  // A row that says 30th may only point to a 30th product, whatever else shares its number.
+  if(reprint)cards=require('./buyback_new_set_rows').reprintCards(cards);
+  let cleanName=proof.title.replace(/\s+\d{1,3}\s*\/\s*(?:\d{1,3}|(?:XY|SM|SV|BW|S|M)-P)\b/ig,'');
   // An annotation may be omitted from the name only when the actual catalogue
   // label proves it. Never erase finish, artwork or language annotations here.
   for(const match of cleanName.split('[')[0].matchAll(/\(([^()]+)\)/g)) {
