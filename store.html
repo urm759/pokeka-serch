@@ -53,6 +53,7 @@ ul{list-style:none;margin:0;padding:0}
 .result:empty{display:none}
 .result span{white-space:nowrap}.result .head{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal}.result>div+div{margin-top:4px}.result button{min-height:36px;padding:2px 10px;font-size:14px;flex:none}.result small{color:var(--muted);display:block}
 .within{color:var(--up);font-weight:700}.over{color:var(--accent);font-weight:700}.loss{color:var(--loss)}
+#none-all{width:100%;margin:0 0 10px}#none-all[hidden]{display:none}
 #found{margin:6px 0 0}#found button{display:block;width:100%;text-align:left;margin:4px 0 0}
 summary{cursor:pointer;font-weight:600;padding:6px 0}
 /* iPhones zoom the page in when a field under 16px is touched. */
@@ -85,6 +86,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
 <p id="auto-note" class="note"></p>
 <p id="saved" class="note" role="status"></p>
 <ul id="cards"></ul>
+<button id="none-all" type="button" hidden></button>
 <input id="search" type="search" autocomplete="off" style="width:100%" placeholder="ほかのカードも入れる（名前・型番）" aria-label="ほかのカードも入れる（名前・型番）">
 <div id="found"></div>
 </section>
@@ -242,7 +244,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     var gone=x.gone&&!isPast(),notice=gone?'<div><b class="over">今は対象外（買わない）</b>'+(whys[x.id]?'<small>'+esc(whys[x.id])+'</small>':'')+'</div>':x.passed&&!isPast()?'<div><b class="over">今は見送りの判定（買う前に日報で確認）</b></div>':'';
     if(!record)return notice;
     // Filled in by itself it only lights the button: another line of text would move the rows under the owner's finger.
-    if(record.none)return notice+(record.auto?'':'この店には なかった');
+    if(record.none)return notice+(record.auto||record.bulk?'':'この店には なかった');
     var list=filled(record),stale=staleCalculation(Date.now()-calculationAt);
     return notice+list.map(function(k){
       var price=k.price,p=!gone&&x.plans.length?atPrice(x,price):null,label=k.label+' '+yen(price)+' ',state=label+'を記録しました',text='';
@@ -306,17 +308,46 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     byId('shop-remove').setAttribute('aria-pressed',String(removing));byId('shop-remove').textContent=removing?'消すのをやめる':'一覧から店を消す';
   }
   function paintSaved(){
+    paintBulk();
     var here=recordsHere(),none=here.filter(function(key){return records[key].none;}).length,past=isPast();
     byId('saved').innerHTML=(past?'<b class="other-day">'+dayText(openDay())+'の分</b>・':'')+(!here.length&&!lastSaved?'打つと自動で保存します（保存ボタンはありません）':
       '<b>✓ '+esc(lastSaved||'保存ずみ')+'</b>・<span>'+(past?'':'今日 ')+'値段 '+(here.length-none)+'枚</span>・<span>なかった '+none+'枚</span>・<span>'+(status==='synced'?'共有ずみ':status==='disconnected'?'この端末だけ（共有は日報の「共有」から）':'共有待ち（つながると自動で送る）')+'</span>');
   }
+  // Owner 2027-01-02「ピックアップのだけ一括なかったボタンが欲しい」: a shop where none of the picked cards was found has no price to type, so
+  // fillMissing() never runs there. One tap says it for every picked card still empty, and the same button takes back only what it filled in.
+  // Cards added by hand, and cards the owner marked as not looked for, are left alone. With a price in, the rest is filled in anyway.
+  function bulkNone(){
+    var list=lists[visit()],here=recordsHere();
+    if(!shop||!list||list.late||here.some(function(key){return filled(records[key]).length;}))return {rest:[],done:[]};
+    return {rest:list.cards.filter(function(x){return !records[keyOf(x.id)]&&list.skip.indexOf(x.id)<0;}).map(function(x){return x.id;}),
+      done:here.filter(function(key){return records[key].bulk;}).map(function(key){return split(key).id;})};
+  }
+  function paintBulk(){
+    var button=byId('none-all'),now=bulkNone(),list=lists[visit()];
+    button.hidden=!now.rest.length&&!now.done.length;
+    button.textContent=now.rest.length?(now.rest.length===list.cards.length?'ピックアップ':'残り')+now.rest.length+'枚 全部なかった':now.done.length+'枚の「なかった」を取り消す';
+  }
+  function tapBulk(){
+    records=read();
+    var now=bulkNone(),fill=now.rest.length>0,ids=fill?now.rest:now.done;
+    if(!ids.length){paintBulk();return;}
+    ids.forEach(function(id){if(fill)put(cardOf(id),{none:true,bulk:true});else delete records[keyOf(id)];});
+    var ok=write();
+    lastSaved=ok?ids.length+'枚の「なかった」を'+(fill?'保存':'取り消し'):'';
+    if(ok)sharePrices();
+    paintHistory();
+    if(dayChanged()){rollDay();return;}
+    paintCards();
+    if(!ok)paintFailed();
+  }
+  function paintFailed(){byId('saved').innerHTML='<b class="failed">この端末に保存できませんでした。空き容量やプライベートモードを確かめてください</b>';}
   function paintDays(){
     var now=paintedToday,before=new Date(Date.parse(now)-DAY).toISOString().slice(0,10),day=openDay(),other=day!==now&&day!==before,input=byId('day-other');
     var button=function(value,text,on){return '<button type="button" data-day="'+value+'" aria-pressed="'+on+'">'+text+'</button>';};
     byId('days').innerHTML=button(now,'今日 '+dayText(now),day===now)+button(before,'昨日 '+dayText(before),day===before)+button('other',other?dayText(day):'ほかの日',other);
     input.max=now;if(other){input.hidden=false;input.value=day;}else{input.hidden=true;input.value='';}
     var list=lists[visit()];
-    byId('auto-note').textContent=list&&!list.late?'値段を1枚打つと、下の残りは自動で「なかった」になります。見ていないカードは「なかった」をもう一度押すと外れます':
+    byId('auto-note').textContent=list&&!list.late?'値段を1枚打つと、下の残りは自動で「なかった」になります。1枚も無かった店は、一覧の下のボタンで。見ていないカードは「なかった」をもう一度押すと外れます':
       'この日にこの端末で出した一覧がないので、「なかった」は自動では入りません'+(list?'。ラインは今日の計算です':'');
   }
   function paintCards(){
@@ -362,6 +393,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     // The line is that of the day it was typed, not of the day in the shop.
     if(isPast()&&!old&&(!list||list.late||!list.cards.some(function(c){return c.id===x.id;})))record.late=true;
     if(!record.none||!change.auto)delete record.auto;
+    if(!record.none||!change.bulk)delete record.bulk;
     records[key]=record;
   }
   // Owner 12-28「金額を入力したら、他金額入力がなかったら自動的になかったにする」「ピックアップされてるやつは」: with one price in, the
@@ -402,7 +434,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     lastSaved=ok?names(x.name)+(change?' を保存':' を取り消し'):'';
     if(ok){if(settled)sharePrices();else pendingPrice=true;}
     paintSaved();paintHistory();
-    if(!ok)byId('saved').innerHTML='<b class="failed">この端末に保存できませんでした。空き容量やプライベートモードを確かめてください</b>';
+    if(!ok)paintFailed();
   }
   function repaintRow(li,id){
     paintCalculationStatus();
@@ -523,6 +555,7 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
     }else{var copy=copies(record).find(function(k){return k.slot===button.dataset.slot;});store(id,withCopy(record,copy.slot,{bought:!copy.bought}),true);}
     repaintRow(li,id);rollDay();
   });
+  byId('none-all').addEventListener('click',tapBulk);
   byId('search').addEventListener('input',searchCards);
   byId('found').addEventListener('click',function(e){
     var button=e.target.closest('button[data-add]');if(!button)return;
