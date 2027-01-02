@@ -30,7 +30,7 @@ function byNumber(cards) {
   return map;
 }
 // One strict try: number, name, set, rarity and finish must leave exactly one Japanese card of the whole catalogue.
-function matcher(cards) {
+function identify(cards) {
   let index = null;
   const byId = new Map(cards.map(card => [card.id, card]));
   return item => {
@@ -38,21 +38,29 @@ function matcher(cards) {
     index ||= byNumber(cards);
     const found = require('./build_buyback_observation_summary').resolveSavedItem(item, cards, index);
     const card = found.cardId && byId.get(found.cardId);
-    // A card that already has a price was open to the ordinary matcher; its doubt about that row stands.
-    return card && !(Number(card.snkPsa10Price) > 0) && !/未開封/.test(card.name) ? { card, score: 100 } : null;
+    return card && !/未開封/.test(card.name) ? { card, evidence: found.evidence } : null;
   };
+}
+// A card that already has a price was open to the ordinary matcher; its doubt about that row stands.
+const withoutPrice = hit => hit && !(Number(hit.card.snkPsa10Price) > 0) ? hit : null;
+function matcher(cards) {
+  const find = identify(cards);
+  return item => { const hit = withoutPrice(find(item)); return hit && { card: hit.card, score: 100 }; };
 }
 // Shops that check the identity themselves hold a row they cannot read. Try those rows once more, and never give one card two rows.
 function recoverStrict(items, cards) {
-  const match = matcher(cards), taken = new Set(items.map(item => item.verifiedCardId).filter(Boolean)), found = new Map();
+  const find = identify(cards), match = item => withoutPrice(find(item)), taken = new Set(items.map(item => item.verifiedCardId).filter(Boolean)), found = new Map();
   for (const item of items) {
     if (!item.strictIdentity || item.verifiedCardId || item.priceConflict || /複数の?提示/.test(item.mismatchReason || '')) continue;
     const hit = match(item);
-    if (hit && !taken.has(hit.card.id)) found.set(hit.card.id, [...(found.get(hit.card.id) || []), item]);
+    if (hit && !taken.has(hit.card.id)) found.set(hit.card.id, [...(found.get(hit.card.id) || []), { item, evidence: hit.evidence }]);
   }
-  for (const [id, rows] of found) if (rows.length === 1) Object.assign(rows[0], { verifiedCardId: id, mismatchReason: null, matchMethod: 'unique-number-name-spec-ja',
-    ...('identityStatus' in rows[0] && { identityStatus: '一致' }), ...('candidateIds' in rows[0] && { candidateIds: [] }) });
-  return [...found.values()].filter(rows => rows.length === 1).length;
+  const single = [...found].filter(([, rows]) => rows.length === 1).map(([id, rows]) => [id, rows[0].item, rows[0].evidence]);
+  // The reason for the link is kept with the row, as for every other row, so the saved link can be checked again later.
+  for (const [id, item, evidence] of single) Object.assign(item, { verifiedCardId: id, mismatchReason: null, matchMethod: 'unique-number-name-spec-ja',
+    ...('identityEvidence' in item && { identityEvidence: { ...evidence, name: item.name } }),
+    ...('identityStatus' in item && { identityStatus: '一致' }), ...('candidateIds' in item && { candidateIds: [] }) });
+  return single.length;
 }
 
 // Leak watch: several shops buy several cards of one set, number and name leave one card, and still nothing is linked.
@@ -80,4 +88,4 @@ function issues(cards, unmatched, now) {
   return leaks(cards, unmatched, now).map(({ set, cards: list }) => ({ key: 'buyback-new-set:' + set, url: null,
     reason: `${set}のカード${list.length}枚を複数の店が買い取っているのに、どのカードにもつながっていない（${list.slice(0, 3).map(card => card.name.split('[')[0].trim()).join('・')}）。店の新しい書き方を読めていない疑い` }));
 }
-module.exports = { reprintRow, reprintCards, matcher, recoverStrict, leaks, issues };
+module.exports = { reprintRow, reprintCards, identify, matcher, recoverStrict, leaks, issues };
