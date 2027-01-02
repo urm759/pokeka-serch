@@ -37,3 +37,11 @@ for (const [name, expected] of Object.entries(schedules)) {
   assert.deepEqual(crons, expected, name);
 }
 console.log('PASS notification job gate, queue placement and scheduled workflow times');
+
+// 取り込みが何も返さずに固まると、仕事の制限時間まで待ち、読み終えたデータごと失う（2027-01-01 のポケカナウ）。
+const pulls = fs.readdirSync(path.join(__dirname, '../.github/workflows')).filter(name => name.endsWith('.yml'))
+  .flatMap(name => workflow(name).split(/\r?\n/).filter(line => /\bgit\b.*\bpull\b/.test(line) && !/^\s*#/.test(line)).map(line => [name, line.trim()]));
+assert(pulls.some(([name]) => name === 'pokecanow-record.yml'));
+for (const [name, line] of pulls) assert.match(line, /\btimeout -k \d+ \d+ git pull\b/, name + ': ' + line);
+assert.match(workflow('pokecanow-record.yml'), /for attempt in 1 2 3; do/);
+console.log('PASS every workflow pull has a time limit, and the pokecanow pull is tried again');
