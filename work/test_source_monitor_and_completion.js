@@ -52,9 +52,14 @@ if (sourceSummary.shops["cardshop151-store"]?.refreshed) {
   const positive = Object.values(sourceSummary.cards).filter((c) => Number(c.shops?.["cardshop151-store"]?.price) > 0).length;
   assert.equal(positive, sourceSummary.shops["cardshop151-store"].activeMatched, "removed/stopped complete-listing prices must not remain current quotes");
 }
+// Rows of new sets are linked by a second strict rule (buyback_new_set_rows.js); they must revalidate by that rule.
+// Rows saved before 2027-01-02 lack the evidence, so their own saved name and number are checked instead.
+const newSet = require("./buyback_new_set_rows").identify(cards);
 for (const item of catalog) {
-  const match = resolve({ genre: "ポケモンカード", type: "PSA10", name: item.identityEvidence.name, listNo: item.identityEvidence.number }, cards);
-  assert.equal(match.cardId, item.cardId, "saved CardShop151 identity must revalidate");
+  const proof = item.identityEvidence || { name: item.name, number: item.number };
+  const match = resolve({ genre: "ポケモンカード", type: "PSA10", name: proof.name, listNo: proof.number }, cards);
+  const cardId = match.cardId || newSet({ name: item.name })?.card.id;
+  assert.equal(cardId, item.cardId, "saved CardShop151 identity must revalidate: " + item.name);
   assert.equal(item.fulfilment, sourceSummary.shops["cardshop151-store"]?.lastSuccess ? "both" : "store");
 }
 console.log(JSON.stringify({ monitor: "passed", completionPriority: "passed", buybackSettings: "passed", cardshop151Audited: catalog.length }));

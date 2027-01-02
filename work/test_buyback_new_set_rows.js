@@ -26,12 +26,19 @@ test('a doubtful row stays unlinked', () => {
 });
 
 test('shops that hold rows themselves get one more try, never two rows for one card', () => {
-  const row = (shopItemId, name, extra = {}) => ({ shopItemId, name, strictIdentity: true, verifiedCardId: null, identityStatus: '確認待ち', mismatchReason: '日本語・セット・仕様が一意に確定できない', candidateIds: [], ...extra });
+  const row = (shopItemId, name, extra = {}) => ({ shopItemId, name, strictIdentity: true, verifiedCardId: null, identityStatus: '確認待ち', mismatchReason: '日本語・セット・仕様が一意に確定できない', candidateIds: [], identityEvidence: null, ...extra });
   const items = [row('1', 'リザードンLV.76(30th/復刻版)(137/103)'), row('2', 'ミュウex(30th)(135/103)'), row('3', 'ミュウex FUR(30th)(135/103)'),
     row('4', 'ゲンガーex(30th)(131/103)', { mismatchReason: '同じカードに複数の提示・照合保留' }), row('5', 'ルギア(30th)(142/103)'), row('6', 'ルギア(142/103)', { verifiedCardId: 'lugia' })];
   assert.equal(rows.recoverStrict(items, cards), 1);
   assert.deepEqual(items.map(item => item.verifiedCardId), ['liz', null, null, null, null, 'lugia']);
   assert.equal(items[0].identityStatus, '一致');
+  // 根拠が空のまま保存すると、あとの再確認が落ちて定期更新ごと止まる（2027-01-02）
+  assert.equal(items[0].identityEvidence.name, 'リザードンLV.76(30th/復刻版)(137/103)');
+  assert.equal(items[0].identityEvidence.number, '137/103');
+  assert.equal(items[1].identityEvidence, null, 'a row that stays unlinked gets no evidence');
+  // 保存した根拠だけで、値段が付いたあとも同じカードに戻れる
+  const later = rows.identify(cards.map(item => ({ ...item, snkPsa10Price: 9000 })));
+  assert.equal(later({ name: items[0].identityEvidence.name }).card.id, 'liz');
 });
 
 test('the promo numbers of the M series are read', () => {

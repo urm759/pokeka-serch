@@ -273,6 +273,39 @@ test('one price fills the picked cards left empty as なかった, and only thos
   p.line('pk-12').type(''); assert.deepEqual(Object.keys(p.all()), ['2026-12-26|カードラボ|pk-11']);
 });
 
+// 2027-01-02 利用者「一括なかったのボタンないから、ピックアップのだけ一括なかったボタンが欲しい」
+test('one tap says なかった for the picked cards still empty, and the same button takes back only those', async () => {
+  const p = await open(), button = p.nodes['none-all'], tap = () => button.on.click(), key = id => '2026-12-26|カードラボ|' + id;
+  const bulk = () => Object.entries(p.all()).filter(([, r]) => r.bulk).map(([k]) => k.split('|')[2]).sort();
+  p.shop('カードラボ'); const picked = p.shown();
+  assert.equal(button.hidden, false); assert.equal(button.textContent, `ピックアップ${picked.length}枚 全部なかった`);
+  p.line('pk-11').press('none'); p.line('pk-12').press('none'); p.line('pk-12').press('none');
+  assert.equal(button.textContent, `残り${picked.length - 2}枚 全部なかった`, 'neither the one already marked nor the one not looked for');
+  p.tap('found', { add: 'pk-15' });
+  p.changed.length = 0; tap();
+  assert.deepEqual(bulk(), picked.filter(id => !['pk-11', 'pk-12'].includes(id)).sort());
+  assert.deepEqual([p.all()[key('pk-12')], p.all()[key('pk-15')]], [undefined, undefined], 'not looked for, and added by hand');
+  assert.deepEqual([p.all()[key('pk-13')].none, p.all()[key('pk-13')].price, p.all()[key('pk-13')].auto, p.all()[key('pk-13')].lines], [true, null, undefined, [{ plan: 'value', line: 10000 }]]);
+  assert.deepEqual(p.changed, [STORAGE], 'shared once, not card by card');
+  assert.match(p.nodes.saved.innerHTML, new RegExp(`✓ ${picked.length - 2}枚の「なかった」を保存<\\/b>.*なかった ${picked.length - 1}枚`));
+  assert(!p.nodes.cards.innerHTML.split('<li ').find(part => part.includes('"pk-13"')).includes('この店には なかった'), 'no new line of text: the button stays under the finger');
+  assert.equal(button.textContent, `${picked.length - 2}枚の「なかった」を取り消す`);
+  tap(); assert.deepEqual(Object.keys(p.all()), [key('pk-11')], 'the one marked by hand stays');
+  assert.equal(button.textContent, `残り${picked.length - 2}枚 全部なかった`);
+  // A card found after all: its price replaces the mark, the others stay, and the button has nothing left to say.
+  tap(); p.line('pk-13').type('9000');
+  assert.deepEqual([p.all()[key('pk-13')].none, p.all()[key('pk-13')].bulk, button.hidden], [false, undefined, true]);
+  assert.equal(bulk().length, picked.length - 3);
+  p.line('pk-13').type(''); assert.equal(button.textContent, '残り1枚 全部なかった');
+});
+
+test('the button for all なかった is not offered where nobody was asked to look, or before a shop is chosen', async () => {
+  const p = await open(); assert(p.nodes['none-all'].hidden || p.nodes.entry.hidden);
+  p.shop('カードラボ'); p.tap('days', { day: '2026-12-25' });
+  assert.equal(p.nodes['none-all'].hidden, true, 'a past day whose list this phone never had');
+  p.nodes['none-all'].on.click(); assert.deepEqual(p.all(), {});
+});
+
 test('a price edited across JST midnight stays on the painted day until the field loses focus', async () => {
   const p = await open({ now: Date.parse('2026-12-31T14:59:59Z') });
   p.shop('カードラボ');

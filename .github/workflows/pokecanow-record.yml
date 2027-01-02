@@ -40,7 +40,14 @@ jobs:
             exit 0
           fi
           # Main has usually moved while the pages were read. Only these three files differ here.
-          git pull --ff-only origin main
+          # On 2027-01-01 this pull went silent until the job limit, and a day of reading was lost.
+          pulled=0
+          for attempt in 1 2 3; do
+            if timeout -k 10 120 git pull --ff-only origin main; then pulled=1; break; fi
+            echo "Taking in main stopped or failed (attempt $attempt)."
+            sleep 10
+          done
+          if [ "$pulled" != 1 ]; then exit 1; fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           for file in work/pokecanow-psa10.json work/pokecanow-links.json work/pokecanow-psa10-comparison.json; do
